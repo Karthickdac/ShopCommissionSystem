@@ -214,13 +214,20 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               }
               
               @media print {
-                body { margin: 0; padding: 0; }
+                body { margin: 0; padding: 0; font-size: 9px; }
                 .bill-container { 
                   border: none; 
                   width: 80mm; 
                   min-height: 120mm;
                   max-width: none; 
                   page-break-after: always;
+                  font-size: 9px;
+                }
+                .customer-info div {
+                  font-size: 8px !important;
+                  white-space: nowrap !important;
+                  overflow: hidden !important;
+                  text-overflow: ellipsis !important;
                 }
                 @page {
                   size: 80mm 120mm;
@@ -274,7 +281,9 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
 
           {/* Customer Info */}
           <div className="customer-info p-1 border-b border-black text-xs">
-            <div>பெயர் <strong>{customer?.name || "நாளைக் மீன்"} - {customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong></div>
+            <div style={{ fontSize: '10px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              பெயர் <strong>{customer?.name || "நாளைக் மீன்"} - {customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong>
+            </div>
             <div className="text-center">-</div>
           </div>
 
