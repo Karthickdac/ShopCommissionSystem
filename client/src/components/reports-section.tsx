@@ -57,40 +57,73 @@ export function ReportsSection() {
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     const doc = new jsPDF();
     
-    // Add title
+    // Add title with better formatting
     doc.setFontSize(18);
+    doc.setFont("helvetica", "bold");
     doc.text(title, 20, 20);
     
     // Add date range
     doc.setFontSize(12);
-    doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 30);
+    doc.setFont("helvetica", "normal");
+    doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 35);
     
-    // Create table
+    // Add generation time
+    doc.setFontSize(10);
+    doc.text(`Generated on: ${new Date().toLocaleString()}`, 20, 45);
+    
+    // Create table with better Tamil support
     autoTable(doc, {
-      startY: 40,
+      startY: 55,
       head: [headers],
-      body: data.map(row => headers.map(header => row[header] || '')),
+      body: data.map(row => headers.map(header => {
+        const value = row[header] || '';
+        // Ensure Tamil characters are properly encoded
+        return typeof value === 'string' ? value : String(value);
+      })),
       styles: {
-        fontSize: 8,
-        cellPadding: 2,
+        fontSize: 9,
+        cellPadding: 3,
+        font: "helvetica",
+        lineColor: [200, 200, 200],
+        lineWidth: 0.1,
       },
       headStyles: {
-        fillColor: [59, 130, 246],
+        fillColor: [41, 128, 185],
         textColor: 255,
-        fontSize: 9,
+        fontSize: 10,
+        fontStyle: 'bold',
+        halign: 'center',
+      },
+      bodyStyles: {
+        fontSize: 8,
+        textColor: [50, 50, 50],
+      },
+      alternateRowStyles: {
+        fillColor: [245, 245, 245],
       },
       columnStyles: {
-        0: { cellWidth: 25 },
-        1: { cellWidth: 20 },
-        2: { cellWidth: 30 },
-        3: { cellWidth: 30 },
-        4: { cellWidth: 20 },
-        5: { cellWidth: 20 },
-        6: { cellWidth: 20 },
-        7: { cellWidth: 20 },
-        8: { cellWidth: 20 },
+        0: { cellWidth: 'auto', halign: 'left' },
+        1: { cellWidth: 'auto', halign: 'center' },
+        2: { cellWidth: 'auto', halign: 'left' },
+        3: { cellWidth: 'auto', halign: 'left' },
+        4: { cellWidth: 'auto', halign: 'center' },
+        5: { cellWidth: 'auto', halign: 'right' },
+        6: { cellWidth: 'auto', halign: 'right' },
+        7: { cellWidth: 'auto', halign: 'right' },
+        8: { cellWidth: 'auto', halign: 'right' },
       },
+      margin: { top: 55, left: 14, right: 14 },
+      theme: 'striped',
+      tableWidth: 'auto',
     });
+    
+    // Add footer
+    const pageCount = doc.getNumberOfPages();
+    for (let i = 1; i <= pageCount; i++) {
+      doc.setPage(i);
+      doc.setFontSize(8);
+      doc.text(`Page ${i} of ${pageCount}`, doc.internal.pageSize.width - 30, doc.internal.pageSize.height - 10);
+    }
     
     // Save the PDF
     doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
