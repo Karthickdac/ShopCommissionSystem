@@ -274,8 +274,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
 
           {/* Customer Info */}
           <div className="customer-info p-1 border-b border-black text-xs">
-            <div>பெயர் <strong>{customer?.name || "நாளைக் மீன்"}</strong></div>
-            <div>இடம் <strong>{customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong></div>
+            <div>பெயர் <strong>{customer?.name || "நாளைக் மீன்"} - {customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong></div>
             <div className="text-center">-</div>
           </div>
 
