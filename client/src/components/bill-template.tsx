@@ -3,7 +3,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import type { Customer, Product, Collection, Sale } from "@shared/schema";
+import type { Customer, Product, Collection, Sale, Place } from "@shared/schema";
 
 interface BillItem {
   productId: number;
@@ -30,6 +30,10 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
 
   const { data: sales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
+  });
+
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ["/api/places"],
   });
 
   const getCurrentDayCollection = () => {
@@ -271,6 +275,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
           {/* Customer Info */}
           <div className="customer-info p-1 border-b border-black text-xs">
             <div>பெயர் <strong>{customer?.name || "நாளைக் மீன்"}</strong></div>
+            <div>இடம் <strong>{customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong></div>
             <div className="text-center">-</div>
           </div>
 
