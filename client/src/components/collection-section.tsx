@@ -1,0 +1,273 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLanguage } from "@/lib/language-context";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Banknote, Calendar, FileText } from "lucide-react";
+import { queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { insertCollectionSchema, type Customer, type Collection } from "@shared/schema";
+
+export function CollectionSection() {
+  const { t } = useLanguage();
+  const { toast } = useToast();
+
+  const { data: customers = [] } = useQuery<Customer[]>({
+    queryKey: ["/api/customers"],
+  });
+
+  const { data: collections = [] } = useQuery<Collection[]>({
+    queryKey: ["/api/collections"],
+  });
+
+  const form = useForm({
+    resolver: zodResolver(insertCollectionSchema),
+    defaultValues: {
+      customerId: undefined,
+      amount: "",
+      collectionDate: new Date(),
+      notes: "",
+    },
+  });
+
+  const selectedCustomerId = form.watch("customerId");
+  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
+
+  const createCollectionMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch("/api/collections", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to record collection");
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Collection recorded successfully", "வசூல் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: any) => {
+    createCollectionMutation.mutate({
+      ...data,
+      amount: parseFloat(data.amount).toString(),
+    });
+  };
+
+  const getCustomerDisplayName = (customer: Customer) => {
+    const place = customer.placeId ? ` - ${customer.placeId}` : "";
+    return `${customer.name}${place}`;
+  };
+
+  const formatDate = (date: string | Date) => {
+    const d = new Date(date);
+    return d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: '2-digit'
+    });
+  };
+
+  const getRecentCollections = () => {
+    return collections
+      .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime())
+      .slice(0, 10);
+  };
+
+  return (
+    <div className="bg-white rounded-lg shadow-md p-6">
+      <h2 className="text-2xl font-bold text-gray-800 mb-6">
+        {t("Union Collection", "சங்க வசூல்")}
+      </h2>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Collection Entry */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <Banknote className="h-5 w-5 text-green-600" />
+              <span>{t("Record Collection", "வசூல் பதிவு")}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="customerId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Customer", "வாடிக்கையாளர்")}</FormLabel>
+                      <Select onValueChange={(value) => field.onChange(parseInt(value))} value={field.value?.toString()}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளர் தேர்வு")} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {customers.map((customer) => (
+                            <SelectItem key={customer.id} value={customer.id.toString()}>
+                              {getCustomerDisplayName(customer)}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {selectedCustomer && (
+                  <div className="bg-gray-50 p-3 rounded-lg">
+                    <div className="text-sm text-gray-600">
+                      {t("Outstanding Balance", "மீதமுள்ள தொகை")}
+                    </div>
+                    <div className={`text-lg font-semibold ${
+                      parseFloat(selectedCustomer.currentBalance || "0") < 0 ? "text-red-600" : "text-green-600"
+                    }`}>
+                      ₹{parseFloat(selectedCustomer.currentBalance || "0").toFixed(2)}
+                    </div>
+                  </div>
+                )}
+
+                <FormField
+                  control={form.control}
+                  name="amount"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Collection Amount", "வசூல் தொகை")}</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="number" step="0.01" min="0.01" placeholder="0.00" />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="collectionDate"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Collection Date", "வசூல் தேதி")}</FormLabel>
+                      <FormControl>
+                        <Input 
+                          {...field} 
+                          type="date" 
+                          value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : ''}
+                          onChange={(e) => field.onChange(new Date(e.target.value))}
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="notes"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Notes", "குறிப்புகள்")}</FormLabel>
+                      <FormControl>
+                        <Textarea {...field} rows={3} placeholder={t("Optional notes", "விருப்பமான குறிப்புகள்")} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <Button 
+                  type="submit" 
+                  className="w-full bg-green-600 hover:bg-green-700"
+                  disabled={createCollectionMutation.isPending}
+                >
+                  <Banknote className="h-4 w-4 mr-2" />
+                  {t("Record Collection", "வசூல் பதிவு செய்")}
+                </Button>
+              </form>
+            </Form>
+          </CardContent>
+        </Card>
+
+        {/* Recent Collections */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <FileText className="h-5 w-5 text-blue-600" />
+              <span>{t("Recent Collections", "சமீபத்திய வசூல்கள்")}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {getRecentCollections().length === 0 ? (
+                <div className="text-center text-gray-500 py-8">
+                  <Banknote className="h-12 w-12 mx-auto mb-3 text-gray-300" />
+                  <p>{t("No collections recorded yet", "இன்னும் வசூல்கள் பதிவு செய்யப்படவில்லை")}</p>
+                </div>
+              ) : (
+                getRecentCollections().map((collection) => {
+                  const customer = customers.find(c => c.id === collection.customerId);
+                  return (
+                    <div key={collection.id} className="bg-white p-3 rounded border border-gray-200 hover:shadow-sm transition-shadow">
+                      <div className="flex justify-between items-start">
+                        <div className="flex-1">
+                          <div className="font-medium text-sm">
+                            {customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}
+                          </div>
+                          {customer?.placeId && (
+                            <div className="text-xs text-gray-600">
+                              {customer.placeId}
+                            </div>
+                          )}
+                          {collection.notes && (
+                            <div className="text-xs text-gray-500 mt-1">
+                              {collection.notes}
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-right ml-3">
+                          <div className="font-medium text-green-600">
+                            ₹{parseFloat(collection.amount).toFixed(2)}
+                          </div>
+                          <div className="text-xs text-gray-600 flex items-center">
+                            <Calendar className="h-3 w-3 mr-1" />
+                            {formatDate(collection.collectionDate)}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

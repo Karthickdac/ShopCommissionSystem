@@ -1,0 +1,152 @@
+import { pgTable, text, serial, integer, boolean, timestamp, numeric } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod";
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+  role: text("role").notNull().default("cashier"), // admin, cashier, accountant, salesman
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const places = pgTable("places", {
+  id: serial("id").primaryKey(),
+  tamilName: text("tamil_name").notNull(),
+  englishName: text("english_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const parties = pgTable("parties", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  mobile: text("mobile"),
+  address: text("address"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const customers = pgTable("customers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  placeId: integer("place_id").references(() => places.id),
+  aadhaar: text("aadhaar"),
+  mobile: text("mobile"),
+  address: text("address"),
+  referredBy: text("referred_by"),
+  openingBalance: numeric("opening_balance", { precision: 10, scale: 2 }).default("0"),
+  currentBalance: numeric("current_balance", { precision: 10, scale: 2 }).default("0"),
+  creditLimit: numeric("credit_limit", { precision: 10, scale: 2 }).default("0"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const products = pgTable("products", {
+  id: serial("id").primaryKey(),
+  tamilName: text("tamil_name").notNull(),
+  englishName: text("english_name").notNull(),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+  unit: text("unit").notNull().default("kg"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const purchases = pgTable("purchases", {
+  id: serial("id").primaryKey(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+  total: numeric("total", { precision: 10, scale: 2 }).notNull(),
+  purchaseDate: timestamp("purchase_date").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const sales = pgTable("sales", {
+  id: serial("id").primaryKey(),
+  billNo: text("bill_no").notNull().unique(),
+  customerId: integer("customer_id").references(() => customers.id).notNull(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+  total: numeric("total", { precision: 10, scale: 2 }).notNull(),
+  saleDate: timestamp("sale_date").notNull(),
+  isPrinted: boolean("is_printed").default(false),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const collections = pgTable("collections", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").references(() => customers.id).notNull(),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  collectionDate: timestamp("collection_date").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Insert schemas
+export const insertUserSchema = createInsertSchema(users).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPlaceSchema = createInsertSchema(places).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPartySchema = createInsertSchema(parties).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertCustomerSchema = createInsertSchema(customers).omit({
+  id: true,
+  createdAt: true,
+  currentBalance: true,
+});
+
+export const insertProductSchema = createInsertSchema(products).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPurchaseSchema = createInsertSchema(purchases).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertSaleSchema = createInsertSchema(sales).omit({
+  id: true,
+  createdAt: true,
+  billNo: true,
+  isPrinted: true,
+});
+
+export const insertCollectionSchema = createInsertSchema(collections).omit({
+  id: true,
+  createdAt: true,
+});
+
+// Types
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
+
+export type Place = typeof places.$inferSelect;
+export type InsertPlace = z.infer<typeof insertPlaceSchema>;
+
+export type Party = typeof parties.$inferSelect;
+export type InsertParty = z.infer<typeof insertPartySchema>;
+
+export type Customer = typeof customers.$inferSelect;
+export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
+
+export type Product = typeof products.$inferSelect;
+export type InsertProduct = z.infer<typeof insertProductSchema>;
+
+export type Purchase = typeof purchases.$inferSelect;
+export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
+
+export type Sale = typeof sales.$inferSelect;
+export type InsertSale = z.infer<typeof insertSaleSchema>;
+
+export type Collection = typeof collections.$inferSelect;
+export type InsertCollection = z.infer<typeof insertCollectionSchema>;

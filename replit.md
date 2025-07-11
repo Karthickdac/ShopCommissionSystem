@@ -1,0 +1,100 @@
+# Replit Configuration
+
+## Overview
+
+This is a fish trading management system built with a modern full-stack architecture. The application handles POS sales, inventory management, customer relationship management, and financial reporting for a fish trading business. It features bilingual support (English and Tamil) and is designed for use by different user roles including cashiers, accountants, salesmen, and administrators.
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## System Architecture
+
+The application follows a monorepo structure with clear separation between client, server, and shared components:
+
+- **Frontend**: React with TypeScript, using Vite for build tooling
+- **Backend**: Express.js with TypeScript
+- **Database**: PostgreSQL with Drizzle ORM
+- **Authentication**: Passport.js with local strategy and session management
+- **UI Framework**: shadcn/ui components with Tailwind CSS
+- **State Management**: TanStack Query for server state management
+- **Routing**: Wouter for client-side routing
+
+## Key Components
+
+### Frontend Architecture
+- **Component-based React application** with TypeScript
+- **UI Components**: Comprehensive set of shadcn/ui components for consistent design
+- **Internationalization**: Custom language context supporting English and Tamil
+- **Responsive Design**: Mobile-first approach using Tailwind CSS
+- **Form Management**: React Hook Form with Zod validation
+- **State Management**: TanStack Query for server state caching and synchronization
+
+### Backend Architecture
+- **RESTful API** built with Express.js
+- **Authentication System**: Session-based authentication with Passport.js
+- **Database Layer**: Drizzle ORM for type-safe database operations
+- **File Structure**: Modular approach with separate files for routes, storage, and authentication
+- **Error Handling**: Centralized error handling middleware
+
+### Database Schema
+The application uses PostgreSQL with the following main entities:
+- **Users**: Authentication and role management (admin, cashier, accountant, salesman)
+- **Places**: Geographic locations for customer categorization
+- **Parties**: Suppliers and business partners
+- **Customers**: End customers with credit management and place association
+- **Products**: Fish products with Tamil and English names
+- **Purchases**: Inventory procurement from parties
+- **Sales**: Customer transactions and billing
+- **Collections**: Payment collections from customers
+
+## Data Flow
+
+1. **Authentication Flow**: Users log in through Passport.js local strategy, sessions stored in memory
+2. **API Requests**: Frontend makes REST API calls to Express backend
+3. **Database Operations**: Drizzle ORM handles all database interactions with PostgreSQL
+4. **State Management**: TanStack Query manages API responses and caching on the frontend
+5. **Real-time Updates**: Manual refetching after mutations to keep data synchronized
+
+## External Dependencies
+
+### Frontend Dependencies
+- **React Ecosystem**: React 18 with TypeScript support
+- **UI Framework**: Radix UI primitives with shadcn/ui wrapper components
+- **Styling**: Tailwind CSS with custom design tokens
+- **Forms**: React Hook Form with Hookform resolvers for Zod integration
+- **HTTP Client**: Native fetch API with TanStack Query wrapper
+- **Icons**: Lucide React icon library
+
+### Backend Dependencies
+- **Runtime**: Node.js with TypeScript compilation via tsx
+- **Database**: Neon PostgreSQL serverless with Drizzle ORM
+- **Authentication**: Passport.js with local strategy and express-session
+- **Session Storage**: Memory store (development) with PostgreSQL support available
+- **Validation**: Zod schemas shared between client and server
+
+## Deployment Strategy
+
+### Development Environment
+- **Build Tool**: Vite for frontend development with HMR
+- **Server**: tsx for TypeScript execution in development
+- **Database**: Neon PostgreSQL serverless instance
+- **Session Storage**: Memory store (suitable for single-instance development)
+
+### Production Considerations
+- **Build Process**: Vite builds frontend assets, esbuild compiles server code
+- **Database Migrations**: Drizzle Kit for schema management
+- **Session Persistence**: Configured for PostgreSQL session store in production
+- **Static Assets**: Frontend built to dist/public directory
+- **Environment Variables**: DATABASE_URL and SESSION_SECRET required
+
+### Key Architectural Decisions
+
+1. **Monorepo Structure**: Chosen for code sharing between client/server, particularly for TypeScript types and Zod schemas in the shared directory
+2. **Session-based Authentication**: Selected over JWT for simplicity and server-side session management
+3. **Drizzle ORM**: Provides type safety and PostgreSQL compatibility with straightforward migration management
+4. **TanStack Query**: Handles complex server state management with caching, reducing API calls
+5. **Memory Session Store**: Used in development; production should use PostgreSQL session store
+6. **Bilingual Support**: Custom context-based internationalization for English/Tamil support
+
+The application prioritizes type safety throughout the stack, uses modern React patterns, and maintains clear separation of concerns between presentation, business logic, and data access layers.
