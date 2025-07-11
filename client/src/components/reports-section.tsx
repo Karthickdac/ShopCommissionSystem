@@ -65,32 +65,42 @@ export function ReportsSection() {
   });
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
-    const doc = new jsPDF();
-    
-    // Add title with better formatting
-    doc.setFontSize(18);
-    doc.setFont("helvetica", "bold");
-    doc.text(title, 20, 20);
-    
-    // Add date range
-    doc.setFontSize(12);
-    doc.setFont("helvetica", "normal");
-    doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 35);
-    
-    // Add generation time
-    doc.setFontSize(10);
-    doc.text(`Generated on: ${new Date().toLocaleString()}`, 20, 45);
-    
-    // Create table with better Tamil support
-    autoTable(doc, {
-      startY: 55,
-      head: [headers],
-      body: data.map(row => headers.map(header => {
-        const value = row[header] || '';
-        // Ensure Tamil characters are properly encoded
-        return typeof value === 'string' ? value : String(value);
-      })),
-      styles: {
+    try {
+      if (!data || data.length === 0) {
+        toast({
+          title: t("No Data", "தரவு இல்லை"),
+          description: t("No data available for report generation", "அறிக்கை உருவாக்கத்திற்கு தரவு இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const doc = new jsPDF();
+      
+      // Add title with better formatting
+      doc.setFontSize(18);
+      doc.setFont("helvetica", "bold");
+      doc.text(title, 20, 20);
+      
+      // Add date range
+      doc.setFontSize(12);
+      doc.setFont("helvetica", "normal");
+      doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 35);
+      
+      // Add generation time
+      doc.setFontSize(10);
+      doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}`, 20, 45);
+      
+      // Create table with better Tamil support
+      autoTable(doc, {
+        startY: 55,
+        head: [headers],
+        body: data.map(row => headers.map(header => {
+          const value = row[header] || '';
+          // Ensure Tamil characters are properly encoded
+          return typeof value === 'string' ? value : String(value);
+        })),
+        styles: {
         fontSize: 9,
         cellPadding: 3,
         font: "helvetica",
@@ -135,8 +145,17 @@ export function ReportsSection() {
       doc.text(`Page ${i} of ${pageCount}`, doc.internal.pageSize.width - 30, doc.internal.pageSize.height - 10);
     }
     
-    // Save the PDF
-    doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
+      // Save the PDF
+      doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
+      
+    } catch (error) {
+      console.error("Error generating PDF:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate PDF report", "PDF அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const handlePreview = (reportType: string) => {
@@ -150,7 +169,7 @@ export function ReportsSection() {
           
           return {
             billNo: sale.billNo,
-            saleDate: sale.saleDate,
+            saleDate: new Date(sale.saleDate).toLocaleDateString('en-GB'),
             customer: customer?.name || '',
             productTamil: product?.tamilName || '',
             productEnglish: product?.englishName || '',
@@ -180,7 +199,7 @@ export function ReportsSection() {
           const customer = customers.find(c => c.id === collection.customerId);
           
           return {
-            collectionDate: collection.collectionDate,
+            collectionDate: new Date(collection.collectionDate).toLocaleDateString('en-GB'),
             customer: customer?.name || '',
             amount: parseFloat(collection.amount),
             notes: collection.notes || ''
@@ -255,7 +274,7 @@ export function ReportsSection() {
         
         return {
           'Bill No': sale.billNo,
-          'Date': new Date(sale.saleDate).toLocaleDateString(),
+          'Date': new Date(sale.saleDate).toLocaleDateString('en-GB'),
           'Customer': customer?.name || '',
           'Product Tamil': product?.tamilName || '',
           'Product English': product?.englishName || '',
@@ -310,7 +329,7 @@ export function ReportsSection() {
         const party = parties.find(p => p.id === purchase.partyId);
         
         return {
-          'Date': new Date(purchase.purchaseDate).toLocaleDateString(),
+          'Date': new Date(purchase.purchaseDate).toLocaleDateString('en-GB'),
           'Party': party?.name || '',
           'Product Tamil': product?.tamilName || '',
           'Product English': product?.englishName || '',
@@ -360,7 +379,7 @@ export function ReportsSection() {
       const customer = customers.find(c => c.id === collection.customerId);
       
       return {
-        'Date': new Date(collection.collectionDate).toLocaleDateString(),
+        'Date': new Date(collection.collectionDate).toLocaleDateString('en-GB'),
         'Customer': customer?.name || '',
         'Amount': collection.amount,
         'Notes': collection.notes || ''
