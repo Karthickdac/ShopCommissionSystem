@@ -356,16 +356,34 @@ export function POSSection() {
                 </div>
                 <div className="flex justify-between items-center mt-2">
                   <div className="flex items-center space-x-2">
-                    <Input
-                      type="number"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        updateQuantity(item.productId, parseFloat(e.target.value) || 0)
-                      }
-                      className="w-20 h-8 text-sm"
-                      step="0.1"
-                      min="0.1"
-                    />
+                    <div className="flex items-center border rounded">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
+                        className="h-8 w-8 p-0"
+                      >
+                        -
+                      </Button>
+                      <Input
+                        type="number"
+                        value={item.quantity}
+                        onChange={(e) =>
+                          updateQuantity(item.productId, Math.max(1, parseInt(e.target.value) || 1))
+                        }
+                        className="w-16 h-8 text-sm text-center border-0"
+                        min="1"
+                        step="1"
+                      />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                        className="h-8 w-8 p-0"
+                      >
+                        +
+                      </Button>
+                    </div>
                     <span className="text-xs text-gray-500">{item.product.unit}</span>
                   </div>
                   <div className="flex items-center space-x-2">

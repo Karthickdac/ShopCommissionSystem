@@ -18,6 +18,8 @@ import {
   Filter
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import type { Sale, Purchase, Collection, Customer, Product, Party } from "@shared/schema";
 
 export function ReportsSection() {
@@ -52,21 +54,46 @@ export function ReportsSection() {
     queryKey: ["/api/parties"],
   });
 
-  const downloadCSV = (data: any[], filename: string, headers: string[]) => {
-    const csvContent = [
-      headers.join(','),
-      ...data.map(row => headers.map(header => `"${row[header] || ''}"`).join(','))
-    ].join('\n');
-
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement('a');
-    const url = URL.createObjectURL(blob);
-    link.setAttribute('href', url);
-    link.setAttribute('download', `${filename}_${new Date().toISOString().split('T')[0]}.csv`);
-    link.style.visibility = 'hidden';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
+    const doc = new jsPDF();
+    
+    // Add title
+    doc.setFontSize(18);
+    doc.text(title, 20, 20);
+    
+    // Add date range
+    doc.setFontSize(12);
+    doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 30);
+    
+    // Create table
+    autoTable(doc, {
+      startY: 40,
+      head: [headers],
+      body: data.map(row => headers.map(header => row[header] || '')),
+      styles: {
+        fontSize: 8,
+        cellPadding: 2,
+      },
+      headStyles: {
+        fillColor: [59, 130, 246],
+        textColor: 255,
+        fontSize: 9,
+      },
+      columnStyles: {
+        0: { cellWidth: 25 },
+        1: { cellWidth: 20 },
+        2: { cellWidth: 30 },
+        3: { cellWidth: 30 },
+        4: { cellWidth: 20 },
+        5: { cellWidth: 20 },
+        6: { cellWidth: 20 },
+        7: { cellWidth: 20 },
+        8: { cellWidth: 20 },
+      },
+    });
+    
+    // Save the PDF
+    doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
   };
 
   const generateSalesReport = () => {
@@ -107,7 +134,7 @@ export function ReportsSection() {
       });
 
       const headers = ['Bill No', 'Date', 'Customer', 'Product Tamil', 'Product English', 'Party', 'Quantity', 'Price', 'Total'];
-      downloadCSV(csvData, 'sales_report', headers);
+      generatePDF(csvData, 'sales_report', headers, t('Sales Report', 'விற்பனை அறிக்கை'));
 
       // Calculate totals
       const totalSales = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0);
@@ -161,7 +188,7 @@ export function ReportsSection() {
       });
 
       const headers = ['Date', 'Party', 'Product Tamil', 'Product English', 'Quantity', 'Price', 'Total'];
-      downloadCSV(csvData, 'purchase_report', headers);
+      generatePDF(csvData, 'purchase_report', headers, t('Purchase Report', 'கொள்முதல் அறிக்கை'));
 
       const totalPurchases = filteredPurchases.reduce((sum, purchase) => sum + parseFloat(purchase.total || "0"), 0);
 
@@ -208,7 +235,7 @@ export function ReportsSection() {
     });
 
     const headers = ['Date', 'Customer', 'Amount', 'Notes'];
-    downloadCSV(csvData, 'collection_report', headers);
+    generatePDF(csvData, 'collection_report', headers, t('Collection Report', 'வசூல் அறிக்கை'));
 
     const totalCollections = filteredCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
     const outstandingBalance = customers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || "0"), 0);
@@ -245,7 +272,7 @@ export function ReportsSection() {
     }
 
     const headers = ['Product Tamil', 'Product English', 'Total Quantity', 'Total Value', 'Transactions'];
-    downloadCSV(itemSales, 'itemwise_report', headers);
+    generatePDF(itemSales, 'itemwise_report', headers, t('Item-wise Report', 'பொருள் வாரியான அறிக்கை'));
 
     toast({
       title: t("Item-wise Report Downloaded", "பொருள் வாரியான அறிக்கை பதிவிறக்கப்பட்டது"),
@@ -282,7 +309,7 @@ export function ReportsSection() {
     }
 
     const headers = ['Party', 'Mobile', 'Total Purchases', 'Total Sales', 'Profit/Loss', 'Purchase Transactions', 'Sales Transactions'];
-    downloadCSV(partyTransactions, 'partywise_report', headers);
+    generatePDF(partyTransactions, 'partywise_report', headers, t('Party-wise Report', 'கட்சி வாரியான அறிக்கை'));
 
     toast({
       title: t("Party-wise Report Downloaded", "கட்சி வாரியான அறிக்கை பதிவிறக்கப்பட்டது"),
