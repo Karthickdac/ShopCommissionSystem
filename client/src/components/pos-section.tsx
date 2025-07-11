@@ -168,179 +168,135 @@ export function POSSection() {
         {t("Point of Sale", "விற்பனை பில்லிங்")}
       </h2>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Selection Panel */}
-        <div className="space-y-4">
-          {/* Step Progress Indicator */}
-          <div className="flex justify-between items-center bg-blue-50 p-3 rounded-lg">
-            {[
-              { step: 1, label: t("Place", "இடம்"), key: "place" },
-              { step: 2, label: t("Customer", "வாடிக்கையாளர்"), key: "customer" },
-              { step: 3, label: t("Party", "கட்சி"), key: "party" },
-              { step: 4, label: t("Products", "தயாரிப்பு"), key: "products" }
-            ].map(({ step, label }) => (
-              <div key={step} className={`flex items-center ${step === currentStep ? 'text-blue-600 font-bold' : step < currentStep ? 'text-green-600' : 'text-gray-400'}`}>
-                <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm ${
-                  step === currentStep 
-                    ? 'bg-blue-600 text-white' 
-                    : step < currentStep 
-                      ? 'bg-green-600 text-white' 
-                      : 'bg-gray-200'
-                }`}>
-                  {step}
-                </div>
-                <span className="ml-2 text-sm">{label}</span>
-              </div>
-            ))}
-          </div>
-
-          {/* Place Selection */}
-          <div className={`p-4 rounded-lg transition-all ${currentStep === 1 ? 'bg-blue-50 border-2 border-blue-200' : 'bg-gray-50 opacity-60'}`}>
-            <h3 className="font-semibold text-gray-700 mb-3">
-              {t("1. Select Place", "1. இடம் தேர்வு")}
-              {selectedPlace && <span className="text-green-600 ml-2">✓</span>}
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {places.map((place) => (
-                <button
-                  key={place.id}
-                  onClick={() => handlePlaceSelect(place)}
-                  disabled={currentStep !== 1}
-                  className={`place-tile ${
-                    selectedPlace?.id === place.id ? "selected" : ""
-                  } ${currentStep !== 1 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                >
-                  {place.tamilName}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Customer Selection */}
-          <div className={`p-4 rounded-lg transition-all ${currentStep === 2 ? 'bg-blue-50 border-2 border-blue-200' : currentStep > 2 ? 'bg-gray-50' : 'bg-gray-50 opacity-60'}`}>
-            <h3 className="font-semibold text-gray-700 mb-3">
-              {t("2. Select Customer", "2. வாடிக்கையாளர் தேர்வு")}
-              {selectedCustomer && <span className="text-green-600 ml-2">✓</span>}
-            </h3>
-            {selectedPlace ? (
-              <div className="space-y-2 max-h-40 overflow-y-auto">
-                {customers.map((customer) => (
-                  <button
-                    key={customer.id}
-                    onClick={() => handleCustomerSelect(customer)}
-                    disabled={currentStep !== 2}
-                    className={`customer-tile w-full ${
-                      selectedCustomer?.id === customer.id ? "selected" : ""
-                    } ${currentStep !== 2 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                    <div className="font-medium">{customer.name}</div>
-                    <div className="text-sm opacity-75">
-                      {t("Mobile", "மொபைல்")}: {customer.mobile}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-sm">{t("Please select a place first", "முதலில் இடம் தேர்வு செய்யவும்")}</p>
+      {/* Current Step Display */}
+      <div className="mb-6">
+        <div className="flex items-center justify-between">
+          <h3 className="text-xl font-semibold text-blue-600">
+            {currentStep === 1 && t("Select a Place", "இடம் தேர்வு செய்யவும்")}
+            {currentStep === 2 && t("Select a Customer", "வாடிக்கையாளர் தேர்வு செய்யவும்")}
+            {currentStep === 3 && t("Select a Party", "கட்சி தேர்வு செய்யவும்")}
+            {currentStep === 4 && t("Select Products", "தயாரிப்பு தேர்வு செய்யவும்")}
+          </h3>
+          <div className="flex space-x-2">
+            {selectedPlace && (
+              <span className="bg-green-100 text-green-800 px-2 py-1 rounded text-sm">
+                {selectedPlace.tamilName}
+              </span>
             )}
-          </div>
-
-          {/* Party Selection */}
-          <div className={`p-4 rounded-lg transition-all ${currentStep === 3 ? 'bg-blue-50 border-2 border-blue-200' : currentStep > 3 ? 'bg-gray-50' : 'bg-gray-50 opacity-60'}`}>
-            <h3 className="font-semibold text-gray-700 mb-3">
-              {t("3. Select Party (Supplier)", "3. கட்சி தேர்வு (சப்ளையர்)")}
-              {selectedParty && <span className="text-green-600 ml-2">✓</span>}
-            </h3>
-            {selectedCustomer ? (
-              <div className="grid grid-cols-2 gap-2">
-                {parties.map((party) => (
-                  <button
-                    key={party.id}
-                    onClick={() => handlePartySelect(party)}
-                    disabled={currentStep !== 3}
-                    className={`party-tile ${
-                      selectedParty?.id === party.id ? "selected" : ""
-                    } ${currentStep !== 3 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                    {party.name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-sm">{t("Please select a customer first", "முதலில் வாடிக்கையாளர் தேர்வு செய்யவும்")}</p>
+            {selectedCustomer && (
+              <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-sm">
+                {selectedCustomer.name}
+              </span>
             )}
-          </div>
-
-          {/* Product Selection */}
-          <div className={`p-4 rounded-lg transition-all ${currentStep === 4 ? 'bg-blue-50 border-2 border-blue-200' : 'bg-gray-50 opacity-60'}`}>
-            <h3 className="font-semibold text-gray-700 mb-3">
-              {t("4. Select Products", "4. தயாரிப்பு தேர்வு")}
-              {billItems.length > 0 && <span className="text-green-600 ml-2">✓</span>}
-            </h3>
-            {selectedParty ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {products.map((product) => (
-                  <button
-                    key={product.id}
-                    onClick={() => addProduct(product)}
-                    disabled={currentStep !== 4}
-                    className={`product-tile ${currentStep !== 4 ? 'opacity-50 cursor-not-allowed' : ''}`}
-                  >
-                    <div className="font-medium">{product.tamilName}</div>
-                    <div className="text-xs">{product.englishName}</div>
-                    <div className="text-xs mt-1">₹{product.price}/{product.unit}</div>
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-gray-500 text-sm">{t("Please select a party first", "முதலில் கட்சி தேர்வு செய்யவும்")}</p>
+            {selectedParty && (
+              <span className="bg-orange-100 text-orange-800 px-2 py-1 rounded text-sm">
+                {selectedParty.name}
+              </span>
             )}
           </div>
         </div>
+      </div>
 
-        {/* Bill Panel */}
-        <div className="bg-white border border-gray-200 rounded-lg p-4">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-semibold text-gray-700">
-              {t("Current Bill", "தற்போதைய பில்")}
-            </h3>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={clearBill}
-              className="text-red-600 hover:text-red-700"
+      {/* Place Selection */}
+      {currentStep === 1 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
+          {places.map((place) => (
+            <button
+              key={place.id}
+              onClick={() => handlePlaceSelect(place)}
+              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
             >
-              <Trash2 className="h-4 w-4 mr-1" />
-              {t("Clear", "அழி")}
-            </Button>
-          </div>
+              <div className="font-medium text-gray-800">
+                {place.tamilName}
+              </div>
+              <div className="text-sm text-gray-600 mt-1">
+                {place.englishName}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
 
-          {/* Bill Header */}
-          <div className="text-sm text-gray-600 mb-4 space-y-1">
-            <div>
-              {t("Place:", "இடம்:")}{" "}
-              <span className="font-medium">
-                {selectedPlace?.tamilName || "-"}
-              </span>
+      {/* Customer Selection */}
+      {currentStep === 2 && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+          {customers.map((customer) => (
+            <button
+              key={customer.id}
+              onClick={() => handleCustomerSelect(customer)}
+              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-left shadow-sm"
+            >
+              <div className="font-medium text-gray-800">
+                {customer.name}
+              </div>
+              <div className="text-sm text-gray-600 mt-1">
+                {t("Mobile", "மொபைல்")}: {customer.mobile}
+              </div>
+              <div className="text-sm text-gray-600">
+                {t("Balance", "பேலன்ஸ்")}: ₹{customer.currentBalance}
+              </div>
+            </button>
+          ))}
+          {customers.length === 0 && (
+            <div className="col-span-full text-center py-8 text-gray-500">
+              {t("No customers found for this place", "இந்த இடத்தில் வாடிக்கையாளர்கள் இல்லை")}
             </div>
-            <div>
-              {t("Customer:", "வாடிக்கையாளர்:")}{" "}
-              <span className="font-medium">
-                {selectedCustomer?.name || "-"}
-              </span>
-            </div>
-            <div>
-              {t("Party:", "கட்சி:")}{" "}
-              <span className="font-medium">
-                {selectedParty?.name || "-"}
-              </span>
-            </div>
-          </div>
+          )}
+        </div>
+      )}
 
-          {/* Bill Items */}
+      {/* Party Selection */}
+      {currentStep === 3 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
+          {parties.map((party) => (
+            <button
+              key={party.id}
+              onClick={() => handlePartySelect(party)}
+              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
+            >
+              <div className="font-medium text-gray-800">
+                {party.name}
+              </div>
+              <div className="text-sm text-gray-600 mt-1">
+                {party.mobile}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Product Selection */}
+      {currentStep === 4 && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
+          {products.map((product) => (
+            <button
+              key={product.id}
+              onClick={() => addProduct(product)}
+              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[120px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
+            >
+              <div className="font-medium text-gray-800">
+                {product.tamilName}
+              </div>
+              <div className="text-sm text-gray-600 mt-1">
+                {product.englishName}
+              </div>
+              <div className="text-sm text-blue-600 mt-2 font-semibold">
+                ₹{product.price}/{product.unit}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Bill Items (only show when products are selected) */}
+      {currentStep === 4 && billItems.length > 0 && (
+        <div className="bg-gray-50 rounded-lg p-4 mb-6">
+          <h4 className="font-semibold text-gray-700 mb-3">
+            {t("Bill Items", "பில் பொருட்கள்")}
+          </h4>
           <div className="space-y-2 mb-4">
             {billItems.map((item) => (
-              <div key={item.productId} className="bill-item">
+              <div key={item.productId} className="bg-white border border-gray-200 rounded p-3">
                 <div className="flex justify-between items-start">
                   <div className="flex-1">
                     <div className="font-medium text-sm">
@@ -393,18 +349,19 @@ export function POSSection() {
               </div>
             ))}
           </div>
-
-          {/* Bill Total */}
+          
+          {/* Total and Save */}
           <div className="border-t border-gray-200 pt-4">
-            <div className="flex justify-between items-center text-lg font-bold">
+            <div className="flex justify-between items-center text-lg font-bold mb-4">
               <span>{t("Total:", "மொத்தம்:")}</span>
               <span>₹{getTotalAmount().toFixed(2)}</span>
             </div>
-            <div className="flex space-x-2 mt-4">
+            <div className="flex space-x-2">
               <Button
                 onClick={() => saveBillMutation.mutate()}
                 disabled={saveBillMutation.isPending || billItems.length === 0}
-                className="flex-1"
+                className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                size="lg"
               >
                 <Save className="h-4 w-4 mr-2" />
                 {t("Save Bill", "பில் சேமி")}
@@ -413,12 +370,37 @@ export function POSSection() {
                 variant="secondary"
                 onClick={() => setShowPrintModal(true)}
                 disabled={billItems.length === 0}
+                size="lg"
               >
                 <Printer className="h-4 w-4" />
               </Button>
             </div>
           </div>
         </div>
+      )}
+
+      {/* Navigation Buttons */}
+      <div className="flex justify-between">
+        <Button
+          variant="outline"
+          onClick={() => {
+            if (currentStep > 1) {
+              setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4);
+            }
+          }}
+          disabled={currentStep === 1}
+        >
+          {t("Previous", "முந்தைய")}
+        </Button>
+        
+        <Button
+          variant="outline"
+          onClick={clearBill}
+          className="text-red-600 hover:text-red-700"
+        >
+          <Trash2 className="h-4 w-4 mr-1" />
+          {t("Clear All", "அனைத்தையும் அழி")}
+        </Button>
       </div>
 
       {/* Print Modal */}
