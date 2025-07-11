@@ -1,0 +1,160 @@
+import { useState } from "react";
+import { useLanguage } from "@/lib/language-context";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Download, X } from "lucide-react";
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
+
+interface ReportPreviewProps {
+  isOpen: boolean;
+  onClose: () => void;
+  title: string;
+  data: any[];
+  columns: { key: string; label: string; labelTamil: string }[];
+  onDownload?: () => void;
+}
+
+export function ReportPreview({ 
+  isOpen, 
+  onClose, 
+  title, 
+  data, 
+  columns,
+  onDownload 
+}: ReportPreviewProps) {
+  const { t, language } = useLanguage();
+
+  const formatDate = (date: string | Date) => {
+    const d = new Date(date);
+    return d.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: '2-digit'
+    });
+  };
+
+  const handleDownload = () => {
+    if (onDownload) {
+      onDownload();
+    } else {
+      // Default PDF generation
+      generatePDF();
+    }
+  };
+
+  const generatePDF = () => {
+    const doc = new jsPDF();
+    
+    // Add Tamil font support
+    doc.setFont('helvetica');
+    
+    // Title
+    doc.setFontSize(16);
+    doc.text(title, 20, 20);
+    
+    // Date
+    doc.setFontSize(10);
+    doc.text(`Date: ${formatDate(new Date())}`, 20, 30);
+    
+    // Table headers
+    const headers = columns.map(col => 
+      language === 'tamil' ? col.labelTamil : col.label
+    );
+    
+    // Table data
+    const tableData = data.map(row => 
+      columns.map(col => {
+        const value = row[col.key];
+        if (col.key.includes('Date') || col.key.includes('date')) {
+          return formatDate(value);
+        }
+        if (typeof value === 'number') {
+          return value.toFixed(2);
+        }
+        return value || '';
+      })
+    );
+    
+    autoTable(doc, {
+      head: [headers],
+      body: tableData,
+      startY: 40,
+      styles: { 
+        fontSize: 8,
+        cellPadding: 2
+      },
+      headStyles: { 
+        fillColor: [41, 128, 185],
+        textColor: 255
+      }
+    });
+    
+    doc.save(`${title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <div className="flex justify-between items-center">
+            <DialogTitle className="text-xl font-bold">
+              {t("Report Preview", "அறிக்கை முன்னோட்டம்")}: {title}
+            </DialogTitle>
+            <div className="flex space-x-2">
+              <Button onClick={handleDownload} size="sm">
+                <Download className="h-4 w-4 mr-2" />
+                {t("Download PDF", "PDF பதிவிறக்குக")}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        </DialogHeader>
+
+        <div className="mt-4">
+          <div className="mb-4 text-sm text-gray-600">
+            {t("Total Records", "மொத்த பதிவுகள்")}: {data.length}
+          </div>
+
+          {data.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse border border-gray-300">
+                <thead>
+                  <tr className="bg-gray-100">
+                    {columns.map((col) => (
+                      <th key={col.key} className="border border-gray-300 px-4 py-2 text-left">
+                        {language === 'tamil' ? col.labelTamil : col.label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.map((row, index) => (
+                    <tr key={index} className="hover:bg-gray-50">
+                      {columns.map((col) => (
+                        <td key={col.key} className="border border-gray-300 px-4 py-2">
+                          {col.key.includes('Date') || col.key.includes('date') 
+                            ? formatDate(row[col.key])
+                            : typeof row[col.key] === 'number' 
+                              ? row[col.key].toFixed(2)
+                              : row[col.key] || '-'
+                          }
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-8 text-gray-500">
+              {t("No data found", "தரவு கிடைக்கவில்லை")}
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

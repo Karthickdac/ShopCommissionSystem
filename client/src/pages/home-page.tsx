@@ -15,9 +15,11 @@ import {
   Receipt, 
   Banknote, 
   BarChart3,
+  Printer,
   User,
   LogOut
 } from "lucide-react";
+import { Link } from "wouter";
 
 type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports";
 
@@ -33,6 +35,10 @@ export default function HomePage() {
     { key: "sales", icon: Receipt, label: t("Sales", "விற்பனை") },
     { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
     { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
+  ];
+
+  const additionalLinks = [
+    { path: "/print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
   ];
 
   const renderSection = () => {
@@ -104,6 +110,18 @@ export default function HomePage() {
                   <Icon className="h-5 w-5" />
                   <span>{item.label}</span>
                 </button>
+              );
+            })}
+            
+            {additionalLinks.map((link) => {
+              const Icon = link.icon;
+              return (
+                <Link key={link.path} href={link.path}>
+                  <button className="nav-link hover:bg-blue-700">
+                    <Icon className="h-5 w-5" />
+                    <span>{link.label}</span>
+                  </button>
+                </Link>
               );
             })}
           </div>

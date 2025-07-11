@@ -15,8 +15,10 @@ import {
   Banknote,
   Download,
   Calendar,
-  Filter
+  Filter,
+  Eye
 } from "lucide-react";
+import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -29,6 +31,10 @@ export function ReportsSection() {
     startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0]
   });
+  const [previewData, setPreviewData] = useState<any[]>([]);
+  const [previewTitle, setPreviewTitle] = useState("");
+  const [previewColumns, setPreviewColumns] = useState<any[]>([]);
+  const [showPreview, setShowPreview] = useState(false);
 
   const { data: sales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
@@ -616,6 +622,15 @@ export function ReportsSection() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Report Preview Modal */}
+      <ReportPreview
+        isOpen={showPreview}
+        onClose={() => setShowPreview(false)}
+        title={previewTitle}
+        data={previewData}
+        columns={previewColumns}
+      />
     </div>
   );
 }

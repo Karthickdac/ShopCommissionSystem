@@ -298,11 +298,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/collections", async (req, res) => {
     try {
-      const collection = insertCollectionSchema.parse(req.body);
+      const collectionData = {
+        customerId: parseInt(req.body.customerId),
+        amount: req.body.amount.toString(),
+        collectionDate: new Date(req.body.collectionDate),
+        notes: req.body.notes || null,
+      };
+      
+      const collection = insertCollectionSchema.parse(collectionData);
       const newCollection = await storage.createCollection(collection);
       res.status(201).json(newCollection);
     } catch (error) {
-      res.status(400).json({ message: "Invalid collection data" });
+      console.error("Collection creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid collection data",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 

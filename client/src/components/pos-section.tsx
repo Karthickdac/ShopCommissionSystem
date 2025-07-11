@@ -102,8 +102,17 @@ export function POSSection() {
         title: t("Success", "வெற்றி"),
         description: t("Bill saved successfully", "பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
-      clearBill();
+      
+      // Show bill preview after successful save
+      setShowPrintModal(true);
+      
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      
+      // Reset form after delay
+      setTimeout(() => {
+        clearBill();
+      }, 500);
     },
     onError: (error: Error) => {
       toast({

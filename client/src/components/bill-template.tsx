@@ -59,12 +59,12 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               }
               
               .bill-container {
-                width: 210mm;
-                height: 74mm;
+                width: 80mm;
+                min-height: 120mm;
                 margin: 0 auto;
-                border: 2px solid #000;
+                border: 1px solid #000;
                 background: white;
-                overflow: hidden;
+                font-size: 10px;
               }
               
               .header {
@@ -166,14 +166,14 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               @media print {
                 body { margin: 0; padding: 0; }
                 .bill-container { 
-                  border: 2px solid #000; 
-                  width: 210mm; 
-                  height: 74mm;
+                  border: none; 
+                  width: 80mm; 
+                  min-height: 120mm;
                   max-width: none; 
                   page-break-after: always;
                 }
                 @page {
-                  size: 210mm 74mm;
+                  size: 80mm 120mm;
                   margin: 0;
                 }
               }
@@ -209,7 +209,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
           </div>
         </div>
 
-        <div id="print-bill-content" className="bill-container border-2 border-black bg-white" style={{ width: '210mm', height: '74mm' }}>
+        <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm' }}>
           {/* Bill Header */}
           <div className="header text-center border-b border-black p-2">
             <div className="company-name text-xl font-bold tracking-wide">KMM</div>
