@@ -2,7 +2,7 @@ import session from "express-session";
 import createMemoryStore from "memorystore";
 import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { 
   users, places, parties, customers, products, purchases, sales, collections
 } from "@shared/schema";
@@ -617,8 +617,9 @@ export class DatabaseStorage implements IStorage {
   }
 
   async generateBillNo(): Promise<string> {
-    const allSales = await this.getAllSales();
-    return `BILL-${(allSales.length + 1).toString().padStart(6, '0')}`;
+    const result = await db.select({ count: sql<number>`count(*)` }).from(sales);
+    const count = result[0]?.count || 0;
+    return `BILL-${(count + 1).toString().padStart(6, '0')}`;
   }
 
   // Collection methods

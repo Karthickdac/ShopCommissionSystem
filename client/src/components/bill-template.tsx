@@ -59,10 +59,12 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               }
               
               .bill-container {
-                max-width: 400px;
+                width: 210mm;
+                height: 74mm;
                 margin: 0 auto;
                 border: 2px solid #000;
                 background: white;
+                overflow: hidden;
               }
               
               .header {
@@ -162,8 +164,18 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               }
               
               @media print {
-                body { margin: 0; padding: 5px; }
-                .bill-container { border: 2px solid #000; max-width: none; }
+                body { margin: 0; padding: 0; }
+                .bill-container { 
+                  border: 2px solid #000; 
+                  width: 210mm; 
+                  height: 74mm;
+                  max-width: none; 
+                  page-break-after: always;
+                }
+                @page {
+                  size: 210mm 74mm;
+                  margin: 0;
+                }
               }
             </style>
           </head>
@@ -197,81 +209,77 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
           </div>
         </div>
 
-        <div id="print-bill-content" className="bill-container border-2 border-black bg-white">
+        <div id="print-bill-content" className="bill-container border-2 border-black bg-white" style={{ width: '210mm', height: '74mm' }}>
           {/* Bill Header */}
-          <div className="header text-center border-b border-black p-3">
-            <div className="company-name text-2xl font-bold tracking-wide">KMM</div>
-            <div className="company-address text-sm">மீன் மார்க்கெட், திண்டுக்கல்</div>
+          <div className="header text-center border-b border-black p-2">
+            <div className="company-name text-xl font-bold tracking-wide">KMM</div>
+            <div className="company-address text-xs">மீன் மார்க்கெட், திண்டுக்கல்</div>
           </div>
 
           {/* Bill Info */}
-          <div className="bill-info flex justify-between p-2 border-b border-black text-xs">
+          <div className="bill-info flex justify-between p-1 border-b border-black text-xs">
             <div>எண் {generateBillNo()}</div>
             <div>தேதி {formatDate(new Date())}</div>
           </div>
 
           {/* Customer Info */}
-          <div className="customer-info p-2 border-b border-black text-xs">
+          <div className="customer-info p-1 border-b border-black text-xs">
             <div>பெயர் {customer?.name || "நாளைக் மீன்"}</div>
-            <div className="text-center my-1">-</div>
+            <div className="text-center">-</div>
           </div>
 
           {/* Items Table */}
           <table className="items-table w-full border-collapse text-xs">
             <thead>
               <tr>
-                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">விலை</th>
-                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">பொருள் விபரம்</th>
-                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">அளவு</th>
-                <th className="p-2 text-center border-b border-black font-bold bg-gray-50">தொகை</th>
+                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">விலை</th>
+                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">பொருள் விபரம்</th>
+                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">அளவு</th>
+                <th className="p-1 text-center border-b border-black font-bold bg-gray-50">தொகை</th>
               </tr>
             </thead>
             <tbody>
               {billItems.map((item, index) => (
                 <tr key={index}>
-                  <td className="p-1 text-right border-r border-black font-bold">{item.price.toFixed(2)}</td>
-                  <td className="p-1 text-left border-r border-black">
+                  <td className="p-1 text-right border-r border-black font-bold text-xs">{item.price.toFixed(2)}</td>
+                  <td className="p-1 text-left border-r border-black text-xs">
                     <div>{item.product.tamilName}</div>
-                    <div className="text-xs text-gray-600">{item.product.englishName}</div>
+                    <div className="text-xs opacity-70">{item.product.englishName}</div>
                   </td>
-                  <td className="p-1 text-center border-r border-black">{item.quantity.toFixed(2)}</td>
-                  <td className="p-1 text-right border-black font-bold">{item.total.toFixed(2)}</td>
+                  <td className="p-1 text-center border-r border-black text-xs">{item.quantity.toFixed(2)}</td>
+                  <td className="p-1 text-right border-black font-bold text-xs">{item.total.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
           {/* Totals */}
-          <div className="totals border-t border-dashed border-black p-3 text-xs">
-            <div className="flex justify-between mb-2 border-b border-black pb-2">
+          <div className="totals border-t border-dashed border-black p-2 text-xs">
+            <div className="flex justify-between mb-1 border-b border-black pb-1">
               <span>பில் தொகை</span>
               <span className="font-bold">{total.toFixed(2)}</span>
             </div>
             
-            {customer && (
-              <>
-                <div className="flex justify-between mb-2 text-xs">
-                  <span>{formatDate(new Date())} தேதி வரை உள்ள முன் பாக்கி</span>
-                  <span>{parseFloat(customer.currentBalance || "0").toFixed(2)}</span>
-                </div>
-                
-                <div className="flex justify-between font-bold text-sm mt-3 pt-3 border-t-2 border-black">
-                  <span>மொத்தம்</span>
-                  <span>{(total + parseFloat(customer.currentBalance || "0")).toFixed(2)}</span>
-                </div>
-                
-                <div className="mt-4 text-xs border-t border-black pt-3">
-                  <div className="flex justify-between mb-2">
-                    <span>{formatDate(new Date())} தேதி வந்த வாரு தொகை</span>
-                    <span></span>
-                  </div>
-                  <div className="flex justify-between font-bold border-b-2 border-black pb-2">
-                    <span>{formatDate(new Date())} தேதி வந்த வாரு நீக்கி பத்ரு</span>
-                    <span>{(total + parseFloat(customer.currentBalance || "0")).toFixed(2)}</span>
-                  </div>
-                </div>
-              </>
-            )}
+            <div className="flex justify-between mb-1 text-xs">
+              <span>{formatDate(new Date())} தேதி வரை உள்ள முன் பாக்கி</span>
+              <span>{customer ? parseFloat(customer.currentBalance || "0").toFixed(2) : "0.00"}</span>
+            </div>
+            
+            <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
+              <span>மொத்தம்</span>
+              <span>{(total + parseFloat(customer?.currentBalance || "0")).toFixed(2)}</span>
+            </div>
+            
+            <div className="mt-2 text-xs border-t border-black pt-2">
+              <div className="flex justify-between mb-1">
+                <span>{formatDate(new Date())} தேதி வந்த வாரு தொகை</span>
+                <span></span>
+              </div>
+              <div className="flex justify-between font-bold border-b-2 border-black pb-1">
+                <span>{formatDate(new Date())} தேதி வந்த வாரு நீக்கி பத்ரு</span>
+                <span>{(total + parseFloat(customer?.currentBalance || "0")).toFixed(2)}</span>
+              </div>
+            </div>
           </div>
         </div>
       </DialogContent>
