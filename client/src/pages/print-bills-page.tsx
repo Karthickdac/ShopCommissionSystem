@@ -27,6 +27,12 @@ export default function PrintBillsPage() {
   const [selectedPlace, setSelectedPlace] = useState<string>("all");
   const [selectedCustomerFilter, setSelectedCustomerFilter] = useState<string>("all");
 
+  // Reset customer filter when place changes
+  const handlePlaceChange = (value: string) => {
+    setSelectedPlace(value);
+    setSelectedCustomerFilter("all");
+  };
+
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
   });
@@ -146,7 +152,7 @@ export default function PrintBillsPage() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 {t("Place", "இடம்")}
               </label>
-              <Select value={selectedPlace} onValueChange={setSelectedPlace}>
+              <Select value={selectedPlace} onValueChange={handlePlaceChange}>
                 <SelectTrigger>
                   <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
                 </SelectTrigger>
@@ -170,7 +176,9 @@ export default function PrintBillsPage() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
-                  {customers.map((customer) => (
+                  {customers
+                    .filter(customer => selectedPlace === "all" || customer.placeId.toString() === selectedPlace)
+                    .map((customer) => (
                     <SelectItem key={customer.id} value={customer.id.toString()}>
                       {customer.name}
                     </SelectItem>

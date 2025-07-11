@@ -29,7 +29,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
   });
 
   const getCurrentDayCollection = () => {
-    if (!customer) return 0;
+    if (!customer || !collections || collections.length === 0) return 0;
     
     const today = new Date().toISOString().split('T')[0];
     const todayCollections = collections.filter(collection => {
@@ -37,7 +37,9 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
       return collectionDate === today && collection.customerId === customer.id;
     });
     
-    return todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+    const totalCollection = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
+    console.log('Today collections for customer', customer.id, ':', todayCollections, 'Total:', totalCollection);
+    return totalCollection;
   };
 
   const generateBillNo = () => {
@@ -241,7 +243,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
 
           {/* Customer Info */}
           <div className="customer-info p-1 border-b border-black text-xs">
-            <div>பெயர் {customer?.name || "நாளைக் மீன்"}</div>
+            <div>பெயர் <strong>{customer?.name || "நாளைக் மீன்"}</strong></div>
             <div className="text-center">-</div>
           </div>
 
@@ -292,8 +294,8 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
                 <span>{getCurrentDayCollection().toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
-                <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பத்ரு</span>
-                <span>{(total + parseFloat(customer?.currentBalance || "0") - getCurrentDayCollection()).toFixed(2)}</span>
+                <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பாக்கி</span>
+                <span>{((total + parseFloat(customer?.currentBalance || "0")) - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
           </div>
