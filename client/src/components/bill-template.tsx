@@ -2,7 +2,8 @@ import { useLanguage } from "@/lib/language-context";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, X } from "lucide-react";
-import type { Customer, Product } from "@shared/schema";
+import { useQuery } from "@tanstack/react-query";
+import type { Customer, Product, Collection } from "@shared/schema";
 
 interface BillItem {
   productId: number;
@@ -22,6 +23,22 @@ interface BillTemplateProps {
 
 export function BillTemplate({ isOpen, onClose, billItems, customer, total }: BillTemplateProps) {
   const { t } = useLanguage();
+  
+  const { data: collections = [] } = useQuery<Collection[]>({
+    queryKey: ["/api/collections"],
+  });
+
+  const getCurrentDayCollection = () => {
+    if (!customer) return 0;
+    
+    const today = new Date().toISOString().split('T')[0];
+    const todayCollections = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collectionDate === today && collection.customerId === customer.id;
+    });
+    
+    return todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+  };
 
   const generateBillNo = () => {
     return Math.floor(Math.random() * 9000) + 1000;
@@ -30,8 +47,8 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
       day: '2-digit',
-      month: 'short',
-      year: '2-digit'
+      month: '2-digit',
+      year: 'numeric'
     });
   };
 
@@ -244,7 +261,6 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
                   <td className="p-1 text-right border-r border-black font-bold text-xs">{item.price.toFixed(2)}</td>
                   <td className="p-1 text-left border-r border-black text-xs">
                     <div>{item.product.tamilName}</div>
-                    <div className="text-xs opacity-70">{item.product.englishName}</div>
                   </td>
                   <td className="p-1 text-center border-r border-black text-xs">{item.quantity.toFixed(2)}</td>
                   <td className="p-1 text-right border-black font-bold text-xs">{item.total.toFixed(2)}</td>
@@ -272,12 +288,12 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
             
             <div className="mt-2 text-xs border-t border-black pt-2">
               <div className="flex justify-between mb-1">
-                <span>{formatDate(new Date())} தேதி வந்த வாரு தொகை</span>
-                <span></span>
+                <span>{formatDate(new Date())} தேதி வந்த வரவு தொகை</span>
+                <span>{getCurrentDayCollection().toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
-                <span>{formatDate(new Date())} தேதி வந்த வாரு நீக்கி பத்ரு</span>
-                <span>{(total + parseFloat(customer?.currentBalance || "0")).toFixed(2)}</span>
+                <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பத்ரு</span>
+                <span>{(total + parseFloat(customer?.currentBalance || "0") - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
           </div>

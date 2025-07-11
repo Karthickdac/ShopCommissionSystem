@@ -4,9 +4,10 @@ import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Printer, Download } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Printer, Download, Filter } from "lucide-react";
 import { BillTemplate } from "@/components/bill-template";
-import type { Customer, Sale, Product, Party } from "@shared/schema";
+import type { Customer, Sale, Product, Party, Place } from "@shared/schema";
 
 interface GroupedSale {
   customer: Customer;
@@ -19,6 +20,12 @@ export default function PrintBillsPage() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [billItems, setBillItems] = useState<any[]>([]);
+  const [dateRange, setDateRange] = useState({
+    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0]
+  });
+  const [selectedPlace, setSelectedPlace] = useState<string>("all");
+  const [selectedCustomerFilter, setSelectedCustomerFilter] = useState<string>("all");
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
@@ -36,8 +43,26 @@ export default function PrintBillsPage() {
     queryKey: ["/api/parties"],
   });
 
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ["/api/places"],
+  });
+
+  const getFilteredSales = () => {
+    return sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
+      
+      const customer = customers.find(c => c.id === sale.customerId);
+      const customerMatch = selectedCustomerFilter === "all" || sale.customerId.toString() === selectedCustomerFilter;
+      const placeMatch = selectedPlace === "all" || customer?.placeId.toString() === selectedPlace;
+      
+      return dateInRange && customerMatch && placeMatch;
+    });
+  };
+
   const getGroupedSales = (): GroupedSale[] => {
-    const grouped = sales.reduce((acc, sale) => {
+    const filteredSales = getFilteredSales();
+    const grouped = filteredSales.reduce((acc, sale) => {
       const customerId = sale.customerId;
       if (!acc[customerId]) {
         const customer = customers.find(c => c.id === customerId);
@@ -86,6 +111,76 @@ export default function PrintBillsPage() {
       <h2 className="text-2xl font-bold text-gray-800 mb-6">
         {t("Print Bills", "பில் அச்சிடுங்கள்")}
       </h2>
+
+      {/* Filters */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Filter className="h-5 w-5" />
+            <span>{t("Filters", "வடிகட்டிகள்")}</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Start Date", "தொடக்க தேதி")}
+              </label>
+              <Input
+                type="date"
+                value={dateRange.startDate}
+                onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("End Date", "முடிவு தேதி")}
+              </label>
+              <Input
+                type="date"
+                value={dateRange.endDate}
+                onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Place", "இடம்")}
+              </label>
+              <Select value={selectedPlace} onValueChange={setSelectedPlace}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
+                  {places.map((place) => (
+                    <SelectItem key={place.id} value={place.id.toString()}>
+                      {place.tamilName} ({place.englishName})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Customer", "வாடிக்கையாளர்")}
+              </label>
+              <Select value={selectedCustomerFilter} onValueChange={setSelectedCustomerFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.id} value={customer.id.toString()}>
+                      {customer.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {groupedSales.map((group) => (
