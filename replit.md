@@ -55,6 +55,7 @@ The application uses PostgreSQL with the following main entities:
 3. **Database Operations**: Drizzle ORM handles all database interactions with PostgreSQL
 4. **State Management**: TanStack Query manages API responses and caching on the frontend
 5. **Real-time Updates**: Manual refetching after mutations to keep data synchronized
+6. **POS Business Logic**: Sales are restricted to only products and parties with existing purchase records to maintain inventory control
 
 ## External Dependencies
 

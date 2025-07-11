@@ -8,7 +8,7 @@ import { Plus, Trash2, Save, Printer } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
-import type { Place, Customer, Party, Product, Sale } from "@shared/schema";
+import type { Place, Customer, Party, Product, Sale, Purchase } from "@shared/schema";
 
 interface BillItem {
   productId: number;
@@ -32,13 +32,33 @@ export function POSSection() {
     queryKey: ["/api/places"],
   });
 
-  const { data: parties = [] } = useQuery<Party[]>({
+  const { data: allParties = [] } = useQuery<Party[]>({
     queryKey: ["/api/parties"],
   });
 
-  const { data: products = [] } = useQuery<Product[]>({
+  const { data: allProducts = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
   });
+
+  const { data: purchases = [] } = useQuery<Purchase[]>({
+    queryKey: ["/api/purchases"],
+  });
+
+  // Filter parties and products based on purchase history
+  const availableParties = allParties.filter(party => 
+    purchases.some(purchase => purchase.partyId === party.id)
+  );
+
+  const availableProducts = selectedParty 
+    ? allProducts.filter(product => 
+        purchases.some(purchase => 
+          purchase.productId === product.id && 
+          purchase.partyId === selectedParty.id
+        )
+      )
+    : allProducts.filter(product => 
+        purchases.some(purchase => purchase.productId === product.id)
+      );
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers", selectedPlace?.id],
@@ -254,7 +274,7 @@ export function POSSection() {
       {/* Party Selection */}
       {currentStep === 3 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
-          {parties.map((party) => (
+          {availableParties.map((party) => (
             <button
               key={party.id}
               onClick={() => handlePartySelect(party)}
@@ -268,13 +288,18 @@ export function POSSection() {
               </div>
             </button>
           ))}
+          {availableParties.length === 0 && (
+            <div className="col-span-full text-center py-8 text-gray-500">
+              {t("No parties with purchased items", "வாங்கிய பொருட்கள் உள்ள கட்சிகள் இல்லை")}
+            </div>
+          )}
         </div>
       )}
 
       {/* Product Selection */}
       {currentStep === 4 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
-          {products.map((product) => (
+          {availableProducts.map((product) => (
             <button
               key={product.id}
               onClick={() => addProduct(product)}
@@ -291,6 +316,14 @@ export function POSSection() {
               </div>
             </button>
           ))}
+          {availableProducts.length === 0 && (
+            <div className="col-span-full text-center py-8 text-gray-500">
+              {selectedParty 
+                ? t("No products purchased from this party", "இந்த கட்சியிடமிருந்து வாங்கிய பொருட்கள் இல்லை")
+                : t("No purchased products available", "வாங்கிய பொருட்கள் இல்லை")
+              }
+            </div>
+          )}
         </div>
       )}
 
