@@ -253,11 +253,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/sales", async (req, res) => {
     try {
-      const sale = insertSaleSchema.parse(req.body);
+      // Generate bill number
+      const billNo = await storage.generateBillNo();
+      
+      // Parse and validate the sale data
+      const saleData = {
+        ...req.body,
+        billNo,
+        saleDate: new Date(req.body.saleDate),
+        customerId: parseInt(req.body.customerId),
+        partyId: parseInt(req.body.partyId),
+        productId: parseInt(req.body.productId),
+        quantity: req.body.quantity.toString(),
+        price: req.body.price.toString(),
+        total: req.body.total.toString(),
+      };
+      
+      const sale = insertSaleSchema.parse(saleData);
       const newSale = await storage.createSale(sale);
+      
       res.status(201).json(newSale);
     } catch (error) {
-      res.status(400).json({ message: "Invalid sale data" });
+      console.error("Sale creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid sale data", 
+        details: error instanceof Error ? error.message : "Unknown error" 
+      });
     }
   });
 

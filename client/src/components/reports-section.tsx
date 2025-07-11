@@ -52,6 +52,23 @@ export function ReportsSection() {
     queryKey: ["/api/parties"],
   });
 
+  const downloadCSV = (data: any[], filename: string, headers: string[]) => {
+    const csvContent = [
+      headers.join(','),
+      ...data.map(row => headers.map(header => `"${row[header] || ''}"`).join(','))
+    ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `${filename}_${new Date().toISOString().split('T')[0]}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const generateSalesReport = () => {
     try {
       // Filter sales by date range
@@ -70,12 +87,33 @@ export function ReportsSection() {
         return;
       }
 
+      // Prepare data for CSV
+      const csvData = filteredSales.map(sale => {
+        const customer = customers.find(c => c.id === sale.customerId);
+        const product = products.find(p => p.id === sale.productId);
+        const party = parties.find(p => p.id === sale.partyId);
+        
+        return {
+          'Bill No': sale.billNo,
+          'Date': new Date(sale.saleDate).toLocaleDateString(),
+          'Customer': customer?.name || '',
+          'Product Tamil': product?.tamilName || '',
+          'Product English': product?.englishName || '',
+          'Party': party?.name || '',
+          'Quantity': sale.quantity,
+          'Price': sale.price,
+          'Total': sale.total
+        };
+      });
+
+      const headers = ['Bill No', 'Date', 'Customer', 'Product Tamil', 'Product English', 'Party', 'Quantity', 'Price', 'Total'];
+      downloadCSV(csvData, 'sales_report', headers);
+
       // Calculate totals
       const totalSales = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0);
-      const totalQuantity = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.quantity || "0"), 0);
-
+      
       toast({
-        title: t("Sales Report Generated", "விற்பனை அறிக்கை உருவாக்கப்பட்டது"),
+        title: t("Sales Report Downloaded", "விற்பனை அறிக்கை பதிவிறக்கப்பட்டது"),
         description: t(`Total Sales: ₹${totalSales.toFixed(2)} (${filteredSales.length} transactions)`, 
                       `மொத்த விற்பனை: ₹${totalSales.toFixed(2)} (${filteredSales.length} பரிவர்த்தனைகள்)`),
       });
@@ -106,10 +144,29 @@ export function ReportsSection() {
         return;
       }
 
+      // Prepare data for CSV
+      const csvData = filteredPurchases.map(purchase => {
+        const product = products.find(p => p.id === purchase.productId);
+        const party = parties.find(p => p.id === purchase.partyId);
+        
+        return {
+          'Date': new Date(purchase.purchaseDate).toLocaleDateString(),
+          'Party': party?.name || '',
+          'Product Tamil': product?.tamilName || '',
+          'Product English': product?.englishName || '',
+          'Quantity': purchase.quantity,
+          'Price': purchase.price,
+          'Total': purchase.total
+        };
+      });
+
+      const headers = ['Date', 'Party', 'Product Tamil', 'Product English', 'Quantity', 'Price', 'Total'];
+      downloadCSV(csvData, 'purchase_report', headers);
+
       const totalPurchases = filteredPurchases.reduce((sum, purchase) => sum + parseFloat(purchase.total || "0"), 0);
 
       toast({
-        title: t("Purchase Report Generated", "கொள்முதல் அறிக்கை உருவாக்கப்பட்டது"),
+        title: t("Purchase Report Downloaded", "கொள்முதல் அறிக்கை பதிவிறக்கப்பட்டது"),
         description: t(`Total Purchases: ₹${totalPurchases.toFixed(2)} (${filteredPurchases.length} transactions)`, 
                       `மொத்த கொள்முதல்: ₹${totalPurchases.toFixed(2)} (${filteredPurchases.length} பரிவர்த்தனைகள்)`),
       });
@@ -129,11 +186,35 @@ export function ReportsSection() {
       return collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
     });
 
+    if (filteredCollections.length === 0) {
+      toast({
+        title: t("No Data", "தரவு இல்லை"),
+        description: t("No collections found for the selected date range", "தேர்ந்தெடுக்கப்பட்ட தேதி வரம்பில் வசூல் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Prepare data for CSV
+    const csvData = filteredCollections.map(collection => {
+      const customer = customers.find(c => c.id === collection.customerId);
+      
+      return {
+        'Date': new Date(collection.collectionDate).toLocaleDateString(),
+        'Customer': customer?.name || '',
+        'Amount': collection.amount,
+        'Notes': collection.notes || ''
+      };
+    });
+
+    const headers = ['Date', 'Customer', 'Amount', 'Notes'];
+    downloadCSV(csvData, 'collection_report', headers);
+
     const totalCollections = filteredCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
     const outstandingBalance = customers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || "0"), 0);
 
     toast({
-      title: t("Collection Report Generated", "வசூல் அறிக்கை உருவாக்கப்பட்டது"),
+      title: t("Collection Report Downloaded", "வசூல் அறிக்கை பதிவிறக்கப்பட்டது"),
       description: t(`Collections: ₹${totalCollections.toFixed(2)}, Outstanding: ₹${Math.abs(outstandingBalance).toFixed(2)}`, 
                    `வசூல்: ₹${totalCollections.toFixed(2)}, மீதம்: ₹${Math.abs(outstandingBalance).toFixed(2)}`),
     });
@@ -146,14 +227,28 @@ export function ReportsSection() {
       const totalValue = productSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       
       return {
-        product: product.tamilName,
-        quantity: totalQuantity,
-        value: totalValue
+        'Product Tamil': product.tamilName,
+        'Product English': product.englishName,
+        'Total Quantity': totalQuantity.toFixed(3),
+        'Total Value': totalValue.toFixed(2),
+        'Transactions': productSales.length
       };
-    }).filter(item => item.quantity > 0);
+    }).filter(item => parseFloat(item['Total Quantity']) > 0);
+
+    if (itemSales.length === 0) {
+      toast({
+        title: t("No Data", "தரவு இல்லை"),
+        description: t("No product sales found", "தயாரிப்பு விற்பனை இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const headers = ['Product Tamil', 'Product English', 'Total Quantity', 'Total Value', 'Transactions'];
+    downloadCSV(itemSales, 'itemwise_report', headers);
 
     toast({
-      title: t("Item-wise Report Generated", "பொருள் வாரியான அறிக்கை உருவாக்கப்பட்டது"),
+      title: t("Item-wise Report Downloaded", "பொருள் வாரியான அறிக்கை பதிவிறக்கப்பட்டது"),
       description: t(`${itemSales.length} products analyzed`, `${itemSales.length} தயாரிப்புகள் பகுப்பாய்வு செய்யப்பட்டன`),
     });
   };
@@ -167,15 +262,30 @@ export function ReportsSection() {
       const totalSales = partySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       
       return {
-        party: party.name,
-        purchases: totalPurchases,
-        sales: totalSales,
-        profit: totalSales - totalPurchases
+        'Party': party.name,
+        'Mobile': party.mobile,
+        'Total Purchases': totalPurchases.toFixed(2),
+        'Total Sales': totalSales.toFixed(2),
+        'Profit/Loss': (totalSales - totalPurchases).toFixed(2),
+        'Purchase Transactions': partyPurchases.length,
+        'Sales Transactions': partySales.length
       };
-    }).filter(item => item.purchases > 0 || item.sales > 0);
+    }).filter(item => parseFloat(item['Total Purchases']) > 0 || parseFloat(item['Total Sales']) > 0);
+
+    if (partyTransactions.length === 0) {
+      toast({
+        title: t("No Data", "தரவு இல்லை"),
+        description: t("No party transactions found", "கட்சி பரிவர்த்தனைகள் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const headers = ['Party', 'Mobile', 'Total Purchases', 'Total Sales', 'Profit/Loss', 'Purchase Transactions', 'Sales Transactions'];
+    downloadCSV(partyTransactions, 'partywise_report', headers);
 
     toast({
-      title: t("Party-wise Report Generated", "கட்சி வாரியான அறிக்கை உருவாக்கப்பட்டது"),
+      title: t("Party-wise Report Downloaded", "கட்சி வாரியான அறிக்கை பதிவிறக்கப்பட்டது"),
       description: t(`${partyTransactions.length} parties analyzed`, `${partyTransactions.length} கட்சிகள் பகுப்பாய்வு செய்யப்பட்டன`),
     });
   };
