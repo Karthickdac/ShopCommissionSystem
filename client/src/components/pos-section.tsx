@@ -42,6 +42,12 @@ export function POSSection() {
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers", selectedPlace?.id],
+    queryFn: async () => {
+      if (!selectedPlace) return [];
+      const response = await fetch(`/api/customers?placeId=${selectedPlace.id}`);
+      if (!response.ok) throw new Error('Failed to fetch customers');
+      return response.json();
+    },
     enabled: !!selectedPlace,
   });
 
