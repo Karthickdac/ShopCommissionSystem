@@ -50,103 +50,120 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@300;400;500;700&display=swap');
               
               body {
-                font-family: 'Noto Sans Tamil', monospace;
+                font-family: 'Noto Sans Tamil', Arial, sans-serif;
                 font-size: 12px;
-                line-height: 1.3;
+                line-height: 1.2;
                 margin: 0;
                 padding: 20px;
                 background: white;
               }
               
               .bill-container {
-                max-width: 300px;
+                max-width: 400px;
                 margin: 0 auto;
-                border: 1px solid #000;
-                padding: 15px;
+                border: 2px solid #000;
+                background: white;
               }
               
               .header {
                 text-align: center;
                 border-bottom: 1px solid #000;
-                padding-bottom: 8px;
-                margin-bottom: 8px;
+                padding: 10px;
+                background: white;
               }
               
               .company-name {
-                font-size: 18px;
+                font-size: 24px;
                 font-weight: bold;
-                margin-bottom: 4px;
+                margin-bottom: 2px;
+                letter-spacing: 2px;
               }
               
               .company-address {
-                font-size: 12px;
-                margin-bottom: 4px;
+                font-size: 14px;
+                margin-bottom: 0;
               }
               
               .bill-info {
                 display: flex;
                 justify-content: space-between;
-                margin-bottom: 8px;
-                font-size: 10px;
+                padding: 8px 10px;
+                border-bottom: 1px solid #000;
+                font-size: 12px;
               }
               
               .customer-info {
-                margin-bottom: 8px;
-                font-size: 10px;
+                padding: 8px 10px;
+                border-bottom: 1px solid #000;
+                font-size: 12px;
               }
               
               .items-table {
                 width: 100%;
                 border-collapse: collapse;
-                margin-bottom: 8px;
-                font-size: 10px;
-              }
-              
-              .items-table th,
-              .items-table td {
-                padding: 2px 4px;
-                text-align: left;
-                border-bottom: 1px solid #ddd;
+                font-size: 12px;
               }
               
               .items-table th {
+                padding: 8px 4px;
+                text-align: center;
                 border-bottom: 1px solid #000;
+                border-right: 1px solid #000;
+                font-weight: bold;
+                background: #f8f8f8;
+              }
+              
+              .items-table th:last-child {
+                border-right: none;
+              }
+              
+              .items-table td {
+                padding: 6px 4px;
+                border-right: 1px solid #000;
+                text-align: center;
+              }
+              
+              .items-table td:last-child {
+                border-right: none;
+              }
+              
+              .items-table td:first-child {
+                text-align: right;
                 font-weight: bold;
               }
               
-              .amount-col {
+              .items-table td:last-child {
                 text-align: right;
+                font-weight: bold;
               }
               
               .totals {
                 border-top: 1px dashed #000;
-                padding-top: 8px;
-                font-size: 11px;
+                padding: 10px;
+                font-size: 12px;
               }
               
               .total-row {
                 display: flex;
                 justify-content: space-between;
                 margin-bottom: 4px;
+                border-bottom: 1px solid #000;
+                padding-bottom: 4px;
               }
               
-              .grand-total {
+              .final-total {
+                display: flex;
+                justify-content: space-between;
                 font-weight: bold;
-                border-top: 1px solid #000;
-                padding-top: 4px;
-              }
-              
-              .footer {
-                text-align: center;
-                margin-top: 12px;
-                font-size: 10px;
-                border-top: 1px solid #000;
+                font-size: 14px;
+                margin-top: 8px;
                 padding-top: 8px;
+                border-top: 2px solid #000;
               }
               
               @media print {
-                body { margin: 0; padding: 0; }
-                .bill-container { border: none; max-width: none; }
+                body { margin: 0; padding: 5px; }
+                .bill-container { border: 2px solid #000; max-width: none; }
               }
             </style>
           </head>
@@ -180,89 +197,81 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
           </div>
         </div>
 
-        <div id="print-bill-content" className="bill-container">
+        <div id="print-bill-content" className="bill-container border-2 border-black bg-white">
           {/* Bill Header */}
-          <div className="header">
-            <div className="company-name">KMM</div>
-            <div className="company-address tamil-text">மீன் மார்க்கெட், தின்னக்களக்</div>
+          <div className="header text-center border-b border-black p-3">
+            <div className="company-name text-2xl font-bold tracking-wide">KMM</div>
+            <div className="company-address text-sm">மீன் மார்க்கெட், திண்டுக்கல்</div>
           </div>
 
           {/* Bill Info */}
-          <div className="bill-info">
+          <div className="bill-info flex justify-between p-2 border-b border-black text-xs">
             <div>எண் {generateBillNo()}</div>
             <div>தேதி {formatDate(new Date())}</div>
           </div>
 
           {/* Customer Info */}
-          <div className="customer-info">
-            <div>பெயர் {customer?.name || t("Cash Customer", "பணம் வாடிக்கையாளர்")}</div>
-            <div style={{ textAlign: 'center' }}>-</div>
+          <div className="customer-info p-2 border-b border-black text-xs">
+            <div>பெயர் {customer?.name || "நாளைக் மீன்"}</div>
+            <div className="text-center my-1">-</div>
           </div>
 
           {/* Items Table */}
-          <table className="items-table">
+          <table className="items-table w-full border-collapse text-xs">
             <thead>
               <tr>
-                <th>விலை</th>
-                <th>பொருள் விபரம்</th>
-                <th className="amount-col">அளவு</th>
-                <th className="amount-col">தொகை</th>
+                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">விலை</th>
+                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">பொருள் விபரம்</th>
+                <th className="p-2 text-center border-b border-r border-black font-bold bg-gray-50">அளவு</th>
+                <th className="p-2 text-center border-b border-black font-bold bg-gray-50">தொகை</th>
               </tr>
             </thead>
             <tbody>
               {billItems.map((item, index) => (
                 <tr key={index}>
-                  <td>{item.price.toFixed(2)}</td>
-                  <td>
-                    {item.product.tamilName}<br />
-                    <span style={{ fontSize: '8px' }}>{item.product.englishName}</span>
+                  <td className="p-1 text-right border-r border-black font-bold">{item.price.toFixed(2)}</td>
+                  <td className="p-1 text-left border-r border-black">
+                    <div>{item.product.tamilName}</div>
+                    <div className="text-xs text-gray-600">{item.product.englishName}</div>
                   </td>
-                  <td className="amount-col">{item.quantity.toFixed(2)}</td>
-                  <td className="amount-col">{item.total.toFixed(2)}</td>
+                  <td className="p-1 text-center border-r border-black">{item.quantity.toFixed(2)}</td>
+                  <td className="p-1 text-right border-black font-bold">{item.total.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
 
           {/* Totals */}
-          <div className="totals">
-            <div className="total-row">
+          <div className="totals border-t border-dashed border-black p-3 text-xs">
+            <div className="flex justify-between mb-2 border-b border-black pb-2">
               <span>பில் தொகை</span>
-              <span>{total.toFixed(2)}</span>
+              <span className="font-bold">{total.toFixed(2)}</span>
             </div>
             
             {customer && (
               <>
-                <div className="total-row" style={{ fontSize: '9px' }}>
-                  <span>{formatDate(new Date())} தேதி வரை உள्ळ முன் பাकை</span>
+                <div className="flex justify-between mb-2 text-xs">
+                  <span>{formatDate(new Date())} தேதி வரை உள்ள முன் பாக்கி</span>
                   <span>{parseFloat(customer.currentBalance || "0").toFixed(2)}</span>
                 </div>
                 
-                <div className="total-row grand-total">
-                  <span>மொत्तम्</span>
+                <div className="flex justify-between font-bold text-sm mt-3 pt-3 border-t-2 border-black">
+                  <span>மொத்தம்</span>
                   <span>{(total + parseFloat(customer.currentBalance || "0")).toFixed(2)}</span>
                 </div>
                 
-                <div style={{ marginTop: '8px', fontSize: '9px' }}>
-                  <div className="total-row">
-                    <span>{formatDate(new Date())} தेति वने वारू தোकै</span>
+                <div className="mt-4 text-xs border-t border-black pt-3">
+                  <div className="flex justify-between mb-2">
+                    <span>{formatDate(new Date())} தேதி வந்த வாரு தொகை</span>
                     <span></span>
                   </div>
-                  <div className="total-row" style={{ fontWeight: 'bold' }}>
-                    <span>{formatDate(new Date())} தेति वने वारू نीكை પत্रు</span>
+                  <div className="flex justify-between font-bold border-b-2 border-black pb-2">
+                    <span>{formatDate(new Date())} தேதி வந்த வாரு நீக்கி பத்ரு</span>
                     <span>{(total + parseFloat(customer.currentBalance || "0")).toFixed(2)}</span>
                   </div>
                 </div>
               </>
             )}
-          </div>
-
-          {/* Footer */}
-          <div className="footer">
-            <div>{t("Thank you for your business", "உங்கள் வியாபாரத்திற்கு நன்றி")}</div>
-            <div style={{ fontSize: '8px', marginTop: '4px' }}>
-              {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
-            </div>
           </div>
         </div>
       </DialogContent>
