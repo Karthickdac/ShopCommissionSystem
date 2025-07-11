@@ -255,7 +255,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       // Generate bill number before creating sale
       const billNo = await storage.generateBillNo();
-      console.log("Generated bill number:", billNo);
       
       if (!billNo) {
         throw new Error("Failed to generate bill number");
@@ -273,8 +272,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         saleDate: new Date(req.body.saleDate),
         paid: req.body.paid || false,
       };
-      
-      console.log("Sale data to validate:", saleData);
       
       const sale = insertSaleSchema.parse(saleData);
       const newSale = await storage.createSale(sale);

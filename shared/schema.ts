@@ -117,7 +117,6 @@ export const insertPurchaseSchema = createInsertSchema(purchases).omit({
 export const insertSaleSchema = createInsertSchema(sales).omit({
   id: true,
   createdAt: true,
-  billNo: true,
   isPrinted: true,
 });
 
