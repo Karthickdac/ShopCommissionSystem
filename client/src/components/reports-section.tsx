@@ -53,34 +53,74 @@ export function ReportsSection() {
   });
 
   const generateSalesReport = () => {
-    // Filter sales by date range
-    const filteredSales = sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
-      return saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
-    });
+    try {
+      // Filter sales by date range
+      const filteredSales = sales.filter(sale => {
+        if (!sale.saleDate) return false;
+        const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+        return saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
+      });
 
-    // Calculate totals
-    const totalSales = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
-    const totalQuantity = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.quantity), 0);
+      if (filteredSales.length === 0) {
+        toast({
+          title: t("No Data", "தரவு இல்லை"),
+          description: t("No sales found for the selected date range", "தேர்ந்தெடுக்கப்பட்ட தேதி வரம்பில் விற்பனை இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
 
-    toast({
-      title: t("Sales Report Generated", "விற்பனை அறிக்கை உருவாக்கப்பட்டது"),
-      description: t(`Total Sales: ₹${totalSales.toFixed(2)}`, `மொத்த விற்பனை: ₹${totalSales.toFixed(2)}`),
-    });
+      // Calculate totals
+      const totalSales = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0);
+      const totalQuantity = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.quantity || "0"), 0);
+
+      toast({
+        title: t("Sales Report Generated", "விற்பனை அறிக்கை உருவாக்கப்பட்டது"),
+        description: t(`Total Sales: ₹${totalSales.toFixed(2)} (${filteredSales.length} transactions)`, 
+                      `மொத்த விற்பனை: ₹${totalSales.toFixed(2)} (${filteredSales.length} பரிவர்த்தனைகள்)`),
+      });
+    } catch (error) {
+      console.error("Error generating sales report:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate sales report", "விற்பனை அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const generatePurchaseReport = () => {
-    const filteredPurchases = purchases.filter(purchase => {
-      const purchaseDate = new Date(purchase.purchaseDate).toISOString().split('T')[0];
-      return purchaseDate >= dateRange.startDate && purchaseDate <= dateRange.endDate;
-    });
+    try {
+      const filteredPurchases = purchases.filter(purchase => {
+        if (!purchase.purchaseDate) return false;
+        const purchaseDate = new Date(purchase.purchaseDate).toISOString().split('T')[0];
+        return purchaseDate >= dateRange.startDate && purchaseDate <= dateRange.endDate;
+      });
 
-    const totalPurchases = filteredPurchases.reduce((sum, purchase) => sum + parseFloat(purchase.total), 0);
+      if (filteredPurchases.length === 0) {
+        toast({
+          title: t("No Data", "தரவு இல்லை"),
+          description: t("No purchases found for the selected date range", "தேர்ந்தெடுக்கப்பட்ட தேதி வரம்பில் கொள்முதல் இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
 
-    toast({
-      title: t("Purchase Report Generated", "கொள்முதல் அறிக்கை உருவாக்கப்பட்டது"),
-      description: t(`Total Purchases: ₹${totalPurchases.toFixed(2)}`, `மொத்த கொள்முதல்: ₹${totalPurchases.toFixed(2)}`),
-    });
+      const totalPurchases = filteredPurchases.reduce((sum, purchase) => sum + parseFloat(purchase.total || "0"), 0);
+
+      toast({
+        title: t("Purchase Report Generated", "கொள்முதல் அறிக்கை உருவாக்கப்பட்டது"),
+        description: t(`Total Purchases: ₹${totalPurchases.toFixed(2)} (${filteredPurchases.length} transactions)`, 
+                      `மொத்த கொள்முதல்: ₹${totalPurchases.toFixed(2)} (${filteredPurchases.length} பரிவர்த்தனைகள்)`),
+      });
+    } catch (error) {
+      console.error("Error generating purchase report:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate purchase report", "கொள்முதல் அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const generateCollectionReport = () => {
@@ -332,7 +372,7 @@ export function ReportsSection() {
                 <CardContent className="p-4">
                   <div className="text-sm text-gray-600">{t("Total Sales", "மொத்த விற்பனை")}</div>
                   <div className="text-2xl font-bold text-blue-600">
-                    ₹{sales.reduce((sum, sale) => sum + parseFloat(sale.total), 0).toFixed(2)}
+                    ₹{sales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0).toFixed(2)}
                   </div>
                 </CardContent>
               </Card>
@@ -340,7 +380,7 @@ export function ReportsSection() {
                 <CardContent className="p-4">
                   <div className="text-sm text-gray-600">{t("Total Purchases", "மொத்த கொள்முதல்")}</div>
                   <div className="text-2xl font-bold text-green-600">
-                    ₹{purchases.reduce((sum, purchase) => sum + parseFloat(purchase.total), 0).toFixed(2)}
+                    ₹{purchases.reduce((sum, purchase) => sum + parseFloat(purchase.total || "0"), 0).toFixed(2)}
                   </div>
                 </CardContent>
               </Card>
@@ -348,7 +388,7 @@ export function ReportsSection() {
                 <CardContent className="p-4">
                   <div className="text-sm text-gray-600">{t("Collections", "வசூல்கள்")}</div>
                   <div className="text-2xl font-bold text-orange-600">
-                    ₹{collections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0).toFixed(2)}
+                    ₹{collections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0).toFixed(2)}
                   </div>
                 </CardContent>
               </Card>
