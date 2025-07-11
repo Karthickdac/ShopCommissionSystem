@@ -3,7 +3,7 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Printer, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import type { Customer, Product, Collection } from "@shared/schema";
+import type { Customer, Product, Collection, Sale } from "@shared/schema";
 
 interface BillItem {
   productId: number;
@@ -28,6 +28,10 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
     queryKey: ["/api/collections"],
   });
 
+  const { data: sales = [] } = useQuery<Sale[]>({
+    queryKey: ["/api/sales"],
+  });
+
   const getCurrentDayCollection = () => {
     if (!customer || !collections || collections.length === 0) return 0;
     
@@ -38,8 +42,31 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
     });
     
     const totalCollection = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
-    console.log('Today collections for customer', customer.id, ':', todayCollections, 'Total:', totalCollection);
     return totalCollection;
+  };
+
+  const getPreviousBalance = () => {
+    if (!customer) return 0;
+    
+    const today = new Date().toISOString().split('T')[0];
+    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
+    
+    // Get all sales up to yesterday
+    const previousSales = sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      return saleDate < today && sale.customerId === customer.id;
+    });
+    
+    // Get all collections up to yesterday
+    const previousCollections = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collectionDate < today && collection.customerId === customer.id;
+    });
+    
+    const totalPreviousSales = previousSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+    const totalPreviousCollections = previousCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
+    
+    return totalPreviousSales - totalPreviousCollections;
   };
 
   const generateBillNo = () => {
@@ -279,13 +306,13 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
             </div>
             
             <div className="flex justify-between mb-1 text-xs">
-              <span>{formatDate(new Date())} தேதி வரை உள்ள முன் பாக்கி</span>
-              <span>{customer ? parseFloat(customer.currentBalance || "0").toFixed(2) : "0.00"}</span>
+              <span>{formatDate(new Date(Date.now() - 86400000))} தேதி வரை உள்ள முன் பாக்கி</span>
+              <span>{getPreviousBalance().toFixed(2)}</span>
             </div>
             
             <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
               <span>மொத்தம்</span>
-              <span>{(total + parseFloat(customer?.currentBalance || "0")).toFixed(2)}</span>
+              <span>{(total + getPreviousBalance()).toFixed(2)}</span>
             </div>
             
             <div className="mt-2 text-xs border-t border-black pt-2">
@@ -295,7 +322,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
                 <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பாக்கி</span>
-                <span>{((total + parseFloat(customer?.currentBalance || "0")) - getCurrentDayCollection()).toFixed(2)}</span>
+                <span>{((total + getPreviousBalance()) - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
           </div>
