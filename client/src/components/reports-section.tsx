@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
   BarChart3, 
@@ -35,6 +36,9 @@ export function ReportsSection() {
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewColumns, setPreviewColumns] = useState<any[]>([]);
   const [showPreview, setShowPreview] = useState(false);
+  const [selectedCustomer, setSelectedCustomer] = useState<string>("all");
+  const [selectedParty, setSelectedParty] = useState<string>("all");
+  const [selectedProduct, setSelectedProduct] = useState<string>("all");
 
   const { data: sales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
@@ -133,6 +137,96 @@ export function ReportsSection() {
     
     // Save the PDF
     doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
+  };
+
+  const handlePreview = (reportType: string) => {
+    try {
+      if (reportType.includes("Sales")) {
+        const filteredSales = getFilteredSales();
+        const data = filteredSales.map(sale => {
+          const customer = customers.find(c => c.id === sale.customerId);
+          const product = products.find(p => p.id === sale.productId);
+          const party = parties.find(p => p.id === sale.partyId);
+          
+          return {
+            billNo: sale.billNo,
+            saleDate: sale.saleDate,
+            customer: customer?.name || '',
+            productTamil: product?.tamilName || '',
+            productEnglish: product?.englishName || '',
+            party: party?.name || '',
+            quantity: parseFloat(sale.quantity),
+            price: parseFloat(sale.price),
+            total: parseFloat(sale.total)
+          };
+        });
+        
+        setPreviewData(data);
+        setPreviewTitle(t('Sales Report', 'விற்பனை அறிக்கை'));
+        setPreviewColumns([
+          { key: 'billNo', label: 'Bill No', labelTamil: 'பில் எண்' },
+          { key: 'saleDate', label: 'Date', labelTamil: 'தேதி' },
+          { key: 'customer', label: 'Customer', labelTamil: 'வாடிக்கையாளர்' },
+          { key: 'productTamil', label: 'Product Tamil', labelTamil: 'தயாரிப்பு தமிழ்' },
+          { key: 'productEnglish', label: 'Product English', labelTamil: 'தயாரிப்பு ஆங்கிலம்' },
+          { key: 'party', label: 'Party', labelTamil: 'கட்சி' },
+          { key: 'quantity', label: 'Quantity', labelTamil: 'அளவு' },
+          { key: 'price', label: 'Price', labelTamil: 'விலை' },
+          { key: 'total', label: 'Total', labelTamil: 'மொத்தம்' }
+        ]);
+      } else if (reportType.includes("Collection")) {
+        const filteredCollections = getFilteredCollections();
+        const data = filteredCollections.map(collection => {
+          const customer = customers.find(c => c.id === collection.customerId);
+          
+          return {
+            collectionDate: collection.collectionDate,
+            customer: customer?.name || '',
+            amount: parseFloat(collection.amount),
+            notes: collection.notes || ''
+          };
+        });
+        
+        setPreviewData(data);
+        setPreviewTitle(t('Collection Report', 'வசூல் அறிக்கை'));
+        setPreviewColumns([
+          { key: 'collectionDate', label: 'Date', labelTamil: 'தேதி' },
+          { key: 'customer', label: 'Customer', labelTamil: 'வாடிக்கையாளர்' },
+          { key: 'amount', label: 'Amount', labelTamil: 'தொகை' },
+          { key: 'notes', label: 'Notes', labelTamil: 'குறிப்புகள்' }
+        ]);
+      }
+      
+      setShowPreview(true);
+    } catch (error) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate preview", "முன்னோட்டம் உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const getFilteredSales = () => {
+    return sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
+      const customerMatch = selectedCustomer === "all" || sale.customerId.toString() === selectedCustomer;
+      const partyMatch = selectedParty === "all" || sale.partyId.toString() === selectedParty;
+      const productMatch = selectedProduct === "all" || sale.productId.toString() === selectedProduct;
+      
+      return dateInRange && customerMatch && partyMatch && productMatch;
+    });
+  };
+
+  const getFilteredCollections = () => {
+    return collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      const dateInRange = collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
+      const customerMatch = selectedCustomer === "all" || collection.customerId.toString() === selectedCustomer;
+      
+      return dateInRange && customerMatch;
+    });
   };
 
   const generateSalesReport = () => {
@@ -474,7 +568,7 @@ export function ReportsSection() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 {t("Start Date", "தொடக்க தேதி")}
@@ -496,9 +590,63 @@ export function ReportsSection() {
               />
             </div>
             <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Customer", "வாடிக்கையாளர்")}
+              </label>
+              <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.id} value={customer.id.toString()}>
+                      {customer.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Party", "கட்சி")}
+              </label>
+              <Select value={selectedParty} onValueChange={setSelectedParty}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Parties", "அனைத்து கட்சிகள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Parties", "அனைத்து கட்சிகள்")}</SelectItem>
+                  {parties.map((party) => (
+                    <SelectItem key={party.id} value={party.id.toString()}>
+                      {party.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Product", "தயாரிப்பு")}
+              </label>
+              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Products", "அனைத்து தயாரிப்புகள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Products", "அனைத்து தயாரிப்புகள்")}</SelectItem>
+                  {products.map((product) => (
+                    <SelectItem key={product.id} value={product.id.toString()}>
+                      {product.tamilName} ({product.englishName})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-end">
               <Button variant="outline" className="w-full">
                 <Calendar className="h-4 w-4 mr-2" />
-                {t("Apply Filter", "வடிகட்டி பயன்படுத்து")}
+                {t("Apply Filters", "வடிகட்டிகளை பயன்படுத்து")}
               </Button>
             </div>
           </div>
@@ -519,13 +667,22 @@ export function ReportsSection() {
                 <p className="text-sm mb-4 opacity-80">
                   {report.description}
                 </p>
-                <Button 
-                  onClick={report.action}
-                  className={`w-full text-white ${getButtonColorClasses(report.color)}`}
-                >
-                  <Download className="h-4 w-4 mr-2" />
-                  {t("Generate Report", "அறிக்கை உருவாக்கு")}
-                </Button>
+                <div className="flex space-x-2">
+                  <Button 
+                    onClick={report.action}
+                    className={`flex-1 text-white ${getButtonColorClasses(report.color)}`}
+                  >
+                    <Download className="h-4 w-4 mr-2" />
+                    {t("Generate", "உருவாக்கு")}
+                  </Button>
+                  <Button 
+                    onClick={() => handlePreview(report.title)}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <Eye className="h-4 w-4" />
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           );
