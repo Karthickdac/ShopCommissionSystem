@@ -1,5 +1,11 @@
 import session from "express-session";
 import createMemoryStore from "memorystore";
+import connectPg from "connect-pg-simple";
+import { db, pool } from "./db";
+import { eq } from "drizzle-orm";
+import { 
+  users, places, parties, customers, products, purchases, sales, collections
+} from "@shared/schema";
 import {
   User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
@@ -8,6 +14,7 @@ import {
 } from "@shared/schema";
 
 const MemoryStore = createMemoryStore(session);
+const PostgresSessionStore = connectPg(session);
 
 export interface IStorage {
   // User methods
@@ -356,4 +363,297 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Database Storage Implementation
+export class DatabaseStorage implements IStorage {
+  public sessionStore: session.SessionStore;
+
+  constructor() {
+    this.sessionStore = new PostgresSessionStore({ 
+      pool, 
+      createTableIfMissing: true 
+    });
+  }
+
+  // User methods
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values({
+        ...insertUser,
+        role: insertUser.role || "cashier"
+      })
+      .returning();
+    return user;
+  }
+
+  // Place methods
+  async getAllPlaces(): Promise<Place[]> {
+    return await db.select().from(places);
+  }
+
+  async getPlace(id: number): Promise<Place | undefined> {
+    const [place] = await db.select().from(places).where(eq(places.id, id));
+    return place || undefined;
+  }
+
+  async createPlace(insertPlace: InsertPlace): Promise<Place> {
+    const [place] = await db
+      .insert(places)
+      .values({
+        ...insertPlace,
+        address: insertPlace.address || null,
+        mobile: insertPlace.mobile || null
+      })
+      .returning();
+    return place;
+  }
+
+  async updatePlace(id: number, updates: Partial<InsertPlace>): Promise<Place | undefined> {
+    const [updated] = await db
+      .update(places)
+      .set(updates)
+      .where(eq(places.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deletePlace(id: number): Promise<boolean> {
+    const result = await db.delete(places).where(eq(places.id, id));
+    return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  // Party methods
+  async getAllParties(): Promise<Party[]> {
+    return await db.select().from(parties);
+  }
+
+  async getParty(id: number): Promise<Party | undefined> {
+    const [party] = await db.select().from(parties).where(eq(parties.id, id));
+    return party || undefined;
+  }
+
+  async createParty(insertParty: InsertParty): Promise<Party> {
+    const [party] = await db
+      .insert(parties)
+      .values({
+        ...insertParty,
+        address: insertParty.address || null,
+        mobile: insertParty.mobile || null
+      })
+      .returning();
+    return party;
+  }
+
+  async updateParty(id: number, updates: Partial<InsertParty>): Promise<Party | undefined> {
+    const [updated] = await db
+      .update(parties)
+      .set(updates)
+      .where(eq(parties.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteParty(id: number): Promise<boolean> {
+    const result = await db.delete(parties).where(eq(parties.id, id));
+    return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  // Customer methods
+  async getAllCustomers(): Promise<Customer[]> {
+    return await db.select().from(customers);
+  }
+
+  async getCustomer(id: number): Promise<Customer | undefined> {
+    const [customer] = await db.select().from(customers).where(eq(customers.id, id));
+    return customer || undefined;
+  }
+
+  async getCustomersByPlace(placeId: number): Promise<Customer[]> {
+    return await db.select().from(customers).where(eq(customers.placeId, placeId));
+  }
+
+  async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
+    const [customer] = await db
+      .insert(customers)
+      .values({
+        ...insertCustomer,
+        address: insertCustomer.address || null,
+        mobile: insertCustomer.mobile || null,
+        placeId: insertCustomer.placeId || null,
+        aadhaar: insertCustomer.aadhaar || null,
+        referredBy: insertCustomer.referredBy || null,
+        openingBalance: insertCustomer.openingBalance || null,
+        currentBalance: insertCustomer.currentBalance || null,
+        creditLimit: insertCustomer.creditLimit || null
+      })
+      .returning();
+    return customer;
+  }
+
+  async updateCustomer(id: number, updates: Partial<InsertCustomer>): Promise<Customer | undefined> {
+    const [updated] = await db
+      .update(customers)
+      .set(updates)
+      .where(eq(customers.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteCustomer(id: number): Promise<boolean> {
+    const result = await db.delete(customers).where(eq(customers.id, id));
+    return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  async updateCustomerBalance(id: number, amount: number): Promise<Customer | undefined> {
+    const customer = await this.getCustomer(id);
+    if (!customer) return undefined;
+    
+    const currentBalance = parseFloat(customer.currentBalance || "0");
+    const newBalance = (currentBalance + amount).toString();
+    
+    return await this.updateCustomer(id, { currentBalance: newBalance });
+  }
+
+  // Product methods
+  async getAllProducts(): Promise<Product[]> {
+    return await db.select().from(products);
+  }
+
+  async getProduct(id: number): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product || undefined;
+  }
+
+  async createProduct(insertProduct: InsertProduct): Promise<Product> {
+    const [product] = await db
+      .insert(products)
+      .values({
+        ...insertProduct,
+        unit: insertProduct.unit || "kg"
+      })
+      .returning();
+    return product;
+  }
+
+  async updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product | undefined> {
+    const [updated] = await db
+      .update(products)
+      .set(updates)
+      .where(eq(products.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deleteProduct(id: number): Promise<boolean> {
+    const result = await db.delete(products).where(eq(products.id, id));
+    return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  // Purchase methods
+  async getAllPurchases(): Promise<Purchase[]> {
+    return await db.select().from(purchases);
+  }
+
+  async getPurchase(id: number): Promise<Purchase | undefined> {
+    const [purchase] = await db.select().from(purchases).where(eq(purchases.id, id));
+    return purchase || undefined;
+  }
+
+  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
+    const [purchase] = await db
+      .insert(purchases)
+      .values(insertPurchase)
+      .returning();
+    return purchase;
+  }
+
+  async getPurchasesByParty(partyId: number): Promise<Purchase[]> {
+    return await db.select().from(purchases).where(eq(purchases.partyId, partyId));
+  }
+
+  async getPurchasesByProduct(productId: number): Promise<Purchase[]> {
+    return await db.select().from(purchases).where(eq(purchases.productId, productId));
+  }
+
+  // Sale methods
+  async getAllSales(): Promise<Sale[]> {
+    return await db.select().from(sales);
+  }
+
+  async getSale(id: number): Promise<Sale | undefined> {
+    const [sale] = await db.select().from(sales).where(eq(sales.id, id));
+    return sale || undefined;
+  }
+
+  async createSale(insertSale: InsertSale): Promise<Sale> {
+    const [sale] = await db
+      .insert(sales)
+      .values(insertSale)
+      .returning();
+    
+    // Update customer balance
+    const amount = parseFloat(sale.total);
+    await this.updateCustomerBalance(sale.customerId, amount);
+    
+    return sale;
+  }
+
+  async getSalesByCustomer(customerId: number): Promise<Sale[]> {
+    return await db.select().from(sales).where(eq(sales.customerId, customerId));
+  }
+
+  async getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]> {
+    return await db.select().from(sales); // Add date filtering logic if needed
+  }
+
+  async generateBillNo(): Promise<string> {
+    const allSales = await this.getAllSales();
+    return `BILL-${(allSales.length + 1).toString().padStart(6, '0')}`;
+  }
+
+  // Collection methods
+  async getAllCollections(): Promise<Collection[]> {
+    return await db.select().from(collections);
+  }
+
+  async getCollection(id: number): Promise<Collection | undefined> {
+    const [collection] = await db.select().from(collections).where(eq(collections.id, id));
+    return collection || undefined;
+  }
+
+  async createCollection(insertCollection: InsertCollection): Promise<Collection> {
+    const [collection] = await db
+      .insert(collections)
+      .values({
+        ...insertCollection,
+        notes: insertCollection.notes || null
+      })
+      .returning();
+    
+    // Update customer balance
+    const amount = -parseFloat(collection.amount);
+    await this.updateCustomerBalance(collection.customerId, amount);
+    
+    return collection;
+  }
+
+  async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {
+    return await db.select().from(collections).where(eq(collections.customerId, customerId));
+  }
+
+  async getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]> {
+    return await db.select().from(collections); // Add date filtering logic if needed
+  }
+}
+
+export const storage = new DatabaseStorage();
