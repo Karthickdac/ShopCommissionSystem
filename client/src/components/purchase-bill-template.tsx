@@ -41,9 +41,9 @@ export function PurchaseBillTemplate({
   // Debug: Check what commission value we received
   console.log("Commission value received:", commissionValue, "Total amount:", totalAmount);
   
-  // If commission value is greater than 100, it's likely a calculated amount, so treat it as such
-  // If it's less than or equal to 100, treat it as a percentage
-  const commission = commissionValue > 100 ? commissionValue : totalAmount * (commissionValue / 100);
+  // The commission value should always be a percentage (like 10.0), so calculate it properly
+  const commission = totalAmount * (commissionValue / 100);
+  console.log("Calculated commission:", commission, "from percentage:", commissionValue);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
