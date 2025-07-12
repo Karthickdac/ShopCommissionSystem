@@ -31,12 +31,15 @@ export function PurchaseBillTemplate({
   
   // Extract business charges from first purchase (they're the same for all items)
   const firstPurchase = purchases[0];
-  const commission = parseFloat(firstPurchase?.commission || "0");
+  const commissionPercent = parseFloat(firstPurchase?.commission || "0");
   const marketFee = parseFloat(firstPurchase?.marketFee || "0");
   const transport = parseFloat(firstPurchase?.transport || "0");
   const iceCharges = parseFloat(firstPurchase?.iceCharges || "0");
   const boxCharges = parseFloat(firstPurchase?.boxCharges || "0");
   const otherCharges = parseFloat(firstPurchase?.otherCharges || "0");
+  
+  // Calculate commission as percentage of total amount
+  const commission = totalAmount * (commissionPercent / 100);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
