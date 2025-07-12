@@ -122,14 +122,14 @@ export function POSSection() {
     const existingItem = billItems.find(item => item.productId === product.id);
     
     if (existingItem) {
-      updateQuantity(product.id, existingItem.quantity + 0.1);
+      updateQuantity(product.id, existingItem.quantity + 1);
     } else {
       const newItem: BillItem = {
         productId: product.id,
         product,
-        quantity: 0.1,
+        quantity: 1,
         price: parseFloat(product.price),
-        total: 0.1 * parseFloat(product.price),
+        total: parseFloat(product.price),
       };
       setBillItems([...billItems, newItem]);
     }
@@ -403,7 +403,7 @@ export function POSSection() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => updateQuantity(item.productId, Math.max(0.01, item.quantity - 0.1))}
+                        onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
                         className="h-8 w-8 p-0"
                       >
                         -
@@ -412,7 +412,7 @@ export function POSSection() {
                         type="number"
                         value={item.quantity}
                         onChange={(e) =>
-                          updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 0.01))
+                          updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 1))
                         }
                         className="w-16 h-8 text-sm text-center border-0"
                         min="0.01"
@@ -421,7 +421,7 @@ export function POSSection() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => updateQuantity(item.productId, item.quantity + 0.1)}
+                        onClick={() => updateQuantity(item.productId, item.quantity + 1)}
                         className="h-8 w-8 p-0"
                       >
                         +
