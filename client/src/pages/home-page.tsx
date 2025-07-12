@@ -24,7 +24,9 @@ import {
   FileImage,
   ChevronDown,
   ChevronRight,
-  Settings
+  Settings,
+  Menu,
+  X
 } from "lucide-react";
 import { Link } from "wouter";
 
@@ -42,6 +44,7 @@ export default function HomePage() {
   const { t, language } = useLanguage();
   const [activeSection, setActiveSection] = useState<Section>("pos");
   const [openMenus, setOpenMenus] = useState<string[]>(["sales"]); // Default open the sales menu
+  const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const menuStructure: MenuItem[] = [
     {
@@ -164,16 +167,36 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
+      {/* Sidebar Backdrop for mobile */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-20"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      
       {/* Sidebar */}
-      <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col">
+      <aside className={`${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      } fixed lg:relative lg:translate-x-0 w-64 bg-white shadow-lg border-r no-print flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>
         {/* Header */}
-        <div className="p-4 border-b">
-          <div className="text-xl font-bold text-blue-600">
-            {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+        <div className="p-4 border-b flex items-center justify-between">
+          <div>
+            <div className="text-xl font-bold text-blue-600">
+              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+            </div>
+            <div className="text-sm text-gray-600 mt-1">
+              {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
+            </div>
           </div>
-          <div className="text-sm text-gray-600 mt-1">
-            {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
-          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </Button>
         </div>
 
         {/* Navigation Menu */}
@@ -215,14 +238,32 @@ export default function HomePage() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 overflow-auto">
+      <main className={`flex-1 overflow-auto transition-all duration-300 ${!sidebarOpen ? 'lg:ml-0' : ''}`}>
         {/* Top Bar */}
         <header className="bg-white shadow-sm border-b px-6 py-4 no-print">
           <div className="flex items-center justify-between">
-            <h1 className="text-2xl font-bold text-gray-900">
-              {menuStructure.flatMap(menu => menu.children || [menu])
-                .find(item => item.key === activeSection)?.label || t("Dashboard", "டாஷ்போர்டு")}
-            </h1>
+            <div className="flex items-center space-x-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+                className="lg:hidden"
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSidebarOpen(!sidebarOpen)}
+                className="hidden lg:flex"
+              >
+                <Menu className="h-5 w-5" />
+              </Button>
+              <h1 className="text-2xl font-bold text-gray-900">
+                {menuStructure.flatMap(menu => menu.children || [menu])
+                  .find(item => item.key === activeSection)?.label || t("Dashboard", "டாஷ்போர்டு")}
+              </h1>
+            </div>
             <div className="flex items-center space-x-4">
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "tamil" ? "ta-IN" : "en-US")}
