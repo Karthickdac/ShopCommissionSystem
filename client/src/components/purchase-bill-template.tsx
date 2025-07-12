@@ -199,7 +199,7 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Bill Balance Amount</span>
-                  <span className="font-bold">{(totalAmount + commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
+                  <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Total Amount</span>
@@ -211,7 +211,7 @@ export function PurchaseBillTemplate({
                 </div>
                 <div>
                   <span className="font-bold mr-4">Balance Amount</span>
-                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                  <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
                 </div>
               </div>
             </div>
