@@ -242,7 +242,7 @@ export default function SupplierBillPage() {
         price: item.editedPrice,
         total: item.total.toFixed(2),
         commissionPercent: charges.commissionPercent,
-        commission: charges.commissionPercent,
+        commission: safeCommissionPercent,
         marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
         transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
         iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
@@ -271,8 +271,14 @@ export default function SupplierBillPage() {
     if (!selectedParty) return;
 
     console.log("Debug - charges object:", charges);
-    console.log("Debug - commissionPercent:", charges.commissionPercent);
+    console.log("Debug - commissionPercent TYPE:", typeof charges.commissionPercent, "VALUE:", charges.commissionPercent);
     console.log("Debug - calculated commission:", charges.commission);
+    
+    // Force ensure commissionPercent is always the percentage string
+    const safeCommissionPercent = typeof charges.commissionPercent === 'string' && parseFloat(charges.commissionPercent) <= 100 
+      ? charges.commissionPercent 
+      : "10.0";
+    console.log("Debug - safeCommissionPercent:", safeCommissionPercent);
     
     const mockPurchases = billItems.map((item, index) => ({
       id: index + 1,
@@ -282,7 +288,7 @@ export default function SupplierBillPage() {
       quantity: item.editedQuantity,
       price: item.editedPrice,
       total: item.total.toFixed(2),
-      commission: charges.commissionPercent,
+      commission: safeCommissionPercent,
       marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
       transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
       iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
