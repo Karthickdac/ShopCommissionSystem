@@ -344,7 +344,7 @@ export function POSSection() {
 
       {/* Product Selection */}
       {currentStep === 4 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-6">
           {availableProducts.map((product, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
@@ -359,21 +359,24 @@ export function POSSection() {
             const colorClass = colorClasses[index % colorClasses.length];
             
             return (
-              <button
-                key={product.id}
-                onClick={() => addProduct(product)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[140px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
-              >
-                <div className="text-xl font-bold text-white mb-2">
-                  {t(product.englishName, product.tamilName)}
-                </div>
-                <div className="text-sm text-white/80 mb-3">
-                  {t("Fish", "மீன்")}
-                </div>
-                <div className="text-lg text-white font-bold bg-white/20 rounded-lg px-3 py-1">
-                  ₹{product.price}/{product.unit}
-                </div>
-              </button>
+              <div key={product.id} className="flex">
+                <button
+                  onClick={() => addProduct(product)}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-32 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
+                >
+                  <div className="text-center">
+                    <div className="text-sm font-bold text-white mb-1 leading-tight line-clamp-2">
+                      {t(product.englishName, product.tamilName)}
+                    </div>
+                    <div className="text-xs text-white/70 mb-2">
+                      {t("Fish", "மீன்")}
+                    </div>
+                  </div>
+                  <div className="text-sm text-white font-bold bg-white/20 rounded-md px-2 py-1 mx-auto">
+                    ₹{product.price}/{product.unit}
+                  </div>
+                </button>
+              </div>
             );
           })}
           {availableProducts.length === 0 && (
