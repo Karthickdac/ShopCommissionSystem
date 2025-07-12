@@ -4,10 +4,10 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql } from "drizzle-orm";
 import { 
-  users, places, parties, customers, products, purchases, sales, collections
+  shops, users, places, parties, customers, products, purchases, sales, collections
 } from "@shared/schema";
 import {
-  User, InsertUser, Place, InsertPlace, Party, InsertParty,
+  Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
   Collection, InsertCollection
@@ -17,27 +17,35 @@ const MemoryStore = createMemoryStore(session);
 const PostgresSessionStore = connectPg(session);
 
 export interface IStorage {
+  // Shop methods
+  getAllShops(): Promise<Shop[]>;
+  getShop(id: number): Promise<Shop | undefined>;
+  createShop(shop: InsertShop): Promise<Shop>;
+  updateShop(id: number, shop: Partial<InsertShop>): Promise<Shop | undefined>;
+  getUserShop(userId: number): Promise<Shop | undefined>;
+  
   // User methods
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  getUsersByShop(shopId: number): Promise<User[]>;
   
   // Place methods
-  getAllPlaces(): Promise<Place[]>;
+  getAllPlaces(shopId?: number): Promise<Place[]>;
   getPlace(id: number): Promise<Place | undefined>;
   createPlace(place: InsertPlace): Promise<Place>;
   updatePlace(id: number, place: Partial<InsertPlace>): Promise<Place | undefined>;
   deletePlace(id: number): Promise<boolean>;
   
   // Party methods
-  getAllParties(): Promise<Party[]>;
+  getAllParties(shopId?: number): Promise<Party[]>;
   getParty(id: number): Promise<Party | undefined>;
   createParty(party: InsertParty): Promise<Party>;
   updateParty(id: number, party: Partial<InsertParty>): Promise<Party | undefined>;
   deleteParty(id: number): Promise<boolean>;
   
   // Customer methods
-  getAllCustomers(): Promise<Customer[]>;
+  getAllCustomers(shopId?: number): Promise<Customer[]>;
   getCustomer(id: number): Promise<Customer | undefined>;
   getCustomersByPlace(placeId: number): Promise<Customer[]>;
   createCustomer(customer: InsertCustomer): Promise<Customer>;
@@ -46,7 +54,7 @@ export interface IStorage {
   updateCustomerBalance(id: number, amount: number): Promise<Customer | undefined>;
   
   // Product methods
-  getAllProducts(): Promise<Product[]>;
+  getAllProducts(shopId?: number): Promise<Product[]>;
   getProduct(id: number): Promise<Product | undefined>;
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
@@ -374,10 +382,59 @@ export class DatabaseStorage implements IStorage {
     });
   }
 
+  // Shop methods
+  async getAllShops(): Promise<Shop[]> {
+    return await db.select().from(shops);
+  }
+
+  async getShop(id: number): Promise<Shop | undefined> {
+    const [shop] = await db.select().from(shops).where(eq(shops.id, id));
+    return shop || undefined;
+  }
+
+  async createShop(insertShop: InsertShop): Promise<Shop> {
+    const [shop] = await db
+      .insert(shops)
+      .values(insertShop)
+      .returning();
+    return shop;
+  }
+
+  async updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop | undefined> {
+    const [shop] = await db
+      .update(shops)
+      .set(updates)
+      .where(eq(shops.id, id))
+      .returning();
+    return shop || undefined;
+  }
+
+  async getUserShop(userId: number): Promise<Shop | undefined> {
+    const [result] = await db
+      .select({
+        id: shops.id,
+        name: shops.name,
+        tamilName: shops.tamilName,
+        address: shops.address,
+        phone: shops.phone,
+        gstNumber: shops.gstNumber,
+        isActive: shops.isActive,
+        createdAt: shops.createdAt,
+      })
+      .from(users)
+      .innerJoin(shops, eq(users.shopId, shops.id))
+      .where(eq(users.id, userId));
+    return result || undefined;
+  }
+
   // User methods
   async getUser(id: number): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user || undefined;
+  }
+
+  async getUsersByShop(shopId: number): Promise<User[]> {
+    return await db.select().from(users).where(eq(users.shopId, shopId));
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
@@ -397,7 +454,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Place methods
-  async getAllPlaces(): Promise<Place[]> {
+  async getAllPlaces(shopId?: number): Promise<Place[]> {
+    if (shopId) {
+      return await db.select().from(places).where(eq(places.shopId, shopId));
+    }
     return await db.select().from(places);
   }
 
@@ -433,7 +493,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Party methods
-  async getAllParties(): Promise<Party[]> {
+  async getAllParties(shopId?: number): Promise<Party[]> {
+    if (shopId) {
+      return await db.select().from(parties).where(eq(parties.shopId, shopId));
+    }
     return await db.select().from(parties);
   }
 
@@ -469,7 +532,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Customer methods
-  async getAllCustomers(): Promise<Customer[]> {
+  async getAllCustomers(shopId?: number): Promise<Customer[]> {
+    if (shopId) {
+      return await db.select().from(customers).where(eq(customers.shopId, shopId));
+    }
     return await db.select().from(customers);
   }
 
@@ -525,7 +591,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Product methods
-  async getAllProducts(): Promise<Product[]> {
+  async getAllProducts(shopId?: number): Promise<Product[]> {
+    if (shopId) {
+      return await db.select().from(products).where(eq(products.shopId, shopId));
+    }
     return await db.select().from(products);
   }
 

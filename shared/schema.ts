@@ -2,16 +2,30 @@ import { pgTable, text, serial, integer, boolean, timestamp, numeric } from "dri
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const shops = pgTable("shops", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  tamilName: text("tamil_name").notNull(),
+  address: text("address").notNull(),
+  phone: text("phone"),
+  gstNumber: text("gst_number"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
-  role: text("role").notNull().default("cashier"), // admin, cashier, accountant, salesman
+  shopId: integer("shop_id").references(() => shops.id),
+  role: text("role", { enum: ["admin", "manager", "cashier", "salesman"] }).notNull().default("cashier"),
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
@@ -19,6 +33,7 @@ export const places = pgTable("places", {
 
 export const parties = pgTable("parties", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   name: text("name").notNull(),
   mobile: text("mobile"),
   address: text("address"),
@@ -28,6 +43,7 @@ export const parties = pgTable("parties", {
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   placeId: integer("place_id").references(() => places.id),
   aadhaar: text("aadhaar"),
   mobile: text("mobile"),
@@ -41,6 +57,7 @@ export const customers = pgTable("customers", {
 
 export const products = pgTable("products", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
@@ -50,6 +67,7 @@ export const products = pgTable("products", {
 
 export const purchases = pgTable("purchases", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   partyId: integer("party_id").references(() => parties.id).notNull(),
   productId: integer("product_id").references(() => products.id).notNull(),
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
@@ -61,6 +79,7 @@ export const purchases = pgTable("purchases", {
 
 export const sales = pgTable("sales", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   billNo: text("bill_no").notNull().unique(),
   customerId: integer("customer_id").references(() => customers.id).notNull(),
   partyId: integer("party_id").references(() => parties.id).notNull(),
@@ -75,6 +94,7 @@ export const sales = pgTable("sales", {
 
 export const collections = pgTable("collections", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   customerId: integer("customer_id").references(() => customers.id).notNull(),
   amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
   collectionDate: timestamp("collection_date").notNull(),
@@ -83,6 +103,11 @@ export const collections = pgTable("collections", {
 });
 
 // Insert schemas
+export const insertShopSchema = createInsertSchema(shops).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
@@ -126,6 +151,9 @@ export const insertCollectionSchema = createInsertSchema(collections).omit({
 });
 
 // Types
+export type Shop = typeof shops.$inferSelect;
+export type InsertShop = z.infer<typeof insertShopSchema>;
+
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 

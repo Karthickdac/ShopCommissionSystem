@@ -14,6 +14,7 @@ import CollectionReportPage from "@/pages/collection-report-page";
 import ItemWiseReportPage from "@/pages/item-wise-report-page";
 import PartyWiseReportPage from "@/pages/party-wise-report-page";
 import CustomerReportPage from "@/pages/customer-report-page";
+import ShopManagementPage from "@/pages/shop-management-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
@@ -30,6 +31,7 @@ function Router() {
       <ProtectedRoute path="/reports/items" component={ItemWiseReportPage} />
       <ProtectedRoute path="/reports/parties" component={PartyWiseReportPage} />
       <ProtectedRoute path="/reports/customers" component={CustomerReportPage} />
+      <ProtectedRoute path="/admin/shops" component={ShopManagementPage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>

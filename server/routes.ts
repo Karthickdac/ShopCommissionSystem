@@ -3,8 +3,9 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { whatsappService } from "./whatsapp-service";
+import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { 
-  insertPlaceSchema, insertPartySchema, insertCustomerSchema,
+  insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
   insertCollectionSchema
 } from "@shared/schema";
@@ -12,10 +13,86 @@ import {
 export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
 
+  // Shop routes - Admin only
+  app.get("/api/shops", requireRole(["admin"]), async (req, res) => {
+    try {
+      const shops = await storage.getAllShops();
+      res.json(shops);
+    } catch (error) {
+      console.error("Error fetching shops:", error);
+      res.status(500).json({ message: "Failed to fetch shops" });
+    }
+  });
+
+  app.get("/api/shops/:id", requireRole(["admin", "manager"]), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const shop = await storage.getShop(id);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching shop:", error);
+      res.status(500).json({ message: "Failed to fetch shop" });
+    }
+  });
+
+  app.post("/api/shops", requireRole(["admin"]), async (req, res) => {
+    try {
+      const shop = insertShopSchema.parse(req.body);
+      const newShop = await storage.createShop(shop);
+      res.status(201).json(newShop);
+    } catch (error) {
+      console.error("Error creating shop:", error);
+      res.status(500).json({ message: "Failed to create shop" });
+    }
+  });
+
+  app.put("/api/shops/:id", requireRole(["admin"]), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const shop = await storage.updateShop(id, req.body);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error updating shop:", error);
+      res.status(500).json({ message: "Failed to update shop" });
+    }
+  });
+
+  app.get("/api/user/shop", requireAuth, async (req, res) => {
+    try {
+      const shop = await storage.getUserShop(req.user!.id);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching user shop:", error);
+      res.status(500).json({ message: "Failed to fetch user shop" });
+    }
+  });
+
+  // User management routes
+  app.get("/api/users", requireRole(["admin", "manager"]), async (req, res) => {
+    try {
+      const shopId = req.user!.role === "admin" ? undefined : req.user!.shopId;
+      const users = shopId ? await storage.getUsersByShop(shopId) : await storage.getUsersByShop(req.user!.shopId!);
+      res.json(users.map(user => ({ ...user, password: undefined })));
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
-      const places = await storage.getAllPlaces();
+      const shopId = req.user?.shopId;
+      const places = await storage.getAllPlaces(shopId);
       res.json(places);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch places" });
@@ -24,7 +101,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/places", async (req, res) => {
     try {
-      const place = insertPlaceSchema.parse(req.body);
+      const place = insertPlaceSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
       const newPlace = await storage.createPlace(place);
       res.status(201).json(newPlace);
     } catch (error) {
@@ -62,7 +142,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Parties routes
   app.get("/api/parties", async (req, res) => {
     try {
-      const parties = await storage.getAllParties();
+      const shopId = req.user?.shopId;
+      const parties = await storage.getAllParties(shopId);
       res.json(parties);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch parties" });
@@ -71,7 +152,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/parties", async (req, res) => {
     try {
-      const party = insertPartySchema.parse(req.body);
+      const party = insertPartySchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
       const newParty = await storage.createParty(party);
       res.status(201).json(newParty);
     } catch (error) {
@@ -110,11 +194,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/customers", async (req, res) => {
     try {
       const { placeId } = req.query;
+      const shopId = req.user?.shopId;
       if (placeId) {
         const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
         res.json(customers);
       } else {
-        const customers = await storage.getAllCustomers();
+        const customers = await storage.getAllCustomers(shopId);
         res.json(customers);
       }
     } catch (error) {
@@ -124,7 +209,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/customers", async (req, res) => {
     try {
-      const customer = insertCustomerSchema.parse(req.body);
+      const customer = insertCustomerSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
       const newCustomer = await storage.createCustomer(customer);
       res.status(201).json(newCustomer);
     } catch (error) {
@@ -162,7 +250,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Products routes
   app.get("/api/products", async (req, res) => {
     try {
-      const products = await storage.getAllProducts();
+      const shopId = req.user?.shopId;
+      const products = await storage.getAllProducts(shopId);
       res.json(products);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch products" });
@@ -171,7 +260,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/products", async (req, res) => {
     try {
-      const product = insertProductSchema.parse(req.body);
+      const product = insertProductSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
       const newProduct = await storage.createProduct(product);
       res.status(201).json(newProduct);
     } catch (error) {
