@@ -76,18 +76,27 @@ export default function PurchasePage() {
 
   const savePurchasesMutation = useMutation({
     mutationFn: async (purchases: any[]) => {
+      console.log("Saving purchases:", purchases);
       const results = await Promise.all(
-        purchases.map(purchase =>
-          fetch("/api/purchases", {
+        purchases.map(async purchase => {
+          const response = await fetch("/api/purchases", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(purchase),
-          }).then(res => res.json())
-        )
+          });
+          
+          if (!response.ok) {
+            const errorData = await response.json();
+            throw new Error(errorData.error || errorData.message || "Failed to save purchase");
+          }
+          
+          return response.json();
+        })
       );
       return results;
     },
     onSuccess: (results) => {
+      console.log("Purchase save success:", results);
       setSavedPurchases(results);
       toast({
         title: t("Success", "வெற்றி"),
@@ -97,6 +106,7 @@ export default function PurchasePage() {
       setShowBillPreview(true);
     },
     onError: (error: Error) => {
+      console.error("Purchase save error:", error);
       toast({
         title: t("Error", "பிழை"),
         description: error.message,
@@ -417,7 +427,8 @@ export default function PurchasePage() {
   const totalAmount = validItems.reduce((sum, item) => sum + parseFloat(item.amount), 0);
 
   // Calculate business charges
-  const commission = parseFloat(purchaseForm.commission) || 0;
+  const commissionPercent = parseFloat(purchaseForm.commission) || 0;
+  const commission = (totalAmount * commissionPercent) / 100;
   const marketFee = parseFloat(purchaseForm.marketFee) || 0;
   const transport = parseFloat(purchaseForm.transport) || 0;
   const otherCharges = parseFloat(purchaseForm.otherCharges) || 0;
@@ -516,12 +527,12 @@ export default function PurchasePage() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">
-                    {t("Commission (₹)", "கமிஷன் (₹)")}
+                    {t("Commission (%)", "கமிஷன் (%)")}
                   </label>
                   <Input
                     type="number"
-                    step="0.01"
-                    placeholder="0.00"
+                    step="0.1"
+                    placeholder="0.0"
                     value={purchaseForm.commission}
                     onChange={(e) => setPurchaseForm(prev => ({ ...prev, commission: e.target.value }))}
                     className="bg-white"
@@ -573,8 +584,12 @@ export default function PurchasePage() {
                   <span className="font-semibold">₹{totalAmount.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm mt-1">
-                  <span>{t("Total Charges:", "மொத்த கட்டணங்கள்:")}</span>
-                  <span className="font-semibold">₹{(commission + marketFee + transport + otherCharges).toFixed(2)}</span>
+                  <span>{t("Commission:", "கமிஷன்:")}</span>
+                  <span className="font-semibold">₹{commission.toFixed(2)} ({commissionPercent}%)</span>
+                </div>
+                <div className="flex justify-between items-center text-sm mt-1">
+                  <span>{t("Other Charges:", "மற்ற கட்டணங்கள்:")}</span>
+                  <span className="font-semibold">₹{(marketFee + transport + otherCharges).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between items-center text-lg font-bold mt-2 pt-2 border-t">
                   <span>{t("Net Amount:", "நிகர தொகை:")}</span>

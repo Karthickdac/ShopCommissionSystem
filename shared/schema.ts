@@ -77,7 +77,7 @@ export const purchases = pgTable("purchases", {
   marketFee: numeric("market_fee", { precision: 10, scale: 2 }).default("0"),
   transport: numeric("transport", { precision: 10, scale: 2 }).default("0"),
   otherCharges: numeric("other_charges", { precision: 10, scale: 2 }).default("0"),
-  netAmount: numeric("net_amount", { precision: 10, scale: 2 }).notNull(),
+  netAmount: numeric("net_amount", { precision: 10, scale: 2 }).default("0").notNull(),
   purchaseDate: timestamp("purchase_date").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });

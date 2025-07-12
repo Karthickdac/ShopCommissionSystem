@@ -28,6 +28,13 @@ export function PurchaseBillTemplate({
   totalAmount 
 }: PurchaseBillTemplateProps) {
   const { t } = useLanguage();
+  
+  // Extract business charges from first purchase (they're the same for all items)
+  const firstPurchase = purchases[0];
+  const commission = parseFloat(firstPurchase?.commission || "0");
+  const marketFee = parseFloat(firstPurchase?.marketFee || "0");
+  const transport = parseFloat(firstPurchase?.transport || "0");
+  const otherCharges = parseFloat(firstPurchase?.otherCharges || "0");
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
@@ -158,17 +165,15 @@ export function PurchaseBillTemplate({
                 <div className="font-bold mb-2">Expenses List</div>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>Commission</div>
-                  <div>0.00</div>
-                  <div>Van Fees</div>
-                  <div>0.00</div>
-                  <div>Box Cooly</div>
-                  <div>0.00</div>
-                  <div>Market Cooly</div>
-                  <div>0.00</div>
-                  <div>Ice Cooly</div>
-                  <div>0.00</div>
-                  <div className="font-bold">Total</div>
-                  <div className="font-bold">0.00</div>
+                  <div>{commission.toFixed(2)}</div>
+                  <div>Market Fee</div>
+                  <div>{marketFee.toFixed(2)}</div>
+                  <div>Transport</div>
+                  <div>{transport.toFixed(2)}</div>
+                  <div>Other Charges</div>
+                  <div>{otherCharges.toFixed(2)}</div>
+                  <div className="font-bold">Total Charges</div>
+                  <div className="font-bold">{(commission + marketFee + transport + otherCharges).toFixed(2)}</div>
                 </div>
               </div>
               <div className="text-right">
@@ -183,7 +188,7 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Bill Balance Amount</span>
-                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                  <span className="font-bold">{(totalAmount + commission + marketFee + transport + otherCharges).toFixed(2)}</span>
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Total Amount</span>
