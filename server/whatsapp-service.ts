@@ -51,8 +51,22 @@ export class WhatsAppService {
       
       console.log(`WhatsApp message sent to ${formattedNumber}`);
       return true;
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to send WhatsApp message:', error);
+      
+      // Provide specific error guidance for common Twilio WhatsApp issues
+      if (error?.code === 63007) {
+        console.error('Twilio WhatsApp Channel Error: The phone number is not configured for WhatsApp.');
+        console.error('Please ensure:');
+        console.error('1. Your Twilio phone number is WhatsApp-enabled');
+        console.error('2. For sandbox: Use the sandbox number format');
+        console.error('3. For production: Verify your WhatsApp Business account');
+      } else if (error?.code === 21614) {
+        console.error('Twilio Error: Invalid "To" phone number format');
+      } else if (error?.code === 21408) {
+        console.error('Twilio Error: Permission denied or account issue');
+      }
+      
       return false;
     }
   }
