@@ -57,24 +57,25 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
     if (!customer) return 0;
     
     const today = new Date().toISOString().split('T')[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
     
-    // Get all sales up to yesterday
+    // Get all sales up to yesterday (before today)
     const previousSales = sales.filter(sale => {
       const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
       return saleDate < today && sale.customerId === customer.id;
     });
     
-    // Get all collections up to yesterday
+    // Get all collections up to yesterday (before today)
     const previousCollections = collections.filter(collection => {
       const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
       return collectionDate < today && collection.customerId === customer.id;
     });
     
+    // Calculate running balance: Opening balance + Previous sales - Previous collections
     const totalPreviousSales = previousSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
     const totalPreviousCollections = previousCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
+    const openingBalance = parseFloat(customer.openingBalance || "0");
     
-    return totalPreviousSales - totalPreviousCollections;
+    return openingBalance + totalPreviousSales - totalPreviousCollections;
   };
 
   const generateBillNo = () => {
@@ -354,12 +355,12 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
             <tbody>
               {billItems.map((item, index) => (
                 <tr key={index}>
-                  <td className="p-1 text-right border-r border-black font-bold text-xs">{item.price.toFixed(2)}</td>
+                  <td className="p-1 text-right border-r border-black font-bold text-xs">₹{item.price.toFixed(2)}</td>
                   <td className="p-1 text-left border-r border-black text-xs">
                     <div>{item.product.tamilName}</div>
                   </td>
                   <td className="p-1 text-center border-r border-black text-xs">{item.quantity.toFixed(2)}</td>
-                  <td className="p-1 text-right border-black font-bold text-xs">{item.total.toFixed(2)}</td>
+                  <td className="p-1 text-right border-black font-bold text-xs">₹{item.total.toFixed(2)}</td>
                 </tr>
               ))}
             </tbody>
@@ -369,27 +370,27 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
           <div className="totals border-t border-dashed border-black p-2 text-xs">
             <div className="flex justify-between mb-1 border-b border-black pb-1">
               <span>பில் தொகை</span>
-              <span className="font-bold">{total.toFixed(2)}</span>
+              <span className="font-bold">₹{total.toFixed(2)}</span>
             </div>
             
             <div className="flex justify-between mb-1 text-xs">
               <span>{formatDate(new Date(Date.now() - 86400000))} தேதி வரை உள்ள முன் பாக்கி</span>
-              <span>{getPreviousBalance().toFixed(2)}</span>
+              <span>₹{getPreviousBalance().toFixed(2)}</span>
             </div>
             
             <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
               <span>மொத்தம்</span>
-              <span>{(total + getPreviousBalance()).toFixed(2)}</span>
+              <span>₹{(total + getPreviousBalance()).toFixed(2)}</span>
             </div>
             
             <div className="mt-2 text-xs border-t border-black pt-2">
               <div className="flex justify-between mb-1">
                 <span>{formatDate(new Date())} தேதி வந்த வரவு தொகை</span>
-                <span>{getCurrentDayCollection().toFixed(2)}</span>
+                <span>₹{getCurrentDayCollection().toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
                 <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பாக்கி</span>
-                <span>{((total + getPreviousBalance()) - getCurrentDayCollection()).toFixed(2)}</span>
+                <span>₹{((total + getPreviousBalance()) - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
           </div>
