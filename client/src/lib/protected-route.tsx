@@ -1,4 +1,5 @@
 import { useAuth } from "@/hooks/use-auth";
+import { SidebarLayout } from "@/components/sidebar-layout";
 import { Loader2 } from "lucide-react";
 import { Redirect, Route } from "wouter";
 
@@ -29,5 +30,11 @@ export function ProtectedRoute({
     );
   }
 
-  return <Component />
+  return (
+    <Route path={path}>
+      <SidebarLayout>
+        <Component />
+      </SidebarLayout>
+    </Route>
+  );
 }

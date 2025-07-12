@@ -4,6 +4,7 @@ import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
 import { 
+  Home,
   ScanBarcode, 
   Database, 
   ShoppingCart, 
