@@ -15,7 +15,7 @@ import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 interface SupplierBillItem {
   id: string;
   productId: number;
-  product: Product;
+  product: Product | undefined;
   soldQuantity: number;
   averagePrice: number;
   editedQuantity: string;
@@ -97,7 +97,7 @@ export default function SupplierBillPage() {
             return {
               id: `${purchase.productId}`,
               productId: purchase.productId,
-              product: product!,
+              product: product, // Allow undefined, we'll handle it in the UI
               soldQuantity: parseFloat(purchase.quantity),
               averagePrice: parseFloat(purchase.price),
               editedQuantity: purchase.quantity,
@@ -174,21 +174,19 @@ export default function SupplierBillPage() {
     // Convert to bill items
     const items: SupplierBillItem[] = Array.from(productSalesMap.entries()).map(([productId, data]) => {
       const product = products.find(p => p.id === productId);
-      if (!product) return null;
-      
       const averagePrice = data.totalAmount / data.totalQuantity;
       
       return {
         id: productId.toString(),
         productId,
-        product,
+        product, // Allow undefined, we'll handle it in the UI
         soldQuantity: data.totalQuantity,
         averagePrice,
         editedQuantity: data.totalQuantity.toFixed(3),
         editedPrice: averagePrice.toFixed(2),
         total: data.totalAmount
       };
-    }).filter(Boolean) as SupplierBillItem[];
+    });
 
     setBillItems(items);
     calculateCharges(items);
@@ -518,8 +516,8 @@ export default function SupplierBillPage() {
                           <TableCell className="font-medium">{index + 1}</TableCell>
                           <TableCell>
                             <div className="flex flex-col">
-                              <span className="font-medium">{item.product.tamilName}</span>
-                              <span className="text-xs text-gray-500">{item.product.englishName}</span>
+                              <span className="font-medium">{item.product?.tamilName || 'Unknown Product'}</span>
+                              <span className="text-xs text-gray-500">{item.product?.englishName || 'Unknown Product'}</span>
                             </div>
                           </TableCell>
                           <TableCell className="font-mono text-sm">
