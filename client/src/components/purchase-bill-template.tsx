@@ -41,9 +41,11 @@ export function PurchaseBillTemplate({
   // Debug: Check what commission value we received
   console.log("Commission value received:", commissionValue, "Total amount:", totalAmount);
   
-  // The commission value should always be a percentage (like 10.0), so calculate it properly
-  const commission = totalAmount * (commissionValue / 100);
-  console.log("Calculated commission:", commission, "from percentage:", commissionValue);
+  // FORCE: Always treat commission as percentage, calculate from total
+  // Ignore any calculated amounts - we'll always calculate fresh
+  const commissionPercent = commissionValue > 100 ? 10.0 : commissionValue; // Default to 10% if corrupted
+  const commission = totalAmount * (commissionPercent / 100);
+  console.log("FORCED commission calculation:", commission, "from", commissionPercent, "% of", totalAmount);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
