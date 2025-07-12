@@ -144,9 +144,23 @@ export function OCRPurchaseEntry() {
 
   const updateItem = (index: number, field: keyof ParsedPurchaseItem, value: string | number) => {
     setEditableItems(prev => 
-      prev.map((item, i) => 
-        i === index ? { ...item, [field]: value } : item
-      )
+      prev.map((item, i) => {
+        if (i !== index) return item;
+        
+        const updatedItem = { ...item, [field]: value };
+        
+        // Auto-calculate amount when quantity or rate changes
+        if (field === 'quantity' || field === 'rate') {
+          const quantity = parseFloat(field === 'quantity' ? value.toString() : item.quantity);
+          const rate = parseFloat(field === 'rate' ? value.toString() : item.rate);
+          
+          if (!isNaN(quantity) && !isNaN(rate)) {
+            updatedItem.amount = (quantity * rate).toFixed(2);
+          }
+        }
+        
+        return updatedItem;
+      })
     );
   };
 
@@ -160,7 +174,53 @@ export function OCRPurchaseEntry() {
     );
   };
 
+  const validatePurchaseData = (items: ParsedPurchaseItem[]): { valid: ParsedPurchaseItem[], errors: string[] } => {
+    const errors: string[] = [];
+    const valid: ParsedPurchaseItem[] = [];
+
+    items.forEach((item, index) => {
+      const itemErrors: string[] = [];
+      
+      // Validate product selection
+      if (!item.productId) {
+        itemErrors.push(`Row ${index + 1}: Product not selected`);
+      }
+      
+      // Validate quantity
+      const quantity = parseFloat(item.quantity);
+      if (isNaN(quantity) || quantity <= 0) {
+        itemErrors.push(`Row ${index + 1}: Invalid quantity (${item.quantity})`);
+      } else if (quantity > 10000) {
+        itemErrors.push(`Row ${index + 1}: Quantity too large (${quantity}kg)`);
+      }
+      
+      // Validate rate
+      const rate = parseFloat(item.rate);
+      if (isNaN(rate) || rate <= 0) {
+        itemErrors.push(`Row ${index + 1}: Invalid rate (₹${item.rate})`);
+      } else if (rate > 100000) {
+        itemErrors.push(`Row ${index + 1}: Rate too high (₹${rate})`);
+      }
+      
+      // Validate amount consistency
+      const expectedAmount = quantity * rate;
+      const actualAmount = parseFloat(item.amount);
+      if (Math.abs(expectedAmount - actualAmount) > 0.01) {
+        itemErrors.push(`Row ${index + 1}: Amount mismatch (Expected: ₹${expectedAmount.toFixed(2)}, Got: ₹${actualAmount})`);
+      }
+      
+      if (itemErrors.length === 0) {
+        valid.push(item);
+      } else {
+        errors.push(...itemErrors);
+      }
+    });
+
+    return { valid, errors };
+  };
+
   const handleSavePurchases = () => {
+    // Basic validations
     if (!selectedPartyId) {
       toast({
         title: t("Error", "பிழை"),
@@ -170,26 +230,55 @@ export function OCRPurchaseEntry() {
       return;
     }
 
-    const validItems = editableItems.filter(item => 
-      item.productId && 
-      parseFloat(item.quantity) > 0 && 
-      parseFloat(item.rate) > 0
-    );
-
-    if (validItems.length === 0) {
+    if (!purchaseDate) {
       toast({
         title: t("Error", "பிழை"),
-        description: t("Please ensure at least one item has valid product, quantity and rate", "குறைந்தது ஒரு பொருளுக்கு சரியான தயாரிப்பு, அளவு மற்றும் விலை உள்ளதா என்பதை உறுதிப்படுத்தவும்"),
+        description: t("Please select purchase date", "தயவுசெய்து கொள்முதல் தேதியைத் தேர்ந்தெடுக்கவும்"),
         variant: "destructive",
       });
       return;
     }
 
+    // Validate purchase date is not in future
+    const selectedDate = new Date(purchaseDate);
+    const today = new Date();
+    today.setHours(23, 59, 59, 999); // End of today
+    if (selectedDate > today) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Purchase date cannot be in the future", "கொள்முதல் தேதி எதிர்காலத்தில் இருக்க முடியாது"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Detailed item validation
+    const { valid: validItems, errors } = validatePurchaseData(editableItems);
+
+    if (errors.length > 0) {
+      toast({
+        title: t("Validation Errors", "சரிபார்ப்பு பிழைகள்"),
+        description: errors.slice(0, 3).join("; ") + (errors.length > 3 ? "..." : ""),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (validItems.length === 0) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("No valid items to save", "சேமிக்க சரியான பொருட்கள் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Prepare sanitized purchase data
     const purchases = validItems.map(item => ({
       partyId: selectedPartyId,
-      productId: item.productId,
-      quantity: item.quantity,
-      price: item.rate,
+      productId: item.productId!,
+      quantity: parseFloat(item.quantity).toFixed(3), // Standardize precision
+      price: parseFloat(item.rate).toFixed(2),
       total: (parseFloat(item.quantity) * parseFloat(item.rate)).toFixed(2),
       purchaseDate: new Date(purchaseDate).toISOString(),
     }));

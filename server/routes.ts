@@ -322,6 +322,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
       
       const purchase = insertPurchaseSchema.parse(purchaseData);
+      
+      // Additional server-side validations
+      const { partyId, productId, quantity, price } = purchase;
+      
+      // Validate party exists
+      const party = await storage.getParty(partyId);
+      if (!party) {
+        return res.status(400).json({ error: "Invalid supplier/party ID" });
+      }
+      
+      // Validate product exists
+      const product = await storage.getProduct(productId);
+      if (!product) {
+        return res.status(400).json({ error: "Invalid product ID" });
+      }
+      
+      // Validate numeric ranges
+      const qty = parseFloat(quantity);
+      const prc = parseFloat(price);
+      
+      if (qty <= 0 || qty > 10000) {
+        return res.status(400).json({ error: "Invalid quantity range (0-10000)" });
+      }
+      
+      if (prc <= 0 || prc > 100000) {
+        return res.status(400).json({ error: "Invalid price range (₹0-100000)" });
+      }
+      
+      // Validate purchase date is not in future
+      const purchaseDate = new Date(purchase.purchaseDate);
+      const today = new Date();
+      today.setHours(23, 59, 59, 999);
+      if (purchaseDate > today) {
+        return res.status(400).json({ error: "Purchase date cannot be in the future" });
+      }
+
       const newPurchase = await storage.createPurchase(purchase);
       
       res.status(201).json(newPurchase);
