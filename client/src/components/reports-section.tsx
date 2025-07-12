@@ -160,8 +160,22 @@ export function ReportsSection() {
 
   const handlePreview = (reportType: string) => {
     try {
+      // Clear previous data first
+      setPreviewData([]);
+      setPreviewTitle("");
+      setPreviewColumns([]);
+      
       if (reportType.includes("Sales")) {
         const filteredSales = getFilteredSales();
+        if (filteredSales.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No sales found for the selected criteria", "தேர்ந்தெடுக்கப்பட்ட அளவுகோல்களுக்கு விற்பனை இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
         const data = filteredSales.map(sale => {
           const customer = customers.find(c => c.id === sale.customerId);
           const product = products.find(p => p.id === sale.productId);
@@ -193,8 +207,54 @@ export function ReportsSection() {
           { key: 'price', label: 'Price', labelTamil: 'விலை' },
           { key: 'total', label: 'Total', labelTamil: 'மொத்தம்' }
         ]);
+      } else if (reportType.includes("Purchase")) {
+        const filteredPurchases = getFilteredPurchases();
+        if (filteredPurchases.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No purchases found for the selected criteria", "தேர்ந்தெடுக்கப்பட்ட அளவுகோல்களுக்கு கொள்முதல் இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        const data = filteredPurchases.map(purchase => {
+          const product = products.find(p => p.id === purchase.productId);
+          const party = parties.find(p => p.id === purchase.partyId);
+          
+          return {
+            purchaseDate: new Date(purchase.purchaseDate).toLocaleDateString('en-GB'),
+            party: party?.name || '',
+            productTamil: product?.tamilName || '',
+            productEnglish: product?.englishName || '',
+            quantity: parseFloat(purchase.quantity),
+            price: parseFloat(purchase.price),
+            total: parseFloat(purchase.total)
+          };
+        });
+        
+        setPreviewData(data);
+        setPreviewTitle(t('Purchase Report', 'கொள்முதல் அறிக்கை'));
+        setPreviewColumns([
+          { key: 'purchaseDate', label: 'Date', labelTamil: 'தேதி' },
+          { key: 'party', label: 'Party', labelTamil: 'கட்சி' },
+          { key: 'productTamil', label: 'Product Tamil', labelTamil: 'தயாரிப்பு தமிழ்' },
+          { key: 'productEnglish', label: 'Product English', labelTamil: 'தயாரிப்பு ஆங்கிலம்' },
+          { key: 'quantity', label: 'Quantity', labelTamil: 'அளவு' },
+          { key: 'price', label: 'Price', labelTamil: 'விலை' },
+          { key: 'total', label: 'Total', labelTamil: 'மொத்தம்' }
+        ]);
       } else if (reportType.includes("Collection")) {
         const filteredCollections = getFilteredCollections();
+        if (filteredCollections.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No collections found for the selected criteria", "தேர்ந்தெடுக்கப்பட்ட அளவுகோல்களுக்கு வசூல் இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
         const data = filteredCollections.map(collection => {
           const customer = customers.find(c => c.id === collection.customerId);
           
@@ -214,10 +274,122 @@ export function ReportsSection() {
           { key: 'amount', label: 'Amount', labelTamil: 'தொகை' },
           { key: 'notes', label: 'Notes', labelTamil: 'குறிப்புகள்' }
         ]);
+      } else if (reportType.includes("Item-wise")) {
+        const itemSales = products.map(product => {
+          const productSales = sales.filter(sale => sale.productId === product.id);
+          const totalQuantity = productSales.reduce((sum, sale) => sum + parseFloat(sale.quantity), 0);
+          const totalValue = productSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+          
+          return {
+            productTamil: product.tamilName,
+            productEnglish: product.englishName,
+            totalQuantity: totalQuantity,
+            totalValue: totalValue,
+            transactions: productSales.length
+          };
+        }).filter(item => item.totalQuantity > 0);
+        
+        if (itemSales.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No product sales found", "தயாரிப்பு விற்பனை இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        setPreviewData(itemSales);
+        setPreviewTitle(t('Item-wise Report', 'பொருள் வாரியான அறிக்கை'));
+        setPreviewColumns([
+          { key: 'productTamil', label: 'Product Tamil', labelTamil: 'தயாரிப்பு தமிழ்' },
+          { key: 'productEnglish', label: 'Product English', labelTamil: 'தயாரிப்பு ஆங்கிலம்' },
+          { key: 'totalQuantity', label: 'Total Quantity', labelTamil: 'மொத்த அளவு' },
+          { key: 'totalValue', label: 'Total Value', labelTamil: 'மொத்த மதிப்பு' },
+          { key: 'transactions', label: 'Transactions', labelTamil: 'பரிவர்த்தனைகள்' }
+        ]);
+      } else if (reportType.includes("Party-wise")) {
+        const partyTransactions = parties.map(party => {
+          const partyPurchases = purchases.filter(purchase => purchase.partyId === party.id);
+          const partySales = sales.filter(sale => sale.partyId === party.id);
+          
+          const totalPurchases = partyPurchases.reduce((sum, purchase) => sum + parseFloat(purchase.total), 0);
+          const totalSales = partySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+          
+          return {
+            party: party.name,
+            mobile: party.mobile,
+            totalPurchases: totalPurchases,
+            totalSales: totalSales,
+            profitLoss: totalSales - totalPurchases,
+            purchaseTransactions: partyPurchases.length,
+            salesTransactions: partySales.length
+          };
+        }).filter(item => item.totalPurchases > 0 || item.totalSales > 0);
+        
+        if (partyTransactions.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No party transactions found", "கட்சி பரிவர்த்தனைகள் இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        setPreviewData(partyTransactions);
+        setPreviewTitle(t('Party-wise Report', 'கட்சி வாரியான அறிக்கை'));
+        setPreviewColumns([
+          { key: 'party', label: 'Party', labelTamil: 'கட்சி' },
+          { key: 'mobile', label: 'Mobile', labelTamil: 'மொபைல்' },
+          { key: 'totalPurchases', label: 'Total Purchases', labelTamil: 'மொத்த கொள்முதல்' },
+          { key: 'totalSales', label: 'Total Sales', labelTamil: 'மொத்த விற்பனை' },
+          { key: 'profitLoss', label: 'Profit/Loss', labelTamil: 'இலாபம்/நஷ்டம்' },
+          { key: 'purchaseTransactions', label: 'Purchase Transactions', labelTamil: 'கொள்முதல் பரிவர்த்தனைகள்' },
+          { key: 'salesTransactions', label: 'Sales Transactions', labelTamil: 'விற்பனை பரிவர்த்தனைகள்' }
+        ]);
+      } else if (reportType.includes("Customer")) {
+        const customerStats = customers.map(customer => {
+          const customerSales = sales.filter(sale => sale.customerId === customer.id);
+          const customerCollections = collections.filter(collection => collection.customerId === customer.id);
+          
+          const totalSales = customerSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+          const totalCollections = customerCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+          
+          return {
+            customer: customer.name,
+            mobile: customer.mobile || '',
+            sales: totalSales,
+            collections: totalCollections,
+            balance: parseFloat(customer.currentBalance || "0"),
+            salesCount: customerSales.length,
+            collectionsCount: customerCollections.length
+          };
+        }).filter(item => item.sales > 0 || item.collections > 0);
+        
+        if (customerStats.length === 0) {
+          toast({
+            title: t("No Data", "தரவு இல்லை"),
+            description: t("No customer transactions found", "வாடிக்கையாளர் பரிவர்த்தனைகள் இல்லை"),
+            variant: "destructive",
+          });
+          return;
+        }
+        
+        setPreviewData(customerStats);
+        setPreviewTitle(t('Customer Report', 'வாடிக்கையாளர் அறிக்கை'));
+        setPreviewColumns([
+          { key: 'customer', label: 'Customer', labelTamil: 'வாடிக்கையாளர்' },
+          { key: 'mobile', label: 'Mobile', labelTamil: 'மொபைல்' },
+          { key: 'sales', label: 'Total Sales', labelTamil: 'மொத்த விற்பனை' },
+          { key: 'collections', label: 'Total Collections', labelTamil: 'மொத்த வசூல்' },
+          { key: 'balance', label: 'Current Balance', labelTamil: 'தற்போதைய பாக்கி' },
+          { key: 'salesCount', label: 'Sales Count', labelTamil: 'விற்பனை எண்ணிக்கை' },
+          { key: 'collectionsCount', label: 'Collections Count', labelTamil: 'வசூல் எண்ணிக்கை' }
+        ]);
       }
       
       setShowPreview(true);
     } catch (error) {
+      console.error("Error generating preview:", error);
       toast({
         title: t("Error", "பிழை"),
         description: t("Failed to generate preview", "முன்னோட்டம் உருவாக்க முடியவில்லை"),
@@ -245,6 +417,17 @@ export function ReportsSection() {
       const customerMatch = selectedCustomer === "all" || collection.customerId.toString() === selectedCustomer;
       
       return dateInRange && customerMatch;
+    });
+  };
+
+  const getFilteredPurchases = () => {
+    return purchases.filter(purchase => {
+      const purchaseDate = new Date(purchase.purchaseDate).toISOString().split('T')[0];
+      const dateInRange = purchaseDate >= dateRange.startDate && purchaseDate <= dateRange.endDate;
+      const partyMatch = selectedParty === "all" || purchase.partyId.toString() === selectedParty;
+      const productMatch = selectedProduct === "all" || purchase.productId.toString() === selectedProduct;
+      
+      return dateInRange && partyMatch && productMatch;
     });
   };
 
@@ -470,25 +653,53 @@ export function ReportsSection() {
   };
 
   const generateCustomerReport = () => {
-    const customerStats = customers.map(customer => {
-      const customerSales = sales.filter(sale => sale.customerId === customer.id);
-      const customerCollections = collections.filter(collection => collection.customerId === customer.id);
-      
-      const totalSales = customerSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
-      const totalCollections = customerCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
-      
-      return {
-        customer: customer.name,
-        sales: totalSales,
-        collections: totalCollections,
-        balance: parseFloat(customer.currentBalance || "0")
-      };
-    }).filter(item => item.sales > 0 || item.collections > 0);
+    try {
+      const customerStats = customers.map(customer => {
+        const customerSales = sales.filter(sale => sale.customerId === customer.id);
+        const customerCollections = collections.filter(collection => collection.customerId === customer.id);
+        
+        const totalSales = customerSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+        const totalCollections = customerCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+        
+        return {
+          'Customer': customer.name,
+          'Mobile': customer.mobile || '',
+          'Total Sales': totalSales.toFixed(2),
+          'Total Collections': totalCollections.toFixed(2),
+          'Current Balance': parseFloat(customer.currentBalance || "0").toFixed(2),
+          'Sales Count': customerSales.length,
+          'Collections Count': customerCollections.length
+        };
+      }).filter(item => parseFloat(item['Total Sales']) > 0 || parseFloat(item['Total Collections']) > 0);
 
-    toast({
-      title: t("Customer Report Generated", "வாடிக்கையாளர் அறிக்கை உருவாக்கப்பட்டது"),
-      description: t(`${customerStats.length} customers analyzed`, `${customerStats.length} வாடிக்கையாளர்கள் பகுப்பாய்வு செய்யப்பட்டன`),
-    });
+      if (customerStats.length === 0) {
+        toast({
+          title: t("No Data", "தரவு இல்லை"),
+          description: t("No customer transactions found", "வாடிக்கையாளர் பரிவர்த்தனைகள் இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const headers = ['Customer', 'Mobile', 'Total Sales', 'Total Collections', 'Current Balance', 'Sales Count', 'Collections Count'];
+      generatePDF(customerStats, 'customer_report', headers, t('Customer Report', 'வாடிக்கையாளர் அறிக்கை'));
+
+      const totalCustomerSales = customerStats.reduce((sum, customer) => sum + parseFloat(customer['Total Sales']), 0);
+      const totalCustomerCollections = customerStats.reduce((sum, customer) => sum + parseFloat(customer['Total Collections']), 0);
+
+      toast({
+        title: t("Customer Report Downloaded", "வாடிக்கையாளர் அறிக்கை பதிவிறக்கப்பட்டது"),
+        description: t(`Sales: ₹${totalCustomerSales.toFixed(2)}, Collections: ₹${totalCustomerCollections.toFixed(2)}`, 
+                      `விற்பனை: ₹${totalCustomerSales.toFixed(2)}, வசூல்: ₹${totalCustomerCollections.toFixed(2)}`),
+      });
+    } catch (error) {
+      console.error("Error generating customer report:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate customer report", "வாடிக்கையாளர் அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const reportCards = [

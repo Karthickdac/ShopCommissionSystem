@@ -34,6 +34,55 @@ export function ReportPreview({
     });
   };
 
+  const formatValue = (value: any, columnKey: string) => {
+    if (value === null || value === undefined) return '';
+    
+    if (columnKey.toLowerCase().includes('date')) {
+      return formatDate(value);
+    }
+    
+    if (typeof value === 'number') {
+      if (columnKey.toLowerCase().includes('amount') || 
+          columnKey.toLowerCase().includes('price') || 
+          columnKey.toLowerCase().includes('total') ||
+          columnKey.toLowerCase().includes('balance') ||
+          columnKey.toLowerCase().includes('sales') ||
+          columnKey.toLowerCase().includes('purchases') ||
+          columnKey.toLowerCase().includes('collections') ||
+          columnKey.toLowerCase().includes('value') ||
+          columnKey.toLowerCase().includes('profit') ||
+          columnKey.toLowerCase().includes('loss')) {
+        return `₹${value.toFixed(2)}`;
+      }
+      if (columnKey.toLowerCase().includes('quantity')) {
+        return value.toFixed(3);
+      }
+      return value.toString();
+    }
+    
+    // Handle string numbers (from CSV data format)
+    if (typeof value === 'string' && !isNaN(parseFloat(value))) {
+      const numValue = parseFloat(value);
+      if (columnKey.toLowerCase().includes('amount') || 
+          columnKey.toLowerCase().includes('price') || 
+          columnKey.toLowerCase().includes('total') ||
+          columnKey.toLowerCase().includes('balance') ||
+          columnKey.toLowerCase().includes('sales') ||
+          columnKey.toLowerCase().includes('purchases') ||
+          columnKey.toLowerCase().includes('collections') ||
+          columnKey.toLowerCase().includes('value') ||
+          columnKey.toLowerCase().includes('profit') ||
+          columnKey.toLowerCase().includes('loss')) {
+        return `₹${numValue.toFixed(2)}`;
+      }
+      if (columnKey.toLowerCase().includes('quantity')) {
+        return numValue.toFixed(3);
+      }
+    }
+    
+    return value.toString();
+  };
+
   const handleDownload = () => {
     if (onDownload) {
       onDownload();
@@ -135,12 +184,7 @@ export function ReportPreview({
                     <tr key={index} className="hover:bg-gray-50">
                       {columns.map((col) => (
                         <td key={col.key} className="border border-gray-300 px-4 py-2">
-                          {col.key.includes('Date') || col.key.includes('date') 
-                            ? formatDate(row[col.key])
-                            : typeof row[col.key] === 'number' 
-                              ? row[col.key].toFixed(2)
-                              : row[col.key] || '-'
-                          }
+                          {formatValue(row[col.key], col.key)}
                         </td>
                       ))}
                     </tr>
