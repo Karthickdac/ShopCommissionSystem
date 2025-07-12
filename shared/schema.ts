@@ -166,6 +166,7 @@ export const insertPurchaseSchema = createInsertSchema(purchases, {
   quantity: z.string(),
   price: z.string(), 
   total: z.string(),
+  commissionPercent: z.string().optional(),
   commission: z.string().optional(),
   marketFee: z.string().optional(),
   transport: z.string().optional(),

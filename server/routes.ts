@@ -317,20 +317,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Parse and validate the purchase data
+      const totalSaleAmount = parseFloat(req.body.total);
+      const commissionPercent = parseFloat(req.body.commissionPercent || "0");
+      const marketFee = parseFloat(req.body.marketFee || "0");
+      const transport = parseFloat(req.body.transport || "0");
+      const iceCharges = parseFloat(req.body.iceCharges || "0");
+      const boxCharges = parseFloat(req.body.boxCharges || "0");
+      
+      // Calculate commission as percentage of total sale amount
+      const commissionAmount = (totalSaleAmount * commissionPercent) / 100;
+      
+      // Net amount = Total sale - all charges (commission is added to supplier, not deducted)
+      const netAmount = totalSaleAmount - marketFee - transport - iceCharges - boxCharges;
+      
       const purchaseData = {
         ...req.body,
         shopId: userShop.id, // Add shopId from authenticated user
         purchaseDate: new Date(req.body.purchaseDate),
         partyId: parseInt(req.body.partyId),
         productId: parseInt(req.body.productId),
-        quantity: parseFloat(req.body.quantity),
-        price: parseFloat(req.body.price),
-        total: parseFloat(req.body.total),
-        commission: parseFloat(req.body.commission || "0"),
-        marketFee: parseFloat(req.body.marketFee || "0"),
-        transport: parseFloat(req.body.transport || "0"),
-        otherCharges: parseFloat(req.body.otherCharges || "0"),
-        netAmount: parseFloat(req.body.netAmount || req.body.total),
+        quantity: req.body.quantity.toString(),
+        price: req.body.price.toString(),
+        total: totalSaleAmount.toString(),
+        commissionPercent: commissionPercent.toString(),
+        commission: commissionAmount.toString(),
+        marketFee: marketFee.toString(),
+        transport: transport.toString(),
+        iceCharges: iceCharges.toString(),
+        boxCharges: boxCharges.toString(),
+        netAmount: netAmount.toString(),
       };
       
       let purchase;
@@ -360,8 +375,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Validate numeric ranges
-      const qty = parseFloat(quantity);
-      const prc = parseFloat(price);
+      const qty = parseFloat(purchase.quantity);
+      const prc = parseFloat(purchase.price);
       
       if (qty <= 0 || qty > 10000) {
         return res.status(400).json({ error: "Invalid quantity range (0-10000)" });
