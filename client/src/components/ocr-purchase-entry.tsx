@@ -414,19 +414,22 @@ export function OCRPurchaseEntry() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2">
                     {t("Supplier", "விநியோகஸ்தர்")} *
                   </label>
-                  <Select onValueChange={(value) => setSelectedPartyId(parseInt(value))}>
-                    <SelectTrigger>
+                  <Select value={selectedPartyId?.toString() || ""} onValueChange={(value) => setSelectedPartyId(parseInt(value))}>
+                    <SelectTrigger className="bg-white">
                       <SelectValue placeholder={t("Select supplier", "விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்")} />
                     </SelectTrigger>
                     <SelectContent>
                       {parties.map((party) => (
                         <SelectItem key={party.id} value={party.id.toString()}>
-                          {party.name}
+                          <div>
+                            <div className="font-medium">{party.name}</div>
+                            <div className="text-xs text-gray-500">{party.address} • {party.mobile}</div>
+                          </div>
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -440,6 +443,21 @@ export function OCRPurchaseEntry() {
                     type="date"
                     value={purchaseDate}
                     onChange={(e) => setPurchaseDate(e.target.value)}
+                    max={new Date().toISOString().split('T')[0]}
+                    className="bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Bill Number", "பில் எண்")}
+                  </label>
+                  <Input
+                    type="text"
+                    value={ocrResult?.billNumber || ""}
+                    placeholder={t("Enter bill number", "பில் எண்ணை உள்ளிடவும்")}
+                    className="bg-white"
+                    readOnly={!!ocrResult?.billNumber}
+                    title={ocrResult?.billNumber ? t("Extracted from receipt", "ரசீதில் இருந்து பிரித்தெடுக்கப்பட்டது") : ""}
                   />
                 </div>
               </div>
@@ -567,14 +585,36 @@ export function OCRPurchaseEntry() {
                 </Table>
               </div>
 
+              {/* Summary Section */}
+              <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-green-50 rounded-lg border">
+                <div className="grid grid-cols-4 gap-4">
+                  <div className="text-center">
+                    <div className="text-sm text-gray-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
+                    <div className="text-2xl font-bold text-blue-600">{editableItems.length}</div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-sm text-gray-600">{t("Valid Items", "சரியான பொருட்கள்")}</div>
+                    <div className="text-2xl font-bold text-green-600">
+                      {editableItems.filter(item => item.productId && parseFloat(item.quantity) > 0 && parseFloat(item.rate) > 0).length}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-sm text-gray-600">{t("Total Quantity", "மொத்த அளவு")}</div>
+                    <div className="text-2xl font-bold text-purple-600">
+                      {editableItems.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0).toFixed(3)}
+                    </div>
+                  </div>
+                  <div className="text-center">
+                    <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
+                    <div className="text-2xl font-bold text-red-600">
+                      ₹{editableItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0).toFixed(2)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-between items-center pt-4">
-                <div className="flex items-center space-x-4">
-                  <div className="text-sm text-gray-600">
-                    {t("Total Items", "மொத்த பொருட்கள்")}: {editableItems.length}
-                  </div>
-                  <div className="text-sm text-gray-600">
-                    {t("Valid Items", "சரியான பொருட்கள்")}: {editableItems.filter(item => item.productId && parseFloat(item.quantity) > 0 && parseFloat(item.rate) > 0).length}
-                  </div>
+                <div className="flex items-center space-x-2">
                   <Button
                     variant="outline"
                     size="sm"
@@ -592,8 +632,6 @@ export function OCRPurchaseEntry() {
                     <Plus className="h-4 w-4 mr-2" />
                     {t("Add Item", "பொருள் சேர்க்கவும்")}
                   </Button>
-                </div>
-                <div className="space-x-2">
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -604,9 +642,24 @@ export function OCRPurchaseEntry() {
                   >
                     {t("Clear All", "அனைத்தையும் அழிக்கவும்")}
                   </Button>
+                </div>
+                <div className="space-x-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      // TODO: Add preview functionality like in Laravel version
+                      toast({
+                        title: t("Preview", "முன்னோட்டம்"),
+                        description: t("Preview functionality coming soon", "முன்னோட்ட செயல்பாடு விரைவில் வரும்"),
+                      });
+                    }}
+                  >
+                    {t("Preview", "முன்னோட்டம்")}
+                  </Button>
                   <Button
                     onClick={handleSavePurchases}
                     disabled={savePurchasesMutation.isPending || !selectedPartyId || editableItems.length === 0}
+                    className="bg-green-600 hover:bg-green-700"
                   >
                     <Save className="h-4 w-4 mr-2" />
                     {savePurchasesMutation.isPending ? t("Saving...", "சேமிக்கப்படுகிறது...") : t("Save Purchases", "கொள்முதல்களை சேமிக்கவும்")}
