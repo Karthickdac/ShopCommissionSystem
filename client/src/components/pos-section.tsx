@@ -252,11 +252,8 @@ export function POSSection() {
                 onClick={() => handlePlaceSelect(place)}
                 className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
               >
-                <div className="text-lg font-bold text-white">
+                <div className="text-xl font-bold text-white">
                   {t(place.englishName, place.tamilName)}
-                </div>
-                <div className="text-sm text-white/80 mt-2">
-                  {t("Location", "இடம்")}
                 </div>
               </button>
             );
@@ -266,7 +263,7 @@ export function POSSection() {
 
       {/* Customer Selection */}
       {currentStep === 2 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
           {customers.map((customer, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
@@ -281,16 +278,13 @@ export function POSSection() {
               <button
                 key={customer.id}
                 onClick={() => handleCustomerSelect(customer)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-left shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[100px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
               >
-                <div className="text-lg font-bold text-white">
+                <div className="text-xl font-bold text-white mb-2">
                   {customer.name}
                 </div>
-                <div className="text-sm text-white/80 mt-2">
-                  {t("Mobile", "மொபைல்")}: {customer.mobile}
-                </div>
-                <div className="text-sm text-white/90 font-medium mt-1">
-                  {t("Balance", "பேலன்ஸ்")}: ₹{customer.currentBalance}
+                <div className="text-lg text-white/90 font-medium">
+                  ₹{customer.currentBalance}
                 </div>
               </button>
             );
@@ -305,7 +299,7 @@ export function POSSection() {
 
       {/* Party Selection */}
       {currentStep === 3 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4 mb-6">
           {availableParties.map((party, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-violet-400 to-violet-600 hover:from-violet-500 hover:to-violet-700",
@@ -320,16 +314,10 @@ export function POSSection() {
               <button
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[80px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
               >
-                <div className="text-lg font-bold text-white">
+                <div className="text-xl font-bold text-white">
                   {party.name}
-                </div>
-                <div className="text-sm text-white/80 mt-2">
-                  {party.mobile}
-                </div>
-                <div className="text-sm text-white/70 mt-1">
-                  {t("Supplier", "சப்ளையர்")}
                 </div>
               </button>
             );
