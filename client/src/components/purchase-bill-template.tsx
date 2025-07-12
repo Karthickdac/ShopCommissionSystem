@@ -34,6 +34,8 @@ export function PurchaseBillTemplate({
   const commission = parseFloat(firstPurchase?.commission || "0");
   const marketFee = parseFloat(firstPurchase?.marketFee || "0");
   const transport = parseFloat(firstPurchase?.transport || "0");
+  const iceCharges = parseFloat(firstPurchase?.iceCharges || "0");
+  const boxCharges = parseFloat(firstPurchase?.boxCharges || "0");
   const otherCharges = parseFloat(firstPurchase?.otherCharges || "0");
 
   const formatDate = (date: Date) => {
@@ -170,10 +172,12 @@ export function PurchaseBillTemplate({
                   <div>{marketFee.toFixed(2)}</div>
                   <div>Transport</div>
                   <div>{transport.toFixed(2)}</div>
-                  <div>Other Charges</div>
-                  <div>{otherCharges.toFixed(2)}</div>
+                  <div>ICE Charges</div>
+                  <div>{iceCharges.toFixed(2)}</div>
+                  <div>Box Charges</div>
+                  <div>{boxCharges.toFixed(2)}</div>
                   <div className="font-bold">Total Charges</div>
-                  <div className="font-bold">{(commission + marketFee + transport + otherCharges).toFixed(2)}</div>
+                  <div className="font-bold">{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</div>
                 </div>
               </div>
               <div className="text-right">
@@ -188,7 +192,7 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Bill Balance Amount</span>
-                  <span className="font-bold">{(totalAmount + commission + marketFee + transport + otherCharges).toFixed(2)}</span>
+                  <span className="font-bold">{(totalAmount + commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Total Amount</span>

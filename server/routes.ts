@@ -861,6 +861,25 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Sales by party endpoint for supplier bills
+  app.get("/api/sales/party/:partyId", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      if (isNaN(partyId)) {
+        return res.status(400).json({ error: "Invalid party ID" });
+      }
+
+      const sales = await storage.getSalesByPartyProduct(partyId, 0); // Get all products for this party
+      const allSales = await storage.getAllSales();
+      const partySales = allSales.filter(sale => sale.partyId === partyId);
+      
+      res.json(partySales);
+    } catch (error) {
+      console.error("Error fetching party sales:", error);
+      res.status(500).json({ message: "Failed to fetch party sales" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
