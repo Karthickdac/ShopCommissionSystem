@@ -105,6 +105,25 @@ function ProductsTab() {
       queryClient.invalidateQueries({ queryKey: ["/api/products"] });
       setIsDialogOpen(false);
       form.reset();
+      setEditingProduct(null);
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch(`/api/products/${editingProduct?.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: t("Success", "வெற்றி"), description: t("Product updated", "தயாரிப்பு புதுப்பிக்கப்பட்டது") });
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      setIsDialogOpen(false);
+      form.reset();
+      setEditingProduct(null);
     },
   });
 
@@ -119,7 +138,28 @@ function ProductsTab() {
   });
 
   const onSubmit = (data: any) => {
-    createMutation.mutate(data);
+    if (editingProduct) {
+      updateMutation.mutate(data);
+    } else {
+      createMutation.mutate(data);
+    }
+  };
+
+  const handleEdit = (product: Product) => {
+    setEditingProduct(product);
+    form.reset({
+      tamilName: product.tamilName,
+      englishName: product.englishName,
+      price: product.price,
+      unit: product.unit,
+    });
+    setIsDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setIsDialogOpen(false);
+    setEditingProduct(null);
+    form.reset();
   };
 
   return (
@@ -137,7 +177,11 @@ function ProductsTab() {
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>{t("Add Product", "தயாரிப்பு சேர்க்கவும்")}</DialogTitle>
+              <DialogTitle>
+                {editingProduct 
+                  ? t("Edit Product", "தயாரிப்பு திருத்து") 
+                  : t("Add Product", "தயாரிப்பு சேர்க்கவும்")}
+              </DialogTitle>
             </DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
@@ -241,7 +285,12 @@ function ProductsTab() {
                 <td className="px-4 py-3 text-sm">₹{product.price}/{product.unit}</td>
                 <td className="px-4 py-3 text-sm">
                   <div className="flex space-x-2">
-                    <Button variant="ghost" size="sm" className="text-blue-600 hover:text-blue-800">
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => handleEdit(product)}
+                      className="text-blue-600 hover:text-blue-800"
+                    >
                       <Edit className="h-4 w-4" />
                     </Button>
                     <Button
