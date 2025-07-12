@@ -103,16 +103,11 @@ export function POSSection() {
         description: t("Bill saved successfully", "பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
       
-      // Show bill preview after successful save
-      setShowPrintModal(true);
-      
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
       
-      // Reset form after delay
-      setTimeout(() => {
-        clearBill();
-      }, 500);
+      // Show bill preview after successful save - don't clear immediately
+      setShowPrintModal(true);
     },
     onError: (error: Error) => {
       toast({
@@ -127,14 +122,14 @@ export function POSSection() {
     const existingItem = billItems.find(item => item.productId === product.id);
     
     if (existingItem) {
-      updateQuantity(product.id, existingItem.quantity + 1);
+      updateQuantity(product.id, existingItem.quantity + 0.1);
     } else {
       const newItem: BillItem = {
         productId: product.id,
         product,
-        quantity: 1,
+        quantity: 0.1,
         price: parseFloat(product.price),
-        total: parseFloat(product.price),
+        total: 0.1 * parseFloat(product.price),
       };
       setBillItems([...billItems, newItem]);
     }
@@ -408,7 +403,7 @@ export function POSSection() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
+                        onClick={() => updateQuantity(item.productId, Math.max(0.01, item.quantity - 0.1))}
                         className="h-8 w-8 p-0"
                       >
                         -
@@ -417,16 +412,16 @@ export function POSSection() {
                         type="number"
                         value={item.quantity}
                         onChange={(e) =>
-                          updateQuantity(item.productId, Math.max(1, parseInt(e.target.value) || 1))
+                          updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 0.01))
                         }
                         className="w-16 h-8 text-sm text-center border-0"
-                        min="1"
-                        step="1"
+                        min="0.01"
+                        step="0.01"
                       />
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => updateQuantity(item.productId, item.quantity + 1)}
+                        onClick={() => updateQuantity(item.productId, item.quantity + 0.1)}
                         className="h-8 w-8 p-0"
                       >
                         +
@@ -512,7 +507,11 @@ export function POSSection() {
       {showPrintModal && (
         <BillTemplate
           isOpen={showPrintModal}
-          onClose={() => setShowPrintModal(false)}
+          onClose={() => {
+            setShowPrintModal(false);
+            // Clear bill only after closing print modal
+            clearBill();
+          }}
           billItems={billItems}
           customer={selectedCustomer}
           total={getTotalAmount()}
