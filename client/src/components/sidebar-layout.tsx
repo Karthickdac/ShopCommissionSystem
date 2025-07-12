@@ -69,6 +69,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       children: [
         { key: "purchase-voucher", icon: FileText, label: t("Purchase Voucher", "கொள்முதல் வௌச்சர்") },
         { key: "supplier-bill", icon: Receipt, label: t("Supplier Bill", "விநியோகஸ்தர் பில்") },
+        { key: "bills-management", icon: FileText, label: t("Bills Management", "பில்கள் மேலாண்மை") },
         { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
         { key: "ocr-purchase", icon: FileImage, label: t("OCR Purchase", "OCR கொள்முதல்") },
         { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },

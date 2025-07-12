@@ -18,6 +18,7 @@ import PurchasePage from "@/pages/purchase-page";
 import PurchaseVoucherPage from "@/pages/purchase-voucher-page";
 import SupplierBillPage from "@/pages/supplier-bill-page";
 import SupplierPaymentsPage from "@/pages/supplier-payments-page";
+import BillsManagementPage from "@/pages/bills-management-page";
 import PrintBillsPage from "@/pages/print-bills-page";
 import ReportsMainPage from "@/pages/reports-main-page";
 import SalesReportPage from "@/pages/sales-report-page";
@@ -43,6 +44,7 @@ function Router() {
       <ProtectedRoute path="/purchase-voucher" component={PurchaseVoucherPage} />
       <ProtectedRoute path="/supplier-bill" component={SupplierBillPage} />
       <ProtectedRoute path="/supplier-payments" component={SupplierPaymentsPage} />
+      <ProtectedRoute path="/bills-management" component={BillsManagementPage} />
       <ProtectedRoute path="/masters" component={MastersPage} />
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />

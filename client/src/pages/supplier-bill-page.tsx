@@ -36,8 +36,17 @@ export default function SupplierBillPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   
-  const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>();
-  const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
+  // Get URL parameters for editing existing bills
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlPartyId = urlParams.get('partyId');
+  const urlDate = urlParams.get('date');
+  
+  const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>(
+    urlPartyId ? parseInt(urlPartyId) : undefined
+  );
+  const [billDate, setBillDate] = useState(
+    urlDate || new Date().toISOString().split('T')[0]
+  );
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([]);
   const [charges, setCharges] = useState<BillCharges>({
     commissionPercent: "10.0",
