@@ -172,8 +172,10 @@ export default function SupplierBillPage() {
 
   const savePurchaseBillMutation = useMutation({
     mutationFn: async (billData: any[]) => {
+      console.log("Sending bill data:", billData);
       const results = await Promise.all(
         billData.map(async purchase => {
+          console.log("Processing purchase:", purchase);
           const response = await fetch("/api/purchases", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -182,7 +184,8 @@ export default function SupplierBillPage() {
           
           if (!response.ok) {
             const errorData = await response.json();
-            throw new Error(errorData.error || "Failed to save purchase bill");
+            console.error("API Error:", errorData);
+            throw new Error(errorData.error || errorData.details || "Failed to save purchase bill");
           }
           
           return response.json();
@@ -218,24 +221,36 @@ export default function SupplierBillPage() {
       return;
     }
 
-    const billData = billItems.map(item => ({
-      partyId: selectedPartyId,
-      productId: item.productId,
-      quantity: item.editedQuantity,
-      price: item.editedPrice,
-      total: item.total.toFixed(2),
-      commissionPercent: charges.commissionPercent,
-      commission: (charges.commission / billItems.length).toFixed(2),
-      marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
-      transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
-      iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
-      boxCharges: (parseFloat(charges.boxCharges) / billItems.length).toFixed(2),
-      netAmount: (item.total - (charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges)) / billItems.length).toFixed(2),
-      purchaseDate: billDate,
-      billNumber: `PB-${Date.now()}`,
-    }));
+    try {
+      const totalChargesPerItem = (charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges)) / billItems.length;
+      
+      const billData = billItems.map(item => ({
+        partyId: selectedPartyId,
+        productId: item.productId,
+        quantity: item.editedQuantity,
+        price: item.editedPrice,
+        total: item.total.toFixed(2),
+        commissionPercent: charges.commissionPercent,
+        commission: (charges.commission / billItems.length).toFixed(2),
+        marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
+        transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
+        iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
+        boxCharges: (parseFloat(charges.boxCharges) / billItems.length).toFixed(2),
+        netAmount: (item.total - totalChargesPerItem).toFixed(2),
+        purchaseDate: billDate,
+        billNumber: `PB-${Date.now()}`,
+      }));
 
-    savePurchaseBillMutation.mutate(billData);
+      console.log("Generated bill data:", billData);
+      savePurchaseBillMutation.mutate(billData);
+    } catch (error) {
+      console.error("Error generating bill:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Error generating bill data", "பில் தரவு உருவாக்குவதில் பிழை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const previewBill = () => {
