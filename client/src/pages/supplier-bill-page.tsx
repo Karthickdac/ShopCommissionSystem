@@ -233,6 +233,11 @@ export default function SupplierBillPage() {
     }
 
     try {
+      // Force ensure commissionPercent is always the percentage string
+      const safeCommissionPercent = typeof charges.commissionPercent === 'string' && parseFloat(charges.commissionPercent) <= 100 
+        ? charges.commissionPercent 
+        : "10.0";
+      
       const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
       const totalChargesPerItem = totalCharges / billItems.length;
       
