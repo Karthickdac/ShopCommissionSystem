@@ -6,10 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, Mic, MicOff, RotateCcw, Plus, Save, FileImage, AlertCircle, Trash2 } from "lucide-react";
+import { Upload, Mic, MicOff, RotateCcw, Plus, Save, FileImage, AlertCircle, Trash2, FileText } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { type Product, type Party } from "@shared/schema";
+import { type Product, type Party, type Purchase } from "@shared/schema";
+import { PurchaseBillTemplate } from "./purchase-bill-template";
 
 interface ParsedPurchaseItem {
   productName: string;
@@ -37,6 +38,8 @@ export function OCRPurchaseEntry() {
   const [editableItems, setEditableItems] = useState<ParsedPurchaseItem[]>([]);
   const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>();
   const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [showBillPreview, setShowBillPreview] = useState(false);
+  const [savedPurchases, setSavedPurchases] = useState<Purchase[]>([]);
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -135,16 +138,15 @@ export function OCRPurchaseEntry() {
       );
       return results;
     },
-    onSuccess: () => {
+    onSuccess: (results) => {
+      setSavedPurchases(results);
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Purchases saved successfully", "கொள்முதல்கள் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
-      // Reset the form
-      setOcrResult(null);
-      setEditableItems([]);
-      setSelectedPartyId(undefined);
+      // Don't reset form yet - show bill preview
+      setShowBillPreview(true);
     },
     onError: (error: Error) => {
       toast({
@@ -692,14 +694,34 @@ export function OCRPurchaseEntry() {
                   <Button
                     variant="outline"
                     onClick={() => {
-                      // TODO: Add preview functionality like in Laravel version
-                      toast({
-                        title: t("Preview", "முன்னோட்டம்"),
-                        description: t("Preview functionality coming soon", "முன்னோட்ட செயல்பாடு விரைவில் வரும்"),
-                      });
+                      if (editableItems.length > 0 && selectedPartyId) {
+                        // Create preview with current data
+                        const selectedParty = parties.find(p => p.id === selectedPartyId);
+                        if (selectedParty) {
+                          const mockPurchases = editableItems
+                            .filter(item => item.productId && parseFloat(item.quantity) > 0)
+                            .map((item, index) => ({
+                              id: index + 1,
+                              shopId: 1,
+                              partyId: selectedPartyId,
+                              productId: item.productId!,
+                              quantity: item.quantity,
+                              price: item.rate,
+                              total: item.amount,
+                              purchaseDate: new Date(purchaseDate),
+                              createdAt: new Date(),
+                              product: products.find(p => p.id === item.productId)!,
+                              party: selectedParty
+                            }));
+                          setSavedPurchases(mockPurchases as any);
+                          setShowBillPreview(true);
+                        }
+                      }
                     }}
+                    disabled={!selectedPartyId || editableItems.length === 0}
                   >
-                    {t("Preview", "முன்னோட்டம்")}
+                    <FileText className="h-4 w-4 mr-2" />
+                    {t("Preview Bill", "பில் முன்னோட்டம்")}
                   </Button>
                   <Button
                     onClick={handleSavePurchases}
@@ -714,6 +736,25 @@ export function OCRPurchaseEntry() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* Bill Preview Dialog */}
+      {showBillPreview && selectedPartyId && (
+        <PurchaseBillTemplate
+          isOpen={showBillPreview}
+          onClose={() => {
+            setShowBillPreview(false);
+            // Reset form after bill preview
+            setOcrResult(null);
+            setEditableItems([]);
+            setSelectedPartyId(undefined);
+            setSavedPurchases([]);
+          }}
+          purchases={savedPurchases as any}
+          party={parties.find(p => p.id === selectedPartyId)!}
+          billNumber={ocrResult?.billNumber || `BILL-${Date.now()}`}
+          totalAmount={editableItems.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0)}
+        />
       )}
 
       {ocrResult && (

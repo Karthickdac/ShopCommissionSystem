@@ -1,0 +1,218 @@
+import React from 'react';
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useLanguage } from "@/lib/language-context";
+import { type Purchase, type Product, type Party } from "@shared/schema";
+import { Printer, Download } from "lucide-react";
+
+interface PurchaseBillItem extends Purchase {
+  product: Product;
+  party: Party;
+}
+
+interface PurchaseBillTemplateProps {
+  isOpen: boolean;
+  onClose: () => void;
+  purchases: PurchaseBillItem[];
+  party: Party;
+  billNumber: string;
+  totalAmount: number;
+}
+
+export function PurchaseBillTemplate({ 
+  isOpen, 
+  onClose, 
+  purchases, 
+  party, 
+  billNumber, 
+  totalAmount 
+}: PurchaseBillTemplateProps) {
+  const { t } = useLanguage();
+
+  const formatDate = (date: Date) => {
+    return date.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: '2-digit', 
+      year: '2-digit'
+    });
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleDownload = () => {
+    // TODO: Generate PDF
+    console.log("Download PDF functionality to be implemented");
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto print:max-w-full print:max-h-full print:overflow-visible">
+        <DialogHeader className="print:hidden">
+          <DialogTitle className="flex items-center justify-between">
+            <span>{t("Purchase Bill", "கொள்முதல் பில்")}</span>
+            <div className="flex space-x-2">
+              <Button variant="outline" size="sm" onClick={handlePrint}>
+                <Printer className="h-4 w-4 mr-2" />
+                {t("Print", "அச்சிடு")}
+              </Button>
+              <Button variant="outline" size="sm" onClick={handleDownload}>
+                <Download className="h-4 w-4 mr-2" />
+                {t("Download", "பதிவிறக்கு")}
+              </Button>
+            </div>
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Bill Content */}
+        <div className="bg-white p-8 print:p-4 print:bg-white text-black">
+          {/* Header */}
+          <div className="text-center mb-6">
+            <div className="text-lg font-bold mb-1">Sri Raja Karuppannasamy Thunai</div>
+            <div className="text-2xl font-bold mb-2">K.M.M. TRADERS</div>
+            <div className="text-lg mb-1">Fish Commission Agent</div>
+            <div className="text-sm mb-1">No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001.</div>
+            <div className="text-sm mb-1">E Mail : kmmtradersdgl@gmail.com</div>
+            <div className="text-sm">Prop. M. Sekar &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ph - 99946 46156</div>
+          </div>
+
+          {/* Customer Details */}
+          <div className="flex justify-between mb-4">
+            <div>
+              <div className="flex">
+                <span className="font-bold mr-2">To</span>
+              </div>
+              <div className="flex">
+                <span className="font-bold mr-2">Name</span>
+                <span className="mr-8">{party.name}</span>
+              </div>
+              <div className="ml-16">{party.address}</div>
+            </div>
+            <div className="text-right">
+              <div>
+                <span className="font-bold mr-4">No</span>
+                <span>{billNumber}</span>
+              </div>
+              <div>
+                <span className="font-bold mr-4">Date</span>
+                <span>{formatDate(new Date())}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mb-4">
+            <div>
+              <span className="font-bold mr-2">TruckNo</span>
+              <span>0</span>
+            </div>
+            <div>
+              <span className="font-bold mr-2">Total Box</span>
+              <span>{purchases.length}</span>
+            </div>
+          </div>
+
+          {/* Items Table Header */}
+          <div className="mb-2">
+            <div className="grid grid-cols-8 gap-2 font-bold text-center border-b pb-1">
+              <div>Lot</div>
+              <div>Rate</div>
+              <div className="col-span-2">Particulars</div>
+              <div>Box</div>
+              <div>Kilo</div>
+              <div>Total Wgt</div>
+              <div>Amount</div>
+            </div>
+          </div>
+
+          {/* Items */}
+          <div className="mb-6">
+            {purchases.map((purchase, index) => (
+              <div key={index} className="grid grid-cols-8 gap-2 text-sm py-1">
+                <div className="text-center">New</div>
+                <div className="text-center">{parseFloat(purchase.price).toFixed(0)}</div>
+                <div className="col-span-2 uppercase">{purchase.product.englishName}</div>
+                <div className="text-center">0</div>
+                <div className="text-center">0.00</div>
+                <div className="text-center">{parseFloat(purchase.quantity).toFixed(2)}</div>
+                <div className="text-right">{parseFloat(purchase.total).toFixed(2)}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Footer */}
+          <div className="mt-8 flex justify-between">
+            <div>
+              <div className="font-bold">Remarks</div>
+              <div>-</div>
+            </div>
+            <div className="text-right">
+              <div className="font-bold">For K.M.M. Traders</div>
+            </div>
+          </div>
+
+          {/* Summary Section */}
+          <div className="mt-8 border-t pt-4">
+            <div className="grid grid-cols-2 gap-8">
+              <div>
+                <div className="font-bold mb-2">Expenses List</div>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div>Commission</div>
+                  <div>0.00</div>
+                  <div>Van Fees</div>
+                  <div>0.00</div>
+                  <div>Box Cooly</div>
+                  <div>0.00</div>
+                  <div>Market Cooly</div>
+                  <div>0.00</div>
+                  <div>Ice Cooly</div>
+                  <div>0.00</div>
+                  <div className="font-bold">Total</div>
+                  <div className="font-bold">0.00</div>
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="mb-2">
+                  <span className="font-bold mr-4">Total</span>
+                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="mb-2">Less Expenses</div>
+                <div className="mb-2">
+                  <span className="font-bold mr-4">Pattiyal Bill Amount</span>
+                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="mb-2">
+                  <span className="font-bold mr-4">Bill Balance Amount</span>
+                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="mb-2">
+                  <span className="font-bold mr-4">Total Amount</span>
+                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="mb-2">
+                  <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
+                  <span>0.00</span>
+                </div>
+                <div>
+                  <span className="font-bold mr-4">Balance Amount</span>
+                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Footer */}
+          <div className="mt-8 flex justify-between">
+            <div>
+              <div className="font-bold">Remarks</div>
+              <div>-</div>
+            </div>
+            <div className="text-right">
+              <div className="font-bold">For K.M.M. Traders</div>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
