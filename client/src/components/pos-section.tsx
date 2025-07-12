@@ -45,9 +45,14 @@ export function POSSection() {
     queryKey: ["/api/purchases"],
   });
 
-  // Filter parties and products based on purchase history
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({
+    queryKey: ["/api/purchase-vouchers"],
+  });
+
+  // Filter parties and products based on purchase history AND vouchers
   const availableParties = allParties.filter(party => 
-    purchases.some(purchase => purchase.partyId === party.id)
+    purchases.some(purchase => purchase.partyId === party.id) ||
+    purchaseVouchers.some(voucher => voucher.partyId === party.id && voucher.isActive)
   );
 
   const availableProducts = selectedParty 
@@ -55,10 +60,16 @@ export function POSSection() {
         purchases.some(purchase => 
           purchase.productId === product.id && 
           purchase.partyId === selectedParty.id
+        ) ||
+        purchaseVouchers.some(voucher => 
+          voucher.productId === product.id && 
+          voucher.partyId === selectedParty.id && 
+          voucher.isActive
         )
       )
     : allProducts.filter(product => 
-        purchases.some(purchase => purchase.productId === product.id)
+        purchases.some(purchase => purchase.productId === product.id) ||
+        purchaseVouchers.some(voucher => voucher.productId === product.id && voucher.isActive)
       );
 
   const { data: customers = [] } = useQuery<Customer[]>({
