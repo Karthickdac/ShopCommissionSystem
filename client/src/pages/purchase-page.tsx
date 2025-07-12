@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Save, FileText, Trash2, ShoppingCart, Calculator } from "lucide-react";
+import { Plus, Save, FileText, Trash2, ShoppingCart, Calculator, Upload, FileImage, RotateCcw } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
@@ -22,6 +22,24 @@ interface PurchaseItem {
   amount: string;
 }
 
+interface OCRPurchaseResult {
+  items: ParsedPurchaseItem[];
+  supplierInfo?: string;
+  billNumber?: string;
+  date?: string;
+  totalAmount?: string;
+  rawText: string;
+}
+
+interface ParsedPurchaseItem {
+  productName: string;
+  quantity: string;
+  rate: string;
+  amount: string;
+  productId?: number;
+  confidence?: number;
+}
+
 export default function PurchasePage() {
   const { t } = useLanguage();
   const { toast } = useToast();
@@ -32,6 +50,8 @@ export default function PurchasePage() {
   ]);
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [savedPurchases, setSavedPurchases] = useState<Purchase[]>([]);
+  const [isProcessingOCR, setIsProcessingOCR] = useState(false);
+  const [ocrResult, setOcrResult] = useState<OCRPurchaseResult | null>(null);
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -142,10 +162,10 @@ export default function PurchasePage() {
     const purchases = validItems.map(item => ({
       partyId: selectedPartyId,
       productId: item.productId!,
-      quantity: parseFloat(item.quantity).toFixed(3),
-      price: parseFloat(item.rate).toFixed(2),
-      total: parseFloat(item.amount).toFixed(2),
-      purchaseDate: new Date(purchaseDate).toISOString(),
+      quantity: item.quantity,
+      price: item.rate,
+      total: item.amount,
+      purchaseDate: purchaseDate, // Send as string, server will parse
     }));
 
     savePurchasesMutation.mutate(purchases);
@@ -194,6 +214,174 @@ export default function PurchasePage() {
     setItems([{ id: '1', productId: undefined, quantity: '', rate: '', amount: '' }]);
     setSelectedPartyId(undefined);
     setPurchaseDate(new Date().toISOString().split('T')[0]);
+    setOcrResult(null);
+  };
+
+  // OCR Processing
+  const processImageMutation = useMutation({
+    mutationFn: async (imageData: string) => {
+      const response = await fetch("/api/ocr/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: imageData }),
+      });
+      if (!response.ok) throw new Error("OCR processing failed");
+      return response.json();
+    },
+    onSuccess: (data: OCRPurchaseResult) => {
+      console.log("OCR Purchase Result:", data);
+      setOcrResult(data);
+      
+      // Auto-populate items with product matching
+      if (data.items && data.items.length > 0) {
+        const populatedItems = data.items.map((item, index) => {
+          const matchedProduct = findMatchingProduct(item.productName);
+          console.log(`Matching product for "${item.productName}":`, matchedProduct);
+          
+          return {
+            id: (index + 1).toString(),
+            productId: matchedProduct?.id,
+            product: matchedProduct,
+            quantity: item.quantity?.toString() || "0",
+            rate: item.rate?.toString() || "0", 
+            amount: item.amount?.toString() || "0"
+          };
+        });
+        
+        setItems(populatedItems);
+        console.log("Populated items:", populatedItems);
+      } else {
+        console.log("No items found in OCR result");
+      }
+      
+      // Auto-populate supplier if detected
+      if (data.supplierInfo && parties.length > 0) {
+        const matchedParty = parties.find(party => 
+          party.name.toLowerCase().includes(data.supplierInfo!.toLowerCase()) ||
+          data.supplierInfo!.toLowerCase().includes(party.name.toLowerCase())
+        );
+        if (matchedParty) {
+          setSelectedPartyId(matchedParty.id);
+          console.log("Auto-matched supplier:", matchedParty);
+        }
+      }
+      
+      // Auto-populate date if detected
+      if (data.date) {
+        try {
+          const parsedDate = new Date(data.date);
+          if (!isNaN(parsedDate.getTime())) {
+            setPurchaseDate(parsedDate.toISOString().split('T')[0]);
+            console.log("Auto-set date:", parsedDate.toISOString().split('T')[0]);
+          }
+        } catch (e) {
+          // Keep default date if parsing fails
+        }
+      }
+      
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t(`Purchase receipt processed. ${data.items?.length || 0} items extracted.`, `கொள்முதல் ரசீது செயலாக்கப்பட்டது. ${data.items?.length || 0} பொருட்கள் பிரித்தெடுக்கப்பட்டன.`),
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select an image file", "தயவுசெய்து ஒரு படக் கோப்பைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsProcessingOCR(true);
+    try {
+      const base64 = await fileToBase64(file);
+      await processImageMutation.mutateAsync(base64);
+    } catch (error) {
+      console.error("Error processing image:", error);
+    } finally {
+      setIsProcessingOCR(false);
+    }
+  };
+
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => {
+        const result = reader.result as string;
+        resolve(result.split(',')[1]);
+      };
+      reader.onerror = reject;
+    });
+  };
+
+  const findMatchingProduct = (productName: string): Product | undefined => {
+    if (!productName) return undefined;
+    
+    const name = productName.toLowerCase().trim();
+    
+    // Fish name mappings from bill format to our database
+    const fishMappings: Record<string, string[]> = {
+      'sankara': ['sankara', 'சங்கரா'],
+      'raal': ['red snapper', 'ரால்'],
+      'ooley': ['pomfret', 'ஊளை', 'வெள்ளை'],
+      'ooli': ['pomfret', 'ஊளை', 'வெள்ளை'], 
+      'nandu': ['crab', 'நண்டு'],
+      'paarai': ['trevally', 'பாறை'],
+      'aranna': ['kingfish', 'அரண்ணா', 'கானாங்கெளுத்தி'],
+      'nethili': ['anchovy', 'நெத்திலி'],
+      'vaaval': ['bat fish', 'வாவல்'],
+      'kilaathi': ['small fish', 'கிளாத்தி'],
+      'vanjiram': ['vanjiram', 'வஞ்சிரம்'],
+      'aylay': ['mackerel', 'ஆயிரை'],
+      'mathi': ['sardine', 'மத்தி']
+    };
+    
+    // First try direct matching
+    let matchedProduct = products.find(product => {
+      const tamilName = product.tamilName.toLowerCase();
+      const englishName = product.englishName.toLowerCase();
+      
+      // Direct matches
+      if (name === tamilName || name === englishName) return true;
+      if (name.includes(tamilName) || tamilName.includes(name)) return true;
+      if (name.includes(englishName) || englishName.includes(name)) return true;
+      
+      return false;
+    });
+    
+    // If no direct match, try fish mappings
+    if (!matchedProduct) {
+      for (const [billName, dbNames] of Object.entries(fishMappings)) {
+        if (name.includes(billName)) {
+          matchedProduct = products.find(product => {
+            const tamilName = product.tamilName.toLowerCase();
+            const englishName = product.englishName.toLowerCase();
+            
+            return dbNames.some(dbName => 
+              tamilName.includes(dbName) || englishName.includes(dbName)
+            );
+          });
+          if (matchedProduct) break;
+        }
+      }
+    }
+    
+    return matchedProduct;
   };
 
   const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
@@ -212,6 +400,45 @@ export default function PurchasePage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          {/* OCR Upload Section */}
+          <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-lg font-semibold text-blue-800">
+                {t("OCR Auto-Fill", "OCR தானியங்கி நிரப்புதல்")}
+              </h3>
+              {isProcessingOCR && (
+                <div className="flex items-center space-x-2 text-blue-600">
+                  <RotateCcw className="h-4 w-4 animate-spin" />
+                  <span className="text-sm">{t("Processing...", "செயலாக்கப்படுகிறது...")}</span>
+                </div>
+              )}
+            </div>
+            <div className="flex items-center space-x-4">
+              <div className="flex-1">
+                <Input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  disabled={isProcessingOCR}
+                  className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                />
+              </div>
+              <p className="text-sm text-blue-600">
+                {t("Upload purchase receipt/bill to auto-fill form", "படிவத்தை தானியாக நிரப்ப கொள்முதல் ரசீதை பதிவேற்றவும்")}
+              </p>
+            </div>
+            {ocrResult && (
+              <div className="mt-3 p-3 bg-white rounded border">
+                <div className="text-sm">
+                  <span className="font-medium">{t("Extracted", "பிரித்தெடுக்கப்பட்டது")}: </span>
+                  {ocrResult.supplierInfo && <span className="text-green-600 mr-4">{ocrResult.supplierInfo}</span>}
+                  {ocrResult.billNumber && <span className="text-blue-600 mr-4">#{ocrResult.billNumber}</span>}
+                  {ocrResult.date && <span className="text-purple-600">{ocrResult.date}</span>}
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             <div>
               <label className="block text-sm font-medium mb-2">
@@ -370,10 +597,22 @@ export default function PurchasePage() {
 
           {/* Action Buttons */}
           <div className="flex justify-between items-center pt-6">
-            <Button variant="outline" onClick={clearAll}>
-              <Trash2 className="h-4 w-4 mr-2" />
-              {t("Clear All", "அனைத்தையும் அழிக்கவும்")}
-            </Button>
+            <div className="space-x-2">
+              <Button variant="outline" onClick={clearAll}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                {t("Clear All", "அனைத்தையும் அழிக்கவும்")}
+              </Button>
+              {ocrResult && (
+                <Button 
+                  variant="outline" 
+                  onClick={() => setOcrResult(null)}
+                  className="text-orange-600 border-orange-200 hover:bg-orange-50"
+                >
+                  <FileImage className="h-4 w-4 mr-2" />
+                  {t("Clear OCR", "OCR அழிக்கவும்")}
+                </Button>
+              )}
+            </div>
             <div className="space-x-2">
               <Button
                 variant="outline"

@@ -308,11 +308,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/purchases", async (req, res) => {
+  app.post("/api/purchases", requireAuth, async (req, res) => {
     try {
+      // Get user's shop from the authenticated user
+      const userShop = await storage.getUserShop(req.user!.id);
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
       // Parse and validate the purchase data
       const purchaseData = {
         ...req.body,
+        shopId: userShop.id, // Add shopId from authenticated user
         purchaseDate: new Date(req.body.purchaseDate),
         partyId: parseInt(req.body.partyId),
         productId: parseInt(req.body.productId),
