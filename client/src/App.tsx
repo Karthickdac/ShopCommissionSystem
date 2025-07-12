@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
+import PurchasePage from "@/pages/purchase-page";
 import PrintBillsPage from "@/pages/print-bills-page";
 import ReportsMainPage from "@/pages/reports-main-page";
 import SalesReportPage from "@/pages/sales-report-page";
@@ -23,6 +24,8 @@ function Router() {
   return (
     <Switch>
       <ProtectedRoute path="/" component={HomePage} />
+      <ProtectedRoute path="/purchase" component={PurchasePage} />
+      <ProtectedRoute path="/ocr-purchase" component={() => <div className="p-6"><h1>OCR Purchase will be implemented</h1></div>} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
       <ProtectedRoute path="/reports/sales" component={SalesReportPage} />

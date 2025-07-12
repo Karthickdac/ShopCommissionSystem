@@ -108,7 +108,8 @@ export default function HomePage() {
       case "masters":
         return <MastersSection />;
       case "purchase":
-        return <PurchaseSection />;
+        window.location.href = "/purchase";
+        return null;
       case "collection":
         return <CollectionSection />;
       case "reports":

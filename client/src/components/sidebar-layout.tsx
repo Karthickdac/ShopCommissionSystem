@@ -59,6 +59,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       label: t("Inventory", "சரக்கு"),
       children: [
         { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
+        { key: "ocr-purchase", icon: FileImage, label: t("OCR Purchase", "OCR கொள்முதல்") },
         { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
       ]
     },
