@@ -39,6 +39,7 @@ export default function HomePage() {
 
   const additionalLinks = [
     { path: "/print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
+    { path: "/reports", icon: BarChart3, label: t("Reports Center", "அறிக்கைகள் மையம்") },
   ];
 
   const renderSection = () => {

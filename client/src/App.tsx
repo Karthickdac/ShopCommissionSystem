@@ -7,6 +7,13 @@ import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
 import PrintBillsPage from "@/pages/print-bills-page";
+import ReportsMainPage from "@/pages/reports-main-page";
+import SalesReportPage from "@/pages/sales-report-page";
+import PurchaseReportPage from "@/pages/purchase-report-page";
+import CollectionReportPage from "@/pages/collection-report-page";
+import ItemWiseReportPage from "@/pages/item-wise-report-page";
+import PartyWiseReportPage from "@/pages/party-wise-report-page";
+import CustomerReportPage from "@/pages/customer-report-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
@@ -16,6 +23,13 @@ function Router() {
     <Switch>
       <ProtectedRoute path="/" component={HomePage} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
+      <ProtectedRoute path="/reports" component={ReportsMainPage} />
+      <ProtectedRoute path="/reports/sales" component={SalesReportPage} />
+      <ProtectedRoute path="/reports/purchases" component={PurchaseReportPage} />
+      <ProtectedRoute path="/reports/collections" component={CollectionReportPage} />
+      <ProtectedRoute path="/reports/items" component={ItemWiseReportPage} />
+      <ProtectedRoute path="/reports/parties" component={PartyWiseReportPage} />
+      <ProtectedRoute path="/reports/customers" component={CustomerReportPage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>
