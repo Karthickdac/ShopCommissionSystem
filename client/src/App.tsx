@@ -6,6 +6,10 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import AuthPage from "@/pages/auth-page";
 import HomePage from "@/pages/home-page";
+import DashboardPage from "@/pages/dashboard-page";
+import MastersPage from "@/pages/masters-page";
+import AnalyticsPage from "@/pages/analytics-page";
+import AccountingPage from "@/pages/accounting-page";
 import PurchasePage from "@/pages/purchase-page";
 import PurchaseVoucherPage from "@/pages/purchase-voucher-page";
 import SupplierBillPage from "@/pages/supplier-bill-page";
@@ -25,10 +29,14 @@ import { ProtectedRoute } from "./lib/protected-route";
 function Router() {
   return (
     <Switch>
-      <ProtectedRoute path="/" component={HomePage} />
+      <ProtectedRoute path="/" component={DashboardPage} />
+      <ProtectedRoute path="/home" component={HomePage} />
       <ProtectedRoute path="/purchase" component={PurchasePage} />
       <ProtectedRoute path="/purchase-voucher" component={PurchaseVoucherPage} />
       <ProtectedRoute path="/supplier-bill" component={SupplierBillPage} />
+      <ProtectedRoute path="/masters" component={MastersPage} />
+      <ProtectedRoute path="/analytics" component={AnalyticsPage} />
+      <ProtectedRoute path="/accounting" component={AccountingPage} />
       <ProtectedRoute path="/ocr-purchase" component={() => <div className="p-6"><h1>OCR Purchase will be implemented</h1></div>} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />

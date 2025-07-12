@@ -20,7 +20,8 @@ import {
   ChevronRight,
   Settings,
   Menu,
-  X
+  X,
+  Calculator
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 
@@ -44,6 +45,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
   const menuStructure: MenuItem[] = [
+    {
+      key: "",
+      icon: Home,
+      label: t("Dashboard", "டாஷ்போர்டு"),
+      children: []
+    },
     {
       key: "sales",
       icon: Receipt,
@@ -72,6 +79,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       label: t("Finance", "நிதி"),
       children: [
         { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
+        { key: "accounting", icon: Calculator, label: t("Accounting", "கணக்கியல்") },
+        { key: "analytics", icon: BarChart3, label: t("Analytics", "பகுப்பாய்வு") },
         { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
       ]
     },
