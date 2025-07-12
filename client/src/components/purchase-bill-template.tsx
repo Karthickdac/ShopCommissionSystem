@@ -196,16 +196,12 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="mb-2">Less Expenses</div>
                 <div className="mb-2">
-                  <span className="font-bold mr-4">Pattiyal Bill Amount</span>
-                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
+                  <span className="font-bold mr-4">Expenses</span>
+                  <span className="font-bold">{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
                 </div>
                 <div className="mb-2">
                   <span className="font-bold mr-4">Bill Balance Amount</span>
                   <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
-                </div>
-                <div className="mb-2">
-                  <span className="font-bold mr-4">Total Amount</span>
-                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
                 </div>
                 <div className="mb-2">
                   <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
