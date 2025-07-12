@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Upload, Mic, MicOff, RotateCcw, Plus, Save, FileImage, AlertCircle } from "lucide-react";
+import { Upload, Mic, MicOff, RotateCcw, Plus, Save, FileImage, AlertCircle, Trash2 } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { type Product, type Party } from "@shared/schema";
@@ -198,10 +198,19 @@ export function OCRPurchaseEntry() {
         
         const updatedItem = { ...item, [field]: value };
         
+        // Auto-populate rate when product is selected
+        if (field === 'productId' && value) {
+          const selectedProduct = products.find(p => p.id === parseInt(value.toString()));
+          if (selectedProduct) {
+            updatedItem.rate = selectedProduct.price;
+            updatedItem.productName = `${selectedProduct.tamilName} / ${selectedProduct.englishName}`;
+          }
+        }
+        
         // Auto-calculate amount when quantity or rate changes
-        if (field === 'quantity' || field === 'rate') {
+        if (field === 'quantity' || field === 'rate' || field === 'productId') {
           const quantity = parseFloat(field === 'quantity' ? value.toString() : item.quantity);
-          const rate = parseFloat(field === 'rate' ? value.toString() : item.rate);
+          const rate = parseFloat(field === 'rate' ? value.toString() : updatedItem.rate);
           
           if (!isNaN(quantity) && !isNaN(rate)) {
             updatedItem.amount = (quantity * rate).toFixed(2);
@@ -444,18 +453,19 @@ export function OCRPurchaseEntry() {
                       <TableHead>{t("Quantity", "அளவு")}</TableHead>
                       <TableHead>{t("Rate", "விலை")}</TableHead>
                       <TableHead>{t("Amount", "தொகை")}</TableHead>
-                      <TableHead>{t("Confidence", "நம்பகத்தன்மை")}</TableHead>
+                      <TableHead>{t("Confidence / Actions", "நம்பகத்தன்மை / செயல்கள்")}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {editableItems.map((item, index) => {
                       const matchedProduct = findMatchingProduct(item.productName);
                       return (
-                        <TableRow key={index}>
+                        <TableRow key={index} className="hover:bg-gray-50">
                           <TableCell>
                             <Input
                               value={item.productName}
                               onChange={(e) => updateItem(index, 'productName', e.target.value)}
+                              placeholder={t("Product name", "தயாரிப்பு பெயர்")}
                               className="min-w-32"
                             />
                           </TableCell>
@@ -465,22 +475,32 @@ export function OCRPurchaseEntry() {
                               onValueChange={(value) => updateItem(index, 'productId', parseInt(value))}
                             >
                               <SelectTrigger className="min-w-40">
-                                <SelectValue placeholder="Select product" />
+                                <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
                               </SelectTrigger>
                               <SelectContent>
+                                <SelectItem value="">
+                                  <span className="text-gray-500">{t("-- Select Product --", "-- தயாரிப்பைத் தேர்ந்தெடுக்கவும் --")}</span>
+                                </SelectItem>
                                 {matchedProduct && (
                                   <SelectItem value={matchedProduct.id.toString()}>
                                     <div className="flex items-center space-x-2">
-                                      <span className="text-green-600">★</span>
-                                      <span>{matchedProduct.tamilName} / {matchedProduct.englishName}</span>
+                                      <span className="text-green-600 font-bold">★</span>
+                                      <div>
+                                        <div className="font-medium">{matchedProduct.tamilName} / {matchedProduct.englishName}</div>
+                                        <div className="text-xs text-gray-500">₹{matchedProduct.price}/{matchedProduct.unit} - {t("Auto-matched", "தானாக பொருத்தப்பட்டது")}</div>
+                                      </div>
                                     </div>
                                   </SelectItem>
                                 )}
                                 {products
                                   .filter(p => !matchedProduct || p.id !== matchedProduct.id)
+                                  .sort((a, b) => a.tamilName.localeCompare(b.tamilName))
                                   .map((product) => (
                                     <SelectItem key={product.id} value={product.id.toString()}>
-                                      {product.tamilName} / {product.englishName}
+                                      <div>
+                                        <div className="font-medium">{product.tamilName} / {product.englishName}</div>
+                                        <div className="text-xs text-gray-500">₹{product.price}/{product.unit}</div>
+                                      </div>
                                     </SelectItem>
                                   ))}
                               </SelectContent>
@@ -490,8 +510,11 @@ export function OCRPurchaseEntry() {
                             <Input
                               type="number"
                               step="0.001"
+                              min="0"
+                              max="10000"
                               value={item.quantity}
                               onChange={(e) => updateItem(index, 'quantity', e.target.value)}
+                              placeholder="0.000"
                               className="w-24"
                             />
                           </TableCell>
@@ -499,8 +522,11 @@ export function OCRPurchaseEntry() {
                             <Input
                               type="number"
                               step="0.01"
+                              min="0"
+                              max="100000"
                               value={item.rate}
                               onChange={(e) => updateItem(index, 'rate', e.target.value)}
+                              placeholder="0.00"
                               className="w-24"
                             />
                           </TableCell>
@@ -510,12 +536,28 @@ export function OCRPurchaseEntry() {
                               step="0.01"
                               value={item.amount}
                               onChange={(e) => updateItem(index, 'amount', e.target.value)}
+                              placeholder="0.00"
                               className="w-24"
+                              readOnly
+                              title={t("Auto-calculated from quantity × rate", "அளவு × விலை என்ற கணக்கின் அடிப்படையில் தானாக கணக்கிடப்படுகிறது")}
                             />
                           </TableCell>
                           <TableCell>
-                            <div className={`text-sm ${item.confidence >= 0.8 ? 'text-green-600' : item.confidence >= 0.6 ? 'text-yellow-600' : 'text-red-600'}`}>
-                              {Math.round(item.confidence * 100)}%
+                            <div className="flex items-center space-x-2">
+                              <div className={`text-sm font-medium ${item.confidence >= 0.8 ? 'text-green-600' : item.confidence >= 0.6 ? 'text-yellow-600' : 'text-red-600'}`}>
+                                {Math.round(item.confidence * 100)}%
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setEditableItems(prev => prev.filter((_, i) => i !== index));
+                                }}
+                                className="text-red-500 hover:text-red-700 h-6 w-6 p-0"
+                                title={t("Remove item", "பொருளை அகற்றவும்")}
+                              >
+                                ×
+                              </Button>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -526,8 +568,30 @@ export function OCRPurchaseEntry() {
               </div>
 
               <div className="flex justify-between items-center pt-4">
-                <div className="text-sm text-gray-600">
-                  {t("Total Items", "மொத்த பொருட்கள்")}: {editableItems.length}
+                <div className="flex items-center space-x-4">
+                  <div className="text-sm text-gray-600">
+                    {t("Total Items", "மொத்த பொருட்கள்")}: {editableItems.length}
+                  </div>
+                  <div className="text-sm text-gray-600">
+                    {t("Valid Items", "சரியான பொருட்கள்")}: {editableItems.filter(item => item.productId && parseFloat(item.quantity) > 0 && parseFloat(item.rate) > 0).length}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const newItem: ParsedPurchaseItem = {
+                        productName: "",
+                        quantity: "0",
+                        rate: "0",
+                        amount: "0",
+                        confidence: 1.0
+                      };
+                      setEditableItems(prev => [...prev, newItem]);
+                    }}
+                  >
+                    <Plus className="h-4 w-4 mr-2" />
+                    {t("Add Item", "பொருள் சேர்க்கவும்")}
+                  </Button>
                 </div>
                 <div className="space-x-2">
                   <Button
@@ -538,14 +602,14 @@ export function OCRPurchaseEntry() {
                       setSelectedPartyId(undefined);
                     }}
                   >
-                    {t("Clear", "அழிக்கவும்")}
+                    {t("Clear All", "அனைத்தையும் அழிக்கவும்")}
                   </Button>
                   <Button
                     onClick={handleSavePurchases}
-                    disabled={savePurchasesMutation.isPending || !selectedPartyId}
+                    disabled={savePurchasesMutation.isPending || !selectedPartyId || editableItems.length === 0}
                   >
                     <Save className="h-4 w-4 mr-2" />
-                    {t("Save Purchases", "கொள்முதல்களை சேமிக்கவும்")}
+                    {savePurchasesMutation.isPending ? t("Saving...", "சேமிக்கப்படுகிறது...") : t("Save Purchases", "கொள்முதல்களை சேமிக்கவும்")}
                   </Button>
                 </div>
               </div>
