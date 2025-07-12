@@ -28,7 +28,7 @@ export default function BillsManagementPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   
-  const [selectedParty, setSelectedParty] = useState<string>("");
+  const [selectedParty, setSelectedParty] = useState<string>("all");
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [selectedBill, setSelectedBill] = useState<BillGroup | null>(null);
@@ -108,7 +108,7 @@ export default function BillsManagementPage() {
 
   // Filter bills based on selected party and date
   const filteredBills = groupedBills.filter(bill => {
-    const partyMatch = !selectedParty || bill.partyId.toString() === selectedParty;
+    const partyMatch = !selectedParty || selectedParty === "all" || bill.partyId.toString() === selectedParty;
     const dateMatch = !selectedDate || bill.date === selectedDate;
     return partyMatch && dateMatch;
   });
@@ -155,7 +155,7 @@ export default function BillsManagementPage() {
                   <SelectValue placeholder={t("All Suppliers", "அனைத்து விநியோகஸ்தர்கள்")} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">{t("All Suppliers", "அனைத்து விநியோகஸ்தர்கள்")}</SelectItem>
+                  <SelectItem value="all">{t("All Suppliers", "அனைத்து விநியோகஸ்தர்கள்")}</SelectItem>
                   {parties.map((party) => (
                     <SelectItem key={party.id} value={party.id.toString()}>
                       {party.name}
@@ -180,7 +180,7 @@ export default function BillsManagementPage() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  setSelectedParty("");
+                  setSelectedParty("all");
                   setSelectedDate("");
                 }}
                 className="w-full"
