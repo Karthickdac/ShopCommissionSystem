@@ -262,9 +262,9 @@ export function POSSection() {
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 w-full h-28 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
                 >
-                  <div className="text-lg font-bold text-white line-clamp-2">
+                  <div className="text-base font-bold text-white line-clamp-2">
                     {t(place.englishName, place.tamilName)}
                   </div>
                 </button>
@@ -291,13 +291,12 @@ export function POSSection() {
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-20 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
                 >
-                  <div className="text-left">
-                    <div className="text-sm font-bold text-white line-clamp-1">{customer.name}</div>
-                    <div className="text-xs text-white/80">{customer.mobile}</div>
+                  <div className="text-center">
+                    <div className="text-lg font-bold text-white line-clamp-1">{customer.name}</div>
                   </div>
-                  <div className="text-xs text-white/90 text-right">
+                  <div className="text-xs text-white/90 text-center">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
                   </div>
                 </button>
@@ -362,7 +361,11 @@ export function POSSection() {
             const colorClass = colorClasses[index % colorClasses.length];
             
             return (
-              <div key={product.id} className={`${colorClass} text-white rounded-xl p-4 h-36 shadow-lg flex flex-col justify-between`}>
+              <div 
+                key={product.id} 
+                className={`${colorClass} text-white rounded-xl p-4 h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300`}
+                onClick={() => addProduct(product)}
+              >
                 <div className="text-center">
                   <div className="text-sm font-bold text-white mb-1 leading-tight line-clamp-2">
                     {product.tamilName}
@@ -372,30 +375,21 @@ export function POSSection() {
                   </div>
                 </div>
                 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-center space-x-1">
-                    <span className="text-xs text-white/80">₹</span>
-                    <Input
-                      type="number"
-                      defaultValue={product.price}
-                      className="w-16 h-6 text-xs text-center bg-white/20 border-white/30 text-white placeholder-white/60"
-                      step="0.01"
-                      min="1"
-                      onChange={(e) => {
-                        const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
-                        // Update the product price temporarily for this session
-                        product.price = newPrice.toString();
-                      }}
-                    />
-                    <span className="text-xs text-white/80">/{product.unit}</span>
-                  </div>
-                  
-                  <button
-                    onClick={() => addProduct(product)}
-                    className="w-full bg-white/20 hover:bg-white/30 rounded-md py-1 text-xs font-medium transition-colors"
-                  >
-                    {t("Add", "சேர்")}
-                  </button>
+                <div className="flex items-center justify-center space-x-1">
+                  <span className="text-xs text-white/80">₹</span>
+                  <Input
+                    type="number"
+                    defaultValue={product.price}
+                    className="w-16 h-6 text-xs text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                    step="0.01"
+                    min="1"
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
+                      product.price = newPrice.toString();
+                    }}
+                  />
+                  <span className="text-xs text-white/80">/{product.unit}</span>
                 </div>
               </div>
             );
