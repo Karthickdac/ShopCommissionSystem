@@ -622,21 +622,22 @@ Focus on fish trading related information. Common fish types include: sankara, n
               type: "text",
               text: `${prompt}
 
-Please respond with a JSON object in this format:
+Please respond with a JSON object in this exact format:
 {
+  "supplierInfo": "Customer/supplier name (e.g., AVM FISH)",
+  "billNumber": "Bill number",
+  "date": "Date in DD-MM-YYYY format", 
+  "totalAmount": "Overall bill amount",
   "items": [
     {
-      "productName": "Fish name",
-      "quantity": "2.5",
-      "price": "150.00",
-      "total": "375.00",
+      "productName": "Fish name from Particulars column",
+      "quantity": "Weight from Total Wgt column", 
+      "rate": "Rate from Rate column (price per kg)",
+      "amount": "Amount from Amount column",
       "confidence": 0.95
     }
   ],
-  "totalAmount": "375.00",
-  "customerInfo": "Customer name if found",
-  "date": "Date if found",
-  "rawText": "All text found in the image"
+  "rawText": "All text extracted from image"
 }`
             },
             {
@@ -701,16 +702,35 @@ Please respond with a JSON object in this format:
 7. நம்பிக்கை மதிப்பீடு (0-1)
 
 மீன் கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
-        : `Analyze this purchase receipt/bill image and extract purchase information in JSON format. Extract:
-1. Product names (in Tamil and English if available)
-2. Quantities (kg, grams, pieces)
-3. Rates/Unit prices (in rupees)
-4. Amounts/Total for each item
-5. Supplier information
-6. Bill number and date
-7. Confidence scores (0-1)
+        : `Analyze this fish trading purchase receipt/bill and extract information in JSON format. This appears to be from K.M.M. TRADERS or similar fish commission agents.
 
-Focus on fish trading/purchase related information. Common fish types include: sankara, nethili, aayal, saalai, kanankeluthi, vanjiram, etc.`;
+**Bill Structure Pattern:**
+- Header: Company name, customer name, bill number, date
+- Columns: Lot, Rate, Particulars (fish name), Box, Kilo, Total Wgt, Amount
+- Items: Each row has: Rate (price per kg), Fish name, Weight in kg, Total amount
+
+**Fish Name Mappings (Tamil to English):**
+- RAAL = Red Snapper
+- OOLEY/OOLI = Pomfret varieties
+- NANDU = Crab varieties  
+- SANKARA = Sankara fish
+- PAARAI = Trevally
+- ARANNA = King fish varieties
+- NETHILI = Anchovy
+- VAAVAL = Bat fish
+- KILAATHI = Small variety fish
+
+**Extract:**
+1. Supplier: Customer name (e.g., "AVM FISH")
+2. Bill number and date 
+3. For each fish item row:
+   - Fish name from "Particulars" column
+   - Rate from "Rate" column (price per kg)
+   - Weight from "Total Wgt" column
+   - Amount from "Amount" column
+4. Overall totals if mentioned
+
+**Important:** Focus only on fish item rows, skip headers/footers/summary sections.`;
 
       const response = await anthropic.messages.create({
         model: "claude-sonnet-4-20250514",

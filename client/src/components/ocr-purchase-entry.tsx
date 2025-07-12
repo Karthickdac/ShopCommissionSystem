@@ -223,13 +223,58 @@ export function OCRPurchaseEntry() {
   };
 
   const findMatchingProduct = (productName: string): Product | undefined => {
-    const normalizedName = productName.toLowerCase();
-    return products.find(product => 
-      product.tamilName.toLowerCase().includes(normalizedName) ||
-      product.englishName.toLowerCase().includes(normalizedName) ||
-      normalizedName.includes(product.tamilName.toLowerCase()) ||
-      normalizedName.includes(product.englishName.toLowerCase())
-    );
+    if (!productName) return undefined;
+    
+    const name = productName.toLowerCase().trim();
+    
+    // Fish name mappings from bill format to our database
+    const fishMappings: Record<string, string[]> = {
+      'sankara': ['sankara', 'சங்கரா'],
+      'raal': ['red snapper', 'ரால்'],
+      'ooley': ['pomfret', 'ஊளை', 'வெள்ளை'],
+      'ooli': ['pomfret', 'ஊளை', 'வெள்ளை'], 
+      'nandu': ['crab', 'நண்டு'],
+      'paarai': ['trevally', 'பாறை'],
+      'aranna': ['kingfish', 'அரண்ணா', 'கானாங்கெளுத்தி'],
+      'nethili': ['anchovy', 'நெத்திலி'],
+      'vaaval': ['bat fish', 'வாவல்'],
+      'kilaathi': ['small fish', 'கிளாத்தி'],
+      'vanjiram': ['vanjiram', 'வஞ்சிரம்'],
+      'aylay': ['mackerel', 'ஆயிரை'],
+      'mathi': ['sardine', 'மத்தி']
+    };
+    
+    // First try direct matching
+    let matchedProduct = products.find(product => {
+      const tamilName = product.tamilName.toLowerCase();
+      const englishName = product.englishName.toLowerCase();
+      
+      // Direct matches
+      if (name === tamilName || name === englishName) return true;
+      if (name.includes(tamilName) || tamilName.includes(name)) return true;
+      if (name.includes(englishName) || englishName.includes(name)) return true;
+      
+      return false;
+    });
+    
+    // If no direct match, try fish mappings
+    if (!matchedProduct) {
+      for (const [billName, dbNames] of Object.entries(fishMappings)) {
+        if (name.includes(billName)) {
+          matchedProduct = products.find(product => {
+            const tamilName = product.tamilName.toLowerCase();
+            const englishName = product.englishName.toLowerCase();
+            
+            return dbNames.some(dbName => 
+              tamilName.includes(dbName) || englishName.includes(dbName)
+            );
+          });
+          if (matchedProduct) break;
+        }
+      }
+    }
+    
+    return matchedProduct;
   };
 
   const validatePurchaseData = (items: ParsedPurchaseItem[]): { valid: ParsedPurchaseItem[], errors: string[] } => {
