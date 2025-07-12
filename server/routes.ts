@@ -544,6 +544,99 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // OCR routes
+  app.post("/api/ocr/analyze-sales", async (req, res) => {
+    try {
+      const { image, language } = req.body;
+      
+      if (!image) {
+        return res.status(400).json({ error: "No image provided" });
+      }
+
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      const anthropic = new Anthropic({
+        apiKey: process.env.ANTHROPIC_API_KEY,
+      });
+
+      const prompt = language === "tamil" 
+        ? `இந்த படத்தில் உள்ள விற்பனை தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
+1. தயாரிப்பு பெயர்கள் (தமிழ் மற்றும் ஆங்கிலத்தில்)
+2. அளவுகள் (கிலோ, கிராம் போன்றவை)
+3. விலைகள் (ரூபாய்)
+4. மொத்த தொகைகள்
+5. நம்பிக்கை மதிப்பீடு (0-1)
+
+மீன் விற்பனை தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
+        : `Analyze this sales document image and extract sales information in JSON format. Extract:
+1. Product names (in Tamil and English if available)
+2. Quantities (kg, grams, pieces)
+3. Unit prices (in rupees)
+4. Total amounts
+5. Confidence scores (0-1)
+
+Focus on fish trading related information. Common fish types include: sankara, nethili, aayal, saalai, kanankeluthi, etc.`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 2000,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `${prompt}
+
+Please respond with a JSON object in this format:
+{
+  "items": [
+    {
+      "productName": "Fish name",
+      "quantity": "2.5",
+      "price": "150.00",
+      "total": "375.00",
+      "confidence": 0.95
+    }
+  ],
+  "totalAmount": "375.00",
+  "customerInfo": "Customer name if found",
+  "date": "Date if found",
+  "rawText": "All text found in the image"
+}`
+            },
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: image
+              }
+            }
+          ]
+        }]
+      });
+
+      let result;
+      try {
+        result = JSON.parse(response.content[0].text);
+      } catch (parseError) {
+        // If JSON parsing fails, create a basic response
+        result = {
+          items: [],
+          rawText: response.content[0].text,
+          error: "Could not parse structured data from OCR response"
+        };
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("OCR analysis error:", error);
+      res.status(500).json({ 
+        error: "OCR analysis failed",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

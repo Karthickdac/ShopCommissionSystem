@@ -9,6 +9,7 @@ import { PurchaseSection } from "@/components/purchase-section";
 import { CollectionSection } from "@/components/collection-section";
 import { ReportsSection } from "@/components/reports-section";
 import { VoicePOS } from "@/components/voice-pos";
+import { OCRSalesEntry } from "@/components/ocr-sales-entry";
 import { 
   ScanBarcode, 
   Database, 
@@ -19,11 +20,12 @@ import {
   Printer,
   User,
   LogOut,
-  Mic
+  Mic,
+  FileImage
 } from "lucide-react";
 import { Link } from "wouter";
 
-type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice";
+type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice" | "ocr";
 
 export default function HomePage() {
   const { user, logoutMutation } = useAuth();
@@ -33,6 +35,7 @@ export default function HomePage() {
   const navItems = [
     { key: "pos", icon: ScanBarcode, label: t("POS Sale", "பில்லிங்") },
     { key: "voice", icon: Mic, label: t("Voice POS", "குரல் பில்லிங்") },
+    { key: "ocr", icon: FileImage, label: t("OCR Sales", "OCR விற்பனை") },
     { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
     { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
     { key: "sales", icon: Receipt, label: t("Sales", "விற்பனை") },
@@ -54,6 +57,8 @@ export default function HomePage() {
         return <POSSection />;
       case "voice":
         return <VoicePOS />;
+      case "ocr":
+        return <OCRSalesEntry />;
       case "masters":
         return <MastersSection />;
       case "purchase":

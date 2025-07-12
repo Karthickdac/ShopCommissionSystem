@@ -57,9 +57,10 @@ export function VoicePOS() {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
       recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = true;
-      recognitionRef.current.interimResults = true;
+      recognitionRef.current.continuous = false;
+      recognitionRef.current.interimResults = false;
       recognitionRef.current.lang = language === "tamil" ? "ta-IN" : "en-US";
+      recognitionRef.current.maxAlternatives = 1;
 
       recognitionRef.current.onresult = (event) => {
         let finalTranscript = "";
@@ -82,6 +83,7 @@ export function VoicePOS() {
 
       recognitionRef.current.onend = () => {
         setIsListening(false);
+        // Don't auto-restart, let user control it manually
       };
     } else {
       toast({
@@ -120,6 +122,7 @@ export function VoicePOS() {
     if (isListening) {
       recognitionRef.current?.stop();
       setIsListening(false);
+      speak(t("Stopped listening", "கேட்பதை நிறுத்தியது"));
     } else {
       if (recognitionRef.current) {
         try {
@@ -128,9 +131,10 @@ export function VoicePOS() {
           speak(t("Listening for your command", "உங்கள் கட்டளைக்காக கேட்கிறேன்"));
         } catch (error) {
           console.error("Failed to start recognition:", error);
+          setIsListening(false);
           toast({
             title: t("Voice Error", "குரல் பிழை"),
-            description: t("Could not start voice recognition", "குரல் அடையாளத்தைத் தொடங்க முடியவில்லை"),
+            description: t("Could not start voice recognition. Please try again.", "குரல் அடையாளத்தைத் தொடங்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
             variant: "destructive",
           });
         }
