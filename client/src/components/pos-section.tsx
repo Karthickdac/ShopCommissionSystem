@@ -259,15 +259,16 @@ export function POSSection() {
             const colorClass = colorClasses[index % colorClasses.length];
             
             return (
-              <button
-                key={place.id}
-                onClick={() => handlePlaceSelect(place)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
-              >
-                <div className="text-xl font-bold text-white">
-                  {t(place.englishName, place.tamilName)}
-                </div>
-              </button>
+              <div key={place.id} className="flex">
+                <button
+                  onClick={() => handlePlaceSelect(place)}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 w-full h-28 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
+                >
+                  <div className="text-lg font-bold text-white line-clamp-2">
+                    {t(place.englishName, place.tamilName)}
+                  </div>
+                </button>
+              </div>
             );
           })}
         </div>
@@ -287,18 +288,20 @@ export function POSSection() {
             const colorClass = colorClasses[index % colorClasses.length];
             
             return (
-              <button
-                key={customer.id}
-                onClick={() => handleCustomerSelect(customer)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[100px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
-              >
-                <div className="text-xl font-bold text-white mb-2">
-                  {customer.name}
-                </div>
-                <div className="text-lg text-white/90 font-medium">
-                  ₹{customer.currentBalance}
-                </div>
-              </button>
+              <div key={customer.id} className="flex">
+                <button
+                  onClick={() => handleCustomerSelect(customer)}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
+                >
+                  <div className="text-left">
+                    <div className="text-sm font-bold text-white line-clamp-1">{customer.name}</div>
+                    <div className="text-xs text-white/80">{customer.mobile}</div>
+                  </div>
+                  <div className="text-xs text-white/90 text-right">
+                    {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
+                  </div>
+                </button>
+              </div>
             );
           })}
           {customers.length === 0 && (
@@ -347,35 +350,53 @@ export function POSSection() {
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-6">
           {availableProducts.map((product, index) => {
             const colorClasses = [
-              "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
-              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
-              "bg-gradient-to-br from-purple-400 to-purple-600 hover:from-purple-500 hover:to-purple-700",
-              "bg-gradient-to-br from-pink-400 to-pink-600 hover:from-pink-500 hover:to-pink-700",
-              "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
-              "bg-gradient-to-br from-teal-400 to-teal-600 hover:from-teal-500 hover:to-teal-700",
-              "bg-gradient-to-br from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700",
-              "bg-gradient-to-br from-red-400 to-red-600 hover:from-red-500 hover:to-red-700"
+              "bg-gradient-to-br from-emerald-400 to-emerald-600",
+              "bg-gradient-to-br from-blue-400 to-blue-600",
+              "bg-gradient-to-br from-purple-400 to-purple-600",
+              "bg-gradient-to-br from-pink-400 to-pink-600",
+              "bg-gradient-to-br from-indigo-400 to-indigo-600",
+              "bg-gradient-to-br from-teal-400 to-teal-600",
+              "bg-gradient-to-br from-orange-400 to-orange-600",
+              "bg-gradient-to-br from-red-400 to-red-600"
             ];
             const colorClass = colorClasses[index % colorClasses.length];
             
             return (
-              <div key={product.id} className="flex">
-                <button
-                  onClick={() => addProduct(product)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-32 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
-                >
-                  <div className="text-center">
-                    <div className="text-sm font-bold text-white mb-1 leading-tight line-clamp-2">
-                      {t(product.englishName, product.tamilName)}
-                    </div>
-                    <div className="text-xs text-white/70 mb-2">
-                      {t("Fish", "மீன்")}
-                    </div>
+              <div key={product.id} className={`${colorClass} text-white rounded-xl p-4 h-36 shadow-lg flex flex-col justify-between`}>
+                <div className="text-center">
+                  <div className="text-sm font-bold text-white mb-1 leading-tight line-clamp-2">
+                    {product.tamilName}
                   </div>
-                  <div className="text-sm text-white font-bold bg-white/20 rounded-md px-2 py-1 mx-auto">
-                    ₹{product.price}/{product.unit}
+                  <div className="text-xs text-white/70 mb-2">
+                    {t("Fish", "மீன்")}
                   </div>
-                </button>
+                </div>
+                
+                <div className="space-y-2">
+                  <div className="flex items-center justify-center space-x-1">
+                    <span className="text-xs text-white/80">₹</span>
+                    <Input
+                      type="number"
+                      defaultValue={product.price}
+                      className="w-16 h-6 text-xs text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                      step="0.01"
+                      min="1"
+                      onChange={(e) => {
+                        const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
+                        // Update the product price temporarily for this session
+                        product.price = newPrice.toString();
+                      }}
+                    />
+                    <span className="text-xs text-white/80">/{product.unit}</span>
+                  </div>
+                  
+                  <button
+                    onClick={() => addProduct(product)}
+                    className="w-full bg-white/20 hover:bg-white/30 rounded-md py-1 text-xs font-medium transition-colors"
+                  >
+                    {t("Add", "சேர்")}
+                  </button>
+                </div>
               </div>
             );
           })}
