@@ -49,6 +49,8 @@ export default function SupplierBillPage() {
   });
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [savedPurchases, setSavedPurchases] = useState<any[]>([]);
+  const [existingBill, setExistingBill] = useState<any>(null);
+  const [isEditingBill, setIsEditingBill] = useState(false);
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -70,9 +72,69 @@ export default function SupplierBillPage() {
     enabled: !!selectedPartyId,
   });
 
-  // Auto-populate bill items when party changes
+  // Check for existing bill when party or date changes
+  const checkExistingBill = async (partyId: number, date: string) => {
+    try {
+      const response = await fetch(`/api/purchases/check-bill/${partyId}/${date}`);
+      if (response.ok) {
+        const data = await response.json();
+        if (data.exists && data.bill) {
+          setExistingBill(data.bill);
+          setIsEditingBill(true);
+          
+          // Pre-populate form with existing bill data
+          const billItemsFromExisting = data.bill.map((purchase: any) => {
+            const product = products.find(p => p.id === purchase.productId);
+            return {
+              id: `${purchase.productId}`,
+              productId: purchase.productId,
+              product: product!,
+              soldQuantity: parseFloat(purchase.quantity),
+              averagePrice: parseFloat(purchase.price),
+              editedQuantity: purchase.quantity,
+              editedPrice: purchase.price,
+              total: parseFloat(purchase.total)
+            };
+          });
+          
+          setBillItems(billItemsFromExisting);
+          
+          // Set charges from first item (they should be the same for all items)
+          if (data.bill.length > 0) {
+            const firstItem = data.bill[0];
+            setCharges({
+              commissionPercent: firstItem.commissionPercent || "10.0",
+              commission: parseFloat(firstItem.commission || "0"),
+              marketFee: firstItem.marketFee || "0",
+              transport: firstItem.transport || "0",
+              iceCharges: firstItem.iceCharges || "0",
+              boxCharges: firstItem.boxCharges || "0"
+            });
+          }
+          
+          toast({
+            title: t("Existing Bill Found", "இருக்கும் பில் கண்டறியப்பட்டது"),
+            description: t("Opening existing bill for today for editing", "இன்றைய தேதிக்கான இருக்கும் பில் திருத்த திறக்கப்படுகிறது"),
+          });
+        } else {
+          setExistingBill(null);
+          setIsEditingBill(false);
+        }
+      }
+    } catch (error) {
+      console.error("Error checking existing bill:", error);
+    }
+  };
+
   useEffect(() => {
-    if (selectedPartyId && salesData.length > 0) {
+    if (selectedPartyId && billDate) {
+      checkExistingBill(selectedPartyId, billDate);
+    }
+  }, [selectedPartyId, billDate, products]);
+
+  // Auto-populate bill items when party changes (only if no existing bill)
+  useEffect(() => {
+    if (selectedPartyId && salesData.length > 0 && !isEditingBill) {
       populateBillFromSales();
     }
   }, [selectedPartyId, salesData, products]);
@@ -175,6 +237,18 @@ export default function SupplierBillPage() {
   const savePurchaseBillMutation = useMutation({
     mutationFn: async (billData: any[]) => {
       console.log("Sending bill data:", billData);
+      
+      if (isEditingBill && existingBill) {
+        // Delete existing bill first, then create new one
+        const deleteResponse = await fetch(`/api/purchases/bill/${selectedPartyId}/${billDate}`, {
+          method: "DELETE",
+        });
+        
+        if (!deleteResponse.ok) {
+          throw new Error("Failed to delete existing bill");
+        }
+      }
+      
       const results = await Promise.all(
         billData.map(async purchase => {
           console.log("Processing purchase:", purchase);
@@ -198,7 +272,9 @@ export default function SupplierBillPage() {
     onSuccess: (results) => {
       toast({
         title: t("Success", "வெற்றி"),
-        description: t("Supplier bill saved successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
+        description: isEditingBill 
+          ? t("Supplier bill updated successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது")
+          : t("Supplier bill saved successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
       
@@ -321,6 +397,8 @@ export default function SupplierBillPage() {
       iceCharges: "0",
       boxCharges: "0"
     });
+    setExistingBill(null);
+    setIsEditingBill(false);
   };
 
   // Calculate totals
@@ -332,9 +410,16 @@ export default function SupplierBillPage() {
     <div className="space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Receipt className="h-5 w-5" />
-            <span>{t("Post-Sale Supplier Bill", "விற்பனைக்குப் பிந்தைய விநியோகஸ்தர் பில்")}</span>
+          <CardTitle className="flex items-center justify-between">
+            <div className="flex items-center space-x-2">
+              <Receipt className="h-5 w-5" />
+              <span>{t("Post-Sale Supplier Bill", "விற்பனைக்குப் பிந்தைய விநியோகஸ்தர் பில்")}</span>
+            </div>
+            {isEditingBill && (
+              <div className="bg-orange-100 text-orange-800 px-3 py-1 rounded-full text-sm font-medium">
+                {t("Editing Existing Bill", "இருக்கும் பில் திருத்துதல்")}
+              </div>
+            )}
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -584,7 +669,12 @@ export default function SupplierBillPage() {
                 className="bg-green-600 hover:bg-green-700"
               >
                 <Save className="h-4 w-4 mr-2" />
-                {savePurchaseBillMutation.isPending ? t("Saving...", "சேமிக்கப்படுகிறது...") : t("Generate Bill", "பில் உருவாக்கு")}
+                {savePurchaseBillMutation.isPending 
+                  ? t("Saving...", "சேமிக்கப்படுகிறது...") 
+                  : isEditingBill 
+                    ? t("Update Bill", "பில் புதுப்பிக்கவும்")
+                    : t("Generate Bill", "பில் உருவாக்கு")
+                }
               </Button>
             </div>
           </div>

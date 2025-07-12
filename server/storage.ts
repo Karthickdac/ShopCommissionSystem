@@ -2,7 +2,7 @@ import session from "express-session";
 import createMemoryStore from "memorystore";
 import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, gte, lt } from "drizzle-orm";
 import { 
   shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments
 } from "@shared/schema";
@@ -74,6 +74,9 @@ export interface IStorage {
   createPurchase(purchase: InsertPurchase): Promise<Purchase>;
   getPurchasesByParty(partyId: number): Promise<Purchase[]>;
   getPurchasesByProduct(productId: number): Promise<Purchase[]>;
+  getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]>;
+  updatePurchase(id: number, purchase: Partial<InsertPurchase>): Promise<Purchase | undefined>;
+  deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean>;
   
   // Sale methods
   getAllSales(): Promise<Sale[]>;
@@ -309,6 +312,43 @@ export class MemStorage implements IStorage {
     return Array.from(this.purchases.values()).filter(
       purchase => purchase.productId === productId
     );
+  }
+
+  async getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]> {
+    const targetDate = new Date(date);
+    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
+    
+    return Array.from(this.purchases.values()).filter(purchase => {
+      const purchaseDate = new Date(purchase.purchaseDate);
+      return purchase.partyId === partyId && 
+             purchaseDate >= startOfDay && 
+             purchaseDate < endOfDay;
+    });
+  }
+
+  async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
+    const purchase = this.purchases.get(id);
+    if (!purchase) return undefined;
+    const updated = { ...purchase, ...updates };
+    this.purchases.set(id, updated);
+    return updated;
+  }
+
+  async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
+    const targetDate = new Date(date);
+    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
+    
+    const toDelete = Array.from(this.purchases.entries()).filter(([id, purchase]) => {
+      const purchaseDate = new Date(purchase.purchaseDate);
+      return purchase.partyId === partyId && 
+             purchaseDate >= startOfDay && 
+             purchaseDate < endOfDay;
+    });
+    
+    toDelete.forEach(([id]) => this.purchases.delete(id));
+    return toDelete.length > 0;
   }
 
   // Sale methods
@@ -698,6 +738,44 @@ export class DatabaseStorage implements IStorage {
 
   async getPurchasesByProduct(productId: number): Promise<Purchase[]> {
     return await db.select().from(purchases).where(eq(purchases.productId, productId));
+  }
+
+  async getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]> {
+    const targetDate = new Date(date);
+    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
+    
+    return await db.select().from(purchases).where(
+      and(
+        eq(purchases.partyId, partyId),
+        gte(purchases.purchaseDate, startOfDay),
+        lt(purchases.purchaseDate, endOfDay)
+      )
+    );
+  }
+
+  async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
+    const [updated] = await db
+      .update(purchases)
+      .set(updates)
+      .where(eq(purchases.id, id))
+      .returning();
+    return updated || undefined;
+  }
+
+  async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
+    const targetDate = new Date(date);
+    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
+    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
+    
+    const result = await db.delete(purchases).where(
+      and(
+        eq(purchases.partyId, partyId),
+        gte(purchases.purchaseDate, startOfDay),
+        lt(purchases.purchaseDate, endOfDay)
+      )
+    );
+    return result.rowCount ? result.rowCount > 0 : false;
   }
 
   // Sale methods

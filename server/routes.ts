@@ -407,6 +407,57 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Check if bill exists for supplier on specific date
+  app.get("/api/purchases/check-bill/:partyId/:date", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const date = req.params.date; // Format: YYYY-MM-DD
+      
+      const existingBill = await storage.getPurchasesByPartyAndDate(partyId, date);
+      
+      res.json({
+        exists: existingBill.length > 0,
+        bill: existingBill.length > 0 ? existingBill : null
+      });
+    } catch (error) {
+      console.error("Error checking bill:", error);
+      res.status(500).json({ message: "Failed to check existing bill" });
+    }
+  });
+
+  // Update purchase (for editing existing bills)
+  app.put("/api/purchases/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = req.body;
+      
+      const updated = await storage.updatePurchase(id, updates);
+      if (!updated) {
+        return res.status(404).json({ message: "Purchase not found" });
+      }
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating purchase:", error);
+      res.status(500).json({ message: "Failed to update purchase" });
+    }
+  });
+
+  // Delete bill for supplier on specific date
+  app.delete("/api/purchases/bill/:partyId/:date", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const date = req.params.date; // Format: YYYY-MM-DD
+      
+      const deleted = await storage.deletePurchasesByPartyAndDate(partyId, date);
+      
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting bill:", error);
+      res.status(500).json({ message: "Failed to delete bill" });
+    }
+  });
+
   // Sales routes
   app.get("/api/sales", async (req, res) => {
     try {
