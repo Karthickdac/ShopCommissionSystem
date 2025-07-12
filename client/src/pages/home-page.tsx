@@ -8,6 +8,7 @@ import { MastersSection } from "@/components/masters-section";
 import { PurchaseSection } from "@/components/purchase-section";
 import { CollectionSection } from "@/components/collection-section";
 import { ReportsSection } from "@/components/reports-section";
+import { VoicePOS } from "@/components/voice-pos";
 import { 
   ScanBarcode, 
   Database, 
@@ -17,11 +18,12 @@ import {
   BarChart3,
   Printer,
   User,
-  LogOut
+  LogOut,
+  Mic
 } from "lucide-react";
 import { Link } from "wouter";
 
-type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports";
+type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice";
 
 export default function HomePage() {
   const { user, logoutMutation } = useAuth();
@@ -30,6 +32,7 @@ export default function HomePage() {
 
   const navItems = [
     { key: "pos", icon: ScanBarcode, label: t("POS Sale", "பில்லிங்") },
+    { key: "voice", icon: Mic, label: t("Voice POS", "குரல் பில்லிங்") },
     { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
     { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
     { key: "sales", icon: Receipt, label: t("Sales", "விற்பனை") },
@@ -49,6 +52,8 @@ export default function HomePage() {
     switch (activeSection) {
       case "pos":
         return <POSSection />;
+      case "voice":
+        return <VoicePOS />;
       case "masters":
         return <MastersSection />;
       case "purchase":

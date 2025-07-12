@@ -364,6 +364,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         total: req.body.total.toString(),
         saleDate: new Date(req.body.saleDate),
         paid: req.body.paid || false,
+        shopId: req.user?.shopId || 1,
       };
       
       const sale = insertSaleSchema.parse(saleData);
