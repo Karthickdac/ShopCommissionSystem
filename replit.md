@@ -24,9 +24,10 @@ The application follows a monorepo structure with clear separation between clien
 
 ### Frontend Architecture
 - **Component-based React application** with TypeScript
+- **Sidebar Navigation**: Hierarchical menu structure with parent/child organization and collapsible sections
 - **UI Components**: Comprehensive set of shadcn/ui components for consistent design
 - **Internationalization**: Custom language context supporting English and Tamil
-- **Responsive Design**: Mobile-first approach using Tailwind CSS
+- **Responsive Design**: Mobile-first approach using Tailwind CSS with sidebar layout
 - **Form Management**: React Hook Form with Zod validation
 - **State Management**: TanStack Query for server state caching and synchronization
 
@@ -99,3 +100,23 @@ The application uses PostgreSQL with the following main entities:
 6. **Bilingual Support**: Custom context-based internationalization for English/Tamil support
 
 The application prioritizes type safety throughout the stack, uses modern React patterns, and maintains clear separation of concerns between presentation, business logic, and data access layers.
+
+## Recent Updates (July 12, 2025)
+
+### Sidebar Navigation Implementation
+- Redesigned main navigation from horizontal tabs to hierarchical sidebar structure
+- Organized features into logical parent categories:
+  - **Sales**: POS Sale, Voice POS, OCR Sales
+  - **Inventory**: Purchase, Masters  
+  - **Finance**: Collection, Reports
+  - **Administration**: Shop Management (admin only)
+- Implemented collapsible menu sections with chevron indicators
+- Added proper active state highlighting and hover effects
+- Integrated user information and language toggle in sidebar footer
+
+### Voice & OCR Systems
+- Fixed voice-based POS system with improved error handling and manual controls
+- Implemented OCR-based sales entry using Anthropic AI for bulk sales processing
+- Added image upload functionality with AI-powered text extraction for receipts
+- Created automatic product matching and sales data validation with confidence scoring
+- Built comprehensive table interface for editing extracted sales data

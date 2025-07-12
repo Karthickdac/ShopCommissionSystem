@@ -39,7 +39,7 @@ interface MenuItem {
 
 export default function HomePage() {
   const { user, logoutMutation } = useAuth();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [activeSection, setActiveSection] = useState<Section>("pos");
   const [openMenus, setOpenMenus] = useState<string[]>(["sales"]); // Default open the sales menu
 
