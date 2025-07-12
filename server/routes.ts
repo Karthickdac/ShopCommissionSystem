@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
+import { whatsappService } from "./whatsapp-service";
 import { 
   insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
@@ -286,6 +287,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Send WhatsApp bill confirmation
+  app.post("/api/sales/whatsapp-confirmation", async (req, res) => {
+    try {
+      const { customer, billItems, total, billNo, language } = req.body;
+      
+      if (!customer || !billItems || !total || !billNo) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const success = await whatsappService.sendBillConfirmation(
+        customer,
+        billItems,
+        total,
+        billNo,
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+    } catch (error) {
+      console.error("WhatsApp confirmation error:", error);
+      res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
+    }
+  });
+
   // Collections routes
   app.get("/api/collections", async (req, res) => {
     try {
@@ -314,6 +339,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
         message: "Invalid collection data",
         details: error instanceof Error ? error.message : "Unknown error"
       });
+    }
+  });
+
+  // Send WhatsApp collection confirmation
+  app.post("/api/collections/whatsapp-confirmation", async (req, res) => {
+    try {
+      const { customer, collectionAmount, remainingBalance, language } = req.body;
+      
+      if (!customer || !collectionAmount) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const success = await whatsappService.sendCollectionConfirmation(
+        customer,
+        parseFloat(collectionAmount),
+        parseFloat(remainingBalance || 0),
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+    } catch (error) {
+      console.error("WhatsApp collection confirmation error:", error);
+      res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
+    }
+  });
+
+  // Send WhatsApp payment reminder
+  app.post("/api/customers/payment-reminder", async (req, res) => {
+    try {
+      const { customerId, language } = req.body;
+      
+      if (!customerId) {
+        return res.status(400).json({ error: "Customer ID is required" });
+      }
+
+      const customer = await storage.getCustomer(parseInt(customerId));
+      if (!customer) {
+        return res.status(404).json({ error: "Customer not found" });
+      }
+
+      const success = await whatsappService.sendPaymentReminder(
+        customer,
+        parseFloat(customer.outstandingBalance),
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "Payment reminder sent" : "Failed to send payment reminder" });
+    } catch (error) {
+      console.error("WhatsApp payment reminder error:", error);
+      res.status(500).json({ error: "Failed to send payment reminder" });
     }
   });
 

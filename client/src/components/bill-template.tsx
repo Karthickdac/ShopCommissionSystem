@@ -1,8 +1,10 @@
 import { useLanguage } from "@/lib/language-context";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Printer, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { Printer, X, MessageCircle } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Customer, Product, Collection, Sale, Place } from "@shared/schema";
 
 interface BillItem {
@@ -19,10 +21,12 @@ interface BillTemplateProps {
   billItems: BillItem[];
   customer: Customer | null;
   total: number;
+  billNo?: string;
 }
 
-export function BillTemplate({ isOpen, onClose, billItems, customer, total }: BillTemplateProps) {
-  const { t } = useLanguage();
+export function BillTemplate({ isOpen, onClose, billItems, customer, total, billNo }: BillTemplateProps) {
+  const { t, language } = useLanguage();
+  const { toast } = useToast();
   
   const { data: collections = [] } = useQuery<Collection[]>({
     queryKey: ["/api/collections"],
@@ -84,6 +88,41 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
       year: 'numeric'
     });
   };
+
+  // WhatsApp bill confirmation mutation
+  const whatsappMutation = useMutation({
+    mutationFn: async () => {
+      if (!customer || !billNo) {
+        throw new Error("Customer or bill number missing");
+      }
+
+      const response = await apiRequest('POST', '/api/sales/whatsapp-confirmation', {
+        customer,
+        billItems,
+        total,
+        billNo,
+        language
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.success) {
+        toast({
+          title: language === 'tamil' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
+          description: language === 'tamil' ? "பில் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Bill confirmation sent to customer",
+        });
+      } else {
+        throw new Error("Failed to send WhatsApp message");
+      }
+    },
+    onError: (error) => {
+      toast({
+        title: language === 'tamil' ? "WhatsApp செய்தி தோல்வி" : "WhatsApp failed",
+        description: error.message || (language === 'tamil' ? "செய்தி அனுப்ப முடியவில்லை" : "Could not send message"),
+        variant: "destructive",
+      });
+    },
+  });
 
   const printBill = () => {
     const printContent = document.getElementById('print-bill-content');
@@ -260,6 +299,21 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total }: Bi
               <Printer className="h-4 w-4 mr-2" />
               {t("Print", "அச்சிடு")}
             </Button>
+            {customer && customer.mobile && billNo && (
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => whatsappMutation.mutate()}
+                disabled={whatsappMutation.isPending}
+                className="bg-green-50 hover:bg-green-100 border-green-300"
+              >
+                <MessageCircle className="h-4 w-4 mr-2" />
+                {whatsappMutation.isPending 
+                  ? (language === 'tamil' ? "அனுப்புகிறது..." : "Sending...") 
+                  : (language === 'tamil' ? "WhatsApp" : "WhatsApp")
+                }
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={onClose}>
               <X className="h-4 w-4" />
             </Button>

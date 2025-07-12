@@ -27,6 +27,7 @@ export function POSSection() {
   const [billItems, setBillItems] = useState<BillItem[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const [lastBillNo, setLastBillNo] = useState<string | null>(null);
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
@@ -97,7 +98,12 @@ export function POSSection() {
 
       return Promise.all(salesPromises);
     },
-    onSuccess: () => {
+    onSuccess: (sales) => {
+      // Capture the bill number from the first sale (all sales in the same bill will have the same billNo)
+      if (sales && sales.length > 0 && sales[0].billNo) {
+        setLastBillNo(sales[0].billNo);
+      }
+      
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Bill saved successfully", "பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
@@ -515,6 +521,7 @@ export function POSSection() {
           billItems={billItems}
           customer={selectedCustomer}
           total={getTotalAmount()}
+          billNo={lastBillNo || undefined}
         />
       )}
     </div>

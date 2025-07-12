@@ -10,7 +10,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Edit, Trash2, CreditCard } from "lucide-react";
+import { Plus, Edit, Trash2, CreditCard, MessageCircle } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { 
@@ -264,7 +264,7 @@ function ProductsTab() {
 }
 
 function CustomersTab() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -314,6 +314,35 @@ function CustomersTab() {
     onSuccess: () => {
       toast({ title: t("Success", "வெற்றி"), description: t("Customer deleted", "வாடிக்கையாளர் நீக்கப்பட்டது") });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+    },
+  });
+
+  const paymentReminderMutation = useMutation({
+    mutationFn: async (customerId: number) => {
+      const response = await fetch("/api/customers/payment-reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId, language }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to send payment reminder");
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: language === 'tamil' ? "WhatsApp நினைவூட்டல் அனுப்பப்பட்டது!" : "WhatsApp reminder sent!",
+        description: language === 'tamil' ? "பணம் செலுத்துதல் நினைவூட்டல் அனுப்பப்பட்டது" : "Payment reminder sent to customer",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: language === 'tamil' ? "WhatsApp தோல்வி" : "WhatsApp failed",
+        description: error.message || (language === 'tamil' ? "நினைவூட்டல் அனுப்ப முடியவில்லை" : "Could not send reminder"),
+        variant: "destructive",
+      });
     },
   });
 
@@ -471,6 +500,18 @@ function CustomersTab() {
                     <Button variant="ghost" size="sm" className="text-green-600 hover:text-green-800">
                       <CreditCard className="h-4 w-4" />
                     </Button>
+                    {customer.mobile && parseFloat(customer.outstandingBalance || "0") > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => paymentReminderMutation.mutate(customer.id)}
+                        disabled={paymentReminderMutation.isPending}
+                        className="text-orange-600 hover:text-orange-800"
+                        title={t("Send Payment Reminder", "பணம் செலுத்துதல் நினைவூட்டல் அனுப்பு")}
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"

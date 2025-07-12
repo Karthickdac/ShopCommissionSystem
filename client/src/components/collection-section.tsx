@@ -9,13 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Banknote, Calendar, FileText } from "lucide-react";
+import { Banknote, Calendar, FileText, MessageCircle } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection } from "@shared/schema";
 
 export function CollectionSection() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
 
   const { data: customers = [] } = useQuery<Customer[]>({
@@ -53,13 +53,24 @@ export function CollectionSection() {
       
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data, variables) => {
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Collection recorded successfully", "வசூல் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      
+      // Send WhatsApp confirmation if customer has mobile number
+      const customer = customers.find(c => c.id === variables.customerId);
+      if (customer && customer.mobile) {
+        sendCollectionWhatsAppMutation.mutate({
+          customer,
+          collectionAmount: variables.amount,
+          remainingBalance: customer.outstandingBalance ? parseFloat(customer.outstandingBalance) - parseFloat(variables.amount) : 0
+        });
+      }
+      
       form.reset();
     },
     onError: (error: Error) => {
@@ -68,6 +79,41 @@ export function CollectionSection() {
         description: error.message,
         variant: "destructive",
       });
+    },
+  });
+
+  const sendCollectionWhatsAppMutation = useMutation({
+    mutationFn: async ({ customer, collectionAmount, remainingBalance }: {
+      customer: Customer;
+      collectionAmount: string;
+      remainingBalance: number;
+    }) => {
+      const response = await fetch("/api/collections/whatsapp-confirmation", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          collectionAmount,
+          remainingBalance,
+          language
+        }),
+      });
+      
+      if (!response.ok) {
+        throw new Error("Failed to send WhatsApp confirmation");
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: language === 'tamil' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
+        description: language === 'tamil' ? "வசூல் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Collection confirmation sent to customer",
+      });
+    },
+    onError: (error: Error) => {
+      console.error("WhatsApp collection confirmation failed:", error);
+      // Don't show error toast for WhatsApp failure - it's optional
     },
   });
 
