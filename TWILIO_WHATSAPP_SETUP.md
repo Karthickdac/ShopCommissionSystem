@@ -1,7 +1,9 @@
 # Twilio WhatsApp Setup Guide
 
 ## Current Issue
-The WhatsApp integration is failing with error code 63007: "Twilio could not find a Channel with the specified From address". This means your Twilio phone number is not properly configured for WhatsApp.
+The WhatsApp integration is failing with error code 63007: "Twilio could not find a Channel with the specified From address". 
+
+**Important:** Adding verified receiver numbers in Twilio doesn't solve this. The issue is that your FROM phone number (TWILIO_PHONE_NUMBER) is not WhatsApp-enabled.
 
 ## Solution Options
 
@@ -9,19 +11,25 @@ The WhatsApp integration is failing with error code 63007: "Twilio could not fin
 
 1. **Access Twilio Console**
    - Go to https://console.twilio.com
-   - Navigate to Messaging > Try it out > Send a WhatsApp message
+   - Navigate to **Messaging > Try it out > Send a WhatsApp message**
+   - This is different from regular SMS messaging
 
-2. **Get Sandbox Number**
-   - Twilio provides a shared sandbox number like: `+1 415 523 8886`
-   - You'll get a join code like: `join <your-code>`
+2. **Get Sandbox Details**
+   - You'll see a sandbox number like: `+1 415 523 8886`
+   - You'll see a join code like: `join brown-tiger-47` (unique to your account)
 
-3. **Update Your Environment**
-   - Update `TWILIO_PHONE_NUMBER` to the sandbox number
-   - Example: `+14155238886`
+3. **Join the Sandbox First**
+   - From your personal WhatsApp, send the join code to the sandbox number
+   - Example: Send `join brown-tiger-47` to `+1 415 523 8886`
+   - You should get a confirmation message
 
-4. **Test Setup**
-   - Send "join <your-code>" to the sandbox number from your personal WhatsApp
-   - Once joined, test messages will be delivered
+4. **Update Your Environment Variable**
+   - In Replit Secrets, update `TWILIO_PHONE_NUMBER` to: `+14155238886`
+   - This replaces your current phone number
+
+5. **Test the Integration**
+   - Create a sale in your app
+   - The WhatsApp message should now be delivered to joined numbers
 
 ### Option 2: WhatsApp Business Account (Production)
 
@@ -51,14 +59,21 @@ join <your-join-code-from-console>
 Your current setup:
 - ✅ TWILIO_ACCOUNT_SID: Configured
 - ✅ TWILIO_AUTH_TOKEN: Configured  
-- ❌ TWILIO_PHONE_NUMBER: Not WhatsApp-enabled
+- ❌ TWILIO_PHONE_NUMBER: `+12678021141` (SMS only, not WhatsApp-enabled)
 
-## Testing the Fix
+**You need to change:** `+12678021141` → `+14155238886` (sandbox number)
 
-1. Update the phone number to Twilio sandbox number
-2. Join the sandbox from your WhatsApp
-3. Create a test sale in the application
-4. Check if WhatsApp message is received
+## Step-by-Step Fix for Your Current Setup
+
+**Current Issue:** Your phone number `+12678021141` is SMS-only
+
+**Steps to Fix:**
+1. **Visit**: https://console.twilio.com/us1/develop/sms/try-it-out/whatsapp
+2. **Find your sandbox number**: Usually `+1 415 523 8886`
+3. **Get your join code**: Something like `join brown-tiger-47`
+4. **Join sandbox**: Send join code to sandbox number via WhatsApp
+5. **Update Replit Secret**: Change `TWILIO_PHONE_NUMBER` to `+14155238886`
+6. **Test**: Create a sale and check WhatsApp delivery
 
 ## Message Format Preview
 
