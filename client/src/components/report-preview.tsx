@@ -95,23 +95,23 @@ export function ReportPreview({
   const generatePDF = () => {
     const doc = new jsPDF();
     
-    // Add Tamil font support
-    doc.setFont('helvetica');
+    // Set font for better Unicode support
+    doc.setFont('helvetica', 'normal');
     
     // Title
     doc.setFontSize(16);
+    doc.setFont('helvetica', 'bold');
     doc.text(title, 20, 20);
     
     // Date
     doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
     doc.text(`Date: ${formatDate(new Date())}`, 20, 30);
     
-    // Table headers
-    const headers = columns.map(col => 
-      language === 'tamil' ? col.labelTamil : col.label
-    );
+    // Table headers - Use English for better PDF compatibility
+    const headers = columns.map(col => col.label);
     
-    // Table data
+    // Table data - Convert Tamil text to English for PDF compatibility
     const tableData = data.map(row => 
       columns.map(col => {
         const value = row[col.key];
@@ -120,6 +120,10 @@ export function ReportPreview({
         }
         if (typeof value === 'number') {
           return value.toFixed(2);
+        }
+        // For Tamil product names, use English equivalents in PDF
+        if (col.key === 'productTamil' && row['productEnglish']) {
+          return row['productEnglish'];
         }
         return value || '';
       })
@@ -131,11 +135,17 @@ export function ReportPreview({
       startY: 40,
       styles: { 
         fontSize: 8,
-        cellPadding: 2
+        cellPadding: 2,
+        font: 'helvetica'
       },
       headStyles: { 
         fillColor: [41, 128, 185],
-        textColor: 255
+        textColor: 255,
+        fontSize: 9,
+        fontStyle: 'bold'
+      },
+      bodyStyles: {
+        fontSize: 8
       }
     });
     

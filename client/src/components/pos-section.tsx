@@ -235,43 +235,66 @@ export function POSSection() {
       {/* Place Selection */}
       {currentStep === 1 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
-          {places.map((place) => (
-            <button
-              key={place.id}
-              onClick={() => handlePlaceSelect(place)}
-              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
-            >
-              <div className="font-medium text-gray-800">
-                {place.tamilName}
-              </div>
-              <div className="text-sm text-gray-600 mt-1">
-                {place.englishName}
-              </div>
-            </button>
-          ))}
+          {places.map((place, index) => {
+            const colorClasses = [
+              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
+              "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700", 
+              "bg-gradient-to-br from-purple-400 to-purple-600 hover:from-purple-500 hover:to-purple-700",
+              "bg-gradient-to-br from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700",
+              "bg-gradient-to-br from-pink-400 to-pink-600 hover:from-pink-500 hover:to-pink-700",
+              "bg-gradient-to-br from-teal-400 to-teal-600 hover:from-teal-500 hover:to-teal-700"
+            ];
+            const colorClass = colorClasses[index % colorClasses.length];
+            
+            return (
+              <button
+                key={place.id}
+                onClick={() => handlePlaceSelect(place)}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+              >
+                <div className="text-lg font-bold text-white">
+                  {t(place.englishName, place.tamilName)}
+                </div>
+                <div className="text-sm text-white/80 mt-2">
+                  {t("Location", "இடம்")}
+                </div>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {/* Customer Selection */}
       {currentStep === 2 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-6">
-          {customers.map((customer) => (
-            <button
-              key={customer.id}
-              onClick={() => handleCustomerSelect(customer)}
-              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-left shadow-sm"
-            >
-              <div className="font-medium text-gray-800">
-                {customer.name}
-              </div>
-              <div className="text-sm text-gray-600 mt-1">
-                {t("Mobile", "மொபைல்")}: {customer.mobile}
-              </div>
-              <div className="text-sm text-gray-600">
-                {t("Balance", "பேலன்ஸ்")}: ₹{customer.currentBalance}
-              </div>
-            </button>
-          ))}
+          {customers.map((customer, index) => {
+            const colorClasses = [
+              "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
+              "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
+              "bg-gradient-to-br from-rose-400 to-rose-600 hover:from-rose-500 hover:to-rose-700",
+              "bg-gradient-to-br from-amber-400 to-amber-600 hover:from-amber-500 hover:to-amber-700",
+              "bg-gradient-to-br from-cyan-400 to-cyan-600 hover:from-cyan-500 hover:to-cyan-700"
+            ];
+            const colorClass = colorClasses[index % colorClasses.length];
+            
+            return (
+              <button
+                key={customer.id}
+                onClick={() => handleCustomerSelect(customer)}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-left shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+              >
+                <div className="text-lg font-bold text-white">
+                  {customer.name}
+                </div>
+                <div className="text-sm text-white/80 mt-2">
+                  {t("Mobile", "மொபைல்")}: {customer.mobile}
+                </div>
+                <div className="text-sm text-white/90 font-medium mt-1">
+                  {t("Balance", "பேலன்ஸ்")}: ₹{customer.currentBalance}
+                </div>
+              </button>
+            );
+          })}
           {customers.length === 0 && (
             <div className="col-span-full text-center py-8 text-gray-500">
               {t("No customers found for this place", "இந்த இடத்தில் வாடிக்கையாளர்கள் இல்லை")}
@@ -283,20 +306,34 @@ export function POSSection() {
       {/* Party Selection */}
       {currentStep === 3 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
-          {availableParties.map((party) => (
-            <button
-              key={party.id}
-              onClick={() => handlePartySelect(party)}
-              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[100px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
-            >
-              <div className="font-medium text-gray-800">
-                {party.name}
-              </div>
-              <div className="text-sm text-gray-600 mt-1">
-                {party.mobile}
-              </div>
-            </button>
-          ))}
+          {availableParties.map((party, index) => {
+            const colorClasses = [
+              "bg-gradient-to-br from-violet-400 to-violet-600 hover:from-violet-500 hover:to-violet-700",
+              "bg-gradient-to-br from-red-400 to-red-600 hover:from-red-500 hover:to-red-700",
+              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
+              "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700",
+              "bg-gradient-to-br from-yellow-400 to-yellow-600 hover:from-yellow-500 hover:to-yellow-700"
+            ];
+            const colorClass = colorClasses[index % colorClasses.length];
+            
+            return (
+              <button
+                key={party.id}
+                onClick={() => handlePartySelect(party)}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[120px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+              >
+                <div className="text-lg font-bold text-white">
+                  {party.name}
+                </div>
+                <div className="text-sm text-white/80 mt-2">
+                  {party.mobile}
+                </div>
+                <div className="text-sm text-white/70 mt-1">
+                  {t("Supplier", "சப்ளையர்")}
+                </div>
+              </button>
+            );
+          })}
           {availableParties.length === 0 && (
             <div className="col-span-full text-center py-8 text-gray-500">
               {t("No parties with purchased items", "வாங்கிய பொருட்கள் உள்ள கட்சிகள் இல்லை")}
@@ -308,23 +345,37 @@ export function POSSection() {
       {/* Product Selection */}
       {currentStep === 4 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
-          {availableProducts.map((product) => (
-            <button
-              key={product.id}
-              onClick={() => addProduct(product)}
-              className="bg-white border-2 border-gray-200 rounded-lg p-4 min-h-[120px] hover:border-blue-500 hover:bg-blue-50 transition-all text-center shadow-sm"
-            >
-              <div className="font-medium text-gray-800">
-                {product.tamilName}
-              </div>
-              <div className="text-sm text-gray-600 mt-1">
-                {product.englishName}
-              </div>
-              <div className="text-sm text-blue-600 mt-2 font-semibold">
-                ₹{product.price}/{product.unit}
-              </div>
-            </button>
-          ))}
+          {availableProducts.map((product, index) => {
+            const colorClasses = [
+              "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
+              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
+              "bg-gradient-to-br from-purple-400 to-purple-600 hover:from-purple-500 hover:to-purple-700",
+              "bg-gradient-to-br from-pink-400 to-pink-600 hover:from-pink-500 hover:to-pink-700",
+              "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
+              "bg-gradient-to-br from-teal-400 to-teal-600 hover:from-teal-500 hover:to-teal-700",
+              "bg-gradient-to-br from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700",
+              "bg-gradient-to-br from-red-400 to-red-600 hover:from-red-500 hover:to-red-700"
+            ];
+            const colorClass = colorClasses[index % colorClasses.length];
+            
+            return (
+              <button
+                key={product.id}
+                onClick={() => addProduct(product)}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-6 min-h-[140px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+              >
+                <div className="text-xl font-bold text-white mb-2">
+                  {t(product.englishName, product.tamilName)}
+                </div>
+                <div className="text-sm text-white/80 mb-3">
+                  {t("Fish", "மீன்")}
+                </div>
+                <div className="text-lg text-white font-bold bg-white/20 rounded-lg px-3 py-1">
+                  ₹{product.price}/{product.unit}
+                </div>
+              </button>
+            );
+          })}
           {availableProducts.length === 0 && (
             <div className="col-span-full text-center py-8 text-gray-500">
               {selectedParty 
