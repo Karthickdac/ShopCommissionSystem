@@ -270,6 +270,10 @@ export default function SupplierBillPage() {
     const selectedParty = parties.find(p => p.id === selectedPartyId);
     if (!selectedParty) return;
 
+    console.log("Debug - charges object:", charges);
+    console.log("Debug - commissionPercent:", charges.commissionPercent);
+    console.log("Debug - calculated commission:", charges.commission);
+    
     const mockPurchases = billItems.map((item, index) => ({
       id: index + 1,
       shopId: 1,
@@ -471,7 +475,7 @@ export default function SupplierBillPage() {
                       className="bg-white"
                     />
                     <div className="text-xs text-gray-500 mt-1">
-                      = ₹{charges.commission.toFixed(2)}
+                      = ₹{charges.commission.toFixed(2)} (Debug: {charges.commissionPercent}%)
                     </div>
                   </div>
                   <div>

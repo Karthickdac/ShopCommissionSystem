@@ -31,15 +31,19 @@ export function PurchaseBillTemplate({
   
   // Extract business charges from first purchase (they're the same for all items)
   const firstPurchase = purchases[0];
-  const commissionPercent = parseFloat(firstPurchase?.commission || "0");
+  const commissionValue = parseFloat(firstPurchase?.commission || "0");
   const marketFee = parseFloat(firstPurchase?.marketFee || "0");
   const transport = parseFloat(firstPurchase?.transport || "0");
   const iceCharges = parseFloat(firstPurchase?.iceCharges || "0");
   const boxCharges = parseFloat(firstPurchase?.boxCharges || "0");
   const otherCharges = parseFloat(firstPurchase?.otherCharges || "0");
   
-  // Calculate commission as percentage of total amount
-  const commission = totalAmount * (commissionPercent / 100);
+  // Debug: Check what commission value we received
+  console.log("Commission value received:", commissionValue, "Total amount:", totalAmount);
+  
+  // If commission value is greater than 100, it's likely a calculated amount, so treat it as such
+  // If it's less than or equal to 100, treat it as a percentage
+  const commission = commissionValue > 100 ? commissionValue : totalAmount * (commissionValue / 100);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
