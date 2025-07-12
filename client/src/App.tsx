@@ -10,6 +10,10 @@ import DashboardPage from "@/pages/dashboard-page";
 import MastersPage from "@/pages/masters-page";
 import AnalyticsPage from "@/pages/analytics-page";
 import AccountingPage from "@/pages/accounting-page";
+import POSPage from "@/pages/pos-page";
+import VoicePOSPage from "@/pages/voice-pos-page";
+import OCRSalesPage from "@/pages/ocr-sales-page";
+import CollectionPage from "@/pages/collection-page";
 import PurchasePage from "@/pages/purchase-page";
 import PurchaseVoucherPage from "@/pages/purchase-voucher-page";
 import SupplierBillPage from "@/pages/supplier-bill-page";
@@ -30,6 +34,9 @@ function Router() {
   return (
     <Switch>
       <ProtectedRoute path="/" component={DashboardPage} />
+      <ProtectedRoute path="/pos" component={POSPage} />
+      <ProtectedRoute path="/voice" component={VoicePOSPage} />
+      <ProtectedRoute path="/ocr" component={OCRSalesPage} />
       <ProtectedRoute path="/home" component={HomePage} />
       <ProtectedRoute path="/purchase" component={PurchasePage} />
       <ProtectedRoute path="/purchase-voucher" component={PurchaseVoucherPage} />
@@ -37,6 +44,7 @@ function Router() {
       <ProtectedRoute path="/masters" component={MastersPage} />
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />
+      <ProtectedRoute path="/collection" component={CollectionPage} />
       <ProtectedRoute path="/ocr-purchase" component={() => <div className="p-6"><h1>OCR Purchase will be implemented</h1></div>} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
