@@ -318,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Parse and validate the purchase data
       const totalSaleAmount = parseFloat(req.body.total);
-      const commissionPercent = parseFloat(req.body.commissionPercent || "0");
+      const commissionPercent = parseFloat(req.body.commissionPercent || "10"); // Default 10%
       const marketFee = parseFloat(req.body.marketFee || "0");
       const transport = parseFloat(req.body.transport || "0");
       const iceCharges = parseFloat(req.body.iceCharges || "0");
@@ -327,8 +327,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate commission as percentage of total sale amount
       const commissionAmount = (totalSaleAmount * commissionPercent) / 100;
       
-      // Net amount = Total sale - all charges (commission is added to supplier, not deducted)
-      const netAmount = totalSaleAmount - marketFee - transport - iceCharges - boxCharges;
+      // Net amount = Total sale - (commission + all charges)
+      // Example: ₹10,000 - (₹1,000 commission + ₹1,000 charges) = ₹8,000 to supplier
+      const netAmount = totalSaleAmount - commissionAmount - marketFee - transport - iceCharges - boxCharges;
       
       const purchaseData = {
         ...req.body,

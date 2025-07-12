@@ -40,7 +40,7 @@ export default function SupplierBillPage() {
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([]);
   const [charges, setCharges] = useState<BillCharges>({
-    commissionPercent: "2.0",
+    commissionPercent: "10.0",
     commission: 0,
     marketFee: "0",
     transport: "0",
@@ -230,7 +230,7 @@ export default function SupplierBillPage() {
       transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
       iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
       boxCharges: (parseFloat(charges.boxCharges) / billItems.length).toFixed(2),
-      netAmount: (item.total + (charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges)) / billItems.length).toFixed(2),
+      netAmount: (item.total - (charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges)) / billItems.length).toFixed(2),
       purchaseDate: billDate,
       billNumber: `PB-${Date.now()}`,
     }));
@@ -272,7 +272,7 @@ export default function SupplierBillPage() {
     setSelectedPartyId(undefined);
     setBillDate(new Date().toISOString().split('T')[0]);
     setCharges({
-      commissionPercent: "2.0",
+      commissionPercent: "10.0",
       commission: 0,
       marketFee: "0",
       transport: "0",
@@ -284,7 +284,7 @@ export default function SupplierBillPage() {
   // Calculate totals
   const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
   const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
-  const grandTotal = subtotal + totalCharges;
+  const supplierPayment = subtotal - totalCharges; // Amount to pay supplier = Sales Total - (Commission + Charges)
 
   return (
     <div className="space-y-6">
@@ -503,17 +503,17 @@ export default function SupplierBillPage() {
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div className="space-y-2">
                       <div className="flex justify-between">
-                        <span>{t("Subtotal", "சப் டோட்டல்")}:</span>
+                        <span>{t("Sales Total", "விற்பனை மொத்தம்")}:</span>
                         <span className="font-semibold">₹{subtotal.toFixed(2)}</span>
                       </div>
-                      <div className="flex justify-between">
-                        <span>{t("Total Charges", "மொத்த கட்டணங்கள்")}:</span>
+                      <div className="flex justify-between text-red-600">
+                        <span>{t("(-) Commission & Charges", "(-) கமிஷன் & கட்டணங்கள்")}:</span>
                         <span className="font-semibold">₹{totalCharges.toFixed(2)}</span>
                       </div>
                     </div>
                     <div className="text-right">
                       <div className="text-lg font-bold text-green-600">
-                        {t("Grand Total", "மொத்த பில்")}: ₹{grandTotal.toFixed(2)}
+                        {t("Supplier Payment", "விநியோகஸ்தர் பணம்")}: ₹{supplierPayment.toFixed(2)}
                       </div>
                     </div>
                   </div>
