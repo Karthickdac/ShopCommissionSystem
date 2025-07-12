@@ -22,6 +22,13 @@ interface PurchaseItem {
   amount: string;
 }
 
+interface PurchaseFormData {
+  commission: string;
+  marketFee: string;
+  transport: string;
+  otherCharges: string;
+}
+
 interface OCRPurchaseResult {
   items: ParsedPurchaseItem[];
   supplierInfo?: string;
@@ -52,6 +59,12 @@ export default function PurchasePage() {
   const [savedPurchases, setSavedPurchases] = useState<Purchase[]>([]);
   const [isProcessingOCR, setIsProcessingOCR] = useState(false);
   const [ocrResult, setOcrResult] = useState<OCRPurchaseResult | null>(null);
+  const [purchaseForm, setPurchaseForm] = useState<PurchaseFormData>({
+    commission: "0",
+    marketFee: "0",
+    transport: "0",
+    otherCharges: "0"
+  });
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -165,6 +178,11 @@ export default function PurchasePage() {
       quantity: item.quantity,
       price: item.rate,
       total: item.amount,
+      commission: (commission / validItems.length).toFixed(2),
+      marketFee: (marketFee / validItems.length).toFixed(2),
+      transport: (transport / validItems.length).toFixed(2),
+      otherCharges: (otherCharges / validItems.length).toFixed(2),
+      netAmount: (parseFloat(item.amount) + (commission + marketFee + transport + otherCharges) / validItems.length).toFixed(2),
       purchaseDate: purchaseDate, // Send as string, server will parse
     }));
 
@@ -215,6 +233,12 @@ export default function PurchasePage() {
     setSelectedPartyId(undefined);
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setOcrResult(null);
+    setPurchaseForm({
+      commission: "0",
+      marketFee: "0",
+      transport: "0",
+      otherCharges: "0"
+    });
   };
 
   // OCR Processing
@@ -384,11 +408,19 @@ export default function PurchasePage() {
     return matchedProduct;
   };
 
-  const totalAmount = items.reduce((sum, item) => sum + (parseFloat(item.amount) || 0), 0);
-  const totalQuantity = items.reduce((sum, item) => sum + (parseFloat(item.quantity) || 0), 0);
-  const validItemsCount = items.filter(item => 
+  // Calculate summary statistics  
+  const validItems = items.filter(item => 
     item.productId && parseFloat(item.quantity) > 0 && parseFloat(item.rate) > 0
-  ).length;
+  );
+  const validItemsCount = validItems.length;
+  const totalQuantity = validItems.reduce((sum, item) => sum + parseFloat(item.quantity), 0);
+  const totalAmount = validItems.reduce((sum, item) => sum + parseFloat(item.amount), 0);
+
+  // Calculate business charges
+  const commission = parseFloat(purchaseForm.commission) || 0;
+  const marketFee = parseFloat(purchaseForm.marketFee) || 0;
+  const transport = parseFloat(purchaseForm.transport) || 0;
+  const otherCharges = parseFloat(purchaseForm.otherCharges) || 0;
 
   return (
     <div className="space-y-6">
@@ -472,6 +504,85 @@ export default function PurchasePage() {
               />
             </div>
           </div>
+
+          {/* Business Charges Section */}
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="text-lg">
+                {t("Business Charges", "வணிக கட்டணங்கள்")}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Commission (₹)", "கமிஷன் (₹)")}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={purchaseForm.commission}
+                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, commission: e.target.value }))}
+                    className="bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Market Fee (₹)", "சந்தை கட்டணம் (₹)")}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={purchaseForm.marketFee}
+                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, marketFee: e.target.value }))}
+                    className="bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Transport (₹)", "போக்குவரத்து (₹)")}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={purchaseForm.transport}
+                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, transport: e.target.value }))}
+                    className="bg-white"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Other Charges (₹)", "மற்ற கட்டணங்கள் (₹)")}
+                  </label>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    placeholder="0.00"
+                    value={purchaseForm.otherCharges}
+                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, otherCharges: e.target.value }))}
+                    className="bg-white"
+                  />
+                </div>
+              </div>
+              <div className="mt-4 p-3 bg-gray-50 rounded-lg">
+                <div className="flex justify-between items-center text-sm">
+                  <span>{t("Items Total:", "பொருட்கள் மொத்தம்:")}</span>
+                  <span className="font-semibold">₹{totalAmount.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm mt-1">
+                  <span>{t("Total Charges:", "மொத்த கட்டணங்கள்:")}</span>
+                  <span className="font-semibold">₹{(commission + marketFee + transport + otherCharges).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between items-center text-lg font-bold mt-2 pt-2 border-t">
+                  <span>{t("Net Amount:", "நிகர தொகை:")}</span>
+                  <span className="text-green-600">₹{(totalAmount + commission + marketFee + transport + otherCharges).toFixed(2)}</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {/* Summary Cards */}
           <div className="grid grid-cols-4 gap-4 mb-6">

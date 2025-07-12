@@ -323,12 +323,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         purchaseDate: new Date(req.body.purchaseDate),
         partyId: parseInt(req.body.partyId),
         productId: parseInt(req.body.productId),
-        quantity: req.body.quantity.toString(),
-        price: req.body.price.toString(),
-        total: req.body.total.toString(),
+        quantity: parseFloat(req.body.quantity),
+        price: parseFloat(req.body.price),
+        total: parseFloat(req.body.total),
+        commission: parseFloat(req.body.commission || "0"),
+        marketFee: parseFloat(req.body.marketFee || "0"),
+        transport: parseFloat(req.body.transport || "0"),
+        otherCharges: parseFloat(req.body.otherCharges || "0"),
+        netAmount: parseFloat(req.body.netAmount || req.body.total),
       };
       
-      const purchase = insertPurchaseSchema.parse(purchaseData);
+      let purchase;
+      try {
+        purchase = insertPurchaseSchema.parse(purchaseData);
+      } catch (schemaError) {
+        console.error("Schema validation error:", schemaError);
+        return res.status(400).json({ 
+          error: "Invalid data format", 
+          details: schemaError instanceof Error ? schemaError.message : "Schema validation failed"
+        });
+      }
       
       // Additional server-side validations
       const { partyId, productId, quantity, price } = purchase;
