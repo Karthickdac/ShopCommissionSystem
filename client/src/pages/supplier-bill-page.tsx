@@ -199,7 +199,16 @@ export default function SupplierBillPage() {
         description: t("Supplier bill saved successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
-      setSavedPurchases(results);
+      
+      // Enrich saved purchases with product data for bill preview
+      const selectedParty = parties.find(p => p.id === selectedPartyId);
+      const enrichedPurchases = results.map(purchase => ({
+        ...purchase,
+        product: products.find(p => p.id === purchase.productId),
+        party: selectedParty
+      }));
+      
+      setSavedPurchases(enrichedPurchases);
       setShowBillPreview(true);
     },
     onError: (error: Error) => {

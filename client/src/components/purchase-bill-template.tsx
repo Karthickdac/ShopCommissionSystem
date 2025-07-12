@@ -140,7 +140,7 @@ export function PurchaseBillTemplate({
               <div key={index} className="grid grid-cols-8 gap-2 text-sm py-1">
                 <div className="text-center">New</div>
                 <div className="text-center">{parseFloat(purchase.price).toFixed(0)}</div>
-                <div className="col-span-2 uppercase">{purchase.product.englishName}</div>
+                <div className="col-span-2 uppercase">{purchase.product?.englishName || 'Product Name'}</div>
                 <div className="text-center">0</div>
                 <div className="text-center">0.00</div>
                 <div className="text-center">{parseFloat(purchase.quantity).toFixed(2)}</div>
