@@ -65,6 +65,21 @@ export const products = pgTable("products", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Purchase Vouchers (tentative/mock entries before sales)
+export const purchaseVouchers = pgTable("purchase_vouchers", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  estimatedQuantity: numeric("estimated_quantity", { precision: 10, scale: 3 }).notNull(),
+  estimatedPrice: numeric("estimated_price", { precision: 10, scale: 2 }).notNull(),
+  estimatedTotal: numeric("estimated_total", { precision: 10, scale: 2 }).notNull(),
+  voucherDate: timestamp("voucher_date").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Actual Purchase Bills (post-sale with real quantities and prices)
 export const purchases = pgTable("purchases", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
@@ -73,12 +88,15 @@ export const purchases = pgTable("purchases", {
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),
+  commissionPercent: numeric("commission_percent", { precision: 5, scale: 2 }).default("0"),
   commission: numeric("commission", { precision: 10, scale: 2 }).default("0"),
   marketFee: numeric("market_fee", { precision: 10, scale: 2 }).default("0"),
   transport: numeric("transport", { precision: 10, scale: 2 }).default("0"),
-  otherCharges: numeric("other_charges", { precision: 10, scale: 2 }).default("0"),
+  iceCharges: numeric("ice_charges", { precision: 10, scale: 2 }).default("0"),
+  boxCharges: numeric("box_charges", { precision: 10, scale: 2 }).default("0"),
   netAmount: numeric("net_amount", { precision: 10, scale: 2 }).default("0").notNull(),
   purchaseDate: timestamp("purchase_date").notNull(),
+  billNumber: text("bill_number"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -139,6 +157,11 @@ export const insertProductSchema = createInsertSchema(products).omit({
   createdAt: true,
 });
 
+export const insertPurchaseVoucherSchema = createInsertSchema(purchaseVouchers).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertPurchaseSchema = createInsertSchema(purchases).omit({
   id: true,
   createdAt: true,
@@ -173,6 +196,9 @@ export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
 
 export type Product = typeof products.$inferSelect;
 export type InsertProduct = z.infer<typeof insertProductSchema>;
+
+export type PurchaseVoucher = typeof purchaseVouchers.$inferSelect;
+export type InsertPurchaseVoucher = z.infer<typeof insertPurchaseVoucherSchema>;
 
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;

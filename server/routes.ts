@@ -815,6 +815,52 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Purchase Voucher routes
+  app.get("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      const userShop = await storage.getUserShop(user.id);
+      
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
+      const vouchers = await storage.getAllPurchaseVouchers(userShop.id);
+      res.json(vouchers);
+    } catch (error) {
+      console.error("Error fetching purchase vouchers:", error);
+      res.status(500).json({ message: "Failed to fetch purchase vouchers" });
+    }
+  });
+
+  app.post("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      const userShop = await storage.getUserShop(user.id);
+      
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
+      const voucherData = {
+        ...req.body,
+        shopId: userShop.id,
+        voucherDate: new Date(req.body.voucherDate),
+        partyId: parseInt(req.body.partyId),
+        productId: parseInt(req.body.productId),
+        estimatedQuantity: parseFloat(req.body.estimatedQuantity),
+        estimatedPrice: parseFloat(req.body.estimatedPrice),
+        estimatedTotal: parseFloat(req.body.estimatedTotal),
+      };
+
+      const voucher = await storage.createPurchaseVoucher(voucherData);
+      res.status(201).json(voucher);
+    } catch (error) {
+      console.error("Error creating purchase voucher:", error);
+      res.status(500).json({ error: "Failed to create purchase voucher" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

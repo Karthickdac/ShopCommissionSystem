@@ -4,13 +4,13 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql } from "drizzle-orm";
 import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections
+  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers
 } from "@shared/schema";
 import {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
-  Collection, InsertCollection
+  Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher
 } from "@shared/schema";
 
 const MemoryStore = createMemoryStore(session);
@@ -23,6 +23,13 @@ export interface IStorage {
   createShop(shop: InsertShop): Promise<Shop>;
   updateShop(id: number, shop: Partial<InsertShop>): Promise<Shop | undefined>;
   getUserShop(userId: number): Promise<Shop | undefined>;
+  
+  // Purchase Voucher methods
+  getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]>;
+  getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined>;
+  createPurchaseVoucher(voucher: InsertPurchaseVoucher): Promise<PurchaseVoucher>;
+  getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
+  getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
   
   // User methods
   getUser(id: number): Promise<User | undefined>;
@@ -73,6 +80,7 @@ export interface IStorage {
   createSale(sale: InsertSale): Promise<Sale>;
   getSalesByCustomer(customerId: number): Promise<Sale[]>;
   getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]>;
+  getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]>;
   generateBillNo(): Promise<string>;
   
   // Collection methods
@@ -723,6 +731,49 @@ export class DatabaseStorage implements IStorage {
 
   async getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]> {
     return await db.select().from(collections); // Add date filtering logic if needed
+  }
+
+  // Purchase Voucher methods
+  async getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]> {
+    if (shopId) {
+      const vouchersList = await db.select().from(purchaseVouchers)
+        .where(eq(purchaseVouchers.shopId, shopId));
+      return vouchersList;
+    }
+    
+    const vouchersList = await db.select().from(purchaseVouchers);
+    return vouchersList;
+  }
+
+  async getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
+    const [voucher] = await db.select().from(purchaseVouchers)
+      .where(eq(purchaseVouchers.id, id));
+    return voucher || undefined;
+  }
+
+  async createPurchaseVoucher(insertVoucher: InsertPurchaseVoucher): Promise<PurchaseVoucher> {
+    const [voucher] = await db.insert(purchaseVouchers)
+      .values(insertVoucher)
+      .returning();
+    return voucher;
+  }
+
+  async getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
+    const vouchersList = await db.select().from(purchaseVouchers)
+      .where(eq(purchaseVouchers.partyId, partyId));
+    return vouchersList;
+  }
+
+  async getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
+    const vouchersList = await db.select().from(purchaseVouchers)
+      .where(eq(purchaseVouchers.isActive, true));
+    return vouchersList.filter(v => v.partyId === partyId);
+  }
+
+  async getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]> {
+    const salesList = await db.select().from(sales)
+      .where(eq(sales.partyId, partyId));
+    return salesList.filter(s => s.productId === productId);
   }
 }
 
