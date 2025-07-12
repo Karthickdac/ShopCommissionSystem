@@ -40,7 +40,7 @@ export default function SupplierBillPage() {
   const [billDate, setBillDate] = useState(new Date().toISOString().split('T')[0]);
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([]);
   const [charges, setCharges] = useState<BillCharges>({
-    commissionPercent: "19.77", // Changed from percentage to per-kg commission rate
+    commissionPercent: "10.0",
     commission: 0,
     marketFee: "0",
     transport: "0",
@@ -142,12 +142,8 @@ export default function SupplierBillPage() {
 
   const calculateCharges = (items: SupplierBillItem[]) => {
     const subtotal = items.reduce((sum, item) => sum + item.total, 0);
-    // From the expected result: Commission = 593.00 for total sales of 17790
-    // This suggests commission is calculated per kg or different method
-    // Let's use a per-kg commission rate instead of percentage
-    const totalWeight = items.reduce((sum, item) => sum + parseFloat(item.editedQuantity), 0);
-    const commissionPerKg = parseFloat(charges.commissionPercent) || 0;
-    const commission = totalWeight * commissionPerKg;
+    const commissionPercent = parseFloat(charges.commissionPercent) || 0;
+    const commission = subtotal * (commissionPercent / 100);
     
     setCharges(prev => ({
       ...prev,
@@ -160,10 +156,9 @@ export default function SupplierBillPage() {
       const updated = { ...prev, [field]: value };
       
       if (field === 'commissionPercent') {
-        // Calculate commission based on total weight (per-kg rate)
-        const totalWeight = billItems.reduce((sum, item) => sum + parseFloat(item.editedQuantity), 0);
-        const commissionPerKg = parseFloat(value) || 0;
-        updated.commission = totalWeight * commissionPerKg;
+        const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
+        const commissionPercent = parseFloat(value) || 0;
+        updated.commission = subtotal * (commissionPercent / 100);
       }
       
       return updated;
@@ -301,7 +296,7 @@ export default function SupplierBillPage() {
     setSelectedPartyId(undefined);
     setBillDate(new Date().toISOString().split('T')[0]);
     setCharges({
-      commissionPercent: "19.77", // Changed from percentage to per-kg commission rate
+      commissionPercent: "10.0",
       commission: 0,
       marketFee: "0",
       transport: "0",
@@ -464,7 +459,7 @@ export default function SupplierBillPage() {
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium mb-2">
-                      {t("Commission ₹/kg", "கமிஷன் ₹/கிலோ")}
+                      {t("Commission %", "கமிஷன் %")}
                     </label>
                     <Input
                       type="number"
