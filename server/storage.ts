@@ -4,13 +4,14 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql } from "drizzle-orm";
 import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers
+  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments
 } from "@shared/schema";
 import {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
-  Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher
+  Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher,
+  SupplierPayment, InsertSupplierPayment
 } from "@shared/schema";
 
 const MemoryStore = createMemoryStore(session);
@@ -90,6 +91,13 @@ export interface IStorage {
   getCollectionsByCustomer(customerId: number): Promise<Collection[]>;
   getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]>;
   
+  // Supplier Payment methods
+  getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]>;
+  getSupplierPayment(id: number): Promise<SupplierPayment | undefined>;
+  createSupplierPayment(payment: InsertSupplierPayment): Promise<SupplierPayment>;
+  getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]>;
+  getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]>;
+  
   sessionStore: session.SessionStore;
 }
 
@@ -102,6 +110,7 @@ export class MemStorage implements IStorage {
   private purchases: Map<number, Purchase>;
   private sales: Map<number, Sale>;
   private collections: Map<number, Collection>;
+  private supplierPayments: Map<number, SupplierPayment>;
   private currentId: number;
   private billCounter: number;
   public sessionStore: session.SessionStore;
@@ -115,6 +124,7 @@ export class MemStorage implements IStorage {
     this.purchases = new Map();
     this.sales = new Map();
     this.collections = new Map();
+    this.supplierPayments = new Map();
     this.currentId = 1;
     this.billCounter = 1000;
     this.sessionStore = new MemoryStore({
@@ -375,6 +385,34 @@ export class MemStorage implements IStorage {
   async getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]> {
     return Array.from(this.collections.values()).filter(
       collection => collection.collectionDate >= startDate && collection.collectionDate <= endDate
+    );
+  }
+
+  // Supplier Payment methods
+  async getAllSupplierPayments(): Promise<SupplierPayment[]> {
+    return Array.from(this.supplierPayments.values());
+  }
+
+  async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
+    return this.supplierPayments.get(id);
+  }
+
+  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
+    const id = this.currentId++;
+    const payment: SupplierPayment = { ...insertPayment, id, createdAt: new Date() };
+    this.supplierPayments.set(id, payment);
+    return payment;
+  }
+
+  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
+    return Array.from(this.supplierPayments.values()).filter(
+      payment => payment.partyId === partyId
+    );
+  }
+
+  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]> {
+    return Array.from(this.supplierPayments.values()).filter(
+      payment => payment.paymentDate >= startDate && payment.paymentDate <= endDate
     );
   }
 }
@@ -774,6 +812,38 @@ export class DatabaseStorage implements IStorage {
     const salesList = await db.select().from(sales)
       .where(eq(sales.partyId, partyId));
     return salesList.filter(s => s.productId === productId);
+  }
+
+  // Supplier Payment methods
+  async getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]> {
+    if (shopId) {
+      return await db.select().from(supplierPayments).where(eq(supplierPayments.shopId, shopId));
+    }
+    return await db.select().from(supplierPayments);
+  }
+
+  async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
+    const [payment] = await db.select().from(supplierPayments).where(eq(supplierPayments.id, id));
+    return payment || undefined;
+  }
+
+  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
+    const [payment] = await db
+      .insert(supplierPayments)
+      .values({
+        ...insertPayment,
+        notes: insertPayment.notes || null
+      })
+      .returning();
+    return payment;
+  }
+
+  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
+    return await db.select().from(supplierPayments).where(eq(supplierPayments.partyId, partyId));
+  }
+
+  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]> {
+    return await db.select().from(supplierPayments); // Add date filtering logic if needed
   }
 }
 

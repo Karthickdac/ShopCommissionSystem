@@ -125,6 +125,18 @@ export const collections = pgTable("collections", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Supplier Payments
+export const supplierPayments = pgTable("supplier_payments", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  paymentDate: timestamp("payment_date").notNull(),
+  paymentMethod: text("payment_method").default("cash").notNull(), // cash, bank, upi, etc.
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertShopSchema = createInsertSchema(shops).omit({
   id: true,
@@ -189,6 +201,11 @@ export const insertCollectionSchema = createInsertSchema(collections).omit({
   createdAt: true,
 });
 
+export const insertSupplierPaymentSchema = createInsertSchema(supplierPayments).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Shop = typeof shops.$inferSelect;
 export type InsertShop = z.infer<typeof insertShopSchema>;
@@ -219,3 +236,6 @@ export type InsertSale = z.infer<typeof insertSaleSchema>;
 
 export type Collection = typeof collections.$inferSelect;
 export type InsertCollection = z.infer<typeof insertCollectionSchema>;
+
+export type SupplierPayment = typeof supplierPayments.$inferSelect;
+export type InsertSupplierPayment = z.infer<typeof insertSupplierPaymentSchema>;

@@ -80,6 +80,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       label: t("Finance", "நிதி"),
       children: [
         { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
+        { key: "supplier-payments", icon: Receipt, label: t("Supplier Payments", "விநியோகஸ்தர் பணம்") },
         { key: "accounting", icon: Calculator, label: t("Accounting", "கணக்கியல்") },
         { key: "analytics", icon: BarChart3, label: t("Analytics", "பகுப்பாய்வு") },
         { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },

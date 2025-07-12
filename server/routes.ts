@@ -7,7 +7,7 @@ import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { 
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
-  insertCollectionSchema
+  insertCollectionSchema, insertSupplierPaymentSchema
 } from "@shared/schema";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -893,6 +893,52 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error fetching party sales:", error);
       res.status(500).json({ message: "Failed to fetch party sales" });
+    }
+  });
+
+  // Supplier Payment routes
+  app.get("/api/supplier-payments", requireAuth, async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const payments = await storage.getAllSupplierPayments(shopId);
+      res.json(payments);
+    } catch (error) {
+      console.error("Error fetching supplier payments:", error);
+      res.status(500).json({ message: "Failed to fetch supplier payments" });
+    }
+  });
+
+  app.post("/api/supplier-payments", requireAuth, async (req, res) => {
+    try {
+      const paymentData = {
+        shopId: req.user?.shopId || 1,
+        partyId: parseInt(req.body.partyId),
+        amount: req.body.amount.toString(),
+        paymentDate: new Date(req.body.paymentDate),
+        paymentMethod: req.body.paymentMethod || "cash",
+        notes: req.body.notes || null,
+      };
+      
+      const payment = insertSupplierPaymentSchema.parse(paymentData);
+      const newPayment = await storage.createSupplierPayment(payment);
+      res.status(201).json(newPayment);
+    } catch (error) {
+      console.error("Supplier payment creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid payment data",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  app.get("/api/supplier-payments/party/:partyId", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const payments = await storage.getSupplierPaymentsByParty(partyId);
+      res.json(payments);
+    } catch (error) {
+      console.error("Error fetching supplier payments by party:", error);
+      res.status(500).json({ message: "Failed to fetch supplier payments" });
     }
   });
 
