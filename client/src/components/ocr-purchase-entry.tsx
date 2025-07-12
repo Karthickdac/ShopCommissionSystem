@@ -1,0 +1,433 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLanguage } from "@/lib/language-context";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Upload, Mic, MicOff, RotateCcw, Plus, Save, FileImage, AlertCircle } from "lucide-react";
+import { queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { type Product, type Party } from "@shared/schema";
+
+interface ParsedPurchaseItem {
+  productName: string;
+  productId?: number;
+  quantity: string;
+  rate: string;
+  amount: string;
+  confidence: number;
+}
+
+interface OCRPurchaseResult {
+  items: ParsedPurchaseItem[];
+  supplierInfo?: string;
+  billNumber?: string;
+  date?: string;
+  totalAmount?: string;
+  rawText: string;
+}
+
+export function OCRPurchaseEntry() {
+  const { t } = useLanguage();
+  const { toast } = useToast();
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [ocrResult, setOcrResult] = useState<OCRPurchaseResult | null>(null);
+  const [editableItems, setEditableItems] = useState<ParsedPurchaseItem[]>([]);
+  const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>();
+  const [purchaseDate, setPurchaseDate] = useState<string>(new Date().toISOString().split('T')[0]);
+
+  const { data: products = [] } = useQuery<Product[]>({
+    queryKey: ["/api/products"],
+  });
+
+  const { data: parties = [] } = useQuery<Party[]>({
+    queryKey: ["/api/parties"],
+  });
+
+  const processImageMutation = useMutation({
+    mutationFn: async (imageData: string) => {
+      const response = await fetch("/api/ocr/purchase", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image: imageData }),
+      });
+      if (!response.ok) throw new Error("OCR processing failed");
+      return response.json();
+    },
+    onSuccess: (data: OCRPurchaseResult) => {
+      setOcrResult(data);
+      setEditableItems(data.items);
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Purchase receipt processed successfully", "கொள்முதல் ரசீது வெற்றிகரமாக செயலாக்கப்பட்டது"),
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const savePurchasesMutation = useMutation({
+    mutationFn: async (purchases: any[]) => {
+      const results = await Promise.all(
+        purchases.map(purchase =>
+          fetch("/api/purchases", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(purchase),
+          }).then(res => res.json())
+        )
+      );
+      return results;
+    },
+    onSuccess: () => {
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Purchases saved successfully", "கொள்முதல்கள் வெற்றிகரமாக சேமிக்கப்பட்டது"),
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
+      // Reset the form
+      setOcrResult(null);
+      setEditableItems([]);
+      setSelectedPartyId(undefined);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select an image file", "தயவுசெய்து ஒரு படக் கோப்பைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsProcessing(true);
+    try {
+      const base64 = await fileToBase64(file);
+      await processImageMutation.mutateAsync(base64);
+    } catch (error) {
+      console.error("Error processing image:", error);
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => {
+        const result = reader.result as string;
+        resolve(result.split(',')[1]);
+      };
+      reader.onerror = reject;
+    });
+  };
+
+  const updateItem = (index: number, field: keyof ParsedPurchaseItem, value: string | number) => {
+    setEditableItems(prev => 
+      prev.map((item, i) => 
+        i === index ? { ...item, [field]: value } : item
+      )
+    );
+  };
+
+  const findMatchingProduct = (productName: string): Product | undefined => {
+    const normalizedName = productName.toLowerCase();
+    return products.find(product => 
+      product.tamilName.toLowerCase().includes(normalizedName) ||
+      product.englishName.toLowerCase().includes(normalizedName) ||
+      normalizedName.includes(product.tamilName.toLowerCase()) ||
+      normalizedName.includes(product.englishName.toLowerCase())
+    );
+  };
+
+  const handleSavePurchases = () => {
+    if (!selectedPartyId) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select a supplier", "தயவுசெய்து ஒரு விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const validItems = editableItems.filter(item => 
+      item.productId && 
+      parseFloat(item.quantity) > 0 && 
+      parseFloat(item.rate) > 0
+    );
+
+    if (validItems.length === 0) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please ensure at least one item has valid product, quantity and rate", "குறைந்தது ஒரு பொருளுக்கு சரியான தயாரிப்பு, அளவு மற்றும் விலை உள்ளதா என்பதை உறுதிப்படுத்தவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const purchases = validItems.map(item => ({
+      partyId: selectedPartyId,
+      productId: item.productId,
+      quantity: item.quantity,
+      price: item.rate,
+      total: (parseFloat(item.quantity) * parseFloat(item.rate)).toFixed(2),
+      purchaseDate: new Date(purchaseDate).toISOString(),
+    }));
+
+    savePurchasesMutation.mutate(purchases);
+  };
+
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <FileImage className="h-5 w-5" />
+            <span>{t("OCR Purchase Entry", "OCR கொள்முதல் பதிவு")}</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-center space-x-4">
+              <div className="flex-1">
+                <label className="block text-sm font-medium mb-2">
+                  {t("Upload Purchase Receipt", "கொள்முதல் ரசீதை பதிவேற்றவும்")}
+                </label>
+                <Input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  disabled={isProcessing}
+                  className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
+                />
+              </div>
+              {isProcessing && (
+                <div className="flex items-center space-x-2 text-blue-600">
+                  <RotateCcw className="h-4 w-4 animate-spin" />
+                  <span className="text-sm">{t("Processing...", "செயலாக்கப்படுகிறது...")}</span>
+                </div>
+              )}
+            </div>
+
+            {ocrResult && (
+              <div className="p-4 bg-gray-50 rounded-lg">
+                <h4 className="font-medium mb-2">{t("Extracted Information", "பிரித்தெடுக்கப்பட்ட தகவல்")}</h4>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  {ocrResult.supplierInfo && (
+                    <div>
+                      <span className="font-medium">{t("Supplier", "விநியோகஸ்தர்")}:</span> {ocrResult.supplierInfo}
+                    </div>
+                  )}
+                  {ocrResult.billNumber && (
+                    <div>
+                      <span className="font-medium">{t("Bill Number", "பில் எண்")}:</span> {ocrResult.billNumber}
+                    </div>
+                  )}
+                  {ocrResult.date && (
+                    <div>
+                      <span className="font-medium">{t("Date", "தேதி")}:</span> {ocrResult.date}
+                    </div>
+                  )}
+                  {ocrResult.totalAmount && (
+                    <div>
+                      <span className="font-medium">{t("Total Amount", "மொத்த தொகை")}:</span> ₹{ocrResult.totalAmount}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {editableItems.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("Purchase Items", "கொள்முதல் பொருட்கள்")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Supplier", "விநியோகஸ்தர்")} *
+                  </label>
+                  <Select onValueChange={(value) => setSelectedPartyId(parseInt(value))}>
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("Select supplier", "விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {parties.map((party) => (
+                        <SelectItem key={party.id} value={party.id.toString()}>
+                          {party.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">
+                    {t("Purchase Date", "கொள்முதல் தேதி")} *
+                  </label>
+                  <Input
+                    type="date"
+                    value={purchaseDate}
+                    onChange={(e) => setPurchaseDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("Product Name", "தயாரிப்பு பெயர்")}</TableHead>
+                      <TableHead>{t("Matched Product", "பொருத்தப்பட்ட தயாரிப்பு")}</TableHead>
+                      <TableHead>{t("Quantity", "அளவு")}</TableHead>
+                      <TableHead>{t("Rate", "விலை")}</TableHead>
+                      <TableHead>{t("Amount", "தொகை")}</TableHead>
+                      <TableHead>{t("Confidence", "நம்பகத்தன்மை")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {editableItems.map((item, index) => {
+                      const matchedProduct = findMatchingProduct(item.productName);
+                      return (
+                        <TableRow key={index}>
+                          <TableCell>
+                            <Input
+                              value={item.productName}
+                              onChange={(e) => updateItem(index, 'productName', e.target.value)}
+                              className="min-w-32"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Select
+                              value={item.productId?.toString() || ""}
+                              onValueChange={(value) => updateItem(index, 'productId', parseInt(value))}
+                            >
+                              <SelectTrigger className="min-w-40">
+                                <SelectValue placeholder="Select product" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {matchedProduct && (
+                                  <SelectItem value={matchedProduct.id.toString()}>
+                                    <div className="flex items-center space-x-2">
+                                      <span className="text-green-600">★</span>
+                                      <span>{matchedProduct.tamilName} / {matchedProduct.englishName}</span>
+                                    </div>
+                                  </SelectItem>
+                                )}
+                                {products
+                                  .filter(p => !matchedProduct || p.id !== matchedProduct.id)
+                                  .map((product) => (
+                                    <SelectItem key={product.id} value={product.id.toString()}>
+                                      {product.tamilName} / {product.englishName}
+                                    </SelectItem>
+                                  ))}
+                              </SelectContent>
+                            </Select>
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              step="0.001"
+                              value={item.quantity}
+                              onChange={(e) => updateItem(index, 'quantity', e.target.value)}
+                              className="w-24"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              value={item.rate}
+                              onChange={(e) => updateItem(index, 'rate', e.target.value)}
+                              className="w-24"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <Input
+                              type="number"
+                              step="0.01"
+                              value={item.amount}
+                              onChange={(e) => updateItem(index, 'amount', e.target.value)}
+                              className="w-24"
+                            />
+                          </TableCell>
+                          <TableCell>
+                            <div className={`text-sm ${item.confidence >= 0.8 ? 'text-green-600' : item.confidence >= 0.6 ? 'text-yellow-600' : 'text-red-600'}`}>
+                              {Math.round(item.confidence * 100)}%
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex justify-between items-center pt-4">
+                <div className="text-sm text-gray-600">
+                  {t("Total Items", "மொத்த பொருட்கள்")}: {editableItems.length}
+                </div>
+                <div className="space-x-2">
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setOcrResult(null);
+                      setEditableItems([]);
+                      setSelectedPartyId(undefined);
+                    }}
+                  >
+                    {t("Clear", "அழிக்கவும்")}
+                  </Button>
+                  <Button
+                    onClick={handleSavePurchases}
+                    disabled={savePurchasesMutation.isPending || !selectedPartyId}
+                  >
+                    <Save className="h-4 w-4 mr-2" />
+                    {t("Save Purchases", "கொள்முதல்களை சேமிக்கவும்")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {ocrResult && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("Raw Extracted Text", "மூல பிரித்தெடுக்கப்பட்ட உரை")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <pre className="text-sm bg-gray-50 p-4 rounded-lg whitespace-pre-wrap">
+              {ocrResult.rawText}
+            </pre>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

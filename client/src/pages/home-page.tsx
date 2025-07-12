@@ -10,6 +10,7 @@ import { CollectionSection } from "@/components/collection-section";
 import { ReportsSection } from "@/components/reports-section";
 import { VoicePOS } from "@/components/voice-pos";
 import { OCRSalesEntry } from "@/components/ocr-sales-entry";
+import { OCRPurchaseEntry } from "@/components/ocr-purchase-entry";
 import { 
   ScanBarcode, 
   Database, 
@@ -30,7 +31,7 @@ import {
 } from "lucide-react";
 import { Link } from "wouter";
 
-type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice" | "ocr" | "shop-management";
+type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice" | "ocr" | "ocr-purchase" | "shop-management";
 
 interface MenuItem {
   key: string;
@@ -63,6 +64,7 @@ export default function HomePage() {
       label: t("Inventory", "சரக்கு"),
       children: [
         { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
+        { key: "ocr-purchase", icon: FileImage, label: t("OCR Purchase", "OCR கொள்முதல்") },
         { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
       ]
     },
@@ -101,6 +103,8 @@ export default function HomePage() {
         return <VoicePOS />;
       case "ocr":
         return <OCRSalesEntry />;
+      case "ocr-purchase":
+        return <OCRPurchaseEntry />;
       case "masters":
         return <MastersSection />;
       case "purchase":

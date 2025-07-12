@@ -126,3 +126,12 @@ The application prioritizes type safety throughout the stack, uses modern React 
 - Includes popular varieties: கெண்டை (Rohu), வஞ்சிரம் (Vanjiram), நெத்திலி (Anchovy), மத்தி (Sardine), கெலுத்தி (Tuna), வெள்ளை (Silver Pomfret), சூரை (Shark), ஆயிரை (Mackerel)
 - Market-realistic pricing from ₹150-900 per kg based on fish variety and quality
 - Ready for authentic fish trading POS operations with bilingual support
+
+### OCR Purchase Entry System
+- Created OCR-based purchase receipt processing using Anthropic AI
+- Handles supplier purchase bills with automatic data extraction
+- Extracts product names, quantities, rates, amounts, supplier info, and bill details
+- Smart product matching with existing fish products database
+- Comprehensive editing interface with confidence scoring
+- Integrated with inventory management workflow under Inventory → OCR Purchase
+- Tamil and English receipt processing with cultural context awareness

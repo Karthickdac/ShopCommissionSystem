@@ -637,6 +637,107 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // OCR Purchase processing route
+  app.post("/api/ocr/purchase", async (req, res) => {
+    try {
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(500).json({ error: "Anthropic API key not configured" });
+      }
+
+      const { image, language = "english" } = req.body;
+      if (!image) {
+        return res.status(400).json({ error: "Image data is required" });
+      }
+
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      const anthropic = new Anthropic({
+        apiKey: process.env.ANTHROPIC_API_KEY,
+      });
+
+      const prompt = language === "tamil" 
+        ? `இந்த படத்தில் உள்ள கொள்முதல் ரசீது தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
+1. தயாரிப்பு பெயர்கள் (தமிழ் மற்றும் ஆங்கிலத்தில்)
+2. அளவுகள் (கிலோ, கிராம் போன்றவை)
+3. விலைகள் (ரூபாய்)
+4. மொத்த தொகைகள்
+5. விநியோகஸ்தர் தகவல்
+6. பில் எண் மற்றும் தேதி
+7. நம்பிக்கை மதிப்பீடு (0-1)
+
+மீன் கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
+        : `Analyze this purchase receipt/bill image and extract purchase information in JSON format. Extract:
+1. Product names (in Tamil and English if available)
+2. Quantities (kg, grams, pieces)
+3. Rates/Unit prices (in rupees)
+4. Amounts/Total for each item
+5. Supplier information
+6. Bill number and date
+7. Confidence scores (0-1)
+
+Focus on fish trading/purchase related information. Common fish types include: sankara, nethili, aayal, saalai, kanankeluthi, vanjiram, etc.`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 2000,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `${prompt}
+
+Please respond with a JSON object in this format:
+{
+  "items": [
+    {
+      "productName": "Fish name",
+      "quantity": "2.5",
+      "rate": "150.00",
+      "amount": "375.00",
+      "confidence": 0.95
+    }
+  ],
+  "supplierInfo": "Supplier name and details",
+  "billNumber": "Bill/Invoice number",
+  "date": "Date if found",
+  "totalAmount": "Total amount",
+  "rawText": "All text found in the image"
+}`
+            },
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: image
+              }
+            }
+          ]
+        }]
+      });
+
+      let result;
+      try {
+        result = JSON.parse(response.content[0].text);
+      } catch (parseError) {
+        // If JSON parsing fails, create a basic response
+        result = {
+          items: [],
+          rawText: response.content[0].text,
+          error: "Could not parse structured data from OCR response"
+        };
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("OCR purchase analysis error:", error);
+      res.status(500).json({ 
+        error: "OCR purchase analysis failed",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
