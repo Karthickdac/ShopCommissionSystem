@@ -366,21 +366,18 @@ export function POSSection() {
                 className={`${colorClass} text-white rounded-xl p-4 h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300`}
                 onClick={() => addProduct(product)}
               >
-                <div className="text-center">
-                  <div className="text-sm font-bold text-white mb-1 leading-tight line-clamp-2">
+                <div className="text-center flex-1 flex items-center justify-center">
+                  <div className="text-lg font-bold text-white leading-tight line-clamp-2">
                     {product.tamilName}
-                  </div>
-                  <div className="text-xs text-white/70 mb-2">
-                    {t("Fish", "மீன்")}
                   </div>
                 </div>
                 
                 <div className="flex items-center justify-center space-x-1">
-                  <span className="text-xs text-white/80">₹</span>
+                  <span className="text-sm text-white/80">₹</span>
                   <Input
                     type="number"
                     defaultValue={product.price}
-                    className="w-16 h-6 text-xs text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                    className="w-20 h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
                     step="0.01"
                     min="1"
                     onClick={(e) => e.stopPropagation()}
@@ -389,7 +386,6 @@ export function POSSection() {
                       product.price = newPrice.toString();
                     }}
                   />
-                  <span className="text-xs text-white/80">/{product.unit}</span>
                 </div>
               </div>
             );
