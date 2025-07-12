@@ -57,11 +57,60 @@ export function OCRPurchaseEntry() {
       return response.json();
     },
     onSuccess: (data: OCRPurchaseResult) => {
+      console.log("OCR Purchase Result:", data);
       setOcrResult(data);
-      setEditableItems(data.items);
+      
+      // Auto-populate items with product matching
+      if (data.items && data.items.length > 0) {
+        const populatedItems = data.items.map(item => {
+          const matchedProduct = findMatchingProduct(item.productName);
+          console.log(`Matching product for "${item.productName}":`, matchedProduct);
+          
+          return {
+            ...item,
+            productId: matchedProduct?.id,
+            // Ensure numeric values are strings for form inputs
+            quantity: item.quantity?.toString() || "0",
+            rate: item.rate?.toString() || "0", 
+            amount: item.amount?.toString() || "0"
+          };
+        });
+        
+        setEditableItems(populatedItems);
+        console.log("Populated items:", populatedItems);
+      } else {
+        console.log("No items found in OCR result");
+        setEditableItems([]);
+      }
+      
+      // Auto-populate supplier if detected
+      if (data.supplierInfo && parties.length > 0) {
+        const matchedParty = parties.find(party => 
+          party.name.toLowerCase().includes(data.supplierInfo!.toLowerCase()) ||
+          data.supplierInfo!.toLowerCase().includes(party.name.toLowerCase())
+        );
+        if (matchedParty) {
+          setSelectedPartyId(matchedParty.id);
+          console.log("Auto-matched supplier:", matchedParty);
+        }
+      }
+      
+      // Auto-populate date if detected
+      if (data.date) {
+        try {
+          const parsedDate = new Date(data.date);
+          if (!isNaN(parsedDate.getTime())) {
+            setPurchaseDate(parsedDate.toISOString().split('T')[0]);
+            console.log("Auto-set date:", parsedDate.toISOString().split('T')[0]);
+          }
+        } catch (e) {
+          // Keep default date if parsing fails
+        }
+      }
+      
       toast({
         title: t("Success", "வெற்றி"),
-        description: t("Purchase receipt processed successfully", "கொள்முதல் ரசீது வெற்றிகரமாக செயலாக்கப்பட்டது"),
+        description: t(`Purchase receipt processed. ${data.items?.length || 0} items extracted.`, `கொள்முதல் ரசீது செயலாக்கப்பட்டது. ${data.items?.length || 0} பொருட்கள் பிரித்தெடுக்கப்பட்டன.`),
       });
     },
     onError: (error: Error) => {
