@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection } from "@shared/schema";
 
 export function CollectionSection() {
+  const { user } = useAuth();
   const { t, language } = useLanguage();
   const { toast } = useToast();
 
@@ -120,6 +122,7 @@ export function CollectionSection() {
   const onSubmit = (data: any) => {
     createCollectionMutation.mutate({
       ...data,
+      shopId: user?.shopId || 1, // Use user's shopId or default to 1
       amount: parseFloat(data.amount).toString(),
     });
   };
