@@ -162,7 +162,17 @@ export const insertPurchaseVoucherSchema = createInsertSchema(purchaseVouchers).
   createdAt: true,
 });
 
-export const insertPurchaseSchema = createInsertSchema(purchases).omit({
+export const insertPurchaseSchema = createInsertSchema(purchases, {
+  quantity: z.string(),
+  price: z.string(), 
+  total: z.string(),
+  commission: z.string().optional(),
+  marketFee: z.string().optional(),
+  transport: z.string().optional(),
+  iceCharges: z.string().optional(),
+  boxCharges: z.string().optional(),
+  netAmount: z.string().optional(),
+}).omit({
   id: true,
   createdAt: true,
 });
