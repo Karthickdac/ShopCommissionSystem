@@ -21,35 +21,74 @@ import {
   User,
   LogOut,
   Mic,
-  FileImage
+  FileImage,
+  ChevronDown,
+  ChevronRight,
+  Settings
 } from "lucide-react";
 import { Link } from "wouter";
 
-type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice" | "ocr";
+type Section = "pos" | "masters" | "purchase" | "sales" | "collection" | "reports" | "voice" | "ocr" | "shop-management";
+
+interface MenuItem {
+  key: string;
+  icon: any;
+  label: string;
+  children?: MenuItem[];
+}
 
 export default function HomePage() {
   const { user, logoutMutation } = useAuth();
   const { t } = useLanguage();
   const [activeSection, setActiveSection] = useState<Section>("pos");
+  const [openMenus, setOpenMenus] = useState<string[]>(["sales"]); // Default open the sales menu
 
-  const navItems = [
-    { key: "pos", icon: ScanBarcode, label: t("POS Sale", "பில்லிங்") },
-    { key: "voice", icon: Mic, label: t("Voice POS", "குரல் பில்லிங்") },
-    { key: "ocr", icon: FileImage, label: t("OCR Sales", "OCR விற்பனை") },
-    { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
-    { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
-    { key: "sales", icon: Receipt, label: t("Sales", "விற்பனை") },
-    { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
-    { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
+  const menuStructure: MenuItem[] = [
+    {
+      key: "sales",
+      icon: Receipt,
+      label: t("Sales", "விற்பனை"),
+      children: [
+        { key: "pos", icon: ScanBarcode, label: t("POS Sale", "பில்லிங்") },
+        { key: "voice", icon: Mic, label: t("Voice POS", "குரல் பில்லிங்") },
+        { key: "ocr", icon: FileImage, label: t("OCR Sales", "OCR விற்பனை") },
+      ]
+    },
+    {
+      key: "inventory",
+      icon: ShoppingCart,
+      label: t("Inventory", "சரக்கு"),
+      children: [
+        { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
+        { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
+      ]
+    },
+    {
+      key: "finance",
+      icon: Banknote,
+      label: t("Finance", "நிதி"),
+      children: [
+        { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
+        { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
+      ]
+    },
+    ...(user?.role === 'admin' ? [{
+      key: "admin",
+      icon: Settings,
+      label: t("Administration", "நிர்வாகம்"),
+      children: [
+        { key: "shop-management", icon: Database, label: t("Shop Management", "கடை மேலாண்மை") },
+      ]
+    }] : []),
   ];
 
-  const additionalLinks = [
-    { path: "/print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
-    { path: "/reports", icon: BarChart3, label: t("Reports Center", "அறிக்கைகள் மையம்") },
-    ...(user?.role === "admin" ? [
-      { path: "/admin/shops", icon: Database, label: t("Shop Management", "கடை மேலாண்மை") }
-    ] : []),
-  ];
+  const toggleMenu = (menuKey: string) => {
+    setOpenMenus(prev => 
+      prev.includes(menuKey) 
+        ? prev.filter(key => key !== menuKey)
+        : [...prev, menuKey]
+    );
+  };
 
   const renderSection = () => {
     switch (activeSection) {
@@ -67,84 +106,135 @@ export default function HomePage() {
         return <CollectionSection />;
       case "reports":
         return <ReportsSection />;
+      case "shop-management":
+        return <div className="p-6"><h1 className="text-2xl font-bold">Shop Management Coming Soon</h1></div>;
       default:
         return <POSSection />;
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-md border-b no-print">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between py-4">
-            <div className="flex items-center space-x-4">
-              <div className="text-2xl font-bold text-blue-600">
-                {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
-              </div>
-              <div className="text-sm text-gray-600">
-                {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
-              </div>
-            </div>
-            <div className="flex items-center space-x-4">
-              <LanguageToggle />
-              <div className="flex items-center space-x-2">
-                <User className="h-5 w-5 text-gray-400" />
-                <span className="text-sm font-medium">
-                  {user?.username} ({t(user?.role || "user", user?.role || "பயனர்")})
-                </span>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => logoutMutation.mutate()}
-                className="text-red-600 hover:text-red-700"
-              >
-                <LogOut className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </div>
-      </header>
+  const renderMenuItem = (item: MenuItem, level: number = 0) => {
+    const Icon = item.icon;
+    const isOpen = openMenus.includes(item.key);
+    const hasChildren = item.children && item.children.length > 0;
+    const isActive = activeSection === item.key;
 
-      {/* Navigation */}
-      <nav className="bg-blue-600 text-white no-print">
-        <div className="container mx-auto px-4">
-          <div className="flex items-center space-x-8 py-3 overflow-x-auto">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.key}
-                  onClick={() => setActiveSection(item.key as Section)}
-                  className={`nav-link ${
-                    activeSection === item.key ? "bg-blue-700" : ""
-                  }`}
-                >
-                  <Icon className="h-5 w-5" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
-            
-            {additionalLinks.map((link) => {
-              const Icon = link.icon;
-              return (
-                <Link key={link.path} href={link.path}>
-                  <button className="nav-link hover:bg-blue-700">
-                    <Icon className="h-5 w-5" />
-                    <span>{link.label}</span>
-                  </button>
-                </Link>
-              );
-            })}
+    return (
+      <div key={item.key}>
+        <button
+          onClick={() => {
+            if (hasChildren) {
+              toggleMenu(item.key);
+            } else {
+              setActiveSection(item.key as Section);
+            }
+          }}
+          className={`w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
+            isActive ? 'bg-blue-50 text-blue-600 border-r-2 border-blue-600' : 'text-gray-700'
+          } ${level > 0 ? 'pl-8' : ''}`}
+        >
+          <div className="flex items-center space-x-3">
+            <Icon className="h-5 w-5" />
+            <span className="font-medium">{item.label}</span>
+          </div>
+          {hasChildren && (
+            isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />
+          )}
+        </button>
+        
+        {hasChildren && isOpen && (
+          <div className="bg-gray-50">
+            {item.children?.map((child) => (
+              <button
+                key={child.key}
+                onClick={() => setActiveSection(child.key as Section)}
+                className={`w-full flex items-center space-x-3 px-12 py-2 text-left hover:bg-gray-100 transition-colors ${
+                  activeSection === child.key ? 'bg-blue-100 text-blue-600' : 'text-gray-600'
+                }`}
+              >
+                <child.icon className="h-4 w-4" />
+                <span>{child.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex">
+      {/* Sidebar */}
+      <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col">
+        {/* Header */}
+        <div className="p-4 border-b">
+          <div className="text-xl font-bold text-blue-600">
+            {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+          </div>
+          <div className="text-sm text-gray-600 mt-1">
+            {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
           </div>
         </div>
-      </nav>
+
+        {/* Navigation Menu */}
+        <nav className="flex-1 overflow-y-auto">
+          <div className="py-4">
+            {menuStructure.map((item) => renderMenuItem(item))}
+          </div>
+        </nav>
+
+        {/* Additional Links */}
+        <div className="border-t p-4 space-y-2">
+          <Link href="/print-bills" className="flex items-center space-x-3 px-4 py-2 text-gray-600 hover:bg-gray-50 rounded-lg transition-colors">
+            <Printer className="h-4 w-4" />
+            <span className="text-sm">{t("Print Bills", "பில் அச்சிடு")}</span>
+          </Link>
+        </div>
+
+        {/* User Info */}
+        <div className="border-t p-4">
+          <div className="flex items-center space-x-3 mb-3">
+            <User className="h-5 w-5 text-gray-400" />
+            <div>
+              <div className="text-sm font-medium">{user?.username}</div>
+              <div className="text-xs text-gray-500">{t(user?.role || "user", user?.role || "பயனர்")}</div>
+            </div>
+          </div>
+          <div className="flex items-center justify-between">
+            <LanguageToggle />
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => logoutMutation.mutate()}
+              className="text-red-600 hover:text-red-700"
+            >
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </div>
+      </aside>
 
       {/* Main Content */}
-      <main className="container mx-auto px-4 py-6">
-        {renderSection()}
+      <main className="flex-1 overflow-auto">
+        {/* Top Bar */}
+        <header className="bg-white shadow-sm border-b px-6 py-4 no-print">
+          <div className="flex items-center justify-between">
+            <h1 className="text-2xl font-bold text-gray-900">
+              {menuStructure.flatMap(menu => menu.children || [menu])
+                .find(item => item.key === activeSection)?.label || t("Dashboard", "டாஷ்போர்டு")}
+            </h1>
+            <div className="flex items-center space-x-4">
+              <div className="text-sm text-gray-600">
+                {new Date().toLocaleDateString(language === "tamil" ? "ta-IN" : "en-US")}
+              </div>
+            </div>
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <div className="p-6">
+          {renderSection()}
+        </div>
       </main>
     </div>
   );
