@@ -233,7 +233,8 @@ export default function SupplierBillPage() {
     }
 
     try {
-      const totalChargesPerItem = (charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges)) / billItems.length;
+      const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
+      const totalChargesPerItem = totalCharges / billItems.length;
       
       const billData = billItems.map(item => ({
         partyId: selectedPartyId,
@@ -243,10 +244,10 @@ export default function SupplierBillPage() {
         total: item.total.toFixed(2),
         commissionPercent: charges.commissionPercent,
         commission: safeCommissionPercent,
-        marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
-        transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
-        iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
-        boxCharges: (parseFloat(charges.boxCharges) / billItems.length).toFixed(2),
+        marketFee: charges.marketFee,
+        transport: charges.transport,
+        iceCharges: charges.iceCharges,
+        boxCharges: charges.boxCharges,
         netAmount: (item.total - totalChargesPerItem).toFixed(2),
         purchaseDate: billDate,
         billNumber: `PB-${Date.now()}`,
@@ -289,10 +290,10 @@ export default function SupplierBillPage() {
       price: item.editedPrice,
       total: item.total.toFixed(2),
       commission: safeCommissionPercent,
-      marketFee: (parseFloat(charges.marketFee) / billItems.length).toFixed(2),
-      transport: (parseFloat(charges.transport) / billItems.length).toFixed(2),
-      iceCharges: (parseFloat(charges.iceCharges) / billItems.length).toFixed(2),
-      boxCharges: (parseFloat(charges.boxCharges) / billItems.length).toFixed(2),
+      marketFee: charges.marketFee,
+      transport: charges.transport,
+      iceCharges: charges.iceCharges,
+      boxCharges: charges.boxCharges,
       purchaseDate: new Date(billDate),
       createdAt: new Date(),
       product: item.product,
