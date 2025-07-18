@@ -58,6 +58,13 @@ export default function ReportsMainPage() {
       icon: Users,
       color: "pink",
       href: "/reports/customers"
+    },
+    {
+      title: t("Net Balance Report", "நிகர இருப்பு அறிக்கை"),
+      description: t("Comprehensive customer balance analysis with credit status and payment tracking", "கடன் நிலை மற்றும் பணம் செலுத்துதல் கண்காணிப்புடன் விரிவான வாடிக்கையாளர் இருப்பு பகுப்பாய்வு"),
+      icon: FileText,
+      color: "blue",
+      href: "/reports/net-balance"
     }
   ];
 
