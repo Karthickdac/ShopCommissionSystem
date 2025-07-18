@@ -251,10 +251,29 @@ export default function SupplierBillPage() {
         
         const updatedItem = { ...item, [field]: value };
         
-        // Recalculate total
+        // Validate values
         const quantity = parseFloat(updatedItem.editedQuantity) || 0;
         const price = parseFloat(updatedItem.editedPrice) || 0;
-        updatedItem.total = quantity * price;
+        
+        // Show warning for invalid values but allow input for editing
+        if (field === 'editedPrice' && price <= 0 && value !== '') {
+          toast({
+            title: t("Invalid Price", "தவறான விலை"),
+            description: t("Price must be greater than ₹0", "விலை ₹0-க்கு மேல் இருக்க வேண்டும்"),
+            variant: "destructive",
+          });
+        }
+        
+        if (field === 'editedQuantity' && quantity <= 0 && value !== '') {
+          toast({
+            title: t("Invalid Quantity", "தவறான அளவு"),
+            description: t("Quantity must be greater than 0", "அளவு 0-க்கு மேல் இருக்க வேண்டும்"),
+            variant: "destructive",
+          });
+        }
+        
+        // Recalculate total only if both values are valid
+        updatedItem.total = quantity > 0 && price > 0 ? quantity * price : 0;
         
         return updatedItem;
       })
@@ -362,6 +381,22 @@ export default function SupplierBillPage() {
       toast({
         title: t("Error", "பிழை"),
         description: t("Please select a supplier and ensure items are available", "தயவுசெய்து ஒரு விநியோகஸ்தரைத் தேர்ந்தெடுத்து பொருட்கள் கிடைக்கக் கூடியதா என்பதை உறுதிப்படுத்தவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Validate all bill items for positive quantities and prices
+    const invalidItems = billItems.filter(item => {
+      const quantity = parseFloat(item.editedQuantity) || 0;
+      const price = parseFloat(item.editedPrice) || 0;
+      return quantity <= 0 || price <= 0;
+    });
+
+    if (invalidItems.length > 0) {
+      toast({
+        title: t("Validation Error", "சரிபார்ப்பு பிழை"),
+        description: t("All items must have quantity > 0 and price > ₹0", "அனைத்து பொருட்களும் அளவு > 0 மற்றும் விலை > ₹0 இருக்க வேண்டும்"),
         variant: "destructive",
       });
       return;
@@ -596,21 +631,23 @@ export default function SupplierBillPage() {
                             <Input
                               type="number"
                               step="0.001"
+                              min="0.001"
                               value={item.editedQuantity}
                               onChange={(e) => updateBillItem(item.id, 'editedQuantity', e.target.value)}
-                              className="w-full"
+                              className={`w-full ${parseFloat(item.editedQuantity) <= 0 ? 'border-red-500 bg-red-50' : ''}`}
                             />
                           </TableCell>
                           <TableCell>
                             <Input
                               type="number"
                               step="0.01"
+                              min="0.01"
                               value={item.editedPrice}
                               onChange={(e) => updateBillItem(item.id, 'editedPrice', e.target.value)}
-                              className="w-full"
+                              className={`w-full ${parseFloat(item.editedPrice) <= 0 ? 'border-red-500 bg-red-50' : ''}`}
                             />
                           </TableCell>
-                          <TableCell className="font-mono font-semibold">
+                          <TableCell className={`font-mono font-semibold ${item.total <= 0 ? 'text-red-600' : ''}`}>
                             ₹{item.total.toFixed(2)}
                           </TableCell>
                         </TableRow>
