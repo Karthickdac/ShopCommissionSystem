@@ -28,6 +28,8 @@ import ItemWiseReportPage from "@/pages/item-wise-report-page";
 import PartyWiseReportPage from "@/pages/party-wise-report-page";
 import CustomerReportPage from "@/pages/customer-report-page";
 import ShopManagementPage from "@/pages/shop-management-page";
+import TemplatesPage from "@/pages/templates-page";
+import TemplateEditorPage from "@/pages/template-editor-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
@@ -36,6 +38,8 @@ function Router() {
   return (
     <Switch>
       <ProtectedRoute path="/admin/shops" component={ShopManagementPage} />
+      <ProtectedRoute path="/templates" component={TemplatesPage} />
+      <ProtectedRoute path="/templates/:type/edit" component={TemplateEditorPage} />
       <ProtectedRoute path="/reports/sales" component={SalesReportPage} />
       <ProtectedRoute path="/reports/purchases" component={PurchaseReportPage} />
       <ProtectedRoute path="/reports/collections" component={CollectionReportPage} />
