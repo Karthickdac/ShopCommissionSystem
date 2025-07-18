@@ -271,13 +271,34 @@ export function CollectionSection() {
                 />
 
                 <Button 
-                  type="submit" 
+                  type="button" 
                   className="w-full bg-green-600 hover:bg-green-700"
                   disabled={createCollectionMutation.isPending}
                   onClick={() => {
-                    console.log("Submit button clicked");
-                    console.log("Form valid:", form.formState.isValid);
-                    console.log("Form errors:", form.formState.errors);
+                    try {
+                      console.log("Submit button clicked");
+                      console.log("Form valid:", form.formState.isValid);
+                      console.log("Form errors:", form.formState.errors);
+                      console.log("Form values:", form.getValues());
+                      
+                      // Manual form submission
+                      const formData = form.getValues();
+                      console.log("Form data to submit:", formData);
+                      
+                      if (formData.customerId && formData.amount) {
+                        console.log("Calling onSubmit with:", formData);
+                        onSubmit(formData);
+                      } else {
+                        console.error("Missing required fields:", { customerId: formData.customerId, amount: formData.amount });
+                        toast({
+                          title: "Validation Error",
+                          description: "Please select a customer and enter an amount",
+                          variant: "destructive",
+                        });
+                      }
+                    } catch (error) {
+                      console.error("Button click error:", error);
+                    }
                   }}
                 >
                   <Banknote className="h-4 w-4 mr-2" />
