@@ -35,6 +35,14 @@ import { ProtectedRoute } from "./lib/protected-route";
 function Router() {
   return (
     <Switch>
+      <ProtectedRoute path="/admin/shops" component={ShopManagementPage} />
+      <ProtectedRoute path="/reports/sales" component={SalesReportPage} />
+      <ProtectedRoute path="/reports/purchases" component={PurchaseReportPage} />
+      <ProtectedRoute path="/reports/collections" component={CollectionReportPage} />
+      <ProtectedRoute path="/reports/items" component={ItemWiseReportPage} />
+      <ProtectedRoute path="/reports/parties" component={PartyWiseReportPage} />
+      <ProtectedRoute path="/reports/customers" component={CustomerReportPage} />
+      <ProtectedRoute path="/reports" component={ReportsMainPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
       <ProtectedRoute path="/pos" component={POSPage} />
       <ProtectedRoute path="/voice" component={VoicePOSPage} />
@@ -51,14 +59,6 @@ function Router() {
       <ProtectedRoute path="/collection" component={CollectionPage} />
       <ProtectedRoute path="/ocr-purchase" component={() => <div className="p-6"><h1>OCR Purchase will be implemented</h1></div>} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
-      <ProtectedRoute path="/reports" component={ReportsMainPage} />
-      <ProtectedRoute path="/reports/sales" component={SalesReportPage} />
-      <ProtectedRoute path="/reports/purchases" component={PurchaseReportPage} />
-      <ProtectedRoute path="/reports/collections" component={CollectionReportPage} />
-      <ProtectedRoute path="/reports/items" component={ItemWiseReportPage} />
-      <ProtectedRoute path="/reports/parties" component={PartyWiseReportPage} />
-      <ProtectedRoute path="/reports/customers" component={CustomerReportPage} />
-      <ProtectedRoute path="/admin/shops" component={ShopManagementPage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>
