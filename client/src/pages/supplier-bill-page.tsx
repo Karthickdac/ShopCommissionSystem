@@ -91,26 +91,10 @@ export default function SupplierBillPage() {
           setExistingBill(data.bill);
           setIsEditingBill(true);
           
-          // Pre-populate form with existing bill data
-          const billItemsFromExisting = data.bill.map((purchase: any) => {
-            const product = products.find(p => p.id === purchase.productId);
-            if (!product) {
-              console.warn(`Product not found for ID: ${purchase.productId}`);
-              return null;
-            }
-            return {
-              id: `${purchase.productId}`,
-              productId: purchase.productId,
-              product: product,
-              soldQuantity: parseFloat(purchase.quantity),
-              averagePrice: parseFloat(purchase.price),
-              editedQuantity: purchase.quantity,
-              editedPrice: purchase.price,
-              total: parseFloat(purchase.total)
-            };
-          }).filter(Boolean) as SupplierBillItem[];
-          
-          setBillItems(billItemsFromExisting);
+          // When editing existing bill, we need to merge:
+          // 1. Existing bill items (from the saved bill)
+          // 2. New sales data (sales made after bill creation)
+          populateBillFromSalesWithExisting(data.bill);
           
           // Set charges from first item (they should be the same for all items)
           if (data.bill.length > 0) {
@@ -127,7 +111,7 @@ export default function SupplierBillPage() {
           
           toast({
             title: t("Existing Bill Found", "இருக்கும் பில் கண்டறியப்பட்டது"),
-            description: t("Opening existing bill for today for editing", "இன்றைய தேதிக்கான இருக்கும் பில் திருத்த திறக்கப்படுகிறது"),
+            description: t("Opening existing bill for editing. New sales have been added.", "இருக்கும் பில் திருத்தப்படுகிறது. புதிய விற்பனைகள் சேர்க்கப்பட்டுள்ளன."),
           });
         } else {
           setExistingBill(null);
@@ -171,6 +155,68 @@ export default function SupplierBillPage() {
           totalQuantity: quantity,
           totalAmount: amount,
           sales: [sale]
+        });
+      }
+    });
+
+    // Convert to bill items
+    const items: SupplierBillItem[] = Array.from(productSalesMap.entries()).map(([productId, data]) => {
+      const product = products.find(p => p.id === productId);
+      if (!product) return null;
+      
+      const averagePrice = data.totalAmount / data.totalQuantity;
+      
+      return {
+        id: productId.toString(),
+        productId,
+        product,
+        soldQuantity: data.totalQuantity,
+        averagePrice,
+        editedQuantity: data.totalQuantity.toFixed(3),
+        editedPrice: averagePrice.toFixed(2),
+        total: data.totalAmount
+      };
+    }).filter(Boolean) as SupplierBillItem[];
+
+    setBillItems(items);
+    calculateCharges(items);
+  };
+
+  const populateBillFromSalesWithExisting = (existingBill: any[]) => {
+    // Group ALL sales by product (both existing bill data and new sales)
+    const productSalesMap = new Map<number, { totalQuantity: number; totalAmount: number; sales: Sale[]; fromExistingBill: boolean }>();
+    
+    // First, add existing bill items
+    existingBill.forEach(billItem => {
+      const productId = billItem.productId;
+      const quantity = parseFloat(billItem.quantity);
+      const amount = parseFloat(billItem.total);
+      
+      productSalesMap.set(productId, {
+        totalQuantity: quantity,
+        totalAmount: amount,
+        sales: [],
+        fromExistingBill: true
+      });
+    });
+    
+    // Then, add new sales data (this will either add new products or update existing ones)
+    salesData.forEach(sale => {
+      const productId = sale.productId;
+      const quantity = parseFloat(sale.quantity);
+      const amount = parseFloat(sale.total);
+      
+      if (productSalesMap.has(productId)) {
+        const existing = productSalesMap.get(productId)!;
+        existing.totalQuantity += quantity;
+        existing.totalAmount += amount;
+        existing.sales.push(sale);
+      } else {
+        productSalesMap.set(productId, {
+          totalQuantity: quantity,
+          totalAmount: amount,
+          sales: [sale],
+          fromExistingBill: false
         });
       }
     });
@@ -474,22 +520,36 @@ export default function SupplierBillPage() {
           {/* Sales Summary Info */}
           {selectedPartyId && salesData.length > 0 && (
             <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <h3 className="text-lg font-semibold text-blue-800 mb-2">
-                {t("Sales Summary", "விற்பனை சுருக்கம்")}
-              </h3>
-              <div className="grid grid-cols-3 gap-4 text-sm">
+              <div className="flex justify-between items-start">
                 <div>
-                  <span className="text-blue-600">{t("Total Sales", "மொத்த விற்பனை")}: </span>
-                  <span className="font-semibold">{salesData.length}</span>
+                  <h3 className="text-lg font-semibold text-blue-800 mb-2">
+                    {t("Sales Summary", "விற்பனை சுருக்கம்")}
+                  </h3>
+                  <div className="grid grid-cols-3 gap-4 text-sm">
+                    <div>
+                      <span className="text-blue-600">{t("Total Sales", "மொத்த விற்பனை")}: </span>
+                      <span className="font-semibold">{salesData.length}</span>
+                    </div>
+                    <div>
+                      <span className="text-blue-600">{t("Unique Products", "தனிப்பட்ட தயாரிப்புகள்")}: </span>
+                      <span className="font-semibold">{new Set(salesData.map(s => s.productId)).size}</span>
+                    </div>
+                    <div>
+                      <span className="text-blue-600">{t("Total Amount", "மொத்த தொகை")}: </span>
+                      <span className="font-semibold">₹{salesData.reduce((sum, s) => sum + parseFloat(s.total), 0).toFixed(2)}</span>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-blue-600">{t("Unique Products", "தனிப்பட்ட தயாரிப்புகள்")}: </span>
-                  <span className="font-semibold">{new Set(salesData.map(s => s.productId)).size}</span>
-                </div>
-                <div>
-                  <span className="text-blue-600">{t("Total Amount", "மொத்த தொகை")}: </span>
-                  <span className="font-semibold">₹{salesData.reduce((sum, s) => sum + parseFloat(s.total), 0).toFixed(2)}</span>
-                </div>
+                <Button 
+                  onClick={isEditingBill ? () => populateBillFromSalesWithExisting(existingBill) : populateBillFromSales}
+                  className="ml-4"
+                  disabled={!selectedPartyId || salesData.length === 0}
+                >
+                  <Calculator className="h-4 w-4 mr-2" />
+                  {isEditingBill 
+                    ? t("Update with New Sales", "புதிய விற்பனையுடன் புதுப்பிக்கவும்")
+                    : t("Generate Bill from Sales", "விற்பனையிலிருந்து பில் உருவாக்கு")}
+                </Button>
               </div>
             </div>
           )}
