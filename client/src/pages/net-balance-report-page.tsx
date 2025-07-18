@@ -419,8 +419,8 @@ export default function NetBalanceReportPage() {
 
       {/* Tamil Preview Modal */}
       {showTamilPreview && (
-        <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+        <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4 modal-backdrop">
+          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden modal-content">
             <div className="flex items-center justify-between p-4 border-b print:hidden">
               <h2 className="text-xl font-semibold">Net Balance Report - Tamil Preview</h2>
               <div className="flex space-x-2">
@@ -448,7 +448,7 @@ export default function NetBalanceReportPage() {
 
 // Helper function to generate pages
 function generatePages(customers: any[], totalDebit: number, totalCredit: number, formattedDate: string) {
-  const itemsPerPage = 25; // Adjust based on how many rows fit on a page
+  const itemsPerPage = 20; // Adjust based on how many rows fit on a page
   const pages = [];
   
   for (let i = 0; i < customers.length; i += itemsPerPage) {
@@ -492,17 +492,56 @@ function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
     <div className="font-serif text-sm">
       <style>{`
         @media print {
+          * { -webkit-print-color-adjust: exact !important; color-adjust: exact !important; }
           .print\\:hidden { display: none !important; }
           .print\\:p-4 { padding: 1rem !important; }
-          body { font-family: 'Noto Sans Tamil', serif; }
-          .page-break { page-break-after: always; }
-          .page-break:last-child { page-break-after: auto; }
+          body { 
+            font-family: 'Noto Sans Tamil', serif !important; 
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          .page-break { 
+            page-break-after: always !important; 
+            break-after: always !important;
+          }
+          .page-break:last-child { 
+            page-break-after: auto !important; 
+            break-after: auto !important;
+          }
+          .print-page {
+            width: 100% !important;
+            min-height: 100vh !important;
+            display: block !important;
+            padding: 1rem !important;
+            margin: 0 !important;
+            box-sizing: border-box !important;
+          }
+          table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            margin: 0 !important;
+          }
+          th, td {
+            border: 1px solid black !important;
+            padding: 8px !important;
+            font-size: 12px !important;
+          }
+          .modal-backdrop, .modal-content {
+            position: static !important;
+            background: white !important;
+            box-shadow: none !important;
+            border-radius: 0 !important;
+            max-width: none !important;
+            width: 100% !important;
+            height: auto !important;
+            overflow: visible !important;
+          }
         }
       `}</style>
       
       {/* Generate pages with breaks */}
       {generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).map((page, pageIndex) => (
-        <div key={pageIndex} className={pageIndex < generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).length - 1 ? 'page-break' : ''}>
+        <div key={pageIndex} className={`print-page ${pageIndex < generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).length - 1 ? 'page-break' : ''}`}>
           {/* Header */}
           <div className="text-center mb-6">
             <h1 className="text-lg font-bold">Net Balance as on - {formattedDate}</h1>
