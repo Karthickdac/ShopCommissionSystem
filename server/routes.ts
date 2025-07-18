@@ -191,7 +191,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(updatedPlace);
     } catch (error) {
-      res.status(400).json({ message: "Invalid place data" });
+      console.error("Error updating place:", error);
+      res.status(400).json({ message: "Invalid place data", error: error.message });
+    }
+  });
+
+  app.patch("/api/places/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPlaceSchema.partial().parse(req.body);
+      const updatedPlace = await storage.updatePlace(id, updates);
+      if (!updatedPlace) {
+        return res.status(404).json({ message: "Place not found" });
+      }
+      res.json(updatedPlace);
+    } catch (error) {
+      console.error("Error updating place:", error);
+      res.status(400).json({ message: "Invalid place data", error: error.message });
     }
   });
 
@@ -242,7 +258,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(updatedParty);
     } catch (error) {
-      res.status(400).json({ message: "Invalid party data" });
+      console.error("Error updating party:", error);
+      res.status(400).json({ message: "Invalid party data", error: error.message });
+    }
+  });
+
+  app.patch("/api/parties/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPartySchema.partial().parse(req.body);
+      const updatedParty = await storage.updateParty(id, updates);
+      if (!updatedParty) {
+        return res.status(404).json({ message: "Party not found" });
+      }
+      res.json(updatedParty);
+    } catch (error) {
+      console.error("Error updating party:", error);
+      res.status(400).json({ message: "Invalid party data", error: error.message });
     }
   });
 
@@ -299,7 +331,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(updatedCustomer);
     } catch (error) {
-      res.status(400).json({ message: "Invalid customer data" });
+      console.error("Error updating customer:", error);
+      res.status(400).json({ message: "Invalid customer data", error: error.message });
+    }
+  });
+
+  app.patch("/api/customers/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertCustomerSchema.partial().parse(req.body);
+      const updatedCustomer = await storage.updateCustomer(id, updates);
+      if (!updatedCustomer) {
+        return res.status(404).json({ message: "Customer not found" });
+      }
+      res.json(updatedCustomer);
+    } catch (error) {
+      console.error("Error updating customer:", error);
+      res.status(400).json({ message: "Invalid customer data", error: error.message });
     }
   });
 
@@ -350,7 +398,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.json(updatedProduct);
     } catch (error) {
-      res.status(400).json({ message: "Invalid product data" });
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Invalid product data", error: error.message });
+    }
+  });
+
+  app.patch("/api/products/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertProductSchema.partial().parse(req.body);
+      const updatedProduct = await storage.updateProduct(id, updates);
+      if (!updatedProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Invalid product data", error: error.message });
     }
   });
 
