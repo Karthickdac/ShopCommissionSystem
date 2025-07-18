@@ -14,6 +14,7 @@ import { Plus, Building2, Phone, Mail, User, Edit3, X } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
+import { useAuth } from "@/hooks/use-auth";
 import { z } from "zod";
 
 // Custom schema for shop form with phone numbers as array
@@ -33,6 +34,23 @@ type ShopFormData = z.infer<typeof shopFormSchema>;
 export default function ShopManagementPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
+  const { user } = useAuth();
+  
+  // Check if user is admin
+  if (!user || user.role !== "admin") {
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-red-600 mb-4">
+            {t("Access Denied", "அனுமதி மறுக்கப்பட்டது")}
+          </h1>
+          <p className="text-muted-foreground">
+            {t("You don't have permission to access this page.", "இந்தப் பக்கத்தை அணுக உங்களுக்கு அனுமதி இல்லை.")}
+          </p>
+        </div>
+      </div>
+    );
+  }
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingShop, setEditingShop] = useState<Shop | null>(null);
   const [phoneNumbers, setPhoneNumbers] = useState<string[]>([""]);

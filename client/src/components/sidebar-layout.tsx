@@ -92,7 +92,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       icon: Settings,
       label: t("Administration", "நிர்வாகம்"),
       children: [
-        { key: "shop-management", icon: Database, label: t("Shop Management", "கடை மேலாண்மை") },
+        { key: "admin/shops", icon: Database, label: t("Shop Management", "கடை மேலாண்மை") },
       ]
     }] : []),
   ];
