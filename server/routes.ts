@@ -663,7 +663,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Collections routes
-  app.get("/api/collections", async (req, res) => {
+  app.get("/api/collections", requireAuth, async (req, res) => {
     try {
       const collections = await storage.getAllCollections();
       res.json(collections);
@@ -672,9 +672,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/collections", async (req, res) => {
+  app.post("/api/collections", requireAuth, async (req, res) => {
     try {
       const collectionData = {
+        shopId: req.body.shopId || req.user?.shopId || 1,
         customerId: parseInt(req.body.customerId),
         amount: req.body.amount.toString(),
         collectionDate: new Date(req.body.collectionDate),
