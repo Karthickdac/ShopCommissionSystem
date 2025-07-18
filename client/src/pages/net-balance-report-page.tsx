@@ -223,6 +223,7 @@ export default function NetBalanceReportPage() {
             padding: 0;
             font-size: 14px;
             line-height: 1.4;
+            font-weight: bold;
           }
           .page {
             page-break-after: always;
