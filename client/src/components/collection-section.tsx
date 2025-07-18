@@ -274,30 +274,51 @@ export function CollectionSection() {
                   type="button" 
                   className="w-full bg-green-600 hover:bg-green-700"
                   disabled={createCollectionMutation.isPending}
-                  onClick={() => {
+                  onClick={async () => {
+                    console.log("🔥 BUTTON CLICKED!");
+                    
                     try {
-                      console.log("Submit button clicked");
-                      console.log("Form valid:", form.formState.isValid);
-                      console.log("Form errors:", form.formState.errors);
-                      console.log("Form values:", form.getValues());
-                      
-                      // Manual form submission
+                      // Get form values
                       const formData = form.getValues();
-                      console.log("Form data to submit:", formData);
+                      console.log("📋 Form data:", formData);
                       
-                      if (formData.customerId && formData.amount) {
-                        console.log("Calling onSubmit with:", formData);
-                        onSubmit(formData);
-                      } else {
-                        console.error("Missing required fields:", { customerId: formData.customerId, amount: formData.amount });
-                        toast({
-                          title: "Validation Error",
-                          description: "Please select a customer and enter an amount",
-                          variant: "destructive",
-                        });
-                      }
+                      // Prepare submission data
+                      const submissionData = {
+                        customerId: parseInt(formData.customerId.toString()),
+                        amount: formData.amount,
+                        collectionDate: formData.collectionDate,
+                        notes: formData.notes || "",
+                        shopId: user?.shopId || 1,
+                      };
+                      
+                      console.log("📤 Submitting data:", submissionData);
+                      
+                      // Direct API call
+                      const response = await apiRequest("POST", "/api/collections", submissionData);
+                      console.log("✅ API Response:", response);
+                      
+                      const result = await response.json();
+                      console.log("✅ Result:", result);
+                      
+                      toast({
+                        title: "Success!",
+                        description: "Collection recorded successfully",
+                      });
+                      
+                      // Reset form
+                      form.reset();
+                      
+                      // Refresh data
+                      queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
+                      queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+                      
                     } catch (error) {
-                      console.error("Button click error:", error);
+                      console.error("❌ Error:", error);
+                      toast({
+                        title: "Error",
+                        description: error instanceof Error ? error.message : "Failed to record collection",
+                        variant: "destructive",
+                      });
                     }
                   }}
                 >
