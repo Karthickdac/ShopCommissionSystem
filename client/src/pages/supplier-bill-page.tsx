@@ -644,7 +644,7 @@ export default function SupplierBillPage() {
       shopId: 1, // Assuming shop ID 1 for now
       partyId: selectedPartyId,
       amount: amount,
-      paymentType: paymentType,
+      paymentMethod: paymentType,
       paymentDate: new Date().toISOString(),
       notes: paymentNotes || null,
     });
@@ -1033,10 +1033,10 @@ export default function SupplierBillPage() {
                               <div key={payment.id} className="flex justify-between items-center text-xs p-2 bg-white rounded border">
                                 <div className="flex items-center space-x-2">
                                   <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
-                                    {payment.paymentType === 'cash' ? t("Cash", "பணம்") : t("Bank", "வங்கி")}
+                                    {payment.paymentMethod === 'cash' ? t("Cash", "பணம்") : t("Bank", "வங்கி")}
                                   </span>
                                   <span className="text-gray-600">
-                                    {new Date(payment.paymentDate).toLocaleDateString()}
+                                    {payment.paymentDate ? new Date(payment.paymentDate).toLocaleDateString('en-GB') : 'N/A'}
                                   </span>
                                 </div>
                                 <div className="font-semibold text-green-600">
@@ -1183,7 +1183,7 @@ export default function SupplierBillPage() {
             outstandingBalance,
             lastPaymentDate: supplierPayments.length > 0 ? supplierPayments[0].paymentDate : undefined,
             paymentBreakdown: supplierPayments.map((payment: any) => ({
-              type: payment.paymentType,
+              type: payment.paymentMethod,
               amount: parseFloat(payment.amount),
               date: payment.paymentDate
             }))
