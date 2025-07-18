@@ -16,7 +16,7 @@ import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-import { generateSimpleNetBalancePDF, testSimplePDF } from "@/utils/simple-pdf-test";
+import { generateSimpleNetBalancePDF, testSimpleNetBalancePDF } from "@/utils/simple-net-balance-pdf";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -212,9 +212,9 @@ export default function NetBalanceReportPage() {
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
             </Button>
-            <Button onClick={testSimplePDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
+            <Button onClick={testSimpleNetBalancePDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
               <FileText className="h-4 w-4 mr-2" />
-              {t("Test PDF", "PDF சோதனை")}
+              {t("Test Net Balance", "நிகர இருப்பு சோதனை")}
             </Button>
           </div>
         </div>
