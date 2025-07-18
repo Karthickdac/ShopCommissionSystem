@@ -54,6 +54,7 @@ export const parties = pgTable("parties", {
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
+  englishName: text("english_name"),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
   placeId: integer("place_id").references(() => places.id),
   aadhaar: text("aadhaar"),

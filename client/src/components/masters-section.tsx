@@ -130,7 +130,8 @@ export function MastersSection({ type }: MastersSectionProps) {
         ];
       case "customers":
         return [
-          { key: "name", label: t("Name", "பெயர்") },
+          { key: "name", label: t("Tamil Name", "தமிழ் பெயர்") },
+          { key: "englishName", label: t("English Name", "ஆங்கில பெயர்") },
           { key: "mobile", label: t("Mobile", "மொபைல்") },
           { key: "place", label: t("Place", "இடம்") },
           { key: "currentBalance", label: t("Balance", "நிலுவை") },
@@ -412,13 +413,22 @@ export function MastersSection({ type }: MastersSectionProps) {
             {type === "customers" && (
               <>
                 <div>
-                  <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
+                  <Label htmlFor="name">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
                   <TamilInput
                     id="name"
                     value={formData.name || ""}
                     onChange={(value) => setFormData({ ...formData, name: value })}
-                    placeholder={t("Enter customer name", "வாடிக்கையாளரின் பெயரை உள்ளிடவும்")}
+                    placeholder={t("Enter Tamil name", "தமிழ் பெயரை உள்ளிடவும்")}
                     required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter English name", "ஆங்கில பெயரை உள்ளிடவும்")}
                   />
                 </div>
                 <div>
