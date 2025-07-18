@@ -5,13 +5,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/lib/language-context";
 import { Database, Users, MapPin, Truck, Package } from "lucide-react";
 import { MastersSection } from "@/components/masters-section";
+import { SidebarLayout } from "@/components/sidebar-layout";
 
 export default function MastersPage() {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState("places");
 
   return (
-    <div className="space-y-6">
+    <SidebarLayout currentPage="masters">
+      <div className="p-6 space-y-6">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
@@ -58,6 +60,7 @@ export default function MastersPage() {
           </Tabs>
         </CardContent>
       </Card>
-    </div>
+      </div>
+    </SidebarLayout>
   );
 }

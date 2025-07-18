@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useLanguage } from "@/lib/language-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { type Place, type Party, type Customer, type Product } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
 
 interface MastersSectionProps {
   type: "places" | "parties" | "customers" | "products";
@@ -15,10 +18,88 @@ interface MastersSectionProps {
 
 export function MastersSection({ type }: MastersSectionProps) {
   const { t } = useLanguage();
+  const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
+  const [editingItem, setEditingItem] = useState<any>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [formData, setFormData] = useState<any>({});
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: [`/api/${type}`],
+  });
+
+  const { data: places = [] } = useQuery({
+    queryKey: ['/api/places'],
+    enabled: type === 'customers',
+  });
+
+  // Mutations
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest('POST', `/api/${type}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      setIsCreateDialogOpen(false);
+      setFormData({});
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record created successfully", "பதிவு வெற்றிகரமாக உருவாக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to create record", "பதிவை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const response = await apiRequest('PATCH', `/api/${type}/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      setIsEditDialogOpen(false);
+      setEditingItem(null);
+      setFormData({});
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record updated successfully", "பதிவு வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to update record", "பதிவை புதுப்பிக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest('DELETE', `/api/${type}/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record deleted successfully", "பதிவு வெற்றிகரமாக நீக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to delete record", "பதிவை நீக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
   });
 
   const filteredItems = items.filter((item: any) => {
@@ -87,6 +168,47 @@ export function MastersSection({ type }: MastersSectionProps) {
     return value || "-";
   };
 
+  const handleEdit = (item: any) => {
+    setEditingItem(item);
+    setFormData({ ...item });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleDelete = (id: number) => {
+    if (window.confirm(t("Are you sure you want to delete this record?", "இந்த பதிவை நீக்க விரும்புகிறீர்களா?"))) {
+      deleteMutation.mutate(id);
+    }
+  };
+
+  const handleCreate = () => {
+    setFormData(getDefaultFormData());
+    setIsCreateDialogOpen(true);
+  };
+
+  const getDefaultFormData = () => {
+    switch (type) {
+      case "places":
+        return { tamilName: "", englishName: "" };
+      case "parties":
+        return { name: "", mobile: "", address: "" };
+      case "customers":
+        return { name: "", mobile: "", address: "", placeId: null, currentBalance: "0", creditLimit: "0" };
+      case "products":
+        return { tamilName: "", englishName: "", price: "0", unit: "kg" };
+      default:
+        return {};
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingItem) {
+      updateMutation.mutate({ id: editingItem.id, data: formData });
+    } else {
+      createMutation.mutate(formData);
+    }
+  };
+
   if (isLoading) {
     return (
       <Card>
@@ -107,7 +229,7 @@ export function MastersSection({ type }: MastersSectionProps) {
       <CardHeader>
         <div className="flex justify-between items-center">
           <CardTitle>{getTitle()}</CardTitle>
-          <Button size="sm">
+          <Button size="sm" onClick={handleCreate}>
             <Plus className="h-4 w-4 mr-2" />
             {t("Add New", "புதிதாக சேர்")}
           </Button>
@@ -149,10 +271,15 @@ export function MastersSection({ type }: MastersSectionProps) {
                     ))}
                     <TableCell>
                       <div className="flex items-center space-x-2">
-                        <Button variant="outline" size="sm">
+                        <Button variant="outline" size="sm" onClick={() => handleEdit(item)}>
                           <Pencil className="h-3 w-3" />
                         </Button>
-                        <Button variant="outline" size="sm" className="text-red-600 hover:text-red-700">
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => handleDelete(item.id)}
+                        >
                           <Trash2 className="h-3 w-3" />
                         </Button>
                       </div>
@@ -196,6 +323,192 @@ export function MastersSection({ type }: MastersSectionProps) {
           </div>
         )}
       </CardContent>
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={isCreateDialogOpen || isEditDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+          setIsCreateDialogOpen(false);
+          setIsEditDialogOpen(false);
+          setEditingItem(null);
+          setFormData({});
+        }
+      }}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>
+              {editingItem 
+                ? t("Edit Record", "பதிவை திருத்து")
+                : t("Create New Record", "புதிய பதிவை உருவாக்கு")
+              }
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {type === "places" && (
+              <>
+                <div>
+                  <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
+                  <Input
+                    id="tamilName"
+                    value={formData.tamilName || ""}
+                    onChange={(e) => setFormData({ ...formData, tamilName: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "parties" && (
+              <>
+                <div>
+                  <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
+                  <Input
+                    id="name"
+                    value={formData.name || ""}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mobile">{t("Mobile", "மொபைல்")}</Label>
+                  <Input
+                    id="mobile"
+                    value={formData.mobile || ""}
+                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
+                  <Input
+                    id="address"
+                    value={formData.address || ""}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "customers" && (
+              <>
+                <div>
+                  <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
+                  <Input
+                    id="name"
+                    value={formData.name || ""}
+                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mobile">{t("Mobile", "மொபைல்")}</Label>
+                  <Input
+                    id="mobile"
+                    value={formData.mobile || ""}
+                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
+                  <Input
+                    id="address"
+                    value={formData.address || ""}
+                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="currentBalance">{t("Current Balance", "நடப்பு நிலுவை")}</Label>
+                  <Input
+                    id="currentBalance"
+                    type="number"
+                    step="0.01"
+                    value={formData.currentBalance || "0"}
+                    onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="creditLimit">{t("Credit Limit", "கடன் வரம்பு")}</Label>
+                  <Input
+                    id="creditLimit"
+                    type="number"
+                    step="0.01"
+                    value={formData.creditLimit || "0"}
+                    onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "products" && (
+              <>
+                <div>
+                  <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
+                  <Input
+                    id="tamilName"
+                    value={formData.tamilName || ""}
+                    onChange={(e) => setFormData({ ...formData, tamilName: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="price">{t("Price", "விலை")}</Label>
+                  <Input
+                    id="price"
+                    type="number"
+                    step="0.01"
+                    value={formData.price || "0"}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="unit">{t("Unit", "அலகு")}</Label>
+                  <Input
+                    id="unit"
+                    value={formData.unit || "kg"}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button type="button" variant="outline" onClick={() => {
+                setIsCreateDialogOpen(false);
+                setIsEditDialogOpen(false);
+                setEditingItem(null);
+                setFormData({});
+              }}>
+                {t("Cancel", "ரத்து")}
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                {editingItem ? t("Update", "புதுப்பிக்கு") : t("Create", "உருவாக்கு")}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
