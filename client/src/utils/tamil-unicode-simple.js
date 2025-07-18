@@ -3,7 +3,7 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 
 // Set up default fonts
-pdfMake.vfs = pdfFonts;
+pdfMake.vfs = pdfFonts.pdfMake ? pdfFonts.pdfMake.vfs : pdfFonts;
 
 // Noto Sans Tamil subset (truncated but functional for key characters)
 // This includes support for கருப்பையா, யாகப்பன்பட்டி and other customer names
