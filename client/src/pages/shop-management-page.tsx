@@ -32,7 +32,7 @@ const shopFormSchema = z.object({
 type ShopFormData = z.infer<typeof shopFormSchema>;
 
 export default function ShopManagementPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const { user } = useAuth();
   
