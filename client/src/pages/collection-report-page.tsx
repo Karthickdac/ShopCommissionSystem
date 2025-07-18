@@ -11,7 +11,7 @@ import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { Collection, Customer } from "@shared/schema";
+import type { Collection, Customer, Place } from "@shared/schema";
 import { Link } from "wouter";
 
 export default function CollectionReportPage() {
@@ -34,6 +34,19 @@ export default function CollectionReportPage() {
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
   });
+
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ["/api/places"],
+  });
+
+  const getCustomerDisplayName = (customer: Customer) => {
+    if (customer.placeId) {
+      const place = places.find(p => p.id === customer.placeId);
+      const placeName = place ? place.tamilName || place.englishName : '';
+      return placeName ? `${placeName} - ${customer.name || customer.englishName}` : customer.name || customer.englishName;
+    }
+    return customer.name || customer.englishName;
+  };
 
   const getFilteredCollections = () => {
     return collections.filter(collection => {
@@ -130,7 +143,7 @@ export default function CollectionReportPage() {
         
         return {
           collectionDate: new Date(collection.collectionDate).toLocaleDateString('en-GB'),
-          customer: customer?.name || '',
+          customer: customer ? getCustomerDisplayName(customer) : '',
           amount: parseFloat(collection.amount),
           notes: collection.notes || ''
         };
@@ -173,7 +186,7 @@ export default function CollectionReportPage() {
         
         return {
           'Date': new Date(collection.collectionDate).toLocaleDateString('en-GB'),
-          'Customer': customer?.name || '',
+          'Customer': customer ? getCustomerDisplayName(customer) : '',
           'Amount': collection.amount,
           'Notes': collection.notes || ''
         };
@@ -273,7 +286,7 @@ export default function CollectionReportPage() {
                     <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
                     {customers.map((customer) => (
                       <SelectItem key={customer.id} value={customer.id.toString()}>
-                        {customer.name}
+                        {getCustomerDisplayName(customer)}
                       </SelectItem>
                     ))}
                   </SelectContent>

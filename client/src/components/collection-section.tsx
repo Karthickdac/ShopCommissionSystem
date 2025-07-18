@@ -13,7 +13,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Banknote, Calendar, FileText, MessageCircle } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { insertCollectionSchema, type Customer, type Collection } from "@shared/schema";
+import { insertCollectionSchema, type Customer, type Collection, type Place } from "@shared/schema";
 
 export function CollectionSection() {
   const { user } = useAuth();
@@ -26,6 +26,10 @@ export function CollectionSection() {
 
   const { data: collections = [] } = useQuery<Collection[]>({
     queryKey: ["/api/collections"],
+  });
+
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ["/api/places"],
   });
 
   const form = useForm({
@@ -128,8 +132,12 @@ export function CollectionSection() {
   };
 
   const getCustomerDisplayName = (customer: Customer) => {
-    const place = customer.placeId ? ` - ${customer.placeId}` : "";
-    return `${customer.name}${place}`;
+    if (customer.placeId) {
+      const place = places.find(p => p.id === customer.placeId);
+      const placeName = place ? place.tamilName || place.englishName : '';
+      return placeName ? `${placeName} - ${customer.name || customer.englishName}` : customer.name || customer.englishName;
+    }
+    return customer.name || customer.englishName;
   };
 
   const formatDate = (date: string | Date) => {
@@ -286,13 +294,8 @@ export function CollectionSection() {
                       <div className="flex justify-between items-start">
                         <div className="flex-1">
                           <div className="font-medium text-sm">
-                            {customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}
+                            {customer ? getCustomerDisplayName(customer) : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}
                           </div>
-                          {customer?.placeId && (
-                            <div className="text-xs text-gray-600">
-                              {customer.placeId}
-                            </div>
-                          )}
                           {collection.notes && (
                             <div className="text-xs text-gray-500 mt-1">
                               {collection.notes}
