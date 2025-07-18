@@ -1163,6 +1163,11 @@ export default function SupplierBillPage() {
           party={parties.find(p => p.id === selectedPartyId)!}
           billNumber={`PB-${Date.now()}`}
           totalAmount={subtotal}
+          paymentInfo={{
+            totalPaymentsMade,
+            outstandingBalance,
+            lastPaymentDate: supplierPayments.length > 0 ? supplierPayments[0].paymentDate : undefined
+          }}
         />
       )}
     </div>

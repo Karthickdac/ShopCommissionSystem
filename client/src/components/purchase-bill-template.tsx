@@ -17,6 +17,11 @@ interface PurchaseBillTemplateProps {
   party: Party;
   billNumber: string;
   totalAmount: number;
+  paymentInfo?: {
+    totalPaymentsMade: number;
+    outstandingBalance: number;
+    lastPaymentDate?: string;
+  };
 }
 
 export function PurchaseBillTemplate({ 
@@ -25,7 +30,8 @@ export function PurchaseBillTemplate({
   purchases, 
   party, 
   billNumber, 
-  totalAmount 
+  totalAmount,
+  paymentInfo 
 }: PurchaseBillTemplateProps) {
   const { t } = useLanguage();
   
@@ -205,11 +211,11 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="mb-2">
                   <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
-                  <span>0.00</span>
+                  <span>{paymentInfo?.totalPaymentsMade?.toFixed(2) || "0.00"}</span>
                 </div>
                 <div>
                   <span className="font-bold mr-4">Balance Amount</span>
-                  <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
+                  <span className="font-bold">{paymentInfo?.outstandingBalance?.toFixed(2) || (totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
                 </div>
               </div>
             </div>
