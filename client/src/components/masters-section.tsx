@@ -11,6 +11,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { type Place, type Party, type Customer, type Product } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
+import { TamilInput } from "@/components/tamil-input";
 
 interface MastersSectionProps {
   type: "places" | "parties" | "customers" | "products";
@@ -348,10 +349,11 @@ export function MastersSection({ type }: MastersSectionProps) {
               <>
                 <div>
                   <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
-                  <Input
+                  <TamilInput
                     id="tamilName"
                     value={formData.tamilName || ""}
-                    onChange={(e) => setFormData({ ...formData, tamilName: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, tamilName: value })}
+                    placeholder={t("Enter place name in Tamil", "தமிழில் இடப் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -361,6 +363,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="englishName"
                     value={formData.englishName || ""}
                     onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter place name in English", "ஆங்கிலத்தில் இடப் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -371,10 +374,11 @@ export function MastersSection({ type }: MastersSectionProps) {
               <>
                 <div>
                   <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
-                  <Input
+                  <TamilInput
                     id="name"
                     value={formData.name || ""}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, name: value })}
+                    placeholder={t("Enter supplier name", "விநியோகஸ்தரின் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -384,14 +388,16 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="mobile"
                     value={formData.mobile || ""}
                     onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                    placeholder={t("Enter mobile number", "மொபைல் எண்ணை உள்ளிடவும்")}
                   />
                 </div>
                 <div>
                   <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
-                  <Input
+                  <TamilInput
                     id="address"
                     value={formData.address || ""}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, address: value })}
+                    placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
                   />
                 </div>
               </>
@@ -401,10 +407,11 @@ export function MastersSection({ type }: MastersSectionProps) {
               <>
                 <div>
                   <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
-                  <Input
+                  <TamilInput
                     id="name"
                     value={formData.name || ""}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, name: value })}
+                    placeholder={t("Enter customer name", "வாடிக்கையாளரின் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -414,14 +421,16 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="mobile"
                     value={formData.mobile || ""}
                     onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                    placeholder={t("Enter mobile number", "மொபைல் எண்ணை உள்ளிடவும்")}
                   />
                 </div>
                 <div>
                   <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
-                  <Input
+                  <TamilInput
                     id="address"
                     value={formData.address || ""}
-                    onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, address: value })}
+                    placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
                   />
                 </div>
                 <div>
@@ -432,6 +441,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     step="0.01"
                     value={formData.currentBalance || "0"}
                     onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
+                    placeholder="0.00"
                   />
                 </div>
                 <div>
@@ -442,6 +452,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     step="0.01"
                     value={formData.creditLimit || "0"}
                     onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
+                    placeholder="0.00"
                   />
                 </div>
               </>
@@ -451,10 +462,11 @@ export function MastersSection({ type }: MastersSectionProps) {
               <>
                 <div>
                   <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
-                  <Input
+                  <TamilInput
                     id="tamilName"
                     value={formData.tamilName || ""}
-                    onChange={(e) => setFormData({ ...formData, tamilName: e.target.value })}
+                    onChange={(value) => setFormData({ ...formData, tamilName: value })}
+                    placeholder={t("Enter fish name in Tamil", "தமிழில் மீன் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -464,6 +476,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="englishName"
                     value={formData.englishName || ""}
                     onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter fish name in English", "ஆங்கிலத்தில் மீன் பெயரை உள்ளிடவும்")}
                     required
                   />
                 </div>
@@ -475,6 +488,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     step="0.01"
                     value={formData.price || "0"}
                     onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    placeholder="0.00"
                     required
                   />
                 </div>
@@ -484,6 +498,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="unit"
                     value={formData.unit || "kg"}
                     onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    placeholder="kg"
                     required
                   />
                 </div>
