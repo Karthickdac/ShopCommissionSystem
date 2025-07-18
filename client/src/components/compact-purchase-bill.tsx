@@ -229,9 +229,6 @@ export function CompactPurchaseBill({
         <div id="compact-bill-content" className="bill-container bg-white text-black">
           {/* Enhanced Header */}
           <div className="header">
-            <div style={{ fontSize: '13px', color: '#7c3aed', fontWeight: '500', marginBottom: '4px' }}>
-              श्री राजा करुप्पन्नासामी तुणै
-            </div>
             <div className="company-name">{currentShop?.name || "K.M.M. FISH TRADERS"}</div>
             <div className="tagline">{t("Premium Fish Commission Agent", "முதன்மை மீன் கமிஷன் ஏஜென்ட்")}</div>
             <div className="address" style={{ marginTop: '6px', lineHeight: '1.3' }}>
