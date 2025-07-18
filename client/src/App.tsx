@@ -42,6 +42,7 @@ function Router() {
       <ProtectedRoute path="/admin/users" component={UserManagementPage} />
       <ProtectedRoute path="/templates" component={TemplatesPage} />
       <ProtectedRoute path="/templates/:type/edit" component={TemplateEditorPage} />
+      <Route path="/template-preview" component={() => <div>Template Preview</div>} />
       <ProtectedRoute path="/reports/sales" component={SalesReportPage} />
       <ProtectedRoute path="/reports/purchases" component={PurchaseReportPage} />
       <ProtectedRoute path="/reports/collections" component={CollectionReportPage} />

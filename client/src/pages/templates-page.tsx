@@ -33,13 +33,13 @@ export default function TemplatesPage() {
           name: t("POS Sales Bill", "POS விற்பனை பில்"),
           description: t("Customer sales receipt template", "வாடிக்கையாளர் விற்பனை ரசீது டெம்ப்ளேட்"),
           preview: "/templates/pos-bill",
-          edit: "/templates/pos-bill/edit"
+          edit: "pos-bill"
         },
         {
           name: t("Supplier Purchase Bill", "விநியோகஸ்தர் கொள்முதல் பில்"),
           description: t("Supplier payment bill template", "விநியோகஸ்தர் கொடுப்பனவு பில் டெம்ப்ளேட்"),
-          preview: "/templates/supplier-bill",
-          edit: "/templates/supplier-bill/edit"
+          preview: "/templates/supplier-bill", 
+          edit: "supplier-bill"
         }
       ]
     },
@@ -53,19 +53,19 @@ export default function TemplatesPage() {
           name: t("Sales Report", "விற்பனை அறிக்கை"),
           description: t("Daily/Monthly sales analysis template", "தினசரி/மாதாந்திர விற்பனை ஆய்வு டெம்ப்ளேட்"),
           preview: "/templates/sales-report",
-          edit: "/templates/sales-report/edit"
+          edit: "sales-report"
         },
         {
           name: t("Purchase Report", "கொள்முதல் அறிக்கை"),
           description: t("Purchase analysis template", "கொள்முதல் ஆய்வு டெம்ப்ளேட்"),
           preview: "/templates/purchase-report",
-          edit: "/templates/purchase-report/edit"
+          edit: "purchase-report"
         },
         {
           name: t("Financial Report", "நிதி அறிக்கை"),
           description: t("P&L and financial summary template", "இலாபம் நஷ்டம் மற்றும் நிதி சுருக்க டெம்ப்ளேட்"),
           preview: "/templates/financial-report",
-          edit: "/templates/financial-report/edit"
+          edit: "financial-report"
         }
       ]
     },
@@ -79,13 +79,13 @@ export default function TemplatesPage() {
           name: t("Company Branding", "நிறுவன முத்திரை"),
           description: t("Logo, header, and footer settings", "லோகோ, தலைப்பு மற்றும் அடிக்குறிப்பு அமைப்புகள்"),
           preview: "/templates/branding",
-          edit: "/templates/branding/edit"
+          edit: "branding"
         },
         {
           name: t("Color Scheme", "வண்ண திட்டம்"),
           description: t("Template color and theme settings", "டெம்ப்ளேட் வண்ணம் மற்றும் தீம் அமைப்புகள்"),
           preview: "/templates/colors",
-          edit: "/templates/colors/edit"
+          edit: "colors"
         }
       ]
     }
@@ -155,7 +155,9 @@ export default function TemplatesPage() {
                               variant="default" 
                               size="sm" 
                               className="flex-1"
-                              onClick={() => window.location.href = template.edit}
+                              onClick={() => {
+                                window.location.href = `/templates/${template.edit}/edit`;
+                              }}
                             >
                               <Edit className="h-4 w-4 mr-2" />
                               {t("Edit", "திருத்து")}

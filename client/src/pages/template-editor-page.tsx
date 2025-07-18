@@ -19,41 +19,54 @@ import {
   Settings
 } from "lucide-react";
 
-interface TemplateEditorPageProps {
-  templateType?: string;
-}
+import { useParams } from "wouter";
 
-export default function TemplateEditorPage({ templateType = "pos-bill" }: TemplateEditorPageProps) {
+export default function TemplateEditorPage() {
+  const params = useParams();
+  const templateType = params.type || "pos-bill";
   const { t } = useLanguage();
-  const [templateSettings, setTemplateSettings] = useState({
-    // Header settings
-    companyName: "K.M.M. FISH TRADERS",
-    tagline: "Fresh Fish Commission Agent",
-    showLogo: true,
-    headerColor: "#2563eb",
+  const [templateSettings, setTemplateSettings] = useState(() => {
+    // Try to load saved template settings
+    const saved = localStorage.getItem(`template_${templateType}`);
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        console.error('Error loading saved template:', e);
+      }
+    }
     
-    // Layout settings
-    fontSize: "12",
-    fontFamily: "Arial",
-    borderStyle: "solid",
-    borderWidth: "1",
-    
-    // Content settings
-    showTamil: true,
-    showEnglish: true,
-    showCustomerInfo: true,
-    showItemDetails: true,
-    
-    // Footer settings
-    footerText: "Thank you for your business!",
-    showGeneratedTime: true,
-    showPageNumbers: true,
-    
-    // Colors
-    primaryColor: "#2563eb",
-    secondaryColor: "#16a34a",
-    accentColor: "#ea580c",
-    textColor: "#374151"
+    // Default settings
+    return {
+      // Header settings
+      companyName: "K.M.M. FISH TRADERS",
+      tagline: "Fresh Fish Commission Agent",
+      showLogo: true,
+      headerColor: "#2563eb",
+      
+      // Layout settings
+      fontSize: "12",
+      fontFamily: "Arial",
+      borderStyle: "solid",
+      borderWidth: "1",
+      
+      // Content settings
+      showTamil: true,
+      showEnglish: true,
+      showCustomerInfo: true,
+      showItemDetails: true,
+      
+      // Footer settings
+      footerText: "Thank you for your business!",
+      showGeneratedTime: true,
+      showPageNumbers: true,
+      
+      // Colors
+      primaryColor: "#2563eb",
+      secondaryColor: "#16a34a",
+      accentColor: "#ea580c",
+      textColor: "#374151"
+    };
   });
 
   const handleSettingChange = (key: string, value: string | boolean) => {
@@ -64,13 +77,25 @@ export default function TemplateEditorPage({ templateType = "pos-bill" }: Templa
   };
 
   const saveTemplate = () => {
-    // Save template logic here
-    console.log("Saving template:", templateSettings);
+    // Save template settings to localStorage for now
+    localStorage.setItem(`template_${templateType}`, JSON.stringify(templateSettings));
+    
+    // Show success message
+    alert(t("Template saved successfully!", "டெம்ப்ளேட் வெற்றிகரமாக சேமிக்கப்பட்டது!"));
   };
 
   const previewTemplate = () => {
-    // Preview template logic here
-    console.log("Previewing template:", templateSettings);
+    // Open preview in new window
+    const previewData = {
+      type: templateType,
+      settings: templateSettings
+    };
+    
+    // Store preview data temporarily
+    localStorage.setItem('template_preview', JSON.stringify(previewData));
+    
+    // Open preview window
+    window.open('/template-preview', '_blank', 'width=800,height=600');
   };
 
   return (
@@ -87,7 +112,7 @@ export default function TemplateEditorPage({ templateType = "pos-bill" }: Templa
                 {t("Template Editor", "டெம்ப்ளேட் எடிட்டர்")}
               </h1>
               <p className="text-gray-600">
-                {t("Customize your bill template", "உங்கள் பில் டெம்ப்ளேட்டை தனிப்பயனாக்கவும்")}
+                {t(`Editing: ${templateType}`, `திருத்துகிறது: ${templateType}`)}
               </p>
             </div>
           </div>
