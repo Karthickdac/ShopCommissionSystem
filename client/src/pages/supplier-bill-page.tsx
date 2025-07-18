@@ -11,6 +11,7 @@ import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type Sale, type Purchase } from "@shared/schema";
 import { Receipt, Save, Calculator, FileText, Plus, Trash2, CreditCard } from "lucide-react";
 import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
+import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 interface SupplierBillItem {
@@ -58,6 +59,7 @@ export default function SupplierBillPage() {
     boxCharges: "0"
   });
   const [showBillPreview, setShowBillPreview] = useState(false);
+  const [showCompactBill, setShowCompactBill] = useState(false);
   const [savedPurchases, setSavedPurchases] = useState<any[]>([]);
   const [existingBill, setExistingBill] = useState<any>(null);
   const [isEditingBill, setIsEditingBill] = useState(false);
@@ -1067,11 +1069,11 @@ export default function SupplierBillPage() {
             <div className="space-x-3">
               <Button 
                 variant="outline"
-                onClick={previewBill}
+                onClick={() => setShowCompactBill(true)}
                 disabled={billItems.length === 0}
               >
-                <FileText className="h-4 w-4 mr-2" />
-                {t("Preview", "முன்னோட்டம்")}
+                <Receipt className="h-4 w-4 mr-2" />
+                {t("Print Bill", "பில் அச்சிடு")}
               </Button>
               <Button
                 onClick={() => setShowPaymentDialog(true)}
@@ -1169,24 +1171,36 @@ export default function SupplierBillPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Bill Preview */}
-      {showBillPreview && savedPurchases.length > 0 && (
-        <PurchaseBillTemplate
-          isOpen={showBillPreview}
-          onClose={() => setShowBillPreview(false)}
-          purchases={savedPurchases}
+      {/* Compact Bill Template */}
+      {showCompactBill && billItems.length > 0 && selectedPartyId && (
+        <CompactPurchaseBill
+          isOpen={showCompactBill}
+          onClose={() => setShowCompactBill(false)}
+          purchases={billItems.map(item => ({
+            id: parseInt(item.id.replace('manual-', '') || '0'),
+            shopId: 1,
+            partyId: selectedPartyId,
+            productId: item.productId,
+            quantity: item.editedQuantity,
+            price: item.editedPrice,
+            total: item.total.toString(),
+            billNumber: `SB-${selectedPartyId}-${billDate}`,
+            commission: charges.commissionPercent,
+            marketFee: charges.marketFee,
+            transport: charges.transport,
+            iceCharges: charges.iceCharges,
+            boxCharges: charges.boxCharges,
+            otherCharges: "0",
+            createdAt: new Date().toISOString(),
+            product: item.product,
+            party: parties.find(p => p.id === selectedPartyId)!
+          }))}
           party={parties.find(p => p.id === selectedPartyId)!}
-          billNumber={savedPurchases[0]?.billNumber || `SB-${Date.now()}`}
+          billNumber={`SB-${selectedPartyId}-${billDate}`}
           totalAmount={subtotal}
           paymentInfo={{
             totalPaymentsMade,
-            outstandingBalance,
-            lastPaymentDate: supplierPayments.length > 0 ? supplierPayments[0].paymentDate : undefined,
-            paymentBreakdown: supplierPayments.map((payment: any) => ({
-              type: payment.paymentMethod,
-              amount: parseFloat(payment.amount),
-              date: payment.paymentDate
-            }))
+            outstandingBalance
           }}
         />
       )}

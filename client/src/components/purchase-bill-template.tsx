@@ -102,35 +102,24 @@ export function PurchaseBillTemplate({
           </DialogTitle>
         </DialogHeader>
 
-        {/* Bill Content */}
-        <div className="bg-white p-8 print:p-4 print:bg-white text-black font-mono">
-          {/* Header with Border */}
-          <div className="border-2 border-black p-4 mb-6">
+        {/* Bill Content - Compact for printing */}
+        <div className="bg-white p-4 print:p-2 print:bg-white text-black font-sans print:text-xs">
+          {/* Compact Header */}
+          <div className="border border-black p-2 mb-3 print:mb-2">
             <div className="text-center">
-              <div className="text-lg font-bold mb-2 text-blue-800">श्री राजा करुप्पन्नासामी तुणै</div>
-              <div className="text-3xl font-bold mb-3 tracking-wide text-green-700">{currentShop?.name || "K.M.M. FISH TRADERS"}</div>
-              <div className="text-xl mb-2 font-semibold text-orange-600">{t("Fish Commission Agent", "மீன் கமிஷன் ஏஜென்ட்")}</div>
-              <div className="text-sm mb-2 font-medium">{currentShop?.address || "No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001."}</div>
-              {currentShop?.email && (
-                <div className="text-sm mb-2 text-blue-600">📧 E-Mail: {currentShop.email}</div>
+              <div className="text-xs font-bold mb-1">श्री राजा करुप्पन्नासामी तुणै</div>
+              <div className="text-lg font-bold mb-1 print:text-sm">{currentShop?.name || "K.M.M. FISH TRADERS"}</div>
+              <div className="text-sm mb-1 print:text-xs">{t("Fish Commission Agent", "மீன் கமிஷன் ஏஜென்ட்")}</div>
+              <div className="text-xs mb-1">{currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}</div>
+              {currentShop?.phone && currentShop.phone.length > 0 && (
+                <div className="text-xs">Ph: {currentShop.phone.join(" / ")}</div>
               )}
-              <div className="text-sm border-t pt-2">
-                <div className="flex justify-between items-center">
-                  {currentShop?.proprietorName && (
-                    <span className="font-semibold">👤 Prop: {currentShop.proprietorName}</span>
-                  )}
-                  {currentShop?.phone && currentShop.phone.length > 0 && (
-                    <span className="font-semibold text-green-600">
-                      📱 Ph: {currentShop.phone.join(" / ")}
-                    </span>
-                  )}
-                </div>
-                {currentShop?.gstNumber && (
-                  <div className="text-center mt-1 font-semibold text-purple-600">
-                    🏛️ GST No: {currentShop.gstNumber}
-                  </div>
-                )}
-              </div>
+              {currentShop?.email && (
+                <div className="text-xs">Email: {currentShop.email}</div>
+              )}
+              {currentShop?.gstNumber && (
+                <div className="text-xs">GST: {currentShop.gstNumber}</div>
+              )}
             </div>
           </div>
 

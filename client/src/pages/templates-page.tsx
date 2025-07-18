@@ -19,6 +19,8 @@ import {
 
 export default function TemplatesPage() {
   const { t } = useLanguage();
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [showQuickEditor, setShowQuickEditor] = useState(false);
 
   const templateCategories = [
     {
