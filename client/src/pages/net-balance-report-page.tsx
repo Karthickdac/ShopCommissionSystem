@@ -111,7 +111,9 @@ export default function NetBalanceReportPage() {
         case "name-desc":
           return (b.name || b.englishName).localeCompare(a.name || a.englishName);
         default:
-          // Default alphabetical sort by name
+          // Default place-wise sorting, then by name
+          const placeCompare = a.place.localeCompare(b.place);
+          if (placeCompare !== 0) return placeCompare;
           return (a.name || a.englishName).localeCompare(b.name || b.englishName);
       }
     });
@@ -188,11 +190,13 @@ export default function NetBalanceReportPage() {
     const printWindow = window.open('', '_blank', 'width=800,height=600');
     if (!printWindow) return;
     
-    // Generate the pages with alphabetical sorting
+    // Generate the pages with place-wise sorting
     const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0);
-    const sortedCustomers = nonZeroCustomers.sort((a, b) => 
-      (a.name || a.englishName).localeCompare(b.name || b.englishName)
-    );
+    const sortedCustomers = nonZeroCustomers.sort((a, b) => {
+      const placeCompare = a.place.localeCompare(b.place);
+      if (placeCompare !== 0) return placeCompare;
+      return (a.name || a.englishName).localeCompare(b.name || b.englishName);
+    });
     
     const pages = generatePages(
       sortedCustomers,
@@ -614,9 +618,13 @@ function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
   const today = new Date();
   const formattedDate = `${today.getDate()}/${today.toLocaleString('default', { month: 'short' })}/${today.getFullYear()}`;
   
-  // Filter only non-zero balances and sort alphabetically
+  // Filter only non-zero balances and sort by place, then by name
   const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0)
-    .sort((a, b) => (a.name || a.englishName).localeCompare(b.name || b.englishName));
+    .sort((a, b) => {
+      const placeCompare = a.place.localeCompare(b.place);
+      if (placeCompare !== 0) return placeCompare;
+      return (a.name || a.englishName).localeCompare(b.name || b.englishName);
+    });
   
   // Calculate totals
   const totalDebit = nonZeroCustomers.reduce((sum, customer) => {

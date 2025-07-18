@@ -225,7 +225,7 @@ The application prioritizes type safety throughout the stack, uses modern React 
 - **Professional Quality**: Business-ready PDF exports with proper formatting
 - **User Experience**: Seamless PDF generation with appropriate success/error feedback
 
-**Current Status**: ALPHABETICALLY SORTED PRINT SYSTEM IMPLEMENTED - Created proper print functionality for Net Balance Report with alphabetical sorting by customer name. Features authentic Tamil headers (SNo, விபரம், பற்று, வரவு) and Tamil place/customer names in alphabetical order. System opens new window with proper HTML structure for printing, avoiding screenshot/canvas issues. Includes automatic page breaks with 20 customers per page, proper page numbering, and totals row only on final page. Shows format like "யாகப்பன்பட்டி - ஆண்டவர்" with proper Tamil script. Professional print-ready format with proper A4 page sizing and margins.
+**Current Status**: PLACE-WISE SORTED PRINT SYSTEM IMPLEMENTED - Created proper print functionality for Net Balance Report with place-wise sorting (place first, then customer name within each place). Features authentic Tamil headers (SNo, விபரம், பற்று, வரவு) and Tamil place/customer names organized by location. System opens new window with proper HTML structure for printing, avoiding screenshot/canvas issues. Includes automatic page breaks with 20 customers per page, proper page numbering, and totals row only on final page. Shows format like "யாகப்பன்பட்டி - ஆண்டவர்" with proper Tamil script. Professional print-ready format with proper A4 page sizing and margins.
 
 ### Bills Management System Implementation (July 12, 2025)
 - **Complete Bills Management Interface**: Created comprehensive bill listing page with professional table view
