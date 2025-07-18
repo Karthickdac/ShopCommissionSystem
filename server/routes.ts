@@ -4,6 +4,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { whatsappService } from "./whatsapp-service";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
+import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
 import { 
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
@@ -13,14 +14,24 @@ import {
 export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
 
-  // Shop routes - Admin only
-  app.get("/api/shops", requireRole(["admin"]), async (req, res) => {
+  // Shop routes with multi-shop support
+  app.get("/api/shops", requireAuth, requirePermission('shop.view'), async (req, res) => {
     try {
       const shops = await storage.getAllShops();
       res.json(shops);
     } catch (error) {
       console.error("Error fetching shops:", error);
       res.status(500).json({ message: "Failed to fetch shops" });
+    }
+  });
+
+  app.get("/api/shops/user", requireAuth, async (req, res) => {
+    try {
+      const shops = await storage.getShopsForUser(req.user!.id);
+      res.json(shops);
+    } catch (error) {
+      console.error("Error fetching user shops:", error);
+      res.status(500).json({ message: "Failed to fetch user shops" });
     }
   });
 
@@ -73,6 +84,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching user shop:", error);
       res.status(500).json({ message: "Failed to fetch user shop" });
+    }
+  });
+
+  // User management routes
+  app.get("/api/users", requireAuth, requirePermission('users.view'), async (req, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/users", requireAuth, requirePermission('users.create'), async (req, res) => {
+    try {
+      const userData = req.body;
+      const newUser = await storage.createUser(userData);
+      res.status(201).json(newUser);
+    } catch (error) {
+      console.error("Error creating user:", error);
+      res.status(500).json({ message: "Failed to create user" });
+    }
+  });
+
+  app.patch("/api/users/:id", requireAuth, requirePermission('users.edit'), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const userData = req.body;
+      const updatedUser = await storage.updateUser(id, userData);
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      res.status(500).json({ message: "Failed to update user" });
+    }
+  });
+
+  app.delete("/api/users/:id", requireAuth, requirePermission('users.delete'), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      // Prevent users from deleting themselves
+      if (id === req.user!.id) {
+        return res.status(400).json({ message: "Cannot delete your own account" });
+      }
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      await storage.updateUser(id, { isActive: false });
+      res.json({ message: "User deactivated successfully" });
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      res.status(500).json({ message: "Failed to delete user" });
     }
   });
 

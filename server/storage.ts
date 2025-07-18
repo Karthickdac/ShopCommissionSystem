@@ -20,10 +20,12 @@ const PostgresSessionStore = connectPg(session);
 export interface IStorage {
   // Shop methods
   getAllShops(): Promise<Shop[]>;
+  getShopsForUser(userId: number): Promise<Shop[]>;
   getShop(id: number): Promise<Shop | undefined>;
   createShop(shop: InsertShop): Promise<Shop>;
   updateShop(id: number, shop: Partial<InsertShop>): Promise<Shop | undefined>;
   getUserShop(userId: number): Promise<Shop | undefined>;
+  updateShopUserCount(shopId: number): Promise<void>;
   
   // Purchase Voucher methods
   getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]>;
@@ -36,7 +38,12 @@ export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined>;
   getUsersByShop(shopId: number): Promise<User[]>;
+  getAllUsers(): Promise<User[]>;
+  updateUserLastLogin(id: number): Promise<void>;
+  grantShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
+  revokeShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
   
   // Place methods
   getAllPlaces(shopId?: number): Promise<Place[]>;
@@ -515,7 +522,25 @@ export class DatabaseStorage implements IStorage {
 
   // Shop methods
   async getAllShops(): Promise<Shop[]> {
-    return await db.select().from(shops);
+    return await db.select().from(shops).orderBy(shops.name);
+  }
+
+  async getShopsForUser(userId: number): Promise<Shop[]> {
+    const user = await this.getUser(userId);
+    if (!user) return [];
+
+    // Super admin gets all shops
+    if (user.role === 'super_admin') {
+      return await this.getAllShops();
+    }
+
+    // Get user's accessible shops
+    const shopIds = [user.shopId, ...user.accessibleShopIds].filter(Boolean);
+    if (shopIds.length === 0) return [];
+
+    return await db.select().from(shops)
+      .where(sql`${shops.id} = ANY(${shopIds}::integer[])`)
+      .orderBy(shops.name);
   }
 
   async getShop(id: number): Promise<Shop | undefined> {
@@ -546,9 +571,16 @@ export class DatabaseStorage implements IStorage {
         id: shops.id,
         name: shops.name,
         tamilName: shops.tamilName,
+        proprietorName: shops.proprietorName,
         address: shops.address,
         phone: shops.phone,
+        email: shops.email,
         gstNumber: shops.gstNumber,
+        businessType: shops.businessType,
+        subscriptionType: shops.subscriptionType,
+        subscriptionExpiresAt: shops.subscriptionExpiresAt,
+        maxUsers: shops.maxUsers,
+        currentUserCount: shops.currentUserCount,
         isActive: shops.isActive,
         createdAt: shops.createdAt,
       })
@@ -556,6 +588,15 @@ export class DatabaseStorage implements IStorage {
       .innerJoin(shops, eq(users.shopId, shops.id))
       .where(eq(users.id, userId));
     return result || undefined;
+  }
+
+  async updateShopUserCount(shopId: number): Promise<void> {
+    const userCount = await db.select({ count: sql<number>`count(*)` }).from(users)
+      .where(and(eq(users.shopId, shopId), eq(users.isActive, true)));
+    
+    await db.update(shops)
+      .set({ currentUserCount: userCount[0].count })
+      .where(eq(shops.id, shopId));
   }
 
   // User methods
@@ -578,10 +619,74 @@ export class DatabaseStorage implements IStorage {
       .insert(users)
       .values({
         ...insertUser,
-        role: insertUser.role || "cashier"
+        role: insertUser.role || "cashier",
+        permissions: insertUser.permissions || [],
+        canAccessMultipleShops: insertUser.canAccessMultipleShops || false,
+        accessibleShopIds: insertUser.accessibleShopIds || []
       })
       .returning();
+    
+    // Update shop user count
+    if (user.shopId) {
+      await this.updateShopUserCount(user.shopId);
+    }
+    
     return user;
+  }
+
+  async updateUser(id: number, updates: Partial<InsertUser>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set(updates)
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
+  }
+
+  async getAllUsers(): Promise<User[]> {
+    return await db.select().from(users).orderBy(users.username);
+  }
+
+  async updateUserLastLogin(id: number): Promise<void> {
+    await db.update(users)
+      .set({ lastLoginAt: new Date() })
+      .where(eq(users.id, id));
+  }
+
+  async grantShopAccess(userId: number, shopIds: number[]): Promise<User | undefined> {
+    const user = await this.getUser(userId);
+    if (!user) return undefined;
+
+    const updatedShopIds = [...new Set([...user.accessibleShopIds, ...shopIds])];
+    
+    const [updatedUser] = await db
+      .update(users)
+      .set({ 
+        accessibleShopIds: updatedShopIds,
+        canAccessMultipleShops: true
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return updatedUser || undefined;
+  }
+
+  async revokeShopAccess(userId: number, shopIds: number[]): Promise<User | undefined> {
+    const user = await this.getUser(userId);
+    if (!user) return undefined;
+
+    const updatedShopIds = user.accessibleShopIds.filter(id => !shopIds.includes(id));
+    
+    const [updatedUser] = await db
+      .update(users)
+      .set({ 
+        accessibleShopIds: updatedShopIds,
+        canAccessMultipleShops: updatedShopIds.length > 0
+      })
+      .where(eq(users.id, userId))
+      .returning();
+    
+    return updatedUser || undefined;
   }
 
   // Place methods

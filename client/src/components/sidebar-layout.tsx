@@ -22,9 +22,11 @@ import {
   Settings,
   Menu,
   X,
-  Calculator
+  Calculator,
+  Users
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
+import { ShopSelector } from "./shop-selector";
 
 interface MenuItem {
   key: string;
@@ -88,12 +90,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
       ]
     },
-    ...(user?.role === 'admin' ? [{
+    ...(['admin', 'super_admin'].includes(user?.role || '') ? [{
       key: "admin",
       icon: Settings,
       label: t("Administration", "நிர்வாகம்"),
       children: [
         { key: "admin/shops", icon: Database, label: t("Shop Management", "கடை மேலாண்மை") },
+        { key: "admin/users", icon: Users, label: t("User Management", "பயனர் மேலாண்மை") },
       ]
     }] : []),
   ];
@@ -171,23 +174,30 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       } fixed lg:relative lg:translate-x-0 w-64 bg-white shadow-lg border-r no-print flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>
         {/* Header */}
-        <div className="p-4 border-b flex items-center justify-between">
-          <div>
-            <div className="text-xl font-bold text-blue-600">
-              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+        <div className="p-4 border-b">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <div className="text-xl font-bold text-blue-600">
+                {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+              </div>
+              <div className="text-sm text-gray-600 mt-1">
+                {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
+              </div>
             </div>
-            <div className="text-sm text-gray-600 mt-1">
-              {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden"
+            >
+              <X className="h-5 w-5" />
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden"
-          >
-            <X className="h-5 w-5" />
-          </Button>
+          
+          {/* Shop Selector - temporarily commented out until component is ready */}
+          {/* <div className="py-2 border-t">
+            <ShopSelector className="w-full" />
+          </div> */}
         </div>
 
         {/* Navigation Menu */}

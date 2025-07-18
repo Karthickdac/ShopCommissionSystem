@@ -11,6 +11,11 @@ export const shops = pgTable("shops", {
   phone: text("phone").array(), // Array for multiple phone numbers
   email: text("email"),
   gstNumber: text("gst_number"),
+  businessType: text("business_type").default("fish_trading").notNull(),
+  subscriptionType: text("subscription_type", { enum: ["basic", "premium", "enterprise"] }).default("basic").notNull(),
+  subscriptionExpiresAt: timestamp("subscription_expires_at"),
+  maxUsers: integer("max_users").default(5).notNull(),
+  currentUserCount: integer("current_user_count").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -20,8 +25,12 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   password: text("password").notNull(),
   shopId: integer("shop_id").references(() => shops.id),
-  role: text("role", { enum: ["admin", "manager", "cashier", "salesman"] }).notNull().default("cashier"),
+  role: text("role", { enum: ["super_admin", "admin", "manager", "accountant", "cashier", "salesman"] }).notNull().default("cashier"),
+  permissions: text("permissions").array().default([]).notNull(), // JSON array of permissions
+  canAccessMultipleShops: boolean("can_access_multiple_shops").default(false).notNull(),
+  accessibleShopIds: integer("accessible_shop_ids").array().default([]).notNull(), // Array of shop IDs user can access
   isActive: boolean("is_active").default(true).notNull(),
+  lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -162,6 +171,7 @@ export const insertShopSchema = createInsertSchema(shops).omit({
 export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
+  lastLoginAt: true,
 });
 
 export const insertPlaceSchema = createInsertSchema(places).omit({
