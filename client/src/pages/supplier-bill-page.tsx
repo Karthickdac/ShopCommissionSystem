@@ -338,6 +338,18 @@ export default function SupplierBillPage() {
     mutationFn: async (billData: any[]) => {
       console.log("Sending bill data:", billData);
       
+      // Get next bill number for supplier bills
+      const billNumberResponse = await fetch(`/api/bill-number/supplier_bill?shopId=1`, {
+        method: "GET",
+      });
+      
+      if (!billNumberResponse.ok) {
+        throw new Error("Failed to generate bill number");
+      }
+      
+      const { billNumber } = await billNumberResponse.json();
+      console.log("Generated bill number:", billNumber);
+      
       if (isEditingBill && existingBill) {
         // Delete existing bill first, then create new one
         const deleteResponse = await fetch(`/api/purchases/bill/${selectedPartyId}/${billDate}`, {
@@ -355,7 +367,10 @@ export default function SupplierBillPage() {
           const response = await fetch("/api/purchases", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(purchase),
+            body: JSON.stringify({
+              ...purchase,
+              billNumber: billNumber
+            }),
           });
           
           if (!response.ok) {
@@ -1161,7 +1176,7 @@ export default function SupplierBillPage() {
           onClose={() => setShowBillPreview(false)}
           purchases={savedPurchases}
           party={parties.find(p => p.id === selectedPartyId)!}
-          billNumber={`PB-${Date.now()}`}
+          billNumber={savedPurchases[0]?.billNumber || `SB-${Date.now()}`}
           totalAmount={subtotal}
           paymentInfo={{
             totalPaymentsMade,

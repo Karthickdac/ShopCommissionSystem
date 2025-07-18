@@ -4,14 +4,14 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql, and, gte, lt } from "drizzle-orm";
 import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments
+  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters
 } from "@shared/schema";
 import {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
   Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher,
-  SupplierPayment, InsertSupplierPayment
+  SupplierPayment, InsertSupplierPayment, BillCounter, InsertBillCounter
 } from "@shared/schema";
 
 const MemoryStore = createMemoryStore(session);
@@ -102,6 +102,10 @@ export interface IStorage {
   createSupplierPayment(payment: InsertSupplierPayment): Promise<SupplierPayment>;
   getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]>;
   getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]>;
+
+  // Bill Counter methods
+  getNextBillNumber(shopId: number, billType: string, prefix?: string): Promise<string>;
+  initializeBillCounter(shopId: number, billType: string, prefix?: string): Promise<BillCounter>;
   
   sessionStore: session.SessionStore;
 }
@@ -116,6 +120,7 @@ export class MemStorage implements IStorage {
   private sales: Map<number, Sale>;
   private collections: Map<number, Collection>;
   private supplierPayments: Map<number, SupplierPayment>;
+  private billCounters: Map<string, number>; // key: shopId_billType, value: currentNumber
   private currentId: number;
   private billCounter: number;
   public sessionStore: session.SessionStore;
@@ -130,6 +135,7 @@ export class MemStorage implements IStorage {
     this.sales = new Map();
     this.collections = new Map();
     this.supplierPayments = new Map();
+    this.billCounters = new Map();
     this.currentId = 1;
     this.billCounter = 1000;
     this.sessionStore = new MemoryStore({
@@ -456,6 +462,37 @@ export class MemStorage implements IStorage {
     return Array.from(this.supplierPayments.values()).filter(
       payment => payment.paymentDate >= startDate && payment.paymentDate <= endDate
     );
+  }
+
+  // Bill Counter methods
+  async getNextBillNumber(shopId: number, billType: string, prefix: string = ""): Promise<string> {
+    const key = `${shopId}_${billType}`;
+    let currentNumber = this.billCounters.get(key) || 0;
+    currentNumber++;
+    this.billCounters.set(key, currentNumber);
+    
+    // Format bill number with prefix and zero-padding
+    const paddedNumber = currentNumber.toString().padStart(4, '0');
+    return prefix ? `${prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
+  }
+
+  async initializeBillCounter(shopId: number, billType: string, prefix: string = ""): Promise<BillCounter> {
+    // For memory storage, we don't need to persist this
+    const key = `${shopId}_${billType}`;
+    if (!this.billCounters.has(key)) {
+      this.billCounters.set(key, 0);
+    }
+    
+    return {
+      id: this.currentId++,
+      shopId,
+      billType,
+      prefix: prefix || "",
+      currentNumber: this.billCounters.get(key) || 0,
+      nextNumber: (this.billCounters.get(key) || 0) + 1,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
   }
 }
 
@@ -947,6 +984,49 @@ export class DatabaseStorage implements IStorage {
 
   async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]> {
     return await db.select().from(supplierPayments); // Add date filtering logic if needed
+  }
+
+  // Bill Counter methods
+  async getNextBillNumber(shopId: number, billType: string, prefix: string = ""): Promise<string> {
+    // Try to get existing counter or create new one
+    const [counter] = await db.select().from(billCounters)
+      .where(and(eq(billCounters.shopId, shopId), eq(billCounters.billType, billType)));
+    
+    if (counter) {
+      // Update existing counter
+      const nextNumber = counter.currentNumber + 1;
+      await db.update(billCounters)
+        .set({ 
+          currentNumber: nextNumber, 
+          nextNumber: nextNumber + 1,
+          updatedAt: new Date()
+        })
+        .where(eq(billCounters.id, counter.id));
+      
+      const paddedNumber = nextNumber.toString().padStart(4, '0');
+      return counter.prefix ? `${counter.prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
+    } else {
+      // Create new counter
+      const newCounter = await this.initializeBillCounter(shopId, billType, prefix);
+      const paddedNumber = "0001";
+      return newCounter.prefix ? `${newCounter.prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
+    }
+  }
+
+  async initializeBillCounter(shopId: number, billType: string, prefix: string = ""): Promise<BillCounter> {
+    const defaultPrefix = prefix || (billType === 'supplier_bill' ? 'SB-' : `${billType.toUpperCase()}-`);
+    
+    const [counter] = await db
+      .insert(billCounters)
+      .values({
+        shopId,
+        billType,
+        prefix: defaultPrefix,
+        currentNumber: 1,
+        nextNumber: 2,
+      })
+      .returning();
+    return counter;
   }
 }
 

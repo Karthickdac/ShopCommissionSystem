@@ -1026,6 +1026,21 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Get next bill number
+  app.get("/api/bill-number/:billType", requireAuth, async (req, res) => {
+    try {
+      const { billType } = req.params;
+      const shopId = parseInt(req.query.shopId as string) || 1;
+      const prefix = req.query.prefix as string;
+
+      const billNumber = await storage.getNextBillNumber(shopId, billType, prefix);
+      res.json({ billNumber });
+    } catch (error) {
+      console.error("Error generating bill number:", error);
+      res.status(500).json({ message: "Failed to generate bill number" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

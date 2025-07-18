@@ -139,6 +139,18 @@ export const supplierPayments = pgTable("supplier_payments", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Bill counters for auto-incrementing bill numbers
+export const billCounters = pgTable("bill_counters", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  billType: text("bill_type").notNull(), // 'supplier_bill', 'sale_bill', etc.
+  prefix: text("prefix").notNull().default(""), // e.g., 'SB-', 'SALE-'
+  currentNumber: integer("current_number").notNull().default(0),
+  nextNumber: integer("next_number").notNull().default(1),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertShopSchema = createInsertSchema(shops).omit({
   id: true,
@@ -208,6 +220,12 @@ export const insertSupplierPaymentSchema = createInsertSchema(supplierPayments).
   createdAt: true,
 });
 
+export const insertBillCounterSchema = createInsertSchema(billCounters).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 // Types
 export type Shop = typeof shops.$inferSelect;
 export type InsertShop = z.infer<typeof insertShopSchema>;
@@ -241,3 +259,6 @@ export type InsertCollection = z.infer<typeof insertCollectionSchema>;
 
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
 export type InsertSupplierPayment = z.infer<typeof insertSupplierPaymentSchema>;
+
+export type BillCounter = typeof billCounters.$inferSelect;
+export type InsertBillCounter = z.infer<typeof insertBillCounterSchema>;
