@@ -103,48 +103,72 @@ export function PurchaseBillTemplate({
         </DialogHeader>
 
         {/* Bill Content */}
-        <div className="bg-white p-8 print:p-4 print:bg-white text-black">
-          {/* Header */}
-          <div className="text-center mb-6">
-            <div className="text-lg font-bold mb-1">Sri Raja Karuppannasamy Thunai</div>
-            <div className="text-2xl font-bold mb-2">{currentShop?.name || "K.M.M. TRADERS"}</div>
-            <div className="text-lg mb-1">Fish Commission Agent</div>
-            <div className="text-sm mb-1">{currentShop?.address || "No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001."}</div>
-            {currentShop?.email && (
-              <div className="text-sm mb-1">E Mail : {currentShop.email}</div>
-            )}
-            <div className="text-sm">
-              {currentShop?.proprietorName && (
-                <span>Prop. {currentShop.proprietorName}</span>
+        <div className="bg-white p-8 print:p-4 print:bg-white text-black font-mono">
+          {/* Header with Border */}
+          <div className="border-2 border-black p-4 mb-6">
+            <div className="text-center">
+              <div className="text-lg font-bold mb-2 text-blue-800">श्री राजा करुप्पन्नासामी तुणै</div>
+              <div className="text-3xl font-bold mb-3 tracking-wide text-green-700">{currentShop?.name || "K.M.M. FISH TRADERS"}</div>
+              <div className="text-xl mb-2 font-semibold text-orange-600">{t("Fish Commission Agent", "மீன் கமிஷன் ஏஜென்ட்")}</div>
+              <div className="text-sm mb-2 font-medium">{currentShop?.address || "No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001."}</div>
+              {currentShop?.email && (
+                <div className="text-sm mb-2 text-blue-600">📧 E-Mail: {currentShop.email}</div>
               )}
-              {currentShop?.phone && currentShop.phone.length > 0 && (
-                <span className="float-right">
-                  Ph - {currentShop.phone.join(", ")}
-                </span>
-              )}
+              <div className="text-sm border-t pt-2">
+                <div className="flex justify-between items-center">
+                  {currentShop?.proprietorName && (
+                    <span className="font-semibold">👤 Prop: {currentShop.proprietorName}</span>
+                  )}
+                  {currentShop?.phone && currentShop.phone.length > 0 && (
+                    <span className="font-semibold text-green-600">
+                      📱 Ph: {currentShop.phone.join(" / ")}
+                    </span>
+                  )}
+                </div>
+                {currentShop?.gstNumber && (
+                  <div className="text-center mt-1 font-semibold text-purple-600">
+                    🏛️ GST No: {currentShop.gstNumber}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Customer Details */}
-          <div className="flex justify-between mb-4">
-            <div>
-              <div className="flex">
-                <span className="font-bold mr-2">To</span>
+          {/* Customer Details with Enhanced Design */}
+          <div className="border border-gray-400 p-4 mb-4 bg-gray-50">
+            <div className="flex justify-between">
+              <div className="space-y-2">
+                <div className="text-lg font-bold text-blue-700">🏪 {t("SUPPLIER DETAILS", "சப்ளையர் விவரங்கள்")}</div>
+                <div className="flex items-center">
+                  <span className="font-bold mr-3 text-gray-700 w-16">{t("To:", "வரை:")}</span>
+                  <span className="text-lg font-semibold">{party.name}</span>
+                </div>
+                {party.address && (
+                  <div className="flex items-start">
+                    <span className="font-bold mr-3 text-gray-700 w-16">{t("Address:", "முகவரி:")}</span>
+                    <span className="text-sm">{party.address}</span>
+                  </div>
+                )}
+                {party.mobile && (
+                  <div className="flex items-center">
+                    <span className="font-bold mr-3 text-gray-700 w-16">{t("Mobile:", "மொபைல்:")}</span>
+                    <span className="text-sm">📱 {party.mobile}</span>
+                  </div>
+                )}
               </div>
-              <div className="flex">
-                <span className="font-bold mr-2">Name</span>
-                <span className="mr-8">{party.name}</span>
-              </div>
-              <div className="ml-16">{party.address}</div>
-            </div>
-            <div className="text-right">
-              <div>
-                <span className="font-bold mr-4">No</span>
-                <span>{billNumber}</span>
-              </div>
-              <div>
-                <span className="font-bold mr-4">Date</span>
-                <span>{formatDate(new Date())}</span>
+              <div className="text-right space-y-2">
+                <div className="bg-blue-100 p-3 rounded border">
+                  <div className="text-lg font-bold text-blue-800">
+                    📄 {t("Bill No:", "பில் எண்:")}<br/>
+                    <span className="text-2xl">{billNumber}</span>
+                  </div>
+                </div>
+                <div className="bg-green-100 p-3 rounded border">
+                  <div className="font-bold text-green-800">
+                    📅 {t("Date:", "தேதி:")}<br/>
+                    <span className="text-lg">{formatDate(new Date())}</span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -160,111 +184,159 @@ export function PurchaseBillTemplate({
             </div>
           </div>
 
-          {/* Items Table Header */}
-          <div className="mb-2">
-            <div className="grid grid-cols-8 gap-2 font-bold text-center border-b pb-1">
-              <div>Lot</div>
-              <div>Rate</div>
-              <div className="col-span-2">Particulars</div>
-              <div>Box</div>
-              <div>Kilo</div>
-              <div>Total Wgt</div>
-              <div>Amount</div>
+          {/* Enhanced Items Table */}
+          <div className="mb-4">
+            <div className="text-lg font-bold mb-2 text-center bg-blue-600 text-white p-2">
+              🐟 {t("FISH PURCHASE DETAILS", "மீன் கொள்முதல் விவரங்கள்")}
             </div>
+            <table className="w-full border-collapse border-2 border-black">
+              <thead>
+                <tr className="bg-gray-200">
+                  <th className="border border-black p-2 font-bold">{t("S.No", "வ.எண்")}</th>
+                  <th className="border border-black p-2 font-bold">{t("Fish Type", "மீன் வகை")}</th>
+                  <th className="border border-black p-2 font-bold">{t("Rate/Kg", "விலை/கிலோ")}</th>
+                  <th className="border border-black p-2 font-bold">{t("Quantity", "அளவு")}</th>
+                  <th className="border border-black p-2 font-bold">{t("Amount", "தொகை")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {purchases.map((purchase, index) => (
+                  <tr key={index} className="hover:bg-blue-50">
+                    <td className="border border-black p-2 text-center font-semibold">{index + 1}</td>
+                    <td className="border border-black p-2">
+                      <div className="font-semibold text-blue-700">{purchase.product?.tamilName || 'மீன்'}</div>
+                      <div className="text-xs text-gray-600">{purchase.product?.englishName || 'Fish'}</div>
+                    </td>
+                    <td className="border border-black p-2 text-center">₹{parseFloat(purchase.price).toFixed(2)}</td>
+                    <td className="border border-black p-2 text-center">{parseFloat(purchase.quantity).toFixed(2)} kg</td>
+                    <td className="border border-black p-2 text-right font-bold">₹{parseFloat(purchase.total).toFixed(2)}</td>
+                  </tr>
+                ))}
+                <tr className="bg-blue-100 font-bold">
+                  <td colSpan={4} className="border border-black p-2 text-right text-lg">{t("Total Amount:", "மொத்த தொகை:")}</td>
+                  <td className="border border-black p-2 text-right text-lg">₹{totalAmount.toFixed(2)}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
-          {/* Items */}
-          <div className="mb-6">
-            {purchases.map((purchase, index) => (
-              <div key={index} className="grid grid-cols-8 gap-2 text-sm py-1">
-                <div className="text-center">New</div>
-                <div className="text-center">{parseFloat(purchase.price).toFixed(0)}</div>
-                <div className="col-span-2 uppercase">{purchase.product?.englishName || 'Product Name'}</div>
-                <div className="text-center">0</div>
-                <div className="text-center">0.00</div>
-                <div className="text-center">{parseFloat(purchase.quantity).toFixed(2)}</div>
-                <div className="text-right">{parseFloat(purchase.total).toFixed(2)}</div>
+          {/* Enhanced Charges Section */}
+          <div className="grid grid-cols-2 gap-6 mb-6">
+            <div className="border-2 border-orange-400 p-4 bg-orange-50">
+              <div className="text-lg font-bold mb-3 text-orange-700 text-center">💰 {t("BUSINESS CHARGES", "வணிக கட்டணங்கள்")}</div>
+              <div className="space-y-2">
+                <div className="flex justify-between border-b pb-1">
+                  <span className="font-medium">{t("Commission", "கமிஷன்")} ({commissionPercent}%)</span>
+                  <span className="font-bold text-red-600">₹{commission.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                  <span className="font-medium">{t("Market Fee", "சந்தை கட்டணம்")}</span>
+                  <span className="font-bold">₹{marketFee.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                  <span className="font-medium">{t("Transport", "போக்குவரத்து")}</span>
+                  <span className="font-bold">₹{transport.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                  <span className="font-medium">{t("ICE Charges", "பனிக்கு கட்டணம்")}</span>
+                  <span className="font-bold">₹{iceCharges.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between border-b pb-1">
+                  <span className="font-medium">{t("Box Charges", "பெட்டி கட்டணம்")}</span>
+                  <span className="font-bold">₹{boxCharges.toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between bg-orange-200 p-2 font-bold text-lg">
+                  <span>{t("Total Charges:", "மொத்த கட்டணம்:")}</span>
+                  <span className="text-red-700">₹{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
+                </div>
               </div>
-            ))}
+            </div>
+
+            <div className="border-2 border-green-400 p-4 bg-green-50">
+              <div className="text-lg font-bold mb-3 text-green-700 text-center">📊 {t("PAYMENT SUMMARY", "பணம் சுருக்கம்")}</div>
+              <div className="space-y-3">
+                <div className="bg-white p-3 rounded border">
+                  <div className="flex justify-between text-lg">
+                    <span className="font-bold">{t("Gross Amount:", "மொத்த தொகை:")}</span>
+                    <span className="font-bold text-blue-600">₹{totalAmount.toFixed(2)}</span>
+                  </div>
+                </div>
+                <div className="bg-white p-3 rounded border">
+                  <div className="flex justify-between">
+                    <span className="font-bold text-red-600">{t("Less: Charges", "கழித்தல்: கட்டணம்")}</span>
+                    <span className="font-bold text-red-600">-₹{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
+                  </div>
+                </div>
+                <div className="bg-green-200 p-3 rounded border-2 border-green-600">
+                  <div className="flex justify-between text-xl font-bold">
+                    <span className="text-green-800">{t("Net Payable:", "நிகர செலுத்த வேண்டிய:")}</span>
+                    <span className="text-green-800">₹{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
+                  </div>
+                </div>
+                {paymentInfo && (
+                  <>
+                    <div className="bg-white p-3 rounded border">
+                      <div className="flex justify-between">
+                        <span className="font-bold text-blue-600">{t("Paid Amount:", "செலுத்திய தொகை:")}</span>
+                        <span className="font-bold text-blue-600">₹{paymentInfo.totalPaymentsMade.toFixed(2)}</span>
+                      </div>
+                    </div>
+                    <div className={`p-3 rounded border-2 ${paymentInfo.outstandingBalance > 0 ? 'bg-red-100 border-red-500' : 'bg-green-100 border-green-500'}`}>
+                      <div className="flex justify-between text-xl font-bold">
+                        <span className={paymentInfo.outstandingBalance > 0 ? 'text-red-700' : 'text-green-700'}>
+                          {paymentInfo.outstandingBalance > 0 ? t("Outstanding:", "நிலுவை:") : t("Excess Paid:", "அதிக செலுத்தப்பட்டது:")}
+                        </span>
+                        <span className={paymentInfo.outstandingBalance > 0 ? 'text-red-700' : 'text-green-700'}>
+                          ₹{Math.abs(paymentInfo.outstandingBalance).toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </div>
 
-          {/* Footer */}
-          <div className="mt-8 flex justify-between">
-            <div>
-              <div className="font-bold">Remarks</div>
-              <div>-</div>
+          {/* Payment History */}
+          {paymentInfo?.paymentBreakdown && paymentInfo.paymentBreakdown.length > 0 && (
+            <div className="border-2 border-blue-400 p-4 mb-6 bg-blue-50">
+              <div className="text-lg font-bold mb-3 text-blue-700 text-center">💳 {t("PAYMENT HISTORY", "பணம் செலுத்திய வரலாறு")}</div>
+              <div className="space-y-2">
+                {paymentInfo.paymentBreakdown.map((payment, index) => (
+                  <div key={index} className="flex justify-between items-center bg-white p-3 rounded border">
+                    <div className="flex items-center space-x-3">
+                      <span className={`px-3 py-1 rounded-full text-sm font-bold ${payment.type === 'cash' ? 'bg-green-200 text-green-800' : 'bg-blue-200 text-blue-800'}`}>
+                        {payment.type === 'cash' ? '💵 Cash' : '🏦 Bank'}
+                      </span>
+                      <span className="font-medium">{new Date(payment.date).toLocaleDateString('en-GB')}</span>
+                    </div>
+                    <span className="font-bold text-lg text-green-600">₹{payment.amount.toFixed(2)}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-            <div className="text-right">
-              <div className="font-bold">For K.M.M. Traders</div>
-            </div>
-          </div>
+          )}
 
-          {/* Summary Section */}
-          <div className="mt-8 border-t pt-4">
-            <div className="grid grid-cols-2 gap-8">
-              <div>
-                <div className="font-bold mb-2">Expenses List</div>
-                <div className="grid grid-cols-2 gap-2 text-sm">
-                  <div>Commission</div>
-                  <div>{commission.toFixed(2)}</div>
-                  <div>Market Fee</div>
-                  <div>{marketFee.toFixed(2)}</div>
-                  <div>Transport</div>
-                  <div>{transport.toFixed(2)}</div>
-                  <div>ICE Charges</div>
-                  <div>{iceCharges.toFixed(2)}</div>
-                  <div>Box Charges</div>
-                  <div>{boxCharges.toFixed(2)}</div>
-                  <div className="font-bold">Total Charges</div>
-                  <div className="font-bold">{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</div>
+          {/* Enhanced Footer */}
+          <div className="border-t-2 border-black pt-4 mt-6">
+            <div className="flex justify-between items-end">
+              <div className="space-y-2">
+                <div className="font-bold text-lg">{t("Remarks:", "குறிப்புகள்:")}</div>
+                <div className="text-sm">{t("Thank you for your business!", "உங்கள் வணிகத்திற்கு நன்றி!")}</div>
+                <div className="text-xs text-gray-600 mt-4">
+                  {t("Generated on:", "உருவாக்கப்பட்ட தேதி:")} {new Date().toLocaleString()}
                 </div>
               </div>
               <div className="text-right">
-                <div className="mb-2">
-                  <span className="font-bold mr-4">Total</span>
-                  <span className="font-bold">{totalAmount.toFixed(2)}</span>
-                </div>
-                <div className="mb-2">Less Expenses</div>
-                <div className="mb-2">
-                  <span className="font-bold mr-4">Expenses</span>
-                  <span className="font-bold">{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
-                </div>
-                <div className="mb-2">
-                  <span className="font-bold mr-4">Bill Balance Amount</span>
-                  <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
-                </div>
-                {/* Payment breakdown by type */}
-                {paymentInfo?.paymentBreakdown && paymentInfo.paymentBreakdown.length > 0 ? (
-                  paymentInfo.paymentBreakdown.map((payment, index) => (
-                    <div key={index} className="mb-2">
-                      <span className="mr-4">{formatDate(new Date(payment.date))} {payment.type === 'cash' ? 'Cash' : 'Bank'} Paid</span>
-                      <span>{payment.amount.toFixed(2)}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="mb-2">
-                    <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
-                    <span>{paymentInfo?.totalPaymentsMade?.toFixed(2) || "0.00"}</span>
-                  </div>
-                )}
-                <div>
-                  <span className="font-bold mr-4">Balance Amount</span>
-                  <span className="font-bold">{paymentInfo?.outstandingBalance?.toFixed(2) || (totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
+                <div className="font-bold text-lg mb-2">{t("For", "சார்பில்")} {currentShop?.name || "K.M.M. FISH TRADERS"}</div>
+                <div className="border-t border-black pt-8 mt-8 text-center">
+                  <div className="font-bold">{t("Authorized Signature", "அங்கீகரிக்கப்பட்ட கையெழுத்து")}</div>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Bottom Footer */}
-          <div className="mt-8 flex justify-between">
-            <div>
-              <div className="font-bold">Remarks</div>
-              <div>-</div>
-            </div>
-            <div className="text-right">
-              <div className="font-bold">For K.M.M. Traders</div>
-            </div>
-          </div>
+
         </div>
       </DialogContent>
     </Dialog>

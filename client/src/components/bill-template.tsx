@@ -5,7 +5,7 @@ import { Printer, X, MessageCircle } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Customer, Product, Collection, Sale, Place } from "@shared/schema";
+import type { Customer, Product, Collection, Sale, Place, Shop } from "@shared/schema";
 
 interface BillItem {
   productId: number;
@@ -39,6 +39,12 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
   });
+
+  const { data: shops = [] } = useQuery<Shop[]>({
+    queryKey: ["/api/shops"],
+  });
+
+  const currentShop = shops[0]; // Get the first shop
 
   const getCurrentDayCollection = () => {
     if (!customer || !collections || collections.length === 0) return 0;
@@ -159,21 +165,37 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
               
               .header {
                 text-align: center;
-                border-bottom: 1px solid #000;
-                padding: 10px;
-                background: white;
+                border-bottom: 2px solid #000;
+                padding: 15px;
+                background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
               }
               
               .company-name {
-                font-size: 24px;
+                font-size: 26px;
                 font-weight: bold;
-                margin-bottom: 2px;
-                letter-spacing: 2px;
+                margin-bottom: 5px;
+                letter-spacing: 3px;
+                color: #2c5aa0;
+                text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+              }
+              
+              .tagline {
+                font-size: 16px;
+                margin-bottom: 8px;
+                color: #e67e22;
+                font-weight: 600;
               }
               
               .company-address {
-                font-size: 14px;
-                margin-bottom: 0;
+                font-size: 12px;
+                margin-bottom: 5px;
+                color: #333;
+              }
+              
+              .contact-info {
+                font-size: 11px;
+                color: #666;
+                margin-top: 5px;
               }
               
               .bill-info {
@@ -322,49 +344,100 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
         </div>
 
         <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm' }}>
-          {/* Bill Header */}
-          <div className="header text-center border-b border-black p-2">
-            <div className="company-name text-xl font-bold tracking-wide">KMM</div>
-            <div className="company-address text-xs">மீன் மார்க்கெட், திண்டுக்கல்</div>
-          </div>
-
-          {/* Bill Info */}
-          <div className="bill-info flex justify-between p-1 border-b border-black text-xs">
-            <div>எண் {generateBillNo()}</div>
-            <div>தேதி {formatDate(new Date())}</div>
-          </div>
-
-          {/* Customer Info */}
-          <div className="customer-info p-1 border-b border-black text-xs">
-            <div style={{ fontSize: '10px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              பெயர் <strong>{customer?.name || "நாளைக் மீன்"} - {customer ? places.find(p => p.id === customer.placeId)?.tamilName || "" : ""}</strong>
+          {/* Enhanced Bill Header */}
+          <div className="header text-center border-b-2 border-black p-3 bg-gradient-to-b from-blue-50 to-white">
+            <div className="text-xs text-blue-600 font-semibold mb-1">श्री राजा करुप्पन्नासामी तुणै</div>
+            <div className="company-name text-2xl font-bold tracking-wide text-green-700 mb-1">
+              {currentShop?.name || "K.M.M. FISH TRADERS"}
             </div>
-            <div className="text-center">-</div>
+            <div className="tagline text-sm font-semibold text-orange-600 mb-2">
+              {t("Fresh Fish Commission Agent", "புதிய மீன் கமிஷன் ஏஜென்ட்")}
+            </div>
+            <div className="company-address text-xs text-gray-700 mb-1">
+              {currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}
+            </div>
+            {currentShop?.phone && currentShop.phone.length > 0 && (
+              <div className="contact-info text-xs text-blue-600">
+                📱 {currentShop.phone.join(" / ")}
+              </div>
+            )}
+            {currentShop?.email && (
+              <div className="contact-info text-xs text-purple-600">
+                📧 {currentShop.email}
+              </div>
+            )}
+            {currentShop?.gstNumber && (
+              <div className="contact-info text-xs text-gray-600 mt-1">
+                GST: {currentShop.gstNumber}
+              </div>
+            )}
           </div>
 
-          {/* Items Table */}
-          <table className="items-table w-full border-collapse text-xs">
-            <thead>
-              <tr>
-                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">விலை</th>
-                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">பொருள் விபரம்</th>
-                <th className="p-1 text-center border-b border-r border-black font-bold bg-gray-50">அளவு</th>
-                <th className="p-1 text-center border-b border-black font-bold bg-gray-50">தொகை</th>
-              </tr>
-            </thead>
-            <tbody>
-              {billItems.map((item, index) => (
-                <tr key={index}>
-                  <td className="p-1 text-right border-r border-black font-bold text-xs">₹{item.price.toFixed(2)}</td>
-                  <td className="p-1 text-left border-r border-black text-xs">
-                    <div>{item.product.tamilName}</div>
-                  </td>
-                  <td className="p-1 text-center border-r border-black text-xs">{item.quantity.toFixed(2)}</td>
-                  <td className="p-1 text-right border-black font-bold text-xs">₹{item.total.toFixed(2)}</td>
+          {/* Enhanced Bill Info */}
+          <div className="bill-info flex justify-between p-2 border-b border-black text-sm bg-gray-50">
+            <div className="flex items-center">
+              <span className="font-bold text-blue-700">📄 {t("Bill No:", "பில் எண்:")} </span>
+              <span className="font-bold text-lg">{billNo || `B-${generateBillNo()}`}</span>
+            </div>
+            <div className="flex items-center">
+              <span className="font-bold text-green-700">📅 {t("Date:", "தேதி:")} </span>
+              <span className="font-bold">{formatDate(new Date())}</span>
+            </div>
+          </div>
+
+          {/* Enhanced Customer Info */}
+          <div className="customer-info p-2 border-b border-black text-sm bg-blue-50">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <span className="font-bold text-blue-700">👤 {t("Customer:", "வாடிக்கையாளர்:")}</span>
+                <span className="font-bold text-lg">{customer?.name || t("Walk-in Customer", "நாளைக் வாடிக்கையாளர்")}</span>
+              </div>
+              {customer && places.find(p => p.id === customer.placeId) && (
+                <div className="text-xs text-gray-600">
+                  📍 {places.find(p => p.id === customer.placeId)?.tamilName}
+                </div>
+              )}
+            </div>
+            {customer?.mobile && (
+              <div className="text-xs text-gray-600 mt-1">
+                📱 {customer.mobile}
+              </div>
+            )}
+          </div>
+
+          {/* Enhanced Items Table */}
+          <div className="mb-2">
+            <div className="text-center bg-blue-600 text-white p-2 font-bold">
+              🐟 {t("FISH ITEMS", "மீன் பொருட்கள்")}
+            </div>
+            <table className="items-table w-full border-collapse text-xs">
+              <thead>
+                <tr className="bg-gray-100">
+                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Rate", "விலை")}</th>
+                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Fish Type", "மீன் வகை")}</th>
+                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Qty", "அளவு")}</th>
+                  <th className="p-1 text-center border-b border-black font-bold">{t("Amount", "தொகை")}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {billItems.map((item, index) => (
+                  <tr key={index} className="hover:bg-blue-50">
+                    <td className="p-1 text-right border-r border-black font-bold text-xs">₹{item.price.toFixed(2)}</td>
+                    <td className="p-1 text-left border-r border-black text-xs">
+                      <div className="font-semibold text-blue-700">{item.product.tamilName}</div>
+                      <div className="text-xs text-gray-600">{item.product.englishName}</div>
+                    </td>
+                    <td className="p-1 text-center border-r border-black text-xs font-semibold">{item.quantity.toFixed(2)} kg</td>
+                    <td className="p-1 text-right border-black font-bold text-xs text-green-700">₹{item.total.toFixed(2)}</td>
+                  </tr>
+                ))}
+                <tr className="bg-blue-100 font-bold">
+                  <td colSpan={3} className="p-2 text-right border-r border-black text-sm">{t("Bill Total:", "பில் மொத்தம்:")}</td>
+                  <td className="p-2 text-right border-black text-sm text-blue-700">₹{total.toFixed(2)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           {/* Totals */}
           <div className="totals border-t border-dashed border-black p-2 text-xs">

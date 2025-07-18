@@ -23,7 +23,7 @@ import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { Sale, Purchase, Collection, Customer, Product, Party } from "@shared/schema";
+import type { Sale, Purchase, Collection, Customer, Product, Party, Shop } from "@shared/schema";
 
 export function ReportsSection() {
   const { t } = useLanguage();
@@ -64,6 +64,12 @@ export function ReportsSection() {
     queryKey: ["/api/parties"],
   });
 
+  const { data: shops = [] } = useQuery<Shop[]>({
+    queryKey: ["/api/shops"],
+  });
+
+  const currentShop = shops[0]; // Get the first shop
+
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     try {
       if (!data || data.length === 0) {
@@ -77,52 +83,88 @@ export function ReportsSection() {
 
       const doc = new jsPDF();
       
-      // Add title with better formatting
-      doc.setFontSize(18);
-      doc.setFont("helvetica", "bold");
-      doc.text(title, 20, 20);
-      
-      // Add date range
-      doc.setFontSize(12);
+      // Enhanced Company Header
+      doc.setFontSize(8);
       doc.setFont("helvetica", "normal");
-      doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 35);
+      doc.text("श्री राजा करुप्पन्नासामी तुणै", 105, 15, { align: 'center' });
       
-      // Add generation time
+      doc.setFontSize(16);
+      doc.setFont("helvetica", "bold");
+      doc.text(currentShop?.name || "K.M.M. FISH TRADERS", 105, 25, { align: 'center' });
+      
       doc.setFontSize(10);
-      doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}`, 20, 45);
+      doc.setFont("helvetica", "normal");
+      doc.text("Fresh Fish Commission Agent", 105, 35, { align: 'center' });
       
-      // Create table with better Tamil support
+      doc.setFontSize(8);
+      doc.text(currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001", 105, 45, { align: 'center' });
+      
+      if (currentShop?.phone && currentShop.phone.length > 0) {
+        doc.text(`📱 Ph: ${currentShop.phone.join(" / ")}`, 105, 52, { align: 'center' });
+      }
+      
+      if (currentShop?.email) {
+        doc.text(`📧 ${currentShop.email}`, 105, 59, { align: 'center' });
+      }
+      
+      // Add a horizontal line
+      doc.setLineWidth(0.5);
+      doc.line(20, 65, 190, 65);
+      
+      // Add report title with better formatting
+      doc.setFontSize(14);
+      doc.setFont("helvetica", "bold");
+      doc.text(title, 105, 75, { align: 'center' });
+      
+      // Add date range with enhanced styling
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "normal");
+      doc.text(`📅 Report Period: ${new Date(dateRange.startDate).toLocaleDateString('en-GB')} to ${new Date(dateRange.endDate).toLocaleDateString('en-GB')}`, 20, 85);
+      
+      // Add generation info
+      doc.setFontSize(8);
+      doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()}`, 20, 92);
+      doc.text(`Total Records: ${data.length}`, 150, 92);
+      
+      // Create enhanced table with professional styling
       autoTable(doc, {
-        startY: 55,
+        startY: 100,
         head: [headers],
         body: data.map(row => headers.map(header => {
           const value = row[header] || '';
-          // Ensure Tamil characters are properly encoded
+          // Ensure proper formatting
+          if (header.toLowerCase().includes('amount') || header.toLowerCase().includes('price') || header.toLowerCase().includes('total')) {
+            return typeof value === 'number' ? `₹${value.toFixed(2)}` : value;
+          }
           return typeof value === 'string' ? value : String(value);
         })),
         styles: {
-        fontSize: 9,
-        cellPadding: 3,
-        font: "helvetica",
-        lineColor: [200, 200, 200],
-        lineWidth: 0.1,
-      },
-      headStyles: {
-        fillColor: [41, 128, 185],
-        textColor: 255,
-        fontSize: 10,
-        fontStyle: 'bold',
-        halign: 'center',
-      },
-      bodyStyles: {
-        fontSize: 8,
-        textColor: [50, 50, 50],
-      },
-      alternateRowStyles: {
-        fillColor: [245, 245, 245],
-      },
-      columnStyles: {
-        0: { cellWidth: 'auto', halign: 'left' },
+          fontSize: 8,
+          cellPadding: 4,
+          font: "helvetica",
+          lineColor: [100, 100, 100],
+          lineWidth: 0.2,
+          fillColor: [255, 255, 255],
+        },
+        headStyles: {
+          fillColor: [52, 152, 219],
+          textColor: [255, 255, 255],
+          fontSize: 9,
+          fontStyle: 'bold',
+          halign: 'center',
+          valign: 'middle',
+          cellPadding: 5,
+        },
+        bodyStyles: {
+          fontSize: 7,
+          textColor: [30, 30, 30],
+          halign: 'left',
+        },
+        alternateRowStyles: {
+          fillColor: [248, 249, 250],
+        },
+        columnStyles: {
+          0: { cellWidth: 'auto', halign: 'center' },
         1: { cellWidth: 'auto', halign: 'center' },
         2: { cellWidth: 'auto', halign: 'left' },
         3: { cellWidth: 'auto', halign: 'left' },
