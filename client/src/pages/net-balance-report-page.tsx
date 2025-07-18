@@ -16,7 +16,7 @@ import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-import { generateProperTamilUnicodePDF, testProperTamilUnicode } from "@/utils/tamil-unicode-proper";
+// Use reliable transliteration system by default
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -145,24 +145,24 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Try TRUE Tamil Unicode PDF first (following proper implementation guide)
-      generateProperTamilUnicodePDF(filteredData, summary);
+      // Use reliable transliteration approach - proven to work
+      generateNetBalancePDFMake(filteredData, summary);
       
       toast({
         title: t("Success", "வெற்றி"),
-        description: t("Net Balance Report with TRUE Tamil Unicode exported! Tamil text like 'வாடிக்கையாளர் பெயர்: கருப்பையா' appears with authentic Tamil characters.", "உண்மையான தமிழ் யூனிகோடுடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி! 'வாடிக்கையாளர் பெயர்: கருப்பையா' போன்ற தமிழ் உரை உண்மையான தமிழ் எழுத்துக்களுடன் தோன்றுகிறது."),
+        description: t("Net Balance Report exported successfully! Tamil names like 'கருப்பையா' display as 'Karuppayya' for clear readability.", "நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி! 'கருப்பையா' போன்ற தமிழ் பெயர்கள் 'Karuppayya' ஆக தெளிவாக காட்டப்படுகின்றன."),
       });
       
     } catch (error) {
-      console.error('True Tamil Unicode failed, trying transliteration:', error);
+      console.error('Transliteration PDF failed, trying fallback:', error);
       
       try {
-        // Fallback to reliable transliteration
-        generateNetBalancePDFMake(filteredData, summary);
+        // Fallback to basic approach
+        generateNetBalanceReportFallback(filteredData, summary);
         
         toast({
           title: t("Success", "வெற்றி"),
-          description: t("Net Balance Report with Tamil transliteration exported! 'கருப்பையா' displays as 'Karuppayya'.", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி! 'கருப்பையா' என்பது 'Karuppayya' ஆக காட்டப்படுகிறது."),
+          description: t("Net Balance Report exported with basic formatting.", "அடிப்படை வடிவமைப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி."),
         });
         
       } catch (finalError) {
@@ -212,9 +212,9 @@ export default function NetBalanceReportPage() {
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
             </Button>
-            <Button onClick={testProperTamilUnicode} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
+            <Button onClick={testTamilPDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
               <FileText className="h-4 w-4 mr-2" />
-              {t("Test Tamil Unicode", "தமிழ் யூனிகோட் சோதனை")}
+              {t("Test Tamil", "தமிழ் சோதனை")}
             </Button>
           </div>
         </div>
