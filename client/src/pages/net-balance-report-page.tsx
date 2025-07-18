@@ -15,6 +15,7 @@ import autoTable from "jspdf-autotable";
 import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText } from "@/utils/tamil-font";
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
+import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -143,33 +144,46 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Try server-side PDF generation with TRUE Tamil Unicode support first
-      await generateNetBalanceTamilPDF(filteredData, summary);
+      // Try pdfmake approach with Tamil transliteration - most reliable
+      generateNetBalancePDFMake(filteredData, summary);
       
       toast({
         title: t("Success", "வெற்றி"),
-        description: t("Net Balance Report with Tamil Unicode exported successfully! Tamil text like 'கருப்பையா' displays properly as 'கருப்பையா'.", "தமிழ் யூனிகோட் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது! 'கருப்பையா' போன்ற தமிழ் உரை 'கருப்பையா' என சரியாக காட்டப்படுகிறது."),
+        description: t("Net Balance Report with Tamil transliteration exported successfully! 'கருப்பையா' displays as 'Karuppayya' for clear readability.", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது! 'கருப்பையா' என்பது 'Karuppayya' ஆக தெளிவாக காட்டப்படுகிறது."),
       });
       
     } catch (error) {
-      console.error('Server-side PDF failed, trying fallback approach:', error);
+      console.error('pdfmake failed, trying server-side approach:', error);
       
       try {
-        // Fallback to client-side generation with improved transliteration
-        generateNetBalanceReportFallback(filteredData, summary);
+        // Try server-side PDF generation as backup
+        await generateNetBalanceTamilPDF(filteredData, summary);
         
         toast({
           title: t("Success", "வெற்றி"),
-          description: t("Net Balance Report exported with improved Tamil transliteration (Karuppayya for கருப்பையா).", "மேம்பட்ட தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி செய்யப்பட்டது (கருப்பையா என்பது Karuppayya ஆக)."),
+          description: t("Net Balance Report with Unicode Tamil exported successfully!", "யூனிகோட் தமிழ் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது!"),
         });
         
-      } catch (fallbackError) {
-        console.error('Fallback PDF generation also failed:', fallbackError);
-        toast({
-          title: t("Error", "பிழை"),
-          description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
-          variant: "destructive",
-        });
+      } catch (serverError) {
+        console.error('Server-side also failed, using basic fallback:', serverError);
+        
+        try {
+          // Final fallback
+          generateNetBalanceReportFallback(filteredData, summary);
+          
+          toast({
+            title: t("Success", "வெற்றி"),
+            description: t("Net Balance Report exported with basic transliteration.", "அடிப்படை ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி செய்யப்பட்டது."),
+          });
+          
+        } catch (finalError) {
+          console.error('All PDF methods failed:', finalError);
+          toast({
+            title: t("Error", "பிழை"),
+            description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+            variant: "destructive",
+          });
+        }
       }
     }
   };
@@ -205,10 +219,16 @@ export default function NetBalanceReportPage() {
               </h1>
             </div>
           </div>
-          <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
-            <Download className="h-4 w-4 mr-2" />
-            {t("Export PDF", "PDF ஏற்றுமதி")}
-          </Button>
+          <div className="flex space-x-2">
+            <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
+              <Download className="h-4 w-4 mr-2" />
+              {t("Export PDF", "PDF ஏற்றுமதி")}
+            </Button>
+            <Button onClick={testTamilPDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
+              <FileText className="h-4 w-4 mr-2" />
+              {t("Test Tamil", "தமிழ் சோதனை")}
+            </Button>
+          </div>
         </div>
 
         {/* Summary Cards */}
