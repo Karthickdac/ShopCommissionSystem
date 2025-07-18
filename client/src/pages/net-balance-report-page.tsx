@@ -16,7 +16,17 @@ import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-import { generateSimpleTamilUnicodePDF, testSimpleTamilUnicode } from "@/utils/tamil-unicode-simple";
+// Import Tamil Unicode PDF (with error handling)
+let generateSimpleTamilUnicodePDF, testSimpleTamilUnicode;
+try {
+  const unicodeModule = require("@/utils/tamil-unicode-simple");
+  generateSimpleTamilUnicodePDF = unicodeModule.generateSimpleTamilUnicodePDF;
+  testSimpleTamilUnicode = unicodeModule.testSimpleTamilUnicode;
+} catch (error) {
+  console.warn('Tamil Unicode module not available, using fallback');
+  generateSimpleTamilUnicodePDF = null;
+  testSimpleTamilUnicode = null;
+}
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -145,24 +155,35 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Try SIMPLE Tamil Unicode PDF first - most reliable
-      generateSimpleTamilUnicodePDF(filteredData, summary);
-      
-      toast({
-        title: t("Success", "வெற்றி"),
-        description: t("Net Balance Report with Tamil Unicode exported! 'கருப்பையா' appears as 'கருப்பையா' using embedded Tamil font.", "தமிழ் யூனிகோடுடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி! 'கருப்பையா' என்பது 'கருப்பையா' என உட்பொதிந்த தமிழ் எழுத்துருவைப் பயன்படுத்தி தோன்றுகிறது."),
-      });
-      
-    } catch (error) {
-      console.error('Simple Unicode failed, trying transliteration:', error);
-      
-      try {
-        // Fallback to transliteration
+      // Try Tamil Unicode if available, otherwise use transliteration
+      if (generateSimpleTamilUnicodePDF) {
+        generateSimpleTamilUnicodePDF(filteredData, summary);
+        
+        toast({
+          title: t("Success", "வெற்றி"),
+          description: t("Net Balance Report with Tamil Unicode exported! 'கருப்பையா' appears as authentic Tamil characters.", "தமிழ் யூனிகோடுடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி! 'கருப்பையா' என்பது உண்மையான தமிழ் எழுத்துக்களாக தோன்றுகிறது."),
+        });
+        
+      } else {
+        // Use reliable transliteration approach
         generateNetBalancePDFMake(filteredData, summary);
         
         toast({
           title: t("Success", "வெற்றி"),
-          description: t("Net Balance Report with Tamil transliteration exported successfully!", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது!"),
+          description: t("Net Balance Report with Tamil transliteration exported successfully! 'கருப்பையா' displays as 'Karuppayya' for clear readability.", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி! 'கருப்பையா' என்பது 'Karuppayya' ஆக தெளிவாக காட்டப்படுகிறது."),
+        });
+      }
+      
+    } catch (error) {
+      console.error('PDF generation failed:', error);
+      
+      try {
+        // Final fallback
+        generateNetBalanceReportFallback(filteredData, summary);
+        
+        toast({
+          title: t("Success", "வெற்றி"),
+          description: t("Net Balance Report exported with basic formatting.", "அடிப்படை வடிவமைப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி."),
         });
         
       } catch (finalError) {
@@ -212,9 +233,9 @@ export default function NetBalanceReportPage() {
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
             </Button>
-            <Button onClick={testSimpleTamilUnicode} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
+            <Button onClick={testSimpleTamilUnicode || testTamilPDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
               <FileText className="h-4 w-4 mr-2" />
-              {t("Test Tamil Unicode", "தமிழ் யூனிகோட் சோதனை")}
+              {t("Test Tamil", "தமிழ் சோதனை")}
             </Button>
           </div>
         </div>
