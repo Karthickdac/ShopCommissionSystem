@@ -3,7 +3,7 @@ import pdfMake from 'pdfmake/build/pdfmake';
 import pdfFonts from 'pdfmake/build/vfs_fonts';
 
 // Set up default fonts first
-pdfMake.vfs = pdfFonts.pdfMake ? pdfFonts.pdfMake.vfs : pdfFonts;
+pdfMake.vfs = pdfFonts;
 
 // Embedded Tamil font base64 (browser-safe)
 const notoTamilBase64 = 'AAEAAAALAIAAAwAwR1NVQksAsswGAADQAAAALU9TLzJfO2TZAAEAAAAAPgAAAGBjbWFw9LURQQABYAAAAFwAAAGaZ2x5ZhICABUAArwAAA8iGGhlYWQGJqUQAAAArAAAADZoaGVhBd/qTgAAAN4AAAAkaG10eAR3//0AAAEMAAAAJBxvY2FzcQAQAACgAhAAABaGHTU5AA==';

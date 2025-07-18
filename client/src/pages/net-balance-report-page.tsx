@@ -16,7 +16,6 @@ import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-import { generateTrueUnicodeTamilPDF, testTrueUnicodeTamil } from "@/utils/tamil-unicode-pdf";
 import { generateSimpleTamilUnicodePDF, testSimpleTamilUnicode } from "@/utils/tamil-unicode-simple";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
@@ -155,37 +154,24 @@ export default function NetBalanceReportPage() {
       });
       
     } catch (error) {
-      console.error('Simple Unicode failed, trying complex Unicode:', error);
+      console.error('Simple Unicode failed, trying transliteration:', error);
       
       try {
-        // Try complex Unicode approach
-        generateTrueUnicodeTamilPDF(filteredData, summary);
+        // Fallback to transliteration
+        generateNetBalancePDFMake(filteredData, summary);
         
         toast({
           title: t("Success", "வெற்றி"),
-          description: t("Net Balance Report with advanced Tamil Unicode exported!", "மேம்பட்ட தமிழ் யூனிகோடுடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி!"),
+          description: t("Net Balance Report with Tamil transliteration exported successfully!", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது!"),
         });
         
-      } catch (complexError) {
-        console.error('Complex Unicode failed, trying transliteration:', complexError);
-        
-        try {
-          // Fallback to transliteration
-          generateNetBalancePDFMake(filteredData, summary);
-          
-          toast({
-            title: t("Success", "வெற்றி"),
-            description: t("Net Balance Report with Tamil transliteration exported successfully!", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது!"),
-          });
-          
-        } catch (finalError) {
-          console.error('All PDF methods failed:', finalError);
-          toast({
-            title: t("Error", "பிழை"),
-            description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
-            variant: "destructive",
-          });
-        }
+      } catch (finalError) {
+        console.error('All PDF methods failed:', finalError);
+        toast({
+          title: t("Error", "பிழை"),
+          description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+          variant: "destructive",
+        });
       }
     }
   };
