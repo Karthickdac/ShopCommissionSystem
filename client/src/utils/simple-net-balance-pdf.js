@@ -15,11 +15,15 @@ export const generateSimpleNetBalancePDF = (filteredData, summary) => {
   
   const tableData = nonZeroCustomers.map((customer, index) => {
     const balance = customer.currentBalance;
-    const customerName = customer.name && customer.name.trim() !== '' ? customer.name : customer.englishName;
+    const customerName = customer.englishName || customer.name || '';
+    const customerPlace = customer.place || '';
+    
+    // Format: Place - Name (if place exists)
+    const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
     
     return [
       { text: (index + 1).toString(), fontSize: 10, alignment: 'center' }, // SNo
-      { text: customerName || '', fontSize: 10 }, // விபரம் (Customer Name)
+      { text: displayName, fontSize: 10 }, // விபரம் (Place - Customer Name)
       { text: balance > 0 ? balance.toFixed(2) : '', fontSize: 10, alignment: 'right' }, // பற்று (Debit)
       { text: balance < 0 ? Math.abs(balance).toFixed(2) : '', fontSize: 10, alignment: 'right' } // வரவு (Credit)
     ];
@@ -67,7 +71,7 @@ export const generateSimpleNetBalancePDF = (filteredData, summary) => {
       {
         table: {
           headerRows: 1,
-          widths: ['10%', '60%', '15%', '15%'],
+          widths: ['8%', '67%', '12.5%', '12.5%'],
           body: [
             // Header row
             [
@@ -107,11 +111,11 @@ export const generateSimpleNetBalancePDF = (filteredData, summary) => {
 export const testSimpleNetBalancePDF = () => {
   // Test data matching the format
   const testData = [
-    { name: 'ANVAR MAMA', currentBalance: 1750.00 },
-    { name: 'AJ', currentBalance: 4150.00 },
-    { name: 'அலிஸ்', currentBalance: -0.50 },
-    { name: 'அம்சா - வக்கம்பட்டி', currentBalance: 2.50 },
-    { name: 'ஆண்டவர் - வக்கம்பட்டி', currentBalance: 8.00 }
+    { englishName: 'ANVAR MAMA', place: 'YAAGAPPANPATTI', currentBalance: 1750.00 },
+    { englishName: 'AJ', place: 'MADURAI', currentBalance: 4150.00 },
+    { englishName: 'ALICE', place: 'VAKKAMPATTI', currentBalance: -0.50 },
+    { englishName: 'AMSA', place: 'VAKKAMPATTI', currentBalance: 2.50 },
+    { englishName: 'AANDAVAR', place: 'VAKKAMPATTI', currentBalance: 8.00 }
   ];
   
   const testSummary = {

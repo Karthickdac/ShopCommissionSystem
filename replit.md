@@ -225,7 +225,7 @@ The application prioritizes type safety throughout the stack, uses modern React 
 - **Professional Quality**: Business-ready PDF exports with proper formatting
 - **User Experience**: Seamless PDF generation with appropriate success/error feedback
 
-**Current Status**: CUSTOM NET BALANCE REPORT IMPLEMENTED - Created exact Net Balance Report format matching user specifications with 4 columns (SNo, விபரம், பற்று, வரவு). Displays customer names in Tamil/English with proper debit/credit formatting. Clean tabular layout with borders and totals row. Professional business-ready PDF generation ready for production use.
+**Current Status**: ENHANCED NET BALANCE REPORT IMPLEMENTED - Updated Net Balance Report with place field before customer name in English format (Place - Name). 4-column layout (SNo, விபரம், பற்று, வரவு) with proper debit/credit separation. Adjusted column widths for better place+name display. Professional business-ready PDF generation ready for production use.
 
 ### Bills Management System Implementation (July 12, 2025)
 - **Complete Bills Management Interface**: Created comprehensive bill listing page with professional table view
