@@ -143,6 +143,8 @@ export default function NetBalanceReportPage() {
     };
   }, [filteredData]);
 
+  const [showTamilPreview, setShowTamilPreview] = useState(false);
+
   const exportToPDF = async () => {
     try {
       // Use simple reliable PDF generation
@@ -174,6 +176,14 @@ export default function NetBalanceReportPage() {
         });
       }
     }
+  };
+
+  const handleTamilPreview = () => {
+    setShowTamilPreview(true);
+  };
+
+  const handlePrint = () => {
+    window.print();
   };
 
   const getBalanceStatusColor = (balance: number) => {
@@ -208,6 +218,10 @@ export default function NetBalanceReportPage() {
             </div>
           </div>
           <div className="flex space-x-2">
+            <Button onClick={handleTamilPreview} className="bg-green-600 hover:bg-green-700">
+              <FileText className="h-4 w-4 mr-2" />
+              {t("Tamil Preview & Print", "தமிழ் முன்னோட்டம் & அச்சிடு")}
+            </Button>
             <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
@@ -402,6 +416,108 @@ export default function NetBalanceReportPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Tamil Preview Modal */}
+      {showTamilPreview && (
+        <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden">
+            <div className="flex items-center justify-between p-4 border-b print:hidden">
+              <h2 className="text-xl font-semibold">Net Balance Report - Tamil Preview</h2>
+              <div className="flex space-x-2">
+                <Button onClick={handlePrint} className="bg-blue-600 hover:bg-blue-700">
+                  <Download className="h-4 w-4 mr-2" />
+                  Print
+                </Button>
+                <Button onClick={() => setShowTamilPreview(false)} variant="outline">
+                  Close
+                </Button>
+              </div>
+            </div>
+            
+            <div className="overflow-auto max-h-[calc(90vh-80px)]">
+              <div className="p-8 print:p-4">
+                <TamilNetBalancePreview filteredData={filteredData} />
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Tamil Preview Component
+function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
+  const today = new Date();
+  const formattedDate = `${today.getDate()}/${today.toLocaleString('default', { month: 'short' })}/${today.getFullYear()}`;
+  
+  // Filter only non-zero balances
+  const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0);
+  
+  // Calculate totals
+  const totalDebit = nonZeroCustomers.reduce((sum, customer) => {
+    return sum + (customer.currentBalance > 0 ? customer.currentBalance : 0);
+  }, 0);
+  
+  const totalCredit = nonZeroCustomers.reduce((sum, customer) => {
+    return sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0);
+  }, 0);
+
+  return (
+    <div className="font-serif text-sm">
+      <style>{`
+        @media print {
+          .print\\:hidden { display: none !important; }
+          .print\\:p-4 { padding: 1rem !important; }
+          body { font-family: 'Noto Sans Tamil', serif; }
+        }
+      `}</style>
+      
+      {/* Header */}
+      <div className="text-center mb-6">
+        <h1 className="text-lg font-bold">Net Balance as on - {formattedDate}</h1>
+        <div className="text-right text-sm mt-2">1</div>
+      </div>
+      
+      {/* Table */}
+      <table className="w-full border-collapse border border-black text-sm">
+        <thead>
+          <tr>
+            <th className="border border-black p-2 text-center font-bold">SNo</th>
+            <th className="border border-black p-2 text-center font-bold">விபரம்</th>
+            <th className="border border-black p-2 text-center font-bold">பற்று</th>
+            <th className="border border-black p-2 text-center font-bold">வரவு</th>
+          </tr>
+        </thead>
+        <tbody>
+          {nonZeroCustomers.map((customer, index) => {
+            const customerName = customer.englishName || customer.name || '';
+            const customerPlace = customer.place || '';
+            const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
+            
+            return (
+              <tr key={customer.id}>
+                <td className="border border-black p-2 text-center">{index + 1}</td>
+                <td className="border border-black p-2">{displayName}</td>
+                <td className="border border-black p-2 text-right">
+                  {customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}
+                </td>
+                <td className="border border-black p-2 text-right">
+                  {customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}
+                </td>
+              </tr>
+            );
+          })}
+          
+          {/* Total Row */}
+          <tr>
+            <td className="border border-black p-2"></td>
+            <td className="border border-black p-2"></td>
+            <td className="border border-black p-2 text-right font-bold">{totalDebit.toFixed(2)}</td>
+            <td className="border border-black p-2 text-right font-bold">{totalCredit.toFixed(2)}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }
