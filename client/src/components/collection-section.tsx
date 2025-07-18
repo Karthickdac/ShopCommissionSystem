@@ -47,8 +47,15 @@ export function CollectionSection() {
 
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
-      const response = await apiRequest("POST", "/api/collections", data);
-      return response.json();
+      try {
+        console.log("Making API request with data:", data);
+        const response = await apiRequest("POST", "/api/collections", data);
+        console.log("API response:", response);
+        return response.json();
+      } catch (error) {
+        console.error("API request failed:", error);
+        throw error;
+      }
     },
     onSuccess: (data, variables) => {
       toast({
@@ -115,11 +122,15 @@ export function CollectionSection() {
   });
 
   const onSubmit = (data: any) => {
-    createCollectionMutation.mutate({
+    console.log("Form data:", data);
+    console.log("User:", user);
+    const submissionData = {
       ...data,
       shopId: user?.shopId || 1, // Use user's shopId or default to 1
       amount: parseFloat(data.amount).toString(),
-    });
+    };
+    console.log("Submitting collection data:", submissionData);
+    createCollectionMutation.mutate(submissionData);
   };
 
   const getCustomerDisplayName = (customer: Customer) => {
