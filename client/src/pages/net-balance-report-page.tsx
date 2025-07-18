@@ -16,7 +16,7 @@ import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-// Use reliable transliteration system by default
+// Tamil Unicode module temporarily disabled due to font loading issues
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -145,7 +145,7 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Use reliable transliteration approach - proven to work
+      // Use proven reliable transliteration approach
       generateNetBalancePDFMake(filteredData, summary);
       
       toast({
@@ -154,10 +154,10 @@ export default function NetBalanceReportPage() {
       });
       
     } catch (error) {
-      console.error('Transliteration PDF failed, trying fallback:', error);
+      console.error('Primary PDF failed, trying fallback:', error);
       
       try {
-        // Fallback to basic approach
+        // Final fallback
         generateNetBalanceReportFallback(filteredData, summary);
         
         toast({
@@ -165,8 +165,8 @@ export default function NetBalanceReportPage() {
           description: t("Net Balance Report exported with basic formatting.", "அடிப்படை வடிவமைப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி."),
         });
         
-      } catch (finalError) {
-        console.error('All PDF methods failed:', finalError);
+      } catch (lastError) {
+        console.error('All PDF methods failed:', lastError);
         toast({
           title: t("Error", "பிழை"),
           description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),

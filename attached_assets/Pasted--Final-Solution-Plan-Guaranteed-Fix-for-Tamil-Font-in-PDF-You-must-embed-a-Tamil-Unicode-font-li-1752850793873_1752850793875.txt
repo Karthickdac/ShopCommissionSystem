@@ -1,0 +1,88 @@
+✅ Final Solution Plan (Guaranteed Fix for Tamil Font in PDF)
+You must embed a Tamil Unicode font (like NotoSansTamil or Latha.ttf) in the PDF renderer, not just in the HTML/CSS.
+
+Depending on how your PDF is being generated, here’s the step-by-step fix:
+
+🔧 If you are using React + html2pdf.js or Puppeteer (HTML to PDF)
+✅ Embed the Tamil Font in CSS:
+html
+Copy
+Edit
+<style>
+@font-face {
+  font-family: 'TamilFont';
+  src: url('/fonts/NotoSansTamil-Regular.ttf') format('truetype');
+}
+body {
+  font-family: 'TamilFont', sans-serif;
+}
+</style>
+✅ Ensure the .ttf font is located in /public/fonts/ or accessible path.
+
+🔧 If you're using React + pdfmake (Best for TSX apps)
+Install & prepare pdfmake:
+
+bash
+Copy
+Edit
+npm install pdfmake
+Convert Tamil font .ttf to base64:
+
+bash
+Copy
+Edit
+npx ttf2base64 ./NotoSansTamil-Regular.ttf > notosanstamil.js
+This generates:
+
+ts
+Copy
+Edit
+export const notosanstamil = 'data:font/truetype;base64,AAEAAAALAIAAA...';
+PDF Generator TSX Code:
+
+tsx
+Copy
+Edit
+import pdfMake from 'pdfmake/build/pdfmake';
+import { notosanstamil } from './notosanstamil'; // base64 string
+
+pdfMake.vfs = {
+  ...pdfMake.vfs,
+  'NotoSansTamil-Regular.ttf': notosanstamil,
+};
+
+pdfMake.fonts = {
+  tamil: {
+    normal: 'NotoSansTamil-Regular.ttf',
+    bold: 'NotoSansTamil-Regular.ttf',
+  },
+};
+
+const docDefinition = {
+  content: [
+    { text: 'நிகர இருப்பு அறிக்கை (Net Balance Report)', font: 'tamil', fontSize: 16 },
+    {
+      table: {
+        widths: ['*', '*', '*', '*'],
+        body: [
+          ['வாடிக்கையாளர் பெயர்', 'இடம்', 'மொத்த நிலுவை', 'நிலை'],
+          ['விஜி தைனட்டோ', 'RM Colony', '₹94361.00', 'வரம்பு மீறியது'],
+        ]
+      }
+    }
+  ],
+  defaultStyle: {
+    font: 'tamil',
+  }
+};
+
+pdfMake.createPdf(docDefinition).download('Tamil-Net-Balance.pdf');
+🧪 Still Not Working?
+Check these:
+
+Item	Check
+Font file (.ttf)	Must be Tamil Unicode, not legacy (e.g. Bamini won't work)
+Font loaded path	Correct relative/absolute path if HTML/CSS
+PDF engine	pdfmake, html2pdf, or Puppeteer must see the font
+Text encoding	Ensure UTF-8 (no escaped or double-encoded Tamil)
+
