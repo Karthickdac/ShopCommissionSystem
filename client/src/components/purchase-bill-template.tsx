@@ -21,6 +21,11 @@ interface PurchaseBillTemplateProps {
     totalPaymentsMade: number;
     outstandingBalance: number;
     lastPaymentDate?: string;
+    paymentBreakdown?: Array<{
+      type: string;
+      amount: number;
+      date: string;
+    }>;
   };
 }
 
@@ -209,10 +214,20 @@ export function PurchaseBillTemplate({
                   <span className="font-bold mr-4">Bill Balance Amount</span>
                   <span className="font-bold">{(totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>
                 </div>
-                <div className="mb-2">
-                  <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
-                  <span>{paymentInfo?.totalPaymentsMade?.toFixed(2) || "0.00"}</span>
-                </div>
+                {/* Payment breakdown by type */}
+                {paymentInfo?.paymentBreakdown && paymentInfo.paymentBreakdown.length > 0 ? (
+                  paymentInfo.paymentBreakdown.map((payment, index) => (
+                    <div key={index} className="mb-2">
+                      <span className="mr-4">{formatDate(new Date(payment.date))} {payment.type === 'cash' ? 'Cash' : 'Bank'} Paid</span>
+                      <span>{payment.amount.toFixed(2)}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="mb-2">
+                    <span className="mr-4">{formatDate(new Date())} Bank / Cash Paid</span>
+                    <span>{paymentInfo?.totalPaymentsMade?.toFixed(2) || "0.00"}</span>
+                  </div>
+                )}
                 <div>
                   <span className="font-bold mr-4">Balance Amount</span>
                   <span className="font-bold">{paymentInfo?.outstandingBalance?.toFixed(2) || (totalAmount - commission - marketFee - transport - iceCharges - boxCharges).toFixed(2)}</span>

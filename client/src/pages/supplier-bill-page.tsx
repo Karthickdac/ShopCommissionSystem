@@ -1166,7 +1166,12 @@ export default function SupplierBillPage() {
           paymentInfo={{
             totalPaymentsMade,
             outstandingBalance,
-            lastPaymentDate: supplierPayments.length > 0 ? supplierPayments[0].paymentDate : undefined
+            lastPaymentDate: supplierPayments.length > 0 ? supplierPayments[0].paymentDate : undefined,
+            paymentBreakdown: supplierPayments.map((payment: any) => ({
+              type: payment.paymentType,
+              amount: parseFloat(payment.amount),
+              date: payment.paymentDate
+            }))
           }}
         />
       )}
