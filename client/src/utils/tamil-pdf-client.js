@@ -1,15 +1,14 @@
 // Client-side Tamil PDF generation using server-side Puppeteer
-import { apiRequest } from "@/lib/queryClient";
-
 // Generate Tamil PDF report with proper Unicode support
 export const generateTamilPDFReport = async (reportType, data, title, filename = null) => {
   try {
-    // Send request to server for PDF generation
-    const response = await apiRequest('/api/generate-tamil-pdf', {
+    // Send request to server for PDF generation using fetch directly
+    const response = await fetch('/api/generate-tamil-pdf', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
+      credentials: 'include', // Include session cookies for authentication
       body: JSON.stringify({
         reportType,
         data,
@@ -35,8 +34,17 @@ export const generateTamilPDFReport = async (reportType, data, title, filename =
       
       return true;
     } else {
-      const errorData = await response.json();
-      throw new Error(errorData.message || 'PDF generation failed');
+      const errorText = await response.text();
+      let errorMessage = 'PDF generation failed';
+      
+      try {
+        const errorData = JSON.parse(errorText);
+        errorMessage = errorData.message || errorMessage;
+      } catch (e) {
+        errorMessage = errorText || errorMessage;
+      }
+      
+      throw new Error(errorMessage);
     }
     
   } catch (error) {

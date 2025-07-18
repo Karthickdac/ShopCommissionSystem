@@ -14,6 +14,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText } from "@/utils/tamil-font";
 import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
+import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -142,7 +143,7 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Use server-side PDF generation with TRUE Tamil Unicode support
+      // Try server-side PDF generation with TRUE Tamil Unicode support first
       await generateNetBalanceTamilPDF(filteredData, summary);
       
       toast({
@@ -151,12 +152,25 @@ export default function NetBalanceReportPage() {
       });
       
     } catch (error) {
-      console.error('PDF export failed:', error);
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
-        variant: "destructive",
-      });
+      console.error('Server-side PDF failed, trying fallback approach:', error);
+      
+      try {
+        // Fallback to client-side generation with improved transliteration
+        generateNetBalanceReportFallback(filteredData, summary);
+        
+        toast({
+          title: t("Success", "வெற்றி"),
+          description: t("Net Balance Report exported with improved Tamil transliteration (Karuppayya for கருப்பையா).", "மேம்பட்ட தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை ஏற்றுமதி செய்யப்பட்டது (கருப்பையா என்பது Karuppayya ஆக)."),
+        });
+        
+      } catch (fallbackError) {
+        console.error('Fallback PDF generation also failed:', fallbackError);
+        toast({
+          title: t("Error", "பிழை"),
+          description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+          variant: "destructive",
+        });
+      }
     }
   };
 
