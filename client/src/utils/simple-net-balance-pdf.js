@@ -111,11 +111,11 @@ export const generateSimpleNetBalancePDF = (filteredData, summary) => {
 export const testSimpleNetBalancePDF = () => {
   // Test data matching the format
   const testData = [
-    { englishName: 'ANVAR MAMA', place: 'YAAGAPPANPATTI', currentBalance: 1750.00 },
-    { englishName: 'AJ', place: 'MADURAI', currentBalance: 4150.00 },
-    { englishName: 'ALICE', place: 'VAKKAMPATTI', currentBalance: -0.50 },
-    { englishName: 'AMSA', place: 'VAKKAMPATTI', currentBalance: 2.50 },
-    { englishName: 'AANDAVAR', place: 'VAKKAMPATTI', currentBalance: 8.00 }
+    { name: 'அன்வர் மாமா', englishName: 'ANVAR MAMA', place: 'யாகப்பன்பட்டி', currentBalance: 1750.00 },
+    { name: 'அஜீ', englishName: 'AJ', place: 'மதுரை', currentBalance: 4150.00 },
+    { name: 'அலிஸ்', englishName: 'ALICE', place: 'வக்கம்பட்டி', currentBalance: -0.50 },
+    { name: 'அம்சா', englishName: 'AMSA', place: 'வக்கம்பட்டி', currentBalance: 2.50 },
+    { name: 'ஆண்டவர்', englishName: 'AANDAVAR', place: 'வக்கம்பட்டி', currentBalance: 8.00 }
   ];
   
   const testSummary = {

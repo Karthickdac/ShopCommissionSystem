@@ -491,7 +491,7 @@ function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
         </thead>
         <tbody>
           {nonZeroCustomers.map((customer, index) => {
-            const customerName = customer.englishName || customer.name || '';
+            const customerName = customer.name || customer.englishName || '';
             const customerPlace = customer.place || '';
             const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
             
