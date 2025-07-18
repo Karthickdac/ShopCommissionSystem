@@ -78,7 +78,7 @@ export function CompactPurchaseBill({
                 font-family: 'Arial', sans-serif; 
                 font-size: 12px; 
                 line-height: 1.4;
-                color: #1a1a1a;
+                color: #000000;
                 background: white;
                 margin: 0;
                 padding: 0;
@@ -114,7 +114,8 @@ export function CompactPurchaseBill({
               .address { 
                 font-size: 11px; 
                 margin: 2px 0; 
-                color: #4b5563;
+                color: #000000;
+                font-weight: 500;
               }
               .bill-details { 
                 display: grid; 
@@ -143,9 +144,10 @@ export function CompactPurchaseBill({
                 overflow: hidden;
               }
               .items-table th, .items-table td { 
-                border: 1px solid #d1d5db; 
+                border: 1px solid #000000; 
                 padding: 8px; 
                 text-align: left;
+                color: #000000;
               }
               .items-table th { 
                 background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); 
@@ -168,7 +170,7 @@ export function CompactPurchaseBill({
                 background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
               }
               .charges-box h4 {
-                color: #059669;
+                color: #000000;
                 font-weight: bold;
                 margin-bottom: 8px;
                 text-align: center;
@@ -179,6 +181,8 @@ export function CompactPurchaseBill({
                 justify-content: space-between;
                 margin-bottom: 4px;
                 padding: 2px 0;
+                color: #000000;
+                font-weight: 600;
               }
               .total-row { 
                 display: flex; 
@@ -294,18 +298,18 @@ export function CompactPurchaseBill({
             <tbody>
               {purchases.map((purchase, index) => (
                 <tr key={index} style={{ backgroundColor: index % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
-                  <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#6b7280' }}>{index + 1}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#000000' }}>{index + 1}</td>
                   <td>
-                    <div style={{ fontWeight: 'bold', color: '#1f2937', marginBottom: '2px' }}>
+                    <div style={{ fontWeight: 'bold', color: '#000000', marginBottom: '2px' }}>
                       {purchase.product?.tamilName || 'மீன்'}
                     </div>
-                    <div style={{ fontSize: '10px', color: '#6b7280', fontStyle: 'italic' }}>
+                    <div style={{ fontSize: '10px', color: '#333333', fontStyle: 'italic', fontWeight: '500' }}>
                       {purchase.product?.englishName || 'Fish'}
                     </div>
                   </td>
-                  <td style={{ textAlign: 'right', fontWeight: '600' }}>₹{parseFloat(purchase.price).toFixed(2)}</td>
-                  <td style={{ textAlign: 'center', fontWeight: '600' }}>{parseFloat(purchase.quantity).toFixed(2)}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#059669' }}>₹{parseFloat(purchase.total).toFixed(2)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#000000' }}>₹{parseFloat(purchase.price).toFixed(2)}</td>
+                  <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#000000' }}>{parseFloat(purchase.quantity).toFixed(2)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#000000' }}>₹{parseFloat(purchase.total).toFixed(2)}</td>
                 </tr>
               ))}
               <tr style={{ backgroundColor: '#dbeafe', borderTop: '2px solid #2563eb' }}>
