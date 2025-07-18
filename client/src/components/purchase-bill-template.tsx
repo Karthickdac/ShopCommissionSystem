@@ -2,8 +2,9 @@ import React from 'react';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLanguage } from "@/lib/language-context";
-import { type Purchase, type Product, type Party } from "@shared/schema";
+import { type Purchase, type Product, type Party, type Shop } from "@shared/schema";
 import { Printer, Download } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 
 interface PurchaseBillItem extends Purchase {
   product: Product;
@@ -39,6 +40,13 @@ export function PurchaseBillTemplate({
   paymentInfo 
 }: PurchaseBillTemplateProps) {
   const { t } = useLanguage();
+
+  // Fetch shop details
+  const { data: shops } = useQuery<Shop[]>({
+    queryKey: ["/api/shops"],
+  });
+
+  const currentShop = shops?.[0]; // Using first shop for now
   
   // Extract business charges from first purchase (they're the same for all items)
   const firstPurchase = purchases[0];
@@ -99,11 +107,22 @@ export function PurchaseBillTemplate({
           {/* Header */}
           <div className="text-center mb-6">
             <div className="text-lg font-bold mb-1">Sri Raja Karuppannasamy Thunai</div>
-            <div className="text-2xl font-bold mb-2">K.M.M. TRADERS</div>
+            <div className="text-2xl font-bold mb-2">{currentShop?.name || "K.M.M. TRADERS"}</div>
             <div className="text-lg mb-1">Fish Commission Agent</div>
-            <div className="text-sm mb-1">No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001.</div>
-            <div className="text-sm mb-1">E Mail : kmmtradersdgl@gmail.com</div>
-            <div className="text-sm">Prop. M. Sekar &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; Ph - 99946 46156</div>
+            <div className="text-sm mb-1">{currentShop?.address || "No. 11, Solai Hall Theatre ( Opp ), Fish Market, Dindigul - 624001."}</div>
+            {currentShop?.email && (
+              <div className="text-sm mb-1">E Mail : {currentShop.email}</div>
+            )}
+            <div className="text-sm">
+              {currentShop?.proprietorName && (
+                <span>Prop. {currentShop.proprietorName}</span>
+              )}
+              {currentShop?.phone && currentShop.phone.length > 0 && (
+                <span className="float-right">
+                  Ph - {currentShop.phone.join(", ")}
+                </span>
+              )}
+            </div>
           </div>
 
           {/* Customer Details */}

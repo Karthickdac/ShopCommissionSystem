@@ -10,15 +10,32 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Building2, Users } from "lucide-react";
+import { Plus, Building2, Phone, Mail, User, Edit3, X } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
+import { z } from "zod";
+
+// Custom schema for shop form with phone numbers as array
+const shopFormSchema = z.object({
+  name: z.string().min(1, "Shop name is required"),
+  tamilName: z.string().min(1, "Tamil name is required"),
+  proprietorName: z.string().optional(),
+  address: z.string().min(1, "Address is required"),
+  email: z.string().email("Invalid email").optional().or(z.literal("")),
+  gstNumber: z.string().optional(),
+  isActive: z.boolean().default(true),
+  phoneNumbers: z.array(z.string()).min(1, "At least one phone number is required"),
+});
+
+type ShopFormData = z.infer<typeof shopFormSchema>;
 
 export default function ShopManagementPage() {
-  const { language } = useLanguage();
+  const { t } = useLanguage();
   const { toast } = useToast();
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [editingShop, setEditingShop] = useState<Shop | null>(null);
+  const [phoneNumbers, setPhoneNumbers] = useState<string[]>([""]);
 
   const { data: shops, isLoading } = useQuery<Shop[]>({
     queryKey: ["/api/shops"],
@@ -32,34 +49,117 @@ export default function ShopManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/shops"] });
       setIsCreateDialogOpen(false);
+      resetForm();
       toast({
-        title: language === "tamil" ? "கடை உருவாக்கப்பட்டது" : "Shop Created",
-        description: language === "tamil" ? "புதிய கடை வெற்றிகரமாக உருவாக்கப்பட்டது" : "New shop created successfully",
+        title: t("Shop Created", "கடை உருவாக்கப்பட்டது"),
+        description: t("New shop created successfully", "புதிய கடை வெற்றிகரமாக உருவாக்கப்பட்டது"),
       });
     },
     onError: (error: Error) => {
       toast({
-        title: language === "tamil" ? "பிழை" : "Error",
+        title: t("Error", "பிழை"),
         description: error.message,
         variant: "destructive",
       });
     },
   });
 
-  const form = useForm<InsertShop>({
-    resolver: zodResolver(insertShopSchema),
-    defaultValues: {
-      name: "",
-      tamilName: "",
-      address: "",
-      phone: "",
-      gstNumber: "",
-      isActive: true,
+  const updateShopMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: Partial<InsertShop> }) => {
+      const res = await apiRequest("PUT", `/api/shops/${id}`, data);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/shops"] });
+      setEditingShop(null);
+      resetForm();
+      toast({
+        title: t("Shop Updated", "கடை புதுப்பிக்கப்பட்டது"),
+        description: t("Shop details updated successfully", "கடை விவரங்கள் வெற்றிகரமாக புதுப்பிக்கப்பட்டன"),
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message,
+        variant: "destructive",
+      });
     },
   });
 
-  const onSubmit = (data: InsertShop) => {
-    createShopMutation.mutate(data);
+  const form = useForm<ShopFormData>({
+    resolver: zodResolver(shopFormSchema),
+    defaultValues: {
+      name: "",
+      tamilName: "",
+      proprietorName: "",
+      address: "",
+      email: "",
+      gstNumber: "",
+      isActive: true,
+      phoneNumbers: [""],
+    },
+  });
+
+  const resetForm = () => {
+    form.reset();
+    setPhoneNumbers([""]);
+    setEditingShop(null);
+  };
+
+  const addPhoneNumber = () => {
+    setPhoneNumbers([...phoneNumbers, ""]);
+  };
+
+  const removePhoneNumber = (index: number) => {
+    if (phoneNumbers.length > 1) {
+      const newPhones = phoneNumbers.filter((_, i) => i !== index);
+      setPhoneNumbers(newPhones);
+      form.setValue("phoneNumbers", newPhones);
+    }
+  };
+
+  const updatePhoneNumber = (index: number, value: string) => {
+    const newPhones = [...phoneNumbers];
+    newPhones[index] = value;
+    setPhoneNumbers(newPhones);
+    form.setValue("phoneNumbers", newPhones);
+  };
+
+  const editShop = (shop: Shop) => {
+    setEditingShop(shop);
+    const phones = shop.phone || [""];
+    setPhoneNumbers(phones);
+    form.reset({
+      name: shop.name,
+      tamilName: shop.tamilName,
+      proprietorName: shop.proprietorName || "",
+      address: shop.address,
+      email: shop.email || "",
+      gstNumber: shop.gstNumber || "",
+      isActive: shop.isActive,
+      phoneNumbers: phones,
+    });
+    setIsCreateDialogOpen(true);
+  };
+
+  const onSubmit = (data: ShopFormData) => {
+    const shopData: InsertShop = {
+      name: data.name,
+      tamilName: data.tamilName,
+      proprietorName: data.proprietorName || null,
+      address: data.address,
+      phone: data.phoneNumbers.filter(p => p.trim() !== ""),
+      email: data.email || null,
+      gstNumber: data.gstNumber || null,
+      isActive: data.isActive,
+    };
+
+    if (editingShop) {
+      updateShopMutation.mutate({ id: editingShop.id, data: shopData });
+    } else {
+      createShopMutation.mutate(shopData);
+    }
   };
 
   if (isLoading) {
@@ -78,26 +178,30 @@ export default function ShopManagementPage() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold">
-            {language === "tamil" ? "கடை மேலாண்மை" : "Shop Management"}
+            {t("Shop Management", "கடை மேலாண்மை")}
           </h1>
           <p className="text-muted-foreground mt-2">
-            {language === "tamil" 
-              ? "கடைகளை உருவாக்குங்கள் மற்றும் நிர்வகிக்கவும்" 
-              : "Create and manage shops"}
+            {t("Create and manage shop details including contact information", "தொடர்பு தகவல் உட்பட கடை விவரங்களை உருவாக்கி நிர்வகிக்கவும்")}
           </p>
         </div>
         
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button onClick={() => {
+              resetForm();
+              setIsCreateDialogOpen(true);
+            }}>
               <Plus className="h-4 w-4 mr-2" />
-              {language === "tamil" ? "புதிய கடை" : "New Shop"}
+              {t("New Shop", "புதிய கடை")}
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>
-                {language === "tamil" ? "புதிய கடை உருவாக்கவும்" : "Create New Shop"}
+                {editingShop 
+                  ? t("Edit Shop Details", "கடை விவரங்களைத் திருத்தவும்")
+                  : t("Create New Shop", "புதிய கடை உருவாக்கவும்")
+                }
               </DialogTitle>
             </DialogHeader>
             
@@ -158,17 +262,73 @@ export default function ShopManagementPage() {
                   )}
                 />
 
+                <FormField
+                  control={form.control}
+                  name="proprietorName"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {t("Proprietor Name", "உரிமையாளர் பெயர்")}
+                      </FormLabel>
+                      <FormControl>
+                        <Input placeholder={t("Enter proprietor name", "உரிமையாளர் பெயரை உள்ளிடவும்")} {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {/* Phone Numbers Section */}
+                <div>
+                  <FormLabel className="text-sm font-medium">
+                    {t("Phone Numbers", "தொலைபேசி எண்கள்")}
+                  </FormLabel>
+                  <div className="space-y-2 mt-2">
+                    {phoneNumbers.map((phone, index) => (
+                      <div key={index} className="flex items-center space-x-2">
+                        <Phone className="h-4 w-4 text-muted-foreground" />
+                        <Input
+                          value={phone}
+                          onChange={(e) => updatePhoneNumber(index, e.target.value)}
+                          placeholder="+91 98765 43210"
+                          className="flex-1"
+                        />
+                        {phoneNumbers.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => removePhoneNumber(index)}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addPhoneNumber}
+                      className="w-full"
+                    >
+                      <Plus className="h-4 w-4 mr-2" />
+                      {t("Add Phone Number", "தொலைபேசி எண் சேர்க்கவும்")}
+                    </Button>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
-                    name="phone"
+                    name="email"
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {language === "tamil" ? "தொலைபேசி எண்" : "Phone Number"}
+                          {t("Email", "மின்னஞ்சல்")}
                         </FormLabel>
                         <FormControl>
-                          <Input placeholder="+91 98765 43210" {...field} />
+                          <Input placeholder="shop@example.com" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -181,7 +341,7 @@ export default function ShopManagementPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {language === "tamil" ? "GST எண்" : "GST Number"}
+                          {t("GST Number", "GST எண்")}
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="29ABCDE1234F1Z5" {...field} />
@@ -225,10 +385,12 @@ export default function ShopManagementPage() {
                   >
                     {language === "tamil" ? "ரத்து" : "Cancel"}
                   </Button>
-                  <Button type="submit" disabled={createShopMutation.isPending}>
-                    {createShopMutation.isPending 
-                      ? (language === "tamil" ? "உருவாக்குகிறது..." : "Creating...")
-                      : (language === "tamil" ? "உருவாக்கு" : "Create")
+                  <Button type="submit" disabled={createShopMutation.isPending || updateShopMutation.isPending}>
+                    {(createShopMutation.isPending || updateShopMutation.isPending)
+                      ? t("Processing...", "செயலாக்கப்படுகிறது...")
+                      : editingShop 
+                        ? t("Update", "புதுப்பிக்கவும்")
+                        : t("Create", "உருவாக்கு")
                     }
                   </Button>
                 </div>
@@ -249,47 +411,78 @@ export default function ShopManagementPage() {
                   </div>
                   <div>
                     <CardTitle className="text-xl">
-                      {language === "tamil" ? shop.tamilName : shop.name}
+                      {t(shop.name, shop.tamilName)}
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">
-                      {language === "tamil" ? shop.name : shop.tamilName}
+                      {t(shop.tamilName, shop.name)}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => editShop(shop)}
+                  >
+                    <Edit3 className="h-4 w-4 mr-2" />
+                    {t("Edit", "திருத்து")}
+                  </Button>
                   <div className={`px-2 py-1 rounded-full text-xs font-medium ${
                     shop.isActive 
                       ? "bg-green-100 text-green-800" 
                       : "bg-red-100 text-red-800"
                   }`}>
                     {shop.isActive 
-                      ? (language === "tamil" ? "செயலில்" : "Active")
-                      : (language === "tamil" ? "செயலில் இல்லை" : "Inactive")
+                      ? t("Active", "செயலில்")
+                      : t("Inactive", "செயலில் இல்லை")
                     }
                   </div>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {shop.proprietorName && (
+                  <div>
+                    <h4 className="font-medium text-sm text-muted-foreground mb-1 flex items-center">
+                      <User className="h-4 w-4 mr-1" />
+                      {t("Proprietor", "உரிமையாளர்")}
+                    </h4>
+                    <p className="text-sm">{shop.proprietorName}</p>
+                  </div>
+                )}
                 <div>
                   <h4 className="font-medium text-sm text-muted-foreground mb-1">
-                    {language === "tamil" ? "முகவரி" : "Address"}
+                    {t("Address", "முகவரி")}
                   </h4>
                   <p className="text-sm">{shop.address}</p>
                 </div>
-                {shop.phone && (
+                {shop.phone && shop.phone.length > 0 && (
                   <div>
-                    <h4 className="font-medium text-sm text-muted-foreground mb-1">
-                      {language === "tamil" ? "தொலைபேசி" : "Phone"}
+                    <h4 className="font-medium text-sm text-muted-foreground mb-1 flex items-center">
+                      <Phone className="h-4 w-4 mr-1" />
+                      {t("Phone Numbers", "தொலைபேசி எண்கள்")}
                     </h4>
-                    <p className="text-sm">{shop.phone}</p>
+                    <div className="space-y-1">
+                      {shop.phone.map((phoneNumber, index) => (
+                        <p key={index} className="text-sm">{phoneNumber}</p>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {shop.email && (
+                  <div>
+                    <h4 className="font-medium text-sm text-muted-foreground mb-1 flex items-center">
+                      <Mail className="h-4 w-4 mr-1" />
+                      {t("Email", "மின்னஞ்சல்")}
+                    </h4>
+                    <p className="text-sm">{shop.email}</p>
                   </div>
                 )}
                 {shop.gstNumber && (
                   <div>
                     <h4 className="font-medium text-sm text-muted-foreground mb-1">
-                      {language === "tamil" ? "GST எண்" : "GST Number"}
+                      {t("GST Number", "GST எண்")}
                     </h4>
                     <p className="text-sm">{shop.gstNumber}</p>
                   </div>

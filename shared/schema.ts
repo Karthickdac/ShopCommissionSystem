@@ -6,8 +6,10 @@ export const shops = pgTable("shops", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   tamilName: text("tamil_name").notNull(),
+  proprietorName: text("proprietor_name"),
   address: text("address").notNull(),
-  phone: text("phone"),
+  phone: text("phone").array(), // Array for multiple phone numbers
+  email: text("email"),
   gstNumber: text("gst_number"),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow(),

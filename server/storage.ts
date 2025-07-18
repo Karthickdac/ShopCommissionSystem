@@ -107,6 +107,12 @@ export interface IStorage {
   getNextBillNumber(shopId: number, billType: string, prefix?: string): Promise<string>;
   initializeBillCounter(shopId: number, billType: string, prefix?: string): Promise<BillCounter>;
   
+  // Shop management
+  getShops(): Promise<Shop[]>;
+  getShop(id: number): Promise<Shop | undefined>;
+  createShop(shop: InsertShop): Promise<Shop>;
+  updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop>;
+  
   sessionStore: session.SessionStore;
 }
 
@@ -1027,6 +1033,33 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return counter;
+  }
+
+  // Shop management methods
+  async getShops(): Promise<Shop[]> {
+    return await db.select().from(shops);
+  }
+
+  async getShop(id: number): Promise<Shop | undefined> {
+    const [shop] = await db.select().from(shops).where(eq(shops.id, id));
+    return shop || undefined;
+  }
+
+  async createShop(insertShop: InsertShop): Promise<Shop> {
+    const [shop] = await db
+      .insert(shops)
+      .values(insertShop)
+      .returning();
+    return shop;
+  }
+
+  async updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop> {
+    const [shop] = await db
+      .update(shops)
+      .set(updates)
+      .where(eq(shops.id, id))
+      .returning();
+    return shop;
   }
 }
 

@@ -1041,6 +1041,52 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Shop management routes
+  app.get("/api/shops", requireAuth, async (req, res) => {
+    try {
+      const shops = await storage.getShops();
+      res.json(shops);
+    } catch (error) {
+      console.error("Error fetching shops:", error);
+      res.status(500).json({ message: "Failed to fetch shops" });
+    }
+  });
+
+  app.post("/api/shops", requireAuth, async (req, res) => {
+    try {
+      const shop = await storage.createShop(req.body);
+      res.status(201).json(shop);
+    } catch (error) {
+      console.error("Error creating shop:", error);
+      res.status(500).json({ message: "Failed to create shop" });
+    }
+  });
+
+  app.put("/api/shops/:id", requireAuth, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.id);
+      const shop = await storage.updateShop(shopId, req.body);
+      res.json(shop);
+    } catch (error) {
+      console.error("Error updating shop:", error);
+      res.status(500).json({ message: "Failed to update shop" });
+    }
+  });
+
+  app.get("/api/shops/:id", requireAuth, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.id);
+      const shop = await storage.getShop(shopId);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching shop:", error);
+      res.status(500).json({ message: "Failed to fetch shop" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
