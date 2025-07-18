@@ -8,22 +8,49 @@ export const createTamilCompatiblePDF = () => {
   return true;
 };
 
-// Comprehensive Tamil character to Roman transliteration map
+// Enhanced Tamil to Roman transliteration map for cleaner PDF output
 const tamilToRomanMap = {
+  // Common Tamil names and words (specific mappings first)
+  'அலி': 'Ali',
+  'கருப்பையா': 'Karuppayya', 
+  'ராமசாமி': 'Ramasamy',
+  'முருகன்': 'Murugan',
+  'சுந்தரம்': 'Sundaram',
+  'ஆண்டவர்': 'Aandavar',
+  'கண்ணன்': 'Kannan',
+  'கிருஷ்ணன்': 'Krishnan',
+  'சுரேஷ்': 'Suresh',
+  'ராமேஷ்': 'Ramesh',
+  'வினோத்': 'Vinoth',
+  'பிரகாஷ்': 'Prakash',
+  'விஜய்': 'Vijay',
+  'அர்ஜுன்': 'Arjun',
+  'சந்தோஷ்': 'Santhosh',
+  'வைஜய்': 'Vaijay',
+  'கக்கா': 'Kakka',
+  'வைரவன்': 'Vairavan',
+  'மார்க்கெட்': 'Market',
+  'காலனி': 'Colony',
+  'கேட்': 'Gate',
+  'யாகப்பன்பட்டி': 'Yaagappanpatti',
+  'தண்ணீர்பந்தல்': 'Thanneerpandal',
+  'ராஜகக்கா': 'Rajakakka',
+  'வைரப்நாய்': 'Vairapanai',
+  
   // Vowels
-  'அ': 'A', 'ஆ': 'Aa', 'இ': 'I', 'ஈ': 'Ii', 'உ': 'U', 'ஊ': 'Uu', 'எ': 'E', 'ஏ': 'Ee', 'ஐ': 'Ai', 'ஒ': 'O', 'ஓ': 'Oo', 'ஔ': 'Au',
+  'அ': 'a', 'ஆ': 'aa', 'இ': 'i', 'ஈ': 'ii', 'உ': 'u', 'ஊ': 'uu', 'எ': 'e', 'ஏ': 'ee', 'ஐ': 'ai', 'ஒ': 'o', 'ஓ': 'oo', 'ஔ': 'au',
   
   // Consonants
-  'க': 'Ka', 'ங': 'Nga', 'ச': 'Cha', 'ஞ': 'Nya', 'ட': 'Ta', 'ண': 'Na', 'த': 'Tha', 'ந': 'Na', 'ப': 'Pa', 'ம': 'Ma',
-  'ய': 'Ya', 'ர': 'Ra', 'ல': 'La', 'வ': 'Va', 'ழ': 'Zha', 'ள': 'La', 'ற': 'Ra', 'ன': 'Na',
+  'க': 'k', 'ங': 'ng', 'ச': 'ch', 'ஞ': 'ny', 'ட': 't', 'ண': 'n', 'த': 'th', 'ந': 'n', 'ப': 'p', 'ம': 'm',
+  'ய': 'y', 'ர': 'r', 'ல': 'l', 'வ': 'v', 'ழ': 'zh', 'ள': 'l', 'ற': 'r', 'ன': 'n',
   
   // Sanskrit consonants
-  'ஜ': 'Ja', 'ஷ': 'Sha', 'ஸ': 'Sa', 'ஹ': 'Ha', 'க்ஷ': 'Ksha',
+  'ஜ': 'j', 'ஷ': 'sh', 'ஸ': 's', 'ஹ': 'h', 'க்ஷ': 'ksh',
   
   // Vowel signs
   'ா': 'aa', 'ி': 'i', 'ீ': 'ii', 'ு': 'u', 'ூ': 'uu', 'ெ': 'e', 'ே': 'ee', 'ை': 'ai', 'ொ': 'o', 'ோ': 'oo', 'ௌ': 'au',
   
-  // Special characters
+  // Special characters and combinations
   '்': '', 'ம்': 'm', 'ன்': 'n', 'ர்': 'r', 'ல்': 'l', 'ள்': 'l', 'ண்': 'n', 'த்': 'th',
   
   // Numbers
@@ -42,25 +69,35 @@ export const containsTamilText = (text) => {
   return /[\u0B80-\u0BFF]/.test(text);
 };
 
-// Advanced Tamil to Roman transliteration
+// Advanced Tamil to Roman transliteration with improved readability
 export const transliterateTamil = (tamilText) => {
   if (!containsTamilText(tamilText)) {
     return tamilText;
   }
   
-  let result = tamilText;
+  let result = tamilText.trim();
   
-  // Apply transliteration mapping
-  Object.keys(tamilToRomanMap).forEach(tamil => {
+  // First pass: Apply specific word mappings (whole words first)
+  const wordMappings = Object.keys(tamilToRomanMap).filter(key => key.length > 1);
+  wordMappings.forEach(tamil => {
+    result = result.replace(new RegExp(tamil, 'g'), tamilToRomanMap[tamil]);
+  });
+  
+  // Second pass: Apply character-by-character mapping for remaining Tamil text
+  const charMappings = Object.keys(tamilToRomanMap).filter(key => key.length === 1);
+  charMappings.forEach(tamil => {
     result = result.replace(new RegExp(tamil, 'g'), tamilToRomanMap[tamil]);
   });
   
   // Clean up the result
   result = result.replace(/\s+/g, ' ').trim();
   
+  // Capitalize first letter for proper names
+  result = result.charAt(0).toUpperCase() + result.slice(1).toLowerCase();
+  
   // If result is mostly empty or very short, provide a meaningful fallback
   if (result.length < 2) {
-    return "Tamil Text";
+    return "Tamil Name";
   }
   
   return result;

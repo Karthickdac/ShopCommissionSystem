@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Download, X } from "lucide-react";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { prepareTamilForPDF, containsTamilText } from "@/utils/tamil-font";
 
 interface ReportPreviewProps {
   isOpen: boolean;
@@ -111,7 +112,7 @@ export function ReportPreview({
     // Table headers - Use English for better PDF compatibility
     const headers = columns.map(col => col.label);
     
-    // Table data - Convert Tamil text to English for PDF compatibility
+    // Table data - Convert Tamil text using improved transliteration
     const tableData = data.map(row => 
       columns.map(col => {
         const value = row[col.key];
@@ -121,7 +122,11 @@ export function ReportPreview({
         if (typeof value === 'number') {
           return value.toFixed(2);
         }
-        // For Tamil product names, use English equivalents in PDF
+        // Use enhanced Tamil transliteration for better PDF readability
+        if (typeof value === 'string' && containsTamilText(value)) {
+          return prepareTamilForPDF(value);
+        }
+        // For Tamil product names, prefer English if available, otherwise transliterate
         if (col.key === 'productTamil' && row['productEnglish']) {
           return row['productEnglish'];
         }

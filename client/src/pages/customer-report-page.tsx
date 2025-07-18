@@ -10,6 +10,7 @@ import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { prepareTamilForPDF, containsTamilText } from "@/utils/tamil-font";
 import type { Sale, Collection, Customer, Place } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -131,6 +132,10 @@ export default function CustomerReportPage() {
         head: [headers],
         body: data.map(row => headers.map(header => {
           const value = row[header] || '';
+          // Apply Tamil transliteration for better PDF readability
+          if (typeof value === 'string' && containsTamilText(value)) {
+            return prepareTamilForPDF(value);
+          }
           return typeof value === 'string' ? value : String(value);
         })),
         styles: {
