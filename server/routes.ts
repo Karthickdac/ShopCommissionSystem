@@ -947,6 +947,39 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Unbilled sales by party endpoint for supplier bills
+  app.get("/api/sales/party/:partyId/unbilled", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      if (isNaN(partyId)) {
+        return res.status(400).json({ error: "Invalid party ID" });
+      }
+
+      const unbilledSales = await storage.getUnbilledSalesByParty(partyId);
+      res.json(unbilledSales);
+    } catch (error) {
+      console.error("Error fetching unbilled party sales:", error);
+      res.status(500).json({ message: "Failed to fetch unbilled party sales" });
+    }
+  });
+
+  // Mark sales as billed
+  app.post("/api/sales/mark-billed", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { saleIds, billDate } = req.body;
+      
+      if (!saleIds || !Array.isArray(saleIds) || !billDate) {
+        return res.status(400).json({ error: "Sale IDs array and bill date required" });
+      }
+
+      await storage.markSalesAsBilled(saleIds, billDate);
+      res.json({ success: true, message: "Sales marked as billed" });
+    } catch (error) {
+      console.error("Error marking sales as billed:", error);
+      res.status(500).json({ message: "Failed to mark sales as billed" });
+    }
+  });
+
   // Supplier Payment routes
   app.get("/api/supplier-payments", requireAuth, async (req, res) => {
     try {

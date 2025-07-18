@@ -85,6 +85,8 @@ export interface IStorage {
   getSalesByCustomer(customerId: number): Promise<Sale[]>;
   getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]>;
   getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]>;
+  getUnbilledSalesByParty(partyId: number): Promise<Sale[]>;
+  markSalesAsBilled(saleIds: number[], billDate: string): Promise<void>;
   generateBillNo(): Promise<string>;
   
   // Collection methods
@@ -890,6 +892,29 @@ export class DatabaseStorage implements IStorage {
     const salesList = await db.select().from(sales)
       .where(eq(sales.partyId, partyId));
     return salesList.filter(s => s.productId === productId);
+  }
+
+  async getUnbilledSalesByParty(partyId: number): Promise<Sale[]> {
+    const salesList = await db.select().from(sales)
+      .where(and(
+        eq(sales.partyId, partyId),
+        eq(sales.isIncludedInSupplierBill, false)
+      ));
+    return salesList;
+  }
+
+  async markSalesAsBilled(saleIds: number[], billDate: string): Promise<void> {
+    const billDateObj = new Date(billDate);
+    
+    // Update all sales in the array to mark them as billed
+    for (const saleId of saleIds) {
+      await db.update(sales)
+        .set({
+          isIncludedInSupplierBill: true,
+          supplierBillDate: billDateObj
+        })
+        .where(eq(sales.id, saleId));
+    }
   }
 
   // Supplier Payment methods

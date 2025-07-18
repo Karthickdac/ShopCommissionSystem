@@ -112,6 +112,8 @@ export const sales = pgTable("sales", {
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),
   saleDate: timestamp("sale_date").notNull(),
   isPrinted: boolean("is_printed").default(false),
+  isIncludedInSupplierBill: boolean("is_included_in_supplier_bill").default(false),
+  supplierBillDate: timestamp("supplier_bill_date"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

@@ -9,8 +9,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type Sale, type Purchase } from "@shared/schema";
-import { Receipt, Save, Calculator, FileText } from "lucide-react";
+import { Receipt, Save, Calculator, FileText, Plus, Trash2 } from "lucide-react";
 import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 interface SupplierBillItem {
   id: string;
@@ -60,6 +61,12 @@ export default function SupplierBillPage() {
   const [savedPurchases, setSavedPurchases] = useState<any[]>([]);
   const [existingBill, setExistingBill] = useState<any>(null);
   const [isEditingBill, setIsEditingBill] = useState(false);
+  const [showAddItemDialog, setShowAddItemDialog] = useState(false);
+  const [newItem, setNewItem] = useState({
+    productId: "",
+    quantity: "",
+    price: ""
+  });
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -69,13 +76,13 @@ export default function SupplierBillPage() {
     queryKey: ["/api/parties"],
   });
 
-  // Fetch sales data for selected party
+  // Fetch sales data for selected party (only unbilled sales)
   const { data: salesData = [], refetch: refetchSales } = useQuery<Sale[]>({
-    queryKey: ["/api/sales/party", selectedPartyId],
+    queryKey: ["/api/sales/party/unbilled", selectedPartyId],
     queryFn: async () => {
       if (!selectedPartyId) return [];
-      const response = await fetch(`/api/sales/party/${selectedPartyId}`);
-      if (!response.ok) throw new Error("Failed to fetch sales");
+      const response = await fetch(`/api/sales/party/${selectedPartyId}/unbilled`);
+      if (!response.ok) throw new Error("Failed to fetch unbilled sales");
       return response.json();
     },
     enabled: !!selectedPartyId,
@@ -183,8 +190,9 @@ export default function SupplierBillPage() {
   };
 
   const populateBillFromSalesWithExisting = (existingBill: any[]) => {
-    // Group ALL sales by product (both existing bill data and new sales)
-    const productSalesMap = new Map<number, { totalQuantity: number; totalAmount: number; sales: Sale[]; fromExistingBill: boolean }>();
+    // When editing existing bill, just show existing bill items without duplicating
+    // The salesData now only contains unbilled sales, so no duplication
+    const productSalesMap = new Map<number, { totalQuantity: number; totalAmount: number; sales: Sale[] }>();
     
     // First, add existing bill items
     existingBill.forEach(billItem => {
@@ -195,12 +203,11 @@ export default function SupplierBillPage() {
       productSalesMap.set(productId, {
         totalQuantity: quantity,
         totalAmount: amount,
-        sales: [],
-        fromExistingBill: true
+        sales: []
       });
     });
     
-    // Then, add new sales data (this will either add new products or update existing ones)
+    // Then, add only new unbilled sales
     salesData.forEach(sale => {
       const productId = sale.productId;
       const quantity = parseFloat(sale.quantity);
@@ -215,8 +222,7 @@ export default function SupplierBillPage() {
         productSalesMap.set(productId, {
           totalQuantity: quantity,
           totalAmount: amount,
-          sales: [sale],
-          fromExistingBill: false
+          sales: [sale]
         });
       }
     });
@@ -345,6 +351,17 @@ export default function SupplierBillPage() {
           return response.json();
         })
       );
+
+      // Mark sales as billed to prevent duplication
+      if (salesData.length > 0) {
+        const saleIds = salesData.map(sale => sale.id);
+        await fetch("/api/sales/mark-billed", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ saleIds, billDate }),
+        });
+      }
+
       return results;
     },
     onSuccess: (results) => {
@@ -495,6 +512,48 @@ export default function SupplierBillPage() {
     setIsEditingBill(false);
   };
 
+  const addManualItem = () => {
+    if (!newItem.productId || !newItem.quantity || !newItem.price) {
+      toast({
+        title: t("Missing Information", "தகவல் குறைபாடு"),
+        description: t("Please fill all fields", "அனைத்து புலங்களையும் நிரப்பவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const product = products.find(p => p.id === parseInt(newItem.productId));
+    if (!product) return;
+
+    const quantity = parseFloat(newItem.quantity);
+    const price = parseFloat(newItem.price);
+    const total = quantity * price;
+
+    const manualItem: SupplierBillItem = {
+      id: `manual-${Date.now()}`,
+      productId: product.id,
+      product,
+      soldQuantity: quantity,
+      averagePrice: price,
+      editedQuantity: quantity.toFixed(3),
+      editedPrice: price.toFixed(2),
+      total
+    };
+
+    setBillItems(prev => [...prev, manualItem]);
+    setNewItem({ productId: "", quantity: "", price: "" });
+    setShowAddItemDialog(false);
+    
+    toast({
+      title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"),
+      description: t("Manual item added to bill", "கைமுறை பொருள் பில்லில் சேர்க்கப்பட்டது"),
+    });
+  };
+
+  const removeItem = (itemId: string) => {
+    setBillItems(prev => prev.filter(item => item.id !== itemId));
+  };
+
   // Calculate totals
   const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
   const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
@@ -589,6 +648,83 @@ export default function SupplierBillPage() {
             </div>
           )}
 
+          {/* Add Item Button (always available if party is selected) */}
+          {selectedPartyId && (
+            <div className="mb-4 flex justify-end">
+              <Dialog open={showAddItemDialog} onOpenChange={setShowAddItemDialog}>
+                <DialogTrigger asChild>
+                  <Button size="sm">
+                    <Plus className="h-4 w-4 mr-2" />
+                    {t("Add Manual Item", "கைமுறை பொருள் சேர்க்கவும்")}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>{t("Add Manual Item", "கைமுறை பொருள் சேர்க்கவும்")}</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-sm font-medium mb-2">
+                        {t("Product", "தயாரிப்பு")}
+                      </label>
+                      <Select value={newItem.productId} onValueChange={(value) => setNewItem(prev => ({ ...prev, productId: value }))}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products.map((product) => (
+                            <SelectItem key={product.id} value={product.id.toString()}>
+                              <div className="flex flex-col">
+                                <span className="font-medium">{product.tamilName}</span>
+                                <span className="text-xs text-gray-500">{product.englishName}</span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium mb-2">
+                          {t("Quantity (kg)", "அளவு (கிலோ)")}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.001"
+                          min="0.001"
+                          value={newItem.quantity}
+                          onChange={(e) => setNewItem(prev => ({ ...prev, quantity: e.target.value }))}
+                          placeholder="0.000"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-2">
+                          {t("Price (₹/kg)", "விலை (₹/கிலோ)")}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={newItem.price}
+                          onChange={(e) => setNewItem(prev => ({ ...prev, price: e.target.value }))}
+                          placeholder="0.00"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end space-x-2">
+                      <Button variant="outline" onClick={() => setShowAddItemDialog(false)}>
+                        {t("Cancel", "ரத்து")}
+                      </Button>
+                      <Button onClick={addManualItem}>
+                        {t("Add Item", "பொருள் சேர்க்கவும்")}
+                      </Button>
+                    </div>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+          )}
+
           {/* Bill Items Table */}
           {billItems.length > 0 && (
             <Card className="mb-6">
@@ -609,6 +745,7 @@ export default function SupplierBillPage() {
                         <TableHead className="w-32">{t("Edit Qty", "அளவு திருத்து")}</TableHead>
                         <TableHead className="w-32">{t("Edit Price", "விலை திருத்து")}</TableHead>
                         <TableHead className="w-32">{t("Total", "மொத்தம்")}</TableHead>
+                        <TableHead className="w-16">{t("Action", "செயல்")}</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -649,6 +786,18 @@ export default function SupplierBillPage() {
                           </TableCell>
                           <TableCell className={`font-mono font-semibold ${item.total <= 0 ? 'text-red-600' : ''}`}>
                             ₹{item.total.toFixed(2)}
+                          </TableCell>
+                          <TableCell>
+                            {item.id.startsWith('manual-') && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => removeItem(item.id)}
+                                className="text-red-600 hover:text-red-800"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            )}
                           </TableCell>
                         </TableRow>
                       ))}
