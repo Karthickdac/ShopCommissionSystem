@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type Sale, type Purchase } from "@shared/schema";
-import { Receipt, Save, Calculator, FileText, Plus, Trash2 } from "lucide-react";
+import { Receipt, Save, Calculator, FileText, Plus, Trash2, CreditCard } from "lucide-react";
 import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
@@ -67,6 +67,10 @@ export default function SupplierBillPage() {
     quantity: "",
     price: ""
   });
+  const [showPaymentDialog, setShowPaymentDialog] = useState(false);
+  const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentType, setPaymentType] = useState("cash");
+  const [paymentNotes, setPaymentNotes] = useState("");
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -554,6 +558,71 @@ export default function SupplierBillPage() {
     setBillItems(prev => prev.filter(item => item.id !== itemId));
   };
 
+  const makePaymentMutation = useMutation({
+    mutationFn: async (paymentData: any) => {
+      const response = await fetch("/api/supplier-payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paymentData),
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || "Failed to save payment");
+      }
+      
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: t("Payment Recorded", "பணம் பதிவு செய்யப்பட்டது"),
+        description: t("Supplier payment saved successfully", "சப்ளையர் பணம் வெற்றிகரமாக சேமிக்கப்பட்டது"),
+      });
+      setShowPaymentDialog(false);
+      setPaymentAmount("");
+      setPaymentType("cash");
+      setPaymentNotes("");
+      queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t("Payment Failed", "பணம் தோல்வி"),
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const makePayment = () => {
+    if (!paymentAmount || !selectedPartyId) {
+      toast({
+        title: t("Missing Information", "தகவல் குறைபாடு"),
+        description: t("Please enter payment amount", "பணத் தொகையை உள்ளிடவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const amount = parseFloat(paymentAmount);
+    if (amount <= 0) {
+      toast({
+        title: t("Invalid Amount", "தவறான தொகை"),
+        description: t("Payment amount must be greater than zero", "பணத் தொகை பூஜ்ஜியத்தை விட அதிகமாக இருக்க வேண்டும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    makePaymentMutation.mutate({
+      shopId: 1, // Assuming shop ID 1 for now
+      partyId: selectedPartyId,
+      amount: amount,
+      paymentType: paymentType,
+      paymentDate: new Date().toISOString(),
+      notes: paymentNotes || null,
+    });
+  };
+
   // Calculate totals
   const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
   const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
@@ -922,6 +991,14 @@ export default function SupplierBillPage() {
                 <FileText className="h-4 w-4 mr-2" />
                 {t("Preview", "முன்னோட்டம்")}
               </Button>
+              <Button
+                onClick={() => setShowPaymentDialog(true)}
+                disabled={!selectedPartyId}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                <CreditCard className="h-4 w-4 mr-2" />
+                {t("Make Payment", "பணம் செலுத்தவும்")}
+              </Button>
               <Button 
                 onClick={generateBill}
                 disabled={savePurchaseBillMutation.isPending || billItems.length === 0}
@@ -939,6 +1016,76 @@ export default function SupplierBillPage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Payment Dialog */}
+      <Dialog open={showPaymentDialog} onOpenChange={setShowPaymentDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Make Payment to Supplier", "சப்ளையருக்கு பணம் செலுத்தவும்")}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">
+                {t("Supplier", "சப்ளையர்")}
+              </label>
+              <div className="p-2 bg-gray-100 rounded border">
+                {parties.find(p => p.id === selectedPartyId)?.name || t("No supplier selected", "சப்ளையர் தேர்ந்தெடுக்கப்படவில்லை")}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  {t("Payment Amount (₹)", "பணத் தொகை (₹)")}
+                </label>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  value={paymentAmount}
+                  onChange={(e) => setPaymentAmount(e.target.value)}
+                  placeholder="0.00"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">
+                  {t("Payment Type", "பணம் செலுத்தும் வகை")}
+                </label>
+                <Select value={paymentType} onValueChange={setPaymentType}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cash">{t("Cash", "பணம்")}</SelectItem>
+                    <SelectItem value="bank_account">{t("Bank Account", "வங்கிக் கணக்கு")}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">
+                {t("Notes (Optional)", "குறிப்புகள் (விருப்பமானது)")}
+              </label>
+              <Input
+                value={paymentNotes}
+                onChange={(e) => setPaymentNotes(e.target.value)}
+                placeholder={t("Enter payment notes", "பணம் செலுத்துதல் குறிப்புகளை உள்ளிடவும்")}
+              />
+            </div>
+            <div className="flex justify-end space-x-2">
+              <Button variant="outline" onClick={() => setShowPaymentDialog(false)}>
+                {t("Cancel", "ரத்து")}
+              </Button>
+              <Button 
+                onClick={makePayment}
+                disabled={makePaymentMutation.isPending}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                {makePaymentMutation.isPending ? t("Processing...", "செயலாக்கப்படுகிறது...") : t("Record Payment", "பணம் பதிவு")}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Bill Preview */}
       {showBillPreview && savedPurchases.length > 0 && (
