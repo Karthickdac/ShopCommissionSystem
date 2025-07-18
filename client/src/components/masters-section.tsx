@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLanguage } from "@/lib/language-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -131,6 +132,7 @@ export function MastersSection({ type }: MastersSectionProps) {
         return [
           { key: "name", label: t("Name", "பெயர்") },
           { key: "mobile", label: t("Mobile", "மொபைல்") },
+          { key: "place", label: t("Place", "இடம்") },
           { key: "currentBalance", label: t("Balance", "நிலுவை") },
           { key: "creditLimit", label: t("Credit Limit", "கடன் வரம்பு") },
         ];
@@ -166,6 +168,10 @@ export function MastersSection({ type }: MastersSectionProps) {
     if (columnKey === "currentBalance" || columnKey === "creditLimit" || columnKey === "price") {
       return value ? `₹${parseFloat(value).toFixed(2)}` : "₹0.00";
     }
+    if (columnKey === "place" && type === "customers") {
+      const place = places.find((p: Place) => p.id === item.placeId);
+      return place ? `${place.tamilName} (${place.englishName})` : "-";
+    }
     return value || "-";
   };
 
@@ -193,7 +199,7 @@ export function MastersSection({ type }: MastersSectionProps) {
       case "parties":
         return { name: "", mobile: "", address: "" };
       case "customers":
-        return { name: "", mobile: "", address: "", placeId: null, currentBalance: "0", creditLimit: "0" };
+        return { name: "", mobile: "", address: "", placeId: "", currentBalance: "0", creditLimit: "0" };
       case "products":
         return { tamilName: "", englishName: "", price: "0", unit: "kg" };
       default:
@@ -432,6 +438,24 @@ export function MastersSection({ type }: MastersSectionProps) {
                     onChange={(value) => setFormData({ ...formData, address: value })}
                     placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
                   />
+                </div>
+                <div>
+                  <Label htmlFor="placeId">{t("Place", "இடம்")}</Label>
+                  <Select 
+                    value={formData.placeId?.toString() || ""} 
+                    onValueChange={(value) => setFormData({ ...formData, placeId: value ? parseInt(value) : null })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("Select place", "இடத்தை தேர்ந்தெடுக்கவும்")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {places.map((place: Place) => (
+                        <SelectItem key={place.id} value={place.id.toString()}>
+                          {place.tamilName} ({place.englishName})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div>
                   <Label htmlFor="currentBalance">{t("Current Balance", "நடப்பு நிலுவை")}</Label>
