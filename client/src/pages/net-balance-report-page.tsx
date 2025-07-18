@@ -215,7 +215,7 @@ export default function NetBalanceReportPage() {
         <style>
           @page {
             size: A4;
-            margin: 1cm;
+            margin: 0.5cm 1cm;
           }
           body {
             font-family: 'Noto Sans Tamil', serif;
@@ -227,7 +227,7 @@ export default function NetBalanceReportPage() {
           .page {
             page-break-after: always;
             min-height: 100vh;
-            padding: 1rem;
+            padding: 0.5rem 1rem;
             box-sizing: border-box;
           }
           .page:last-child {
@@ -235,7 +235,7 @@ export default function NetBalanceReportPage() {
           }
           .header {
             text-align: center;
-            margin-bottom: 2rem;
+            margin-bottom: 1rem;
           }
           .header h1 {
             font-size: 16px;
