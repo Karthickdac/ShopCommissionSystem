@@ -115,7 +115,8 @@ export default function HomePage() {
       case "reports":
         return <ReportsSection />;
       case "shop-management":
-        return <div className="p-6"><h1 className="text-2xl font-bold">Shop Management Coming Soon</h1></div>;
+        window.location.href = "/admin/shops";
+        return null;
       default:
         return <POSSection />;
     }
