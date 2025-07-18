@@ -75,67 +75,119 @@ export function CompactPurchaseBill({
             <style>
               * { margin: 0; padding: 0; box-sizing: border-box; }
               body { 
-                font-family: Arial, sans-serif; 
-                font-size: 11px; 
-                line-height: 1.2;
-                color: #000;
+                font-family: 'Arial', sans-serif; 
+                font-size: 12px; 
+                line-height: 1.4;
+                color: #1a1a1a;
                 background: white;
+                margin: 0;
+                padding: 0;
               }
               .bill-container {
                 max-width: 210mm;
                 margin: 0 auto;
-                padding: 10mm;
+                padding: 15mm;
                 background: white;
+                box-shadow: 0 0 10px rgba(0,0,0,0.1);
               }
               .header {
                 text-align: center;
-                border: 2px solid #000;
-                padding: 8px;
-                margin-bottom: 8px;
+                border: 3px solid #2563eb;
+                border-radius: 8px;
+                padding: 12px;
+                margin-bottom: 15px;
+                background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
               }
-              .company-name { font-size: 16px; font-weight: bold; margin: 2px 0; }
-              .tagline { font-size: 12px; margin: 2px 0; }
-              .address { font-size: 10px; margin: 1px 0; }
+              .company-name { 
+                font-size: 22px; 
+                font-weight: bold; 
+                margin: 4px 0; 
+                color: #2563eb;
+                text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+              }
+              .tagline { 
+                font-size: 14px; 
+                margin: 3px 0; 
+                color: #059669;
+                font-weight: 600;
+              }
+              .address { 
+                font-size: 11px; 
+                margin: 2px 0; 
+                color: #4b5563;
+              }
               .bill-details { 
                 display: grid; 
                 grid-template-columns: 1fr 1fr; 
-                gap: 10px; 
-                margin-bottom: 8px;
-                font-size: 10px;
+                gap: 15px; 
+                margin-bottom: 15px;
+                font-size: 11px;
+                background: #f8fafc;
+                padding: 12px;
+                border-radius: 6px;
+                border: 1px solid #e2e8f0;
+              }
+              .bill-details div {
+                background: white;
+                padding: 8px;
+                border-radius: 4px;
+                border-left: 4px solid #2563eb;
               }
               .items-table { 
                 width: 100%; 
                 border-collapse: collapse; 
-                margin-bottom: 8px;
-                font-size: 10px;
+                margin-bottom: 15px;
+                font-size: 11px;
+                box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+                border-radius: 6px;
+                overflow: hidden;
               }
               .items-table th, .items-table td { 
-                border: 1px solid #000; 
-                padding: 3px; 
+                border: 1px solid #d1d5db; 
+                padding: 8px; 
                 text-align: left;
               }
               .items-table th { 
-                background: #f0f0f0; 
+                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); 
+                color: white;
                 font-weight: bold; 
                 text-align: center;
+                font-size: 12px;
               }
               .charges-section { 
                 display: grid; 
                 grid-template-columns: 1fr 1fr; 
-                gap: 10px; 
-                margin-bottom: 8px;
-                font-size: 10px;
+                gap: 15px; 
+                margin-bottom: 15px;
+                font-size: 11px;
               }
               .charges-box { 
-                border: 1px solid #000; 
-                padding: 6px; 
+                border: 2px solid #059669; 
+                border-radius: 6px;
+                padding: 10px; 
+                background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+              }
+              .charges-box h4 {
+                color: #059669;
+                font-weight: bold;
+                margin-bottom: 8px;
+                text-align: center;
+                font-size: 12px;
+              }
+              .charge-line {
+                display: flex;
+                justify-content: space-between;
+                margin-bottom: 4px;
+                padding: 2px 0;
               }
               .total-row { 
                 display: flex; 
                 justify-content: space-between; 
                 font-weight: bold; 
-                border-top: 2px solid #000; 
-                padding-top: 4px;
+                border-top: 3px solid #2563eb; 
+                padding-top: 8px;
+                font-size: 14px;
+                color: #1e40af;
               }
               @media print {
                 body { font-size: 10px; }
@@ -175,32 +227,58 @@ export function CompactPurchaseBill({
         </DialogHeader>
 
         <div id="compact-bill-content" className="bill-container bg-white text-black">
-          {/* Compact Header */}
+          {/* Enhanced Header */}
           <div className="header">
-            <div className="text-xs">श्री राजा करुप्पन्नासामी तुणै</div>
+            <div style={{ fontSize: '13px', color: '#7c3aed', fontWeight: '500', marginBottom: '4px' }}>
+              श्री राजा करुप्पन्नासामी तुणै
+            </div>
             <div className="company-name">{currentShop?.name || "K.M.M. FISH TRADERS"}</div>
-            <div className="tagline">{t("Fish Commission Agent", "மீன் கமிஷன் ஏஜென்ட்")}</div>
-            <div className="address">{currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}</div>
+            <div className="tagline">{t("Premium Fish Commission Agent", "முதன்மை மீன் கமிஷன் ஏஜென்ட்")}</div>
+            <div className="address" style={{ marginTop: '6px', lineHeight: '1.3' }}>
+              {currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}
+            </div>
             {currentShop?.phone && currentShop.phone.length > 0 && (
-              <div className="address">Ph: {currentShop.phone.join(" / ")}</div>
+              <div className="address" style={{ fontWeight: '600', color: '#2563eb' }}>
+                📞 Ph: {currentShop.phone.join(" / ")}
+              </div>
             )}
             {currentShop?.gstNumber && (
-              <div className="address">GST: {currentShop.gstNumber}</div>
+              <div className="address" style={{ fontWeight: '600', color: '#059669' }}>
+                🏢 GST: {currentShop.gstNumber}
+              </div>
             )}
           </div>
 
-          {/* Bill Details */}
+          {/* Enhanced Bill Details */}
           <div className="bill-details">
             <div>
-              <div><strong>Bill No:</strong> {billNumber}</div>
-              <div><strong>Date:</strong> {formatDate(new Date())}</div>
-              <div><strong>Party:</strong> {party.name}</div>
+              <div style={{ marginBottom: '6px' }}>
+                <strong style={{ color: '#2563eb' }}>📋 Bill No:</strong> 
+                <span style={{ fontWeight: 'bold', marginLeft: '8px' }}>{billNumber}</span>
+              </div>
+              <div style={{ marginBottom: '6px' }}>
+                <strong style={{ color: '#2563eb' }}>📅 Date:</strong> 
+                <span style={{ marginLeft: '8px' }}>{formatDate(new Date())}</span>
+              </div>
+              <div>
+                <strong style={{ color: '#2563eb' }}>🏪 Supplier:</strong> 
+                <span style={{ fontWeight: 'bold', marginLeft: '8px' }}>{party.name}</span>
+              </div>
             </div>
             <div>
-              <div><strong>Mobile:</strong> {party.mobile || 'N/A'}</div>
-              <div><strong>Boxes:</strong> {purchases.length}</div>
+              <div style={{ marginBottom: '6px' }}>
+                <strong style={{ color: '#059669' }}>📱 Mobile:</strong> 
+                <span style={{ marginLeft: '8px' }}>{party.mobile || 'N/A'}</span>
+              </div>
+              <div style={{ marginBottom: '6px' }}>
+                <strong style={{ color: '#059669' }}>📦 Items:</strong> 
+                <span style={{ fontWeight: 'bold', marginLeft: '8px' }}>{purchases.length}</span>
+              </div>
               {party.gstNumber && (
-                <div><strong>GST:</strong> {party.gstNumber}</div>
+                <div>
+                  <strong style={{ color: '#059669' }}>🏢 GST:</strong> 
+                  <span style={{ marginLeft: '8px' }}>{party.gstNumber}</span>
+                </div>
               )}
             </div>
           </div>
@@ -218,67 +296,82 @@ export function CompactPurchaseBill({
             </thead>
             <tbody>
               {purchases.map((purchase, index) => (
-                <tr key={index}>
-                  <td style={{ textAlign: 'center' }}>{index + 1}</td>
+                <tr key={index} style={{ backgroundColor: index % 2 === 0 ? '#ffffff' : '#f8fafc' }}>
+                  <td style={{ textAlign: 'center', fontWeight: 'bold', color: '#6b7280' }}>{index + 1}</td>
                   <td>
-                    <div style={{ fontWeight: 'bold' }}>{purchase.product?.tamilName || 'மீன்'}</div>
-                    <div style={{ fontSize: '9px', color: '#666' }}>{purchase.product?.englishName || 'Fish'}</div>
+                    <div style={{ fontWeight: 'bold', color: '#1f2937', marginBottom: '2px' }}>
+                      {purchase.product?.tamilName || 'மீன்'}
+                    </div>
+                    <div style={{ fontSize: '10px', color: '#6b7280', fontStyle: 'italic' }}>
+                      {purchase.product?.englishName || 'Fish'}
+                    </div>
                   </td>
-                  <td style={{ textAlign: 'right' }}>₹{parseFloat(purchase.price).toFixed(2)}</td>
-                  <td style={{ textAlign: 'center' }}>{parseFloat(purchase.quantity).toFixed(2)}</td>
-                  <td style={{ textAlign: 'right', fontWeight: 'bold' }}>₹{parseFloat(purchase.total).toFixed(2)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: '600' }}>₹{parseFloat(purchase.price).toFixed(2)}</td>
+                  <td style={{ textAlign: 'center', fontWeight: '600' }}>{parseFloat(purchase.quantity).toFixed(2)}</td>
+                  <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#059669' }}>₹{parseFloat(purchase.total).toFixed(2)}</td>
                 </tr>
               ))}
-              <tr style={{ backgroundColor: '#f0f0f0' }}>
-                <td colSpan={4} style={{ textAlign: 'right', fontWeight: 'bold' }}>{t("Gross Total:", "மொத்த தொகை:")}</td>
-                <td style={{ textAlign: 'right', fontWeight: 'bold' }}>₹{totalAmount.toFixed(2)}</td>
+              <tr style={{ backgroundColor: '#dbeafe', borderTop: '2px solid #2563eb' }}>
+                <td colSpan={4} style={{ textAlign: 'right', fontWeight: 'bold', color: '#1e40af', fontSize: '12px' }}>
+                  {t("Gross Total:", "மொத்த தொகை:")}
+                </td>
+                <td style={{ textAlign: 'right', fontWeight: 'bold', color: '#1e40af', fontSize: '13px' }}>
+                  ₹{totalAmount.toFixed(2)}
+                </td>
               </tr>
             </tbody>
           </table>
 
-          {/* Charges Section */}
+          {/* Enhanced Charges Section */}
           <div className="charges-section">
             <div className="charges-box">
-              <div style={{ fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>{t("CHARGES", "கட்டணங்கள்")}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{t("Commission", "கமிஷன்")} ({commissionPercent}%)</span>
-                <span>₹{commission.toFixed(2)}</span>
+              <h4>{t("CHARGES & DEDUCTIONS", "கட்டணங்கள் & கழிவுகள்")}</h4>
+              <div className="charge-line">
+                <span>💰 {t("Commission", "கமிஷன்")} ({commissionPercent}%)</span>
+                <span style={{ fontWeight: 'bold', color: '#dc2626' }}>₹{commission.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{t("Market Fee", "சந்தை கட்டணம்")}</span>
-                <span>₹{marketFee.toFixed(2)}</span>
+              <div className="charge-line">
+                <span>🏪 {t("Market Fee", "சந்தை கட்டணம்")}</span>
+                <span style={{ fontWeight: 'bold', color: '#dc2626' }}>₹{marketFee.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{t("Transport", "போக்குவரத்து")}</span>
-                <span>₹{transport.toFixed(2)}</span>
+              <div className="charge-line">
+                <span>🚛 {t("Transport", "போக்குவரத்து")}</span>
+                <span style={{ fontWeight: 'bold', color: '#dc2626' }}>₹{transport.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{t("ICE Charges", "பனிக்கு கட்டணம்")}</span>
-                <span>₹{iceCharges.toFixed(2)}</span>
+              <div className="charge-line">
+                <span>🧊 {t("ICE Charges", "பனிக்கு கட்டணம்")}</span>
+                <span style={{ fontWeight: 'bold', color: '#dc2626' }}>₹{iceCharges.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>{t("Box Charges", "பெட்டி கட்டணம்")}</span>
-                <span>₹{boxCharges.toFixed(2)}</span>
+              <div className="charge-line">
+                <span>📦 {t("Box Charges", "பெட்டி கட்டணம்")}</span>
+                <span style={{ fontWeight: 'bold', color: '#dc2626' }}>₹{boxCharges.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', borderTop: '1px solid #000', paddingTop: '2px', marginTop: '2px' }}>
+              <div className="total-row" style={{ marginTop: '8px', borderTop: '2px solid #059669', color: '#047857' }}>
                 <span>{t("Total Charges:", "மொத்த கட்டணம்:")}</span>
                 <span>₹{totalCharges.toFixed(2)}</span>
               </div>
             </div>
 
-            <div className="charges-box">
-              <div style={{ fontWeight: 'bold', marginBottom: '4px', textAlign: 'center' }}>{t("PAYMENT SUMMARY", "பணம் சுருக்கம்")}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span>{t("Gross Amount:", "மொத்த தொகை:")}</span>
-                <span style={{ fontWeight: 'bold' }}>₹{totalAmount.toFixed(2)}</span>
+            <div className="charges-box" style={{ border: '2px solid #2563eb', background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)' }}>
+              <h4 style={{ color: '#2563eb' }}>{t("PAYMENT SUMMARY", "பணம் சுருக்கம்")}</h4>
+              <div className="charge-line">
+                <span>💰 {t("Gross Amount:", "மொத்த தொகை:")}</span>
+                <span style={{ fontWeight: 'bold', color: '#1e40af' }}>₹{totalAmount.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
-                <span>{t("Less: Charges", "கழித்தல்: கட்டணம்")}</span>
-                <span style={{ color: '#dc2626' }}>-₹{totalCharges.toFixed(2)}</span>
+              <div className="charge-line" style={{ color: '#dc2626' }}>
+                <span>➖ {t("Total Charges", "மொத்த கட்டணம்")}</span>
+                <span style={{ fontWeight: 'bold' }}>₹{totalCharges.toFixed(2)}</span>
               </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold', fontSize: '12px', backgroundColor: '#dcfce7', padding: '4px', borderRadius: '2px' }}>
-                <span>{t("Net Payable:", "நிகர செலுத்த வேண்டிய:")}</span>
-                <span>₹{netPayable.toFixed(2)}</span>
+              <div className="total-row" style={{ 
+                backgroundColor: '#10b981', 
+                color: 'white', 
+                padding: '8px', 
+                borderRadius: '6px',
+                marginTop: '8px',
+                fontSize: '14px'
+              }}>
+                <span>💵 {t("Net Payable:", "நிகர செலுத்த வேண்டிய:")}</span>
+                <span style={{ fontSize: '16px' }}>₹{netPayable.toFixed(2)}</span>
               </div>
               {paymentInfo && (
                 <>

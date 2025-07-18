@@ -1073,7 +1073,7 @@ export default function SupplierBillPage() {
                 disabled={billItems.length === 0}
               >
                 <Receipt className="h-4 w-4 mr-2" />
-                {t("Print Bill", "பில் அச்சிடு")}
+                {t("Preview Bill", "பில் முன்னோட்டம்")}
               </Button>
               <Button
                 onClick={() => setShowPaymentDialog(true)}
