@@ -183,7 +183,139 @@ export default function NetBalanceReportPage() {
   };
 
   const handlePrint = () => {
-    window.print();
+    // Create a new window for printing
+    const printWindow = window.open('', '_blank', 'width=800,height=600');
+    if (!printWindow) return;
+    
+    // Generate the pages
+    const pages = generatePages(
+      filteredData.filter(customer => customer.currentBalance !== 0),
+      filteredData.filter(customer => customer.currentBalance !== 0).reduce((sum, customer) => sum + (customer.currentBalance > 0 ? customer.currentBalance : 0), 0),
+      filteredData.filter(customer => customer.currentBalance !== 0).reduce((sum, customer) => sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0), 0),
+      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s+/g, '/')
+    );
+    
+    // Create HTML content for printing
+    const printContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Net Balance Report</title>
+        <style>
+          @page {
+            size: A4;
+            margin: 1cm;
+          }
+          body {
+            font-family: 'Noto Sans Tamil', serif;
+            margin: 0;
+            padding: 0;
+            font-size: 12px;
+            line-height: 1.4;
+          }
+          .page {
+            page-break-after: always;
+            min-height: 100vh;
+            padding: 1rem;
+            box-sizing: border-box;
+          }
+          .page:last-child {
+            page-break-after: auto;
+          }
+          .header {
+            text-align: center;
+            margin-bottom: 2rem;
+          }
+          .header h1 {
+            font-size: 16px;
+            font-weight: bold;
+            margin: 0;
+          }
+          .page-number {
+            text-align: right;
+            font-size: 12px;
+            margin-top: 0.5rem;
+          }
+          table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 0;
+          }
+          th, td {
+            border: 1px solid black;
+            padding: 8px;
+            text-align: left;
+          }
+          th {
+            background-color: #f5f5f5;
+            font-weight: bold;
+            text-align: center;
+          }
+          .text-center { text-align: center; }
+          .text-right { text-align: right; }
+          .font-bold { font-weight: bold; }
+        </style>
+      </head>
+      <body>
+        ${pages.map((page, pageIndex) => `
+          <div class="page">
+            <div class="header">
+              <h1>Net Balance as on - ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s+/g, '/')}</h1>
+              <div class="page-number">${pageIndex + 1}</div>
+            </div>
+            
+            <table>
+              <thead>
+                <tr>
+                  <th>SNo</th>
+                  <th>விபரம்</th>
+                  <th>பற்று</th>
+                  <th>வரவு</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${page.customers.map(customer => {
+                  const customerName = customer.name || customer.englishName || '';
+                  const customerPlace = customer.place || '';
+                  const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
+                  
+                  return `
+                    <tr>
+                      <td class="text-center">${customer.serialNumber}</td>
+                      <td>${displayName}</td>
+                      <td class="text-right">${customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}</td>
+                      <td class="text-right">${customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}</td>
+                    </tr>
+                  `;
+                }).join('')}
+                
+                ${page.isLastPage ? `
+                  <tr>
+                    <td></td>
+                    <td></td>
+                    <td class="text-right font-bold">${pages.reduce((sum, p) => sum + p.customers.reduce((s, c) => s + (c.currentBalance > 0 ? c.currentBalance : 0), 0), 0).toFixed(2)}</td>
+                    <td class="text-right font-bold">${pages.reduce((sum, p) => sum + p.customers.reduce((s, c) => s + (c.currentBalance < 0 ? Math.abs(c.currentBalance) : 0), 0), 0).toFixed(2)}</td>
+                  </tr>
+                ` : ''}
+              </tbody>
+            </table>
+          </div>
+        `).join('')}
+      </body>
+      </html>
+    `;
+    
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+    
+    // Wait for content to load then print
+    printWindow.onload = () => {
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
+      }, 500);
+    };
   };
 
   const getBalanceStatusColor = (balance: number) => {
