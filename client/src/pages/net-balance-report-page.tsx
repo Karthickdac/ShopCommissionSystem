@@ -221,7 +221,7 @@ export default function NetBalanceReportPage() {
             font-family: 'Noto Sans Tamil', serif;
             margin: 0;
             padding: 0;
-            font-size: 12px;
+            font-size: 14px;
             line-height: 1.4;
           }
           .page {
@@ -238,13 +238,13 @@ export default function NetBalanceReportPage() {
             margin-bottom: 1rem;
           }
           .header h1 {
-            font-size: 16px;
+            font-size: 18px;
             font-weight: bold;
             margin: 0;
           }
           .page-number {
             text-align: right;
-            font-size: 12px;
+            font-size: 14px;
             margin-top: 0.5rem;
           }
           table {
@@ -254,13 +254,15 @@ export default function NetBalanceReportPage() {
           }
           th, td {
             border: 1px solid black;
-            padding: 8px;
+            padding: 10px;
             text-align: left;
+            font-size: 14px;
           }
           th {
             background-color: #f5f5f5;
             font-weight: bold;
             text-align: center;
+            font-size: 15px;
           }
           .text-center { text-align: center; }
           .text-right { text-align: right; }
