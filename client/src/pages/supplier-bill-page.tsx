@@ -92,6 +92,18 @@ export default function SupplierBillPage() {
     enabled: !!selectedPartyId,
   });
 
+  // Fetch supplier payments for selected party
+  const { data: supplierPayments = [], refetch: refetchPayments } = useQuery({
+    queryKey: ["/api/supplier-payments/party", selectedPartyId],
+    queryFn: async () => {
+      if (!selectedPartyId) return [];
+      const response = await fetch(`/api/supplier-payments/party/${selectedPartyId}`);
+      if (!response.ok) throw new Error("Failed to fetch supplier payments");
+      return response.json();
+    },
+    enabled: !!selectedPartyId,
+  });
+
   // Check for existing bill when party or date changes
   const checkExistingBill = async (partyId: number, date: string) => {
     try {
@@ -582,7 +594,7 @@ export default function SupplierBillPage() {
       setPaymentAmount("");
       setPaymentType("cash");
       setPaymentNotes("");
-      queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+      refetchPayments(); // Refresh payment data to update balance
     },
     onError: (error: Error) => {
       toast({
@@ -627,6 +639,10 @@ export default function SupplierBillPage() {
   const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
   const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
   const supplierPayment = subtotal - totalCharges; // Amount to pay supplier = Sales Total - (Commission + Charges)
+  
+  // Calculate payment tracking
+  const totalPaymentsMade = supplierPayments.reduce((sum: number, payment: any) => sum + parseFloat(payment.amount), 0);
+  const outstandingBalance = supplierPayment - totalPaymentsMade;
 
   return (
     <div className="space-y-6">
@@ -972,6 +988,57 @@ export default function SupplierBillPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Payment Tracking Section */}
+                  {selectedPartyId && (
+                    <div className="mt-4 pt-4 border-t border-gray-200">
+                      <div className="grid grid-cols-3 gap-4 text-sm">
+                        <div className="space-y-1">
+                          <div className="text-xs text-gray-500 uppercase">{t("Total Payable", "மொத்த செலுத்த வேண்டிய தொகை")}</div>
+                          <div className="font-bold text-lg text-blue-600">₹{supplierPayment.toFixed(2)}</div>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="text-xs text-gray-500 uppercase">{t("Payments Made", "செலுத்திய தொகை")}</div>
+                          <div className="font-bold text-lg text-green-600">₹{totalPaymentsMade.toFixed(2)}</div>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="text-xs text-gray-500 uppercase">{t("Outstanding Balance", "நிலுவைத் தொகை")}</div>
+                          <div className={`font-bold text-lg ${outstandingBalance > 0 ? 'text-red-600' : outstandingBalance < 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                            ₹{outstandingBalance.toFixed(2)}
+                          </div>
+                        </div>
+                      </div>
+                      
+                      {/* Payment History */}
+                      {supplierPayments.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-gray-200">
+                          <div className="text-sm font-medium mb-2">{t("Recent Payments", "சமீபத்திய பணம் செலுத்துதல்")}</div>
+                          <div className="space-y-2 max-h-32 overflow-y-auto">
+                            {supplierPayments.slice(0, 5).map((payment: any, index: number) => (
+                              <div key={payment.id} className="flex justify-between items-center text-xs p-2 bg-white rounded border">
+                                <div className="flex items-center space-x-2">
+                                  <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded-full text-xs">
+                                    {payment.paymentType === 'cash' ? t("Cash", "பணம்") : t("Bank", "வங்கி")}
+                                  </span>
+                                  <span className="text-gray-600">
+                                    {new Date(payment.paymentDate).toLocaleDateString()}
+                                  </span>
+                                </div>
+                                <div className="font-semibold text-green-600">
+                                  ₹{parseFloat(payment.amount).toFixed(2)}
+                                </div>
+                              </div>
+                            ))}
+                            {supplierPayments.length > 5 && (
+                              <div className="text-xs text-gray-500 text-center">
+                                {t("And {count} more payments", "மேலும் {count} பணம் செலுத்துதல்கள்").replace('{count}', (supplierPayments.length - 5).toString())}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               </CardContent>
             </Card>
