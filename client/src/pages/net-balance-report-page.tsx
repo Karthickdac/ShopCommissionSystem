@@ -446,6 +446,31 @@ export default function NetBalanceReportPage() {
   );
 }
 
+// Helper function to generate pages
+function generatePages(customers: any[], totalDebit: number, totalCredit: number, formattedDate: string) {
+  const itemsPerPage = 25; // Adjust based on how many rows fit on a page
+  const pages = [];
+  
+  for (let i = 0; i < customers.length; i += itemsPerPage) {
+    const pageCustomers = customers.slice(i, i + itemsPerPage);
+    const isLastPage = i + itemsPerPage >= customers.length;
+    
+    // Add serial numbers for this page
+    const customersWithSerial = pageCustomers.map((customer, index) => ({
+      ...customer,
+      serialNumber: i + index + 1
+    }));
+    
+    pages.push({
+      customers: customersWithSerial,
+      isLastPage,
+      pageNumber: pages.length + 1
+    });
+  }
+  
+  return pages;
+}
+
 // Tamil Preview Component
 function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
   const today = new Date();
@@ -470,54 +495,63 @@ function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
           .print\\:hidden { display: none !important; }
           .print\\:p-4 { padding: 1rem !important; }
           body { font-family: 'Noto Sans Tamil', serif; }
+          .page-break { page-break-after: always; }
+          .page-break:last-child { page-break-after: auto; }
         }
       `}</style>
       
-      {/* Header */}
-      <div className="text-center mb-6">
-        <h1 className="text-lg font-bold">Net Balance as on - {formattedDate}</h1>
-        <div className="text-right text-sm mt-2">1</div>
-      </div>
-      
-      {/* Table */}
-      <table className="w-full border-collapse border border-black text-sm">
-        <thead>
-          <tr>
-            <th className="border border-black p-2 text-center font-bold">SNo</th>
-            <th className="border border-black p-2 text-center font-bold">விபரம்</th>
-            <th className="border border-black p-2 text-center font-bold">பற்று</th>
-            <th className="border border-black p-2 text-center font-bold">வரவு</th>
-          </tr>
-        </thead>
-        <tbody>
-          {nonZeroCustomers.map((customer, index) => {
-            const customerName = customer.name || customer.englishName || '';
-            const customerPlace = customer.place || '';
-            const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
-            
-            return (
-              <tr key={customer.id}>
-                <td className="border border-black p-2 text-center">{index + 1}</td>
-                <td className="border border-black p-2">{displayName}</td>
-                <td className="border border-black p-2 text-right">
-                  {customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}
-                </td>
-                <td className="border border-black p-2 text-right">
-                  {customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}
-                </td>
-              </tr>
-            );
-          })}
+      {/* Generate pages with breaks */}
+      {generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).map((page, pageIndex) => (
+        <div key={pageIndex} className={pageIndex < generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).length - 1 ? 'page-break' : ''}>
+          {/* Header */}
+          <div className="text-center mb-6">
+            <h1 className="text-lg font-bold">Net Balance as on - {formattedDate}</h1>
+            <div className="text-right text-sm mt-2">{pageIndex + 1}</div>
+          </div>
           
-          {/* Total Row */}
-          <tr>
-            <td className="border border-black p-2"></td>
-            <td className="border border-black p-2"></td>
-            <td className="border border-black p-2 text-right font-bold">{totalDebit.toFixed(2)}</td>
-            <td className="border border-black p-2 text-right font-bold">{totalCredit.toFixed(2)}</td>
-          </tr>
-        </tbody>
-      </table>
+          {/* Table */}
+          <table className="w-full border-collapse border border-black text-sm">
+            <thead>
+              <tr>
+                <th className="border border-black p-2 text-center font-bold">SNo</th>
+                <th className="border border-black p-2 text-center font-bold">விபரம்</th>
+                <th className="border border-black p-2 text-center font-bold">பற்று</th>
+                <th className="border border-black p-2 text-center font-bold">வரவு</th>
+              </tr>
+            </thead>
+            <tbody>
+              {page.customers.map((customer, index) => {
+                const customerName = customer.name || customer.englishName || '';
+                const customerPlace = customer.place || '';
+                const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
+                
+                return (
+                  <tr key={customer.id}>
+                    <td className="border border-black p-2 text-center">{customer.serialNumber}</td>
+                    <td className="border border-black p-2">{displayName}</td>
+                    <td className="border border-black p-2 text-right">
+                      {customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}
+                    </td>
+                    <td className="border border-black p-2 text-right">
+                      {customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}
+                    </td>
+                  </tr>
+                );
+              })}
+              
+              {/* Total Row - only on last page */}
+              {page.isLastPage && (
+                <tr>
+                  <td className="border border-black p-2"></td>
+                  <td className="border border-black p-2"></td>
+                  <td className="border border-black p-2 text-right font-bold">{totalDebit.toFixed(2)}</td>
+                  <td className="border border-black p-2 text-right font-bold">{totalCredit.toFixed(2)}</td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      ))}
     </div>
   );
 }
