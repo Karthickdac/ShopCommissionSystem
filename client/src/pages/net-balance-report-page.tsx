@@ -99,7 +99,7 @@ export default function NetBalanceReportPage() {
       return matchesSearch && matchesPlace && matchesBalance;
     });
 
-    // Sort data
+    // Sort data - default alphabetical sorting
     filtered.sort((a, b) => {
       switch (sortBy) {
         case "balance-desc":
@@ -107,11 +107,12 @@ export default function NetBalanceReportPage() {
         case "balance-asc":
           return a.currentBalance - b.currentBalance;
         case "name-asc":
-          return a.name.localeCompare(b.name);
+          return (a.name || a.englishName).localeCompare(b.name || b.englishName);
         case "name-desc":
-          return b.name.localeCompare(a.name);
+          return (b.name || b.englishName).localeCompare(a.name || a.englishName);
         default:
-          return 0;
+          // Default alphabetical sort by name
+          return (a.name || a.englishName).localeCompare(b.name || b.englishName);
       }
     });
 
@@ -187,11 +188,16 @@ export default function NetBalanceReportPage() {
     const printWindow = window.open('', '_blank', 'width=800,height=600');
     if (!printWindow) return;
     
-    // Generate the pages
+    // Generate the pages with alphabetical sorting
+    const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0);
+    const sortedCustomers = nonZeroCustomers.sort((a, b) => 
+      (a.name || a.englishName).localeCompare(b.name || b.englishName)
+    );
+    
     const pages = generatePages(
-      filteredData.filter(customer => customer.currentBalance !== 0),
-      filteredData.filter(customer => customer.currentBalance !== 0).reduce((sum, customer) => sum + (customer.currentBalance > 0 ? customer.currentBalance : 0), 0),
-      filteredData.filter(customer => customer.currentBalance !== 0).reduce((sum, customer) => sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0), 0),
+      sortedCustomers,
+      sortedCustomers.reduce((sum, customer) => sum + (customer.currentBalance > 0 ? customer.currentBalance : 0), 0),
+      sortedCustomers.reduce((sum, customer) => sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0), 0),
       new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s+/g, '/')
     );
     
@@ -608,8 +614,9 @@ function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
   const today = new Date();
   const formattedDate = `${today.getDate()}/${today.toLocaleString('default', { month: 'short' })}/${today.getFullYear()}`;
   
-  // Filter only non-zero balances
-  const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0);
+  // Filter only non-zero balances and sort alphabetically
+  const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0)
+    .sort((a, b) => (a.name || a.englishName).localeCompare(b.name || b.englishName));
   
   // Calculate totals
   const totalDebit = nonZeroCustomers.reduce((sum, customer) => {
