@@ -13,6 +13,7 @@ import { Link } from "wouter";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText } from "@/utils/tamil-font";
+import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -139,112 +140,24 @@ export default function NetBalanceReportPage() {
     };
   }, [filteredData]);
 
-  const exportToPDF = () => {
-    const pdf = new jsPDF();
-    
-    // Setup Tamil Unicode font (will try true Unicode support first)
-    const tamilFontLoaded = setupTamilFont(pdf);
-    
-    // Add title with bilingual support
-    pdf.setFontSize(18);
-    pdf.setFont("helvetica", "bold");
-    pdf.text("Net Balance Report", 14, 22);
-    
-    // Add Tamil title - now with TRUE Tamil Unicode support!
-    pdf.setFontSize(14);
-    if (tamilFontLoaded) {
-      renderTamilText(pdf, "நிகர இருப்பு அறிக்கை", 14, 35);
-    } else {
-      pdf.setFont("helvetica", "normal");
-      pdf.text("(Nigar Iruppu Arikkai)", 14, 35);
+  const exportToPDF = async () => {
+    try {
+      // Use server-side PDF generation with TRUE Tamil Unicode support
+      await generateNetBalanceTamilPDF(filteredData, summary);
+      
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Net Balance Report with Tamil Unicode exported successfully! Tamil text like 'கருப்பையா' displays properly as 'கருப்பையா'.", "தமிழ் யூனிகோட் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது! 'கருப்பையா' போன்ற தமிழ் உரை 'கருப்பையா' என சரியாக காட்டப்படுகிறது."),
+      });
+      
+    } catch (error) {
+      console.error('PDF export failed:', error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+        variant: "destructive",
+      });
     }
-    
-    // Add summary
-    pdf.setFontSize(10);
-    pdf.setFont("helvetica");
-    const startY = 48;
-    pdf.text(`Total Customers: ${summary.totalCustomers}`, 14, startY);
-    pdf.text(`Total Net Balance: Rs.${summary.totalBalance.toFixed(2)}`, 14, startY + 7);
-    pdf.text(`Positive Balances: ${summary.positiveCount} customers (Rs.${summary.positiveAmount.toFixed(2)})`, 14, startY + 14);
-    pdf.text(`Negative Balances: ${summary.negativeCount} customers (Rs.${summary.negativeAmount.toFixed(2)})`, 14, startY + 21);
-    pdf.text(`Generated on: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`, 14, startY + 28);
-    
-    // Prepare table data with TRUE Tamil Unicode support
-    const tableData = filteredData.map(customer => [
-      prepareTextWithFont(pdf, customer.name), // Keep Tamil as கருப்பையா if font works!
-      customer.englishName || 'N/A',
-      prepareTextWithFont(pdf, customer.place), // Keep Tamil place names
-      customer.mobile || "-",
-      `Rs.${customer.openingBalance.toFixed(2)}`,
-      `Rs.${customer.totalSales.toFixed(2)}`,
-      `Rs.${customer.totalCollections.toFixed(2)}`,
-      `Rs.${customer.currentBalance.toFixed(2)}`,
-      customer.isOverLimit ? "OVER LIMIT" : "OK"
-    ]);
-
-    autoTable(pdf, {
-      head: [['Customer Name (Tamil)', 'English Name', 'Place', 'Mobile', 'Opening', 'Sales', 'Collections', 'Balance', 'Status']],
-      body: tableData,
-      startY: startY + 35,
-      styles: { 
-        fontSize: 8,
-        cellPadding: 3,
-        lineColor: [128, 128, 128],
-        lineWidth: 0.1,
-        font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica'
-      },
-      headStyles: { 
-        fillColor: [52, 73, 94],
-        textColor: [255, 255, 255],
-        fontSize: 9,
-        fontStyle: 'bold',
-        font: 'helvetica' // Headers in English
-      },
-      columnStyles: {
-        0: { cellWidth: 35, font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica' }, // Tamil Customer Name
-        1: { cellWidth: 25, font: 'helvetica' }, // English Name
-        2: { cellWidth: 20, font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica' }, // Tamil Place
-        3: { cellWidth: 18, font: 'helvetica' }, // Mobile
-        4: { cellWidth: 18, halign: 'right', font: 'helvetica' }, // Opening
-        5: { cellWidth: 18, halign: 'right', font: 'helvetica' }, // Sales
-        6: { cellWidth: 18, halign: 'right', font: 'helvetica' }, // Collections
-        7: { cellWidth: 20, halign: 'right', font: 'helvetica' }, // Balance
-        8: { cellWidth: 18, halign: 'center', font: 'helvetica' } // Status
-      },
-      alternateRowStyles: { fillColor: [248, 249, 250] },
-      didParseCell: function(data) {
-        // Color negative balances red
-        if (data.column.index === 7 && data.cell.text[0].includes('-')) {
-          data.cell.styles.textColor = [220, 53, 69];
-          data.cell.styles.fontStyle = 'bold';
-        }
-        // Color over limit status red
-        if (data.column.index === 8 && data.cell.text[0] === 'OVER LIMIT') {
-          data.cell.styles.textColor = [220, 53, 69];
-          data.cell.styles.fontStyle = 'bold';
-        }
-        // Color positive balances green
-        if (data.column.index === 7 && !data.cell.text[0].includes('-') && data.cell.text[0] !== 'Rs.0.00') {
-          data.cell.styles.textColor = [40, 167, 69];
-          data.cell.styles.fontStyle = 'bold';
-        }
-      }
-    });
-
-    // Add footer with summary
-    const finalY = (pdf as any).lastAutoTable.finalY + 10;
-    pdf.setFontSize(10);
-    pdf.text(`Summary: ${summary.positiveCount} customers with positive balance, ${summary.negativeCount} with negative balance`, 14, finalY);
-    pdf.text(`Total Outstanding: Rs.${Math.abs(summary.totalBalance).toFixed(2)}`, 14, finalY + 7);
-
-    pdf.save('net-balance-report.pdf');
-    
-    toast({
-      title: t("Success", "வெற்றி"),
-      description: tamilFontLoaded 
-        ? t("Net Balance Report with Tamil Unicode font exported successfully", "தமிழ் யூனிகோட் எழுத்துருவுடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது")
-        : t("Net Balance Report with Tamil transliteration exported successfully", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது"),
-    });
   };
 
   const getBalanceStatusColor = (balance: number) => {

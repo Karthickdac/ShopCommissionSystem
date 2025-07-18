@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { whatsappService } from "./whatsapp-service";
+import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
 import { 
@@ -1171,6 +1172,36 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error generating bill number:", error);
       res.status(500).json({ message: "Failed to generate bill number" });
+    }
+  });
+
+  // Generate Tamil PDF reports with proper Unicode support
+  app.post("/api/generate-tamil-pdf", requireAuth, async (req, res) => {
+    try {
+      const { reportType, data, title } = req.body;
+      
+      let htmlContent = '';
+      
+      if (reportType === 'net-balance') {
+        htmlContent = createNetBalanceReportHTML(data);
+      } else {
+        return res.status(400).json({ message: "Unsupported report type" });
+      }
+      
+      // Generate PDF using Puppeteer with Tamil font support
+      const pdfBuffer = await generateTamilPDF(htmlContent, `${reportType}-report.pdf`);
+      
+      // Set headers for PDF download
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${reportType}-report.pdf"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      
+      // Send PDF
+      res.send(pdfBuffer);
+      
+    } catch (error) {
+      console.error("Error generating Tamil PDF:", error);
+      res.status(500).json({ message: "Failed to generate PDF" });
     }
   });
 
