@@ -11,7 +11,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Banknote, Calendar, FileText, MessageCircle } from "lucide-react";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection, type Place } from "@shared/schema";
 
@@ -47,16 +47,7 @@ export function CollectionSection() {
 
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
-      const response = await fetch("/api/collections", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
-      });
-      
-      if (!response.ok) {
-        throw new Error("Failed to record collection");
-      }
-      
+      const response = await apiRequest("POST", "/api/collections", data);
       return response.json();
     },
     onSuccess: (data, variables) => {
