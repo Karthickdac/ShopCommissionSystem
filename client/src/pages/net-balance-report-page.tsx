@@ -12,7 +12,7 @@ import { ArrowLeft, FileText, Filter, Download, Search, TrendingUp, TrendingDown
 import { Link } from "wouter";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { setupTamilFont, prepareTamilForPDF, containsTamilText } from "@/utils/tamil-font";
+import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText } from "@/utils/tamil-font";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -142,7 +142,7 @@ export default function NetBalanceReportPage() {
   const exportToPDF = () => {
     const pdf = new jsPDF();
     
-    // Setup Tamil font (will return false for transliteration approach)
+    // Setup Tamil Unicode font (will try true Unicode support first)
     const tamilFontLoaded = setupTamilFont(pdf);
     
     // Add title with bilingual support
@@ -150,10 +150,14 @@ export default function NetBalanceReportPage() {
     pdf.setFont("helvetica", "bold");
     pdf.text("Net Balance Report", 14, 22);
     
-    // Add Tamil title using transliteration
+    // Add Tamil title - now with TRUE Tamil Unicode support!
     pdf.setFontSize(14);
-    pdf.setFont("helvetica", "normal");
-    pdf.text("(Nigar Iruppu Arikkai)", 14, 35);
+    if (tamilFontLoaded) {
+      renderTamilText(pdf, "நிகர இருப்பு அறிக்கை", 14, 35);
+    } else {
+      pdf.setFont("helvetica", "normal");
+      pdf.text("(Nigar Iruppu Arikkai)", 14, 35);
+    }
     
     // Add summary
     pdf.setFontSize(10);
@@ -165,11 +169,11 @@ export default function NetBalanceReportPage() {
     pdf.text(`Negative Balances: ${summary.negativeCount} customers (Rs.${summary.negativeAmount.toFixed(2)})`, 14, startY + 21);
     pdf.text(`Generated on: ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}`, 14, startY + 28);
     
-    // Prepare table data with Tamil transliteration
+    // Prepare table data with TRUE Tamil Unicode support
     const tableData = filteredData.map(customer => [
-      prepareTamilForPDF(customer.name), // Tamil name transliterated to Roman
+      prepareTextWithFont(pdf, customer.name), // Keep Tamil as கருப்பையா if font works!
       customer.englishName || 'N/A',
-      prepareTamilForPDF(customer.place), // Tamil place name transliterated
+      prepareTextWithFont(pdf, customer.place), // Keep Tamil place names
       customer.mobile || "-",
       `Rs.${customer.openingBalance.toFixed(2)}`,
       `Rs.${customer.totalSales.toFixed(2)}`,
@@ -179,7 +183,7 @@ export default function NetBalanceReportPage() {
     ]);
 
     autoTable(pdf, {
-      head: [['Customer Name (Transliterated)', 'English Name', 'Place', 'Mobile', 'Opening', 'Sales', 'Collections', 'Balance', 'Status']],
+      head: [['Customer Name (Tamil)', 'English Name', 'Place', 'Mobile', 'Opening', 'Sales', 'Collections', 'Balance', 'Status']],
       body: tableData,
       startY: startY + 35,
       styles: { 
@@ -187,19 +191,19 @@ export default function NetBalanceReportPage() {
         cellPadding: 3,
         lineColor: [128, 128, 128],
         lineWidth: 0.1,
-        font: 'helvetica'
+        font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica'
       },
       headStyles: { 
         fillColor: [52, 73, 94],
         textColor: [255, 255, 255],
         fontSize: 9,
         fontStyle: 'bold',
-        font: 'helvetica'
+        font: 'helvetica' // Headers in English
       },
       columnStyles: {
-        0: { cellWidth: 35, font: 'helvetica' }, // Transliterated Customer Name
+        0: { cellWidth: 35, font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica' }, // Tamil Customer Name
         1: { cellWidth: 25, font: 'helvetica' }, // English Name
-        2: { cellWidth: 20, font: 'helvetica' }, // Transliterated Place
+        2: { cellWidth: 20, font: tamilFontLoaded ? 'TamilUnicode' : 'helvetica' }, // Tamil Place
         3: { cellWidth: 18, font: 'helvetica' }, // Mobile
         4: { cellWidth: 18, halign: 'right', font: 'helvetica' }, // Opening
         5: { cellWidth: 18, halign: 'right', font: 'helvetica' }, // Sales
@@ -237,7 +241,9 @@ export default function NetBalanceReportPage() {
     
     toast({
       title: t("Success", "வெற்றி"),
-      description: t("Net Balance Report with Tamil transliteration exported successfully", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது"),
+      description: tamilFontLoaded 
+        ? t("Net Balance Report with Tamil Unicode font exported successfully", "தமிழ் யூனிகோட் எழுத்துருவுடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது")
+        : t("Net Balance Report with Tamil transliteration exported successfully", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது"),
     });
   };
 

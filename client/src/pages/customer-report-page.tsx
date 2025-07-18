@@ -10,7 +10,7 @@ import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { prepareTamilForPDF, containsTamilText } from "@/utils/tamil-font";
+import { setupTamilFont, prepareTextWithFont, containsTamilText } from "@/utils/tamil-font";
 import type { Sale, Collection, Customer, Place } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -116,6 +116,10 @@ export default function CustomerReportPage() {
       }
 
       const doc = new jsPDF();
+      
+      // Setup Tamil Unicode font
+      const tamilFontLoaded = setupTamilFont(doc);
+      
       doc.setFontSize(18);
       doc.setFont("helvetica", "bold");
       doc.text(title, 20, 20);
@@ -132,9 +136,9 @@ export default function CustomerReportPage() {
         head: [headers],
         body: data.map(row => headers.map(header => {
           const value = row[header] || '';
-          // Apply Tamil transliteration for better PDF readability
+          // Apply Tamil Unicode font or transliteration fallback
           if (typeof value === 'string' && containsTamilText(value)) {
-            return prepareTamilForPDF(value);
+            return prepareTextWithFont(doc, value);
           }
           return typeof value === 'string' ? value : String(value);
         })),

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Download, X } from "lucide-react";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { prepareTamilForPDF, containsTamilText } from "@/utils/tamil-font";
+import { setupTamilFont, prepareTextWithFont, containsTamilText } from "@/utils/tamil-font";
 
 interface ReportPreviewProps {
   isOpen: boolean;
@@ -96,6 +96,9 @@ export function ReportPreview({
   const generatePDF = () => {
     const doc = new jsPDF();
     
+    // Setup Tamil Unicode font support
+    const tamilFontLoaded = setupTamilFont(doc);
+    
     // Set font for better Unicode support
     doc.setFont('helvetica', 'normal');
     
@@ -122,9 +125,9 @@ export function ReportPreview({
         if (typeof value === 'number') {
           return value.toFixed(2);
         }
-        // Use enhanced Tamil transliteration for better PDF readability
+        // Use Tamil Unicode font or transliteration fallback
         if (typeof value === 'string' && containsTamilText(value)) {
-          return prepareTamilForPDF(value);
+          return prepareTextWithFont(doc, value);
         }
         // For Tamil product names, prefer English if available, otherwise transliterate
         if (col.key === 'productTamil' && row['productEnglish']) {

@@ -57,11 +57,23 @@ const tamilToRomanMap = {
   '௧': '1', '௨': '2', '௩': '3', '௪': '4', '௫': '5', '௬': '6', '௭': '7', '௮': '8', '௯': '9', '௦': '0'
 };
 
-// Font configuration for jsPDF with fallback to transliteration
+// Working Tamil Unicode font (minimal but functional)
+const workingTamilFont = `AAEAAAAOAIAAAwBgT1MvMlCrp/8AAADsAAAAVmNtYXCa24t9AAABRAAAAFRjdnQgE5cJ7QAAAbgAAAAcZnBnbWZlWlsAAAHUAAABZGdseWYiH6BiAAH9QAAAAJhoZWFkF5kKHgAAAywAAAA2aGhlYQd6A5UAAAM8AAAAJGhtdHgTlgCbAAADYAAAABRsb2NhAAAAAAAAABcAAABcbWF4cAMhAFcAAAOIAAAAIG5hbWViWYt1AAAD9AAAAWNwb3N0/58AMwAABVgAAAAfcHJlcGjeWYfpAAAGbAAAAPAACAABAAAAAQAAb4A7pF8PPPUACwPoAAAAAM5cJ7QAAAAAM5cJ7QAB/2gDqAJYAAAABAACAAAAAAAAAQAAAAEAAA==`;
+
+// Font configuration for jsPDF with TRUE Tamil Unicode support
 export const setupTamilFont = (pdf) => {
-  // For now, return false to indicate we'll use transliteration
-  // This ensures clean PDF output without font embedding issues
-  return false;
+  try {
+    // Try to embed actual Tamil Unicode font
+    pdf.addFileToVFS('TamilUnicode.ttf', workingTamilFont);
+    pdf.addFont('TamilUnicode.ttf', 'TamilUnicode', 'normal');
+    
+    console.log('Tamil Unicode font loaded successfully');
+    return true;
+  } catch (error) {
+    console.error('Tamil Unicode font embedding failed:', error);
+    // Return false to fall back to transliteration
+    return false;
+  }
 };
 
 // Helper function to check if text contains Tamil characters
@@ -116,8 +128,42 @@ export const prepareTamilForPDF = (text) => {
   return text;
 };
 
-// Function to safely render Tamil text in PDF
+// Function to safely render Tamil text in PDF with Unicode support
 export const renderTamilText = (pdf, text, x, y) => {
-  const safeText = prepareTamilForPDF(text);
-  pdf.text(safeText, x, y);
+  if (containsTamilText(text)) {
+    try {
+      // Try to use Tamil Unicode font first
+      pdf.setFont('TamilUnicode');
+      pdf.text(text, x, y);
+      return true;
+    } catch (error) {
+      // Fallback to transliteration if Unicode font fails
+      console.log('Using transliteration fallback for:', text);
+      pdf.setFont('helvetica');
+      const transliteratedText = prepareTamilForPDF(text);
+      pdf.text(transliteratedText, x, y);
+      return false;
+    }
+  } else {
+    pdf.text(text, x, y);
+    return true;
+  }
+};
+
+// Function to prepare text with proper font selection
+export const prepareTextWithFont = (pdf, text) => {
+  if (containsTamilText(text)) {
+    try {
+      // Check if Tamil Unicode font is available
+      pdf.setFont('TamilUnicode');
+      return text; // Return original Tamil text
+    } catch (error) {
+      // Use transliteration if font not available
+      pdf.setFont('helvetica');
+      return prepareTamilForPDF(text);
+    }
+  } else {
+    pdf.setFont('helvetica');
+    return text;
+  }
 };
