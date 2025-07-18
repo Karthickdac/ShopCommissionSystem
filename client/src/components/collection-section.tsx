@@ -35,11 +35,12 @@ export function CollectionSection() {
   const form = useForm({
     resolver: zodResolver(insertCollectionSchema),
     defaultValues: {
-      customerId: undefined,
+      customerId: 0,
       amount: "",
-      collectionDate: new Date(),
+      collectionDate: new Date().toISOString().split('T')[0],
       notes: "",
     },
+    mode: "onChange",
   });
 
   const selectedCustomerId = form.watch("customerId");
@@ -122,8 +123,17 @@ export function CollectionSection() {
   });
 
   const onSubmit = (data: any) => {
-    console.log("Form data:", data);
+    console.log("Form onSubmit called with data:", data);
+    console.log("Form errors:", form.formState.errors);
     console.log("User:", user);
+    
+    // Log form validation
+    const validationResult = insertCollectionSchema.safeParse(data);
+    if (!validationResult.success) {
+      console.error("Form validation failed:", validationResult.error);
+      return;
+    }
+    
     const submissionData = {
       ...data,
       shopId: user?.shopId || 1, // Use user's shopId or default to 1
@@ -181,7 +191,7 @@ export function CollectionSection() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t("Customer", "வாடிக்கையாளர்")}</FormLabel>
-                      <Select onValueChange={(value) => field.onChange(parseInt(value))} value={field.value?.toString()}>
+                      <Select onValueChange={(value) => field.onChange(parseInt(value))} value={field.value ? field.value.toString() : ""}>
                         <FormControl>
                           <SelectTrigger>
                             <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளர் தேர்வு")} />
@@ -237,8 +247,8 @@ export function CollectionSection() {
                         <Input 
                           {...field} 
                           type="date" 
-                          value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : ''}
-                          onChange={(e) => field.onChange(new Date(e.target.value))}
+                          value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : field.value}
+                          onChange={(e) => field.onChange(e.target.value)}
                         />
                       </FormControl>
                       <FormMessage />
@@ -264,6 +274,11 @@ export function CollectionSection() {
                   type="submit" 
                   className="w-full bg-green-600 hover:bg-green-700"
                   disabled={createCollectionMutation.isPending}
+                  onClick={() => {
+                    console.log("Submit button clicked");
+                    console.log("Form valid:", form.formState.isValid);
+                    console.log("Form errors:", form.formState.errors);
+                  }}
                 >
                   <Banknote className="h-4 w-4 mr-2" />
                   {t("Record Collection", "வசூல் பதிவு செய்")}

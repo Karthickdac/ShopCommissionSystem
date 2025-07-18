@@ -223,7 +223,12 @@ export const insertSaleSchema = createInsertSchema(sales).omit({
   isPrinted: true,
 });
 
-export const insertCollectionSchema = createInsertSchema(collections).omit({
+export const insertCollectionSchema = createInsertSchema(collections, {
+  amount: z.string().min(1, "Amount is required"),
+  collectionDate: z.union([z.date(), z.string()]).transform((val) => 
+    val instanceof Date ? val : new Date(val)
+  ),
+}).omit({
   id: true,
   createdAt: true,
 });
