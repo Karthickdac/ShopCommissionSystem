@@ -143,40 +143,104 @@ export default function NetBalanceReportPage() {
     
     // Add title
     pdf.setFontSize(18);
-    pdf.text("Net Balance Report", 14, 22);
+    pdf.text("Net Balance Report / நிகர இருப்பு அறிக்கை", 14, 22);
     
     // Add summary
     pdf.setFontSize(10);
-    pdf.text(`Total Customers: ${summary.totalCustomers}`, 14, 35);
-    pdf.text(`Total Net Balance: ₹${summary.totalBalance.toFixed(2)}`, 14, 42);
-    pdf.text(`Generated on: ${new Date().toLocaleDateString()}`, 14, 49);
+    pdf.text(`Total Customers / மொத்த வாடிக்கையாளர்கள்: ${summary.totalCustomers}`, 14, 35);
+    pdf.text(`Total Net Balance / மொத்த நிகர இருப்பு: Rs.${summary.totalBalance.toFixed(2)}`, 14, 42);
+    pdf.text(`Positive Balances / நேர்மறை இருப்புகள்: ${summary.positiveCount} (Rs.${summary.positiveAmount.toFixed(2)})`, 14, 49);
+    pdf.text(`Negative Balances / எதிர்மறை இருப்புகள்: ${summary.negativeCount} (Rs.${summary.negativeAmount.toFixed(2)})`, 14, 56);
+    pdf.text(`Generated on / உருவாக்கப்பட்ட தேதி: ${new Date().toLocaleDateString()}`, 14, 63);
     
-    // Prepare table data
+    // Helper function to convert Tamil text to English transliteration for PDF
+    const transliterateTamil = (tamilText: string) => {
+      // Simple transliteration mapping for common Tamil characters
+      const tamilMap: { [key: string]: string } = {
+        'ஆ': 'Aa', 'இ': 'I', 'ஈ': 'Ee', 'உ': 'U', 'ஊ': 'Oo', 'எ': 'E', 'ஏ': 'Ae', 'ஐ': 'Ai', 'ஒ': 'O', 'ஓ': 'Oo', 'ஔ': 'Au',
+        'க': 'Ka', 'ங': 'Nga', 'ச': 'Cha', 'ஞ': 'Nya', 'ட': 'Ta', 'ண': 'Na', 'த': 'Tha', 'ந': 'Na', 'ப': 'Pa', 'ம': 'Ma',
+        'ய': 'Ya', 'ர': 'Ra', 'ல': 'La', 'வ': 'Va', 'ழ': 'Zha', 'ள': 'La', 'ற': 'Ra', 'ன': 'Na', 'ஜ': 'Ja', 'ஷ': 'Sha',
+        'ஸ': 'Sa', 'ஹ': 'Ha', 'ா': 'aa', 'ி': 'i', 'ீ': 'ii', 'ு': 'u', 'ூ': 'uu', 'ெ': 'e', 'ே': 'ee', 'ை': 'ai',
+        'ொ': 'o', 'ோ': 'oo', 'ௌ': 'au', '்': '', 'ற்': 'r', 'ன்': 'n', 'ம்': 'm', 'ள்': 'l'
+      };
+      
+      // If the text is primarily Tamil, provide transliteration
+      if (/[\u0B80-\u0BFF]/.test(tamilText)) {
+        let transliterated = tamilText;
+        Object.keys(tamilMap).forEach(tamil => {
+          transliterated = transliterated.replace(new RegExp(tamil, 'g'), tamilMap[tamil]);
+        });
+        return transliterated.replace(/[^\w\s]/g, '').trim() || tamilText;
+      }
+      return tamilText;
+    };
+    
+    // Prepare table data with transliteration for Tamil text
     const tableData = filteredData.map(customer => [
-      customer.name,
-      customer.englishName,
-      customer.place,
+      transliterateTamil(customer.name),
+      customer.englishName || transliterateTamil(customer.name),
+      transliterateTamil(customer.place),
       customer.mobile || "-",
-      `₹${customer.openingBalance.toFixed(2)}`,
-      `₹${customer.totalSales.toFixed(2)}`,
-      `₹${customer.totalCollections.toFixed(2)}`,
-      `₹${customer.currentBalance.toFixed(2)}`,
-      `₹${customer.creditLimit.toFixed(2)}`
+      `Rs.${customer.openingBalance.toFixed(2)}`,
+      `Rs.${customer.totalSales.toFixed(2)}`,
+      `Rs.${customer.totalCollections.toFixed(2)}`,
+      `Rs.${customer.currentBalance.toFixed(2)}`,
+      customer.isOverLimit ? "OVERLIMIT" : "OK"
     ]);
 
     autoTable(pdf, {
-      head: [['Name', 'English Name', 'Place', 'Mobile', 'Opening', 'Sales', 'Collections', 'Balance', 'Credit Limit']],
+      head: [['Customer Name', 'English Name', 'Place', 'Mobile', 'Opening Bal', 'Total Sales', 'Collections', 'Net Balance', 'Status']],
       body: tableData,
-      startY: 55,
-      styles: { fontSize: 8 },
-      headStyles: { fillColor: [66, 139, 202] }
+      startY: 70,
+      styles: { 
+        fontSize: 8,
+        cellPadding: 2,
+        lineColor: [0, 0, 0],
+        lineWidth: 0.1
+      },
+      headStyles: { 
+        fillColor: [66, 139, 202],
+        textColor: [255, 255, 255],
+        fontSize: 9,
+        fontStyle: 'bold'
+      },
+      columnStyles: {
+        0: { cellWidth: 25 }, // Customer Name
+        1: { cellWidth: 25 }, // English Name
+        2: { cellWidth: 20 }, // Place
+        3: { cellWidth: 20 }, // Mobile
+        4: { cellWidth: 20, halign: 'right' }, // Opening
+        5: { cellWidth: 20, halign: 'right' }, // Sales
+        6: { cellWidth: 20, halign: 'right' }, // Collections
+        7: { cellWidth: 20, halign: 'right' }, // Balance
+        8: { cellWidth: 15, halign: 'center' } // Status
+      },
+      alternateRowStyles: { fillColor: [245, 245, 245] },
+      didParseCell: function(data) {
+        // Color negative balances red
+        if (data.column.index === 7 && data.cell.text[0].includes('-')) {
+          data.cell.styles.textColor = [255, 0, 0];
+          data.cell.styles.fontStyle = 'bold';
+        }
+        // Color overlimit status red
+        if (data.column.index === 8 && data.cell.text[0] === 'OVERLIMIT') {
+          data.cell.styles.textColor = [255, 0, 0];
+          data.cell.styles.fontStyle = 'bold';
+        }
+      }
     });
+
+    // Add footer with summary
+    const finalY = (pdf as any).lastAutoTable.finalY + 10;
+    pdf.setFontSize(10);
+    pdf.text(`Summary: ${summary.positiveCount} customers with positive balance, ${summary.negativeCount} with negative balance`, 14, finalY);
+    pdf.text(`Total Outstanding: Rs.${Math.abs(summary.totalBalance).toFixed(2)}`, 14, finalY + 7);
 
     pdf.save('net-balance-report.pdf');
     
     toast({
       title: t("Success", "வெற்றி"),
-      description: t("Report exported successfully", "அறிக்கை வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது"),
+      description: t("Report exported successfully with transliteration", "அறிக்கை ஒலிபெயர்ப்புடன் வெற்றிகரமாக ஏற்றுமதி செய்யப்பட்டது"),
     });
   };
 
