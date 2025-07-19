@@ -280,10 +280,9 @@ export default function CombinedSalesPage() {
             </Button>
           </div>
 
-          {/* Form Controls Row */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            {/* Date */}
-            <div>
+          {/* Date at top right */}
+          <div className="flex justify-end mb-4">
+            <div className="w-48">
               <Label className="text-sm font-medium">{t("Date", "தேதி")}</Label>
               <Input
                 type="date"
@@ -292,13 +291,16 @@ export default function CombinedSalesPage() {
                 className="border-gray-400"
               />
             </div>
+          </div>
 
+          {/* Input Controls Row: Supplier, Product, Price, Customer, Qty, Amount */}
+          <div className="grid grid-cols-6 gap-2 items-end">
             {/* Supplier */}
             <div>
-              <Label className="text-sm font-medium">{t("Supplier", "சப்ளையர் பெயர்")}</Label>
+              <Label className="text-xs">{t("Supplier", "சப்ளையர்")}</Label>
               <Select value={selectedParty} onValueChange={setSelectedParty}>
-                <SelectTrigger className="border-gray-400">
-                  <SelectValue placeholder={t("Select Supplier", "சப்ளையரைத் தேர்ந்தெடுக்கவும்")} />
+                <SelectTrigger className="h-8 text-sm border-gray-400">
+                  <SelectValue placeholder={t("Supplier", "சப்ளையர்")} />
                 </SelectTrigger>
                 <SelectContent>
                   {parties.map((party) => (
@@ -310,16 +312,46 @@ export default function CombinedSalesPage() {
               </Select>
             </div>
 
+            {/* Product */}
+            <div>
+              <Label className="text-xs">{t("Product", "பொருள்")}</Label>
+              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                <SelectTrigger className="h-8 text-sm border-gray-400">
+                  <SelectValue placeholder={t("Product", "பொருள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((product) => (
+                    <SelectItem key={product.id} value={product.id.toString()}>
+                      {product.tamilName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Price */}
+            <div>
+              <Label className="text-xs">{t("Price", "விலை")}</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={basePrice}
+                onChange={(e) => setBasePrice(e.target.value)}
+                placeholder="0.00"
+                className="h-8 text-sm border-gray-400"
+              />
+            </div>
+
             {/* Customer with Search */}
             <div className="relative" ref={customerDropdownRef}>
-              <Label className="text-sm font-medium">{t("Customer", "பொருள் பெயர்")}</Label>
+              <Label className="text-xs">{t("Customer", "வாடிக்கையாளர்")}</Label>
               <Input
                 type="text"
                 value={customerSearchTerm}
                 onChange={(e) => handleCustomerSearch(e.target.value)}
                 onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
-                placeholder={t("Type customer name...", "வாடிக்கையாளர் பெயரை தட்டச்சு செய்யவும்...")}
-                className="border-gray-400"
+                placeholder={t("Customer", "வாடிக்கையாளர்")}
+                className="h-8 text-sm border-gray-400"
               />
               
               {/* Customer Dropdown */}
@@ -351,62 +383,10 @@ export default function CombinedSalesPage() {
                 </div>
               )}
             </div>
-          </div>
-
-          {/* Input Controls Row */}
-          <div className="grid grid-cols-6 gap-2 items-end">
-            {/* Sr No */}
-            <div>
-              <Label className="text-xs">{t("எண்", "எண்")}</Label>
-              <Input
-                value={billItems.length + 1}
-                readOnly
-                className="h-8 text-sm border-gray-400 bg-gray-100"
-              />
-            </div>
-
-            {/* Vehicle No */}
-            <div>
-              <Label className="text-xs">{t("VNo", "வாகன எண்")}</Label>
-              <Input
-                placeholder="VNo"
-                className="h-8 text-sm border-gray-400"
-              />
-            </div>
-
-            {/* Product */}
-            <div>
-              <Label className="text-xs">{t("விலை", "விலை")}</Label>
-              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                <SelectTrigger className="h-8 text-sm border-gray-400">
-                  <SelectValue placeholder={t("Product", "தயாரிப்பு")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {products.map((product) => (
-                    <SelectItem key={product.id} value={product.id.toString()}>
-                      {product.tamilName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Price */}
-            <div>
-              <Label className="text-xs">{t("பார்ட்டி", "பார்ட்டி")}</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={basePrice}
-                onChange={(e) => setBasePrice(e.target.value)}
-                placeholder="0.00"
-                className="h-8 text-sm border-gray-400"
-              />
-            </div>
 
             {/* Quantity */}
             <div>
-              <Label className="text-xs">{t("அளவு", "அளவு")}</Label>
+              <Label className="text-xs">{t("Qty", "அளவு")}</Label>
               <Input
                 type="number"
                 step="0.1"
@@ -417,21 +397,27 @@ export default function CombinedSalesPage() {
               />
             </div>
 
-            {/* Actions */}
-            <div className="flex gap-1">
-              <Button
-                size="sm"
-                onClick={addItemToBill}
-                disabled={!selectedProduct || !currentQuantity || !basePrice}
-                className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
-              >
-                {t("Add Product", "சேர்")}
-              </Button>
+            {/* Amount (calculated) */}
+            <div>
+              <Label className="text-xs">{t("Amount", "தொகை")}</Label>
+              <Input
+                value={currentQuantity && basePrice ? (parseFloat(currentQuantity) * parseFloat(basePrice)).toFixed(2) : "0.00"}
+                readOnly
+                className="h-8 text-sm border-gray-400 bg-gray-100"
+              />
             </div>
           </div>
 
           {/* Action Buttons */}
           <div className="flex gap-2 mt-4 justify-end">
+            <Button
+              size="sm"
+              onClick={addItemToBill}
+              disabled={!selectedProduct || !currentQuantity || !basePrice || !selectedCustomer || !selectedParty}
+              className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
+            >
+              {t("Add", "சேர்")}
+            </Button>
             <Button
               size="sm"
               className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
@@ -455,12 +441,12 @@ export default function CombinedSalesPage() {
         <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
           <div className="bg-gray-200 border-b border-gray-400 p-2">
             <div className="grid grid-cols-6 gap-2 text-xs font-medium">
-              <div>{t("எண்", "எண்")}</div>
-              <div>{t("VNo", "வாகன எண்")}</div>
-              <div>{t("பொருள்", "பொருள்")}</div>
-              <div>{t("விலை", "விலை")}</div>
-              <div>{t("அளவு", "அளவு")}</div>
-              <div>{t("தொகை", "தொகை")}</div>
+              <div>{t("Supplier", "சப்ளையர்")}</div>
+              <div>{t("Product", "பொருள்")}</div>
+              <div>{t("Price", "விலை")}</div>
+              <div>{t("Customer", "வாடிக்கையாளர்")}</div>
+              <div>{t("Qty", "அளவு")}</div>
+              <div>{t("Amount", "தொகை")}</div>
             </div>
           </div>
           
@@ -477,10 +463,10 @@ export default function CombinedSalesPage() {
                     index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
                   }`}
                 >
-                  <div className="text-center">{index + 1}</div>
-                  <div>-</div>
+                  <div className="font-medium">{selectedPartyData?.name}</div>
                   <div className="font-medium">{item.product.tamilName}</div>
                   <div>₹{item.price}</div>
+                  <div>{selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}</div>
                   <div>{item.quantity} kg</div>
                   <div className="font-medium">₹{item.total.toFixed(2)}</div>
                 </div>
