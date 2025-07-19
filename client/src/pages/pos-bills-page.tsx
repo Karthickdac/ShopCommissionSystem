@@ -41,6 +41,14 @@ export default function POSBillsPage() {
     queryKey: ["/api/places"] 
   });
 
+  const { data: products = [] } = useQuery({
+    queryKey: ["/api/products"],
+  });
+
+  const { data: parties = [] } = useQuery({
+    queryKey: ["/api/parties"],
+  });
+
   // Helper function to get customer display name with place
   const getCustomerDisplayName = (customer: Customer) => {
     const place = places.find((p: any) => p.id === customer.placeId);
@@ -107,29 +115,8 @@ export default function POSBillsPage() {
 
   const dailyBills = generateDailyBills();
 
-  // Print POS Bill
-  const printBill = (bill: DailyBill) => {
-    const printContent = generatePOSBillHTML(bill, products, parties);
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      printWindow.print();
-    }
-  };
-
-  // Preview POS Bill
-  const previewBill = (bill: DailyBill) => {
-    const previewContent = generatePOSBillHTML(bill, products, parties);
-    const previewWindow = window.open('', '_blank');
-    if (previewWindow) {
-      previewWindow.document.write(previewContent);
-      previewWindow.document.close();
-    }
-  };
-
   // Generate POS Bill HTML
-  const generatePOSBillHTML = (bill: DailyBill, products: any[], parties: any[]): string => {
+  const generatePOSBillHTML = (bill: DailyBill): string => {
     return `
       <!DOCTYPE html>
       <html>
@@ -213,6 +200,27 @@ export default function POSBillsPage() {
       </body>
       </html>
     `;
+  };
+
+  // Print POS Bill
+  const printBill = (bill: DailyBill) => {
+    const printContent = generatePOSBillHTML(bill);
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      printWindow.print();
+    }
+  };
+
+  // Preview POS Bill
+  const previewBill = (bill: DailyBill) => {
+    const previewContent = generatePOSBillHTML(bill);
+    const previewWindow = window.open('', '_blank');
+    if (previewWindow) {
+      previewWindow.document.write(previewContent);
+      previewWindow.document.close();
+    }
   };
 
   return (
