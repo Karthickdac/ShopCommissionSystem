@@ -131,7 +131,12 @@ export default function CombinedSalesPage() {
     };
 
     setBillItems([...billItems, newItem]);
-    setCurrentQuantity(""); // Clear only quantity
+    
+    // Clear product, price, and quantity fields after adding item
+    // Keep supplier and customer persistent for multiple entries
+    setSelectedProduct("");
+    setBasePrice("");
+    setCurrentQuantity("");
     
     toast({
       title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"),
