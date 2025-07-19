@@ -127,6 +127,10 @@ export default function CombinedSalesPage() {
     queryKey: ["/api/products"],
   });
 
+  const { data: purchaseVouchers = [] } = useQuery({
+    queryKey: ["/api/purchase-vouchers"],
+  });
+
   const { data: existingSales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
   });
@@ -336,6 +340,16 @@ export default function CombinedSalesPage() {
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
   };
 
+  // Get available products for selected supplier from purchase vouchers
+  const getAvailableProducts = () => {
+    if (!selectedParty) return [];
+    
+    const partyVouchers = purchaseVouchers.filter((v: any) => v.partyId === parseInt(selectedParty));
+    const productIds = [...new Set(partyVouchers.map((v: any) => v.productId))];
+    
+    return products.filter(product => productIds.includes(product.id));
+  };
+
   // Filter customers based on search term
   const filteredCustomers = customers.filter(customer => {
     const displayName = getCustomerDisplayName(customer);
@@ -426,7 +440,7 @@ export default function CombinedSalesPage() {
                   <SelectValue placeholder={t("Product", "பொருள்")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {products.map((product) => (
+                  {getAvailableProducts().map((product) => (
                     <SelectItem key={product.id} value={product.id.toString()}>
                       {product.tamilName}
                     </SelectItem>
@@ -524,21 +538,14 @@ export default function CombinedSalesPage() {
             >
               {t("Add", "சேர்")}
             </Button>
-            <Button
-              size="sm"
-              className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
-              onClick={() => setBillItems([])}
-              disabled={billItems.length === 0}
-            >
-              {t("Delete", "அழி")}
-            </Button>
+
             <Button
               size="sm" 
               onClick={saveBill}
-              disabled={billItems.length === 0 || !selectedCustomer || !selectedParty || createSaleMutation.isPending}
+              disabled={billItems.length === 0 || createSaleMutation.isPending}
               className="h-8 text-xs bg-green-200 text-black border border-gray-400 hover:bg-green-300"
             >
-              {createSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Save", "சேமி")}
+              {createSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Final Submit", "இறுதி சமர்ப்பணம்")}
             </Button>
           </div>
         </div>
