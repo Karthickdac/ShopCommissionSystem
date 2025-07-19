@@ -20,6 +20,7 @@ import SupplierBillPage from "@/pages/supplier-bill-page";
 import SupplierPaymentsPage from "@/pages/supplier-payments-page";
 import BillsManagementPage from "@/pages/bills-management-page";
 import SalesBillsManagementPage from "@/pages/sales-bills-management-page";
+import CombinedSalesPage from "@/pages/combined-sales-page";
 import PrintBillsPage from "@/pages/print-bills-page";
 import ReportsMainPage from "@/pages/reports-main-page";
 import SalesReportPage from "@/pages/sales-report-page";
@@ -64,6 +65,7 @@ function Router() {
       <ProtectedRoute path="/supplier-payments" component={SupplierPaymentsPage} />
       <ProtectedRoute path="/bills-management" component={BillsManagementPage} />
       <ProtectedRoute path="/sales-bills-management" component={SalesBillsManagementPage} />
+      <ProtectedRoute path="/combined-sales" component={CombinedSalesPage} />
       <ProtectedRoute path="/masters" component={MastersPage} />
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />

@@ -602,10 +602,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Generate bill number endpoint
+  app.post("/api/sales/generate-bill-no", requireAuth, async (req, res) => {
+    try {
+      const billNo = await storage.generateBillNo();
+      res.json({ billNo });
+    } catch (error) {
+      console.error("Error generating bill number:", error);
+      res.status(500).json({ message: "Failed to generate bill number" });
+    }
+  });
+
   app.post("/api/sales", async (req, res) => {
     try {
-      // Generate bill number before creating sale
-      const billNo = await storage.generateBillNo();
+      // Use provided bill number or generate a new one
+      const billNo = req.body.billNo || await storage.generateBillNo();
       
       if (!billNo) {
         throw new Error("Failed to generate bill number");

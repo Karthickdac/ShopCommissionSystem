@@ -60,6 +60,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       label: t("Sales", "விற்பனை"),
       children: [
         { key: "pos", icon: ScanBarcode, label: t("POS Sale", "பில்லிங்") },
+        { key: "combined-sales", icon: Receipt, label: t("Combined Sales", "ஒருங்கிணைந்த விற்பனை") },
         { key: "voice", icon: Mic, label: t("Voice POS", "குரல் பில்லிங்") },
         { key: "ocr", icon: FileImage, label: t("OCR Sales", "OCR விற்பனை") },
       ]

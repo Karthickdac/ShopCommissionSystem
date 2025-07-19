@@ -115,7 +115,7 @@ export const purchases = pgTable("purchases", {
 export const sales = pgTable("sales", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
-  billNo: text("bill_no").notNull().unique(),
+  billNo: text("bill_no").notNull(),
   customerId: integer("customer_id").references(() => customers.id).notNull(),
   partyId: integer("party_id").references(() => parties.id).notNull(),
   productId: integer("product_id").references(() => products.id).notNull(),
