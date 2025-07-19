@@ -1148,18 +1148,36 @@ Please respond with a JSON object in this format:
     try {
       const id = parseInt(req.params.id);
       if (isNaN(id)) {
+        console.error("Invalid sale ID:", req.params.id);
         return res.status(400).json({ error: "Invalid sale ID" });
+      }
+
+      console.log(`Updating sale ${id} with data:`, req.body);
+
+      // Validate required fields
+      if (req.body.quantity !== undefined && (isNaN(parseFloat(req.body.quantity)) || parseFloat(req.body.quantity) < 0)) {
+        return res.status(400).json({ error: "Invalid quantity value" });
+      }
+
+      if (req.body.price !== undefined && (isNaN(parseFloat(req.body.price)) || parseFloat(req.body.price) < 0)) {
+        return res.status(400).json({ error: "Invalid price value" });
+      }
+
+      if (req.body.total !== undefined && (isNaN(parseFloat(req.body.total)) || parseFloat(req.body.total) < 0)) {
+        return res.status(400).json({ error: "Invalid total value" });
       }
 
       const updatedSale = await storage.updateSale(id, req.body);
       if (!updatedSale) {
+        console.error(`Sale not found with ID: ${id}`);
         return res.status(404).json({ message: "Sale not found" });
       }
 
+      console.log(`Successfully updated sale ${id}:`, updatedSale);
       res.json(updatedSale);
     } catch (error) {
       console.error("Error updating sale:", error);
-      res.status(500).json({ message: "Failed to update sale" });
+      res.status(500).json({ message: "Failed to update sale", error: error instanceof Error ? error.message : String(error) });
     }
   });
 

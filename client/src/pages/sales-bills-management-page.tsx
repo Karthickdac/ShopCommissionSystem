@@ -60,24 +60,18 @@ export default function SalesBillsManagementPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       });
-      if (!response.ok) throw new Error('Failed to update sale');
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Failed to update sale ${id}:`, errorText);
+        throw new Error(`Failed to update sale: ${response.status} ${errorText}`);
+      }
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
-      toast({
-        title: t("Sale Updated", "விற்பனை புதுப்பிக்கப்பட்டது"),
-        description: t("Sale has been updated successfully", "விற்பனை வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
-      });
-      setShowEditDialog(false);
-      setSelectedBillForEdit(null);
     },
     onError: (error) => {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Failed to update sale", "விற்பனையை புதுப்பிக்க முடியவில்லை"),
-        variant: "destructive",
-      });
+      console.error("Update sale mutation error:", error);
     },
   });
 
@@ -87,22 +81,18 @@ export default function SalesBillsManagementPage() {
       const response = await fetch(`/api/sales/${id}`, {
         method: 'DELETE',
       });
-      if (!response.ok) throw new Error('Failed to delete sale');
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Failed to delete sale ${id}:`, errorText);
+        throw new Error(`Failed to delete sale: ${response.status} ${errorText}`);
+      }
       return response.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
-      toast({
-        title: t("Sale Deleted", "விற்பனை நீக்கப்பட்டது"),
-        description: t("Sale has been deleted successfully", "விற்பனை வெற்றிகரமாக நீக்கப்பட்டது"),
-      });
     },
     onError: (error) => {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Failed to delete sale", "விற்பனையை நீக்க முடியவில்லை"),
-        variant: "destructive",
-      });
+      console.error("Delete sale mutation error:", error);
     },
   });
 
@@ -190,28 +180,56 @@ export default function SalesBillsManagementPage() {
     setEditedSales(updated);
   };
 
-  const saveChanges = () => {
+  const saveChanges = async () => {
     if (!selectedBillForEdit) return;
 
-    // Update each sale
-    editedSales.forEach(sale => {
-      updateSaleMutation.mutate({
-        id: sale.id,
-        updates: {
-          quantity: sale.quantity,
-          price: sale.price,
-          total: sale.total,
-        }
-      });
-    });
+    try {
+      // Handle deleted sales first
+      const remainingSaleIds = editedSales.map(s => s.id);
+      const deletedSales = selectedBillForEdit.sales.filter(
+        originalSale => !remainingSaleIds.includes(originalSale.id)
+      );
 
-    // Handle deleted sales
-    const remainingSaleIds = editedSales.map(s => s.id);
-    selectedBillForEdit.sales.forEach(originalSale => {
-      if (!remainingSaleIds.includes(originalSale.id)) {
-        deleteSaleMutation.mutate(originalSale.id);
+      // Delete removed sales
+      for (const deletedSale of deletedSales) {
+        await new Promise((resolve, reject) => {
+          deleteSaleMutation.mutate(deletedSale.id, {
+            onSuccess: resolve,
+            onError: reject
+          });
+        });
       }
-    });
+
+      // Update each remaining sale
+      for (const sale of editedSales) {
+        await new Promise((resolve, reject) => {
+          updateSaleMutation.mutate({
+            id: sale.id,
+            updates: {
+              quantity: parseFloat(sale.quantity) || 0,
+              price: parseFloat(sale.price) || 0,
+              total: parseFloat(sale.total) || 0,
+            }
+          }, {
+            onSuccess: resolve,
+            onError: reject
+          });
+        });
+      }
+
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Bill updated successfully", "பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
+      });
+
+    } catch (error) {
+      console.error("Error saving changes:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to update bill", "பில்லை புதுப்பிக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const getProductName = (productId: number) => {
