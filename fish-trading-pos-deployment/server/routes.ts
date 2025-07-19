@@ -1,0 +1,1290 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { setupAuth } from "./auth";
+import { storage } from "./storage";
+import { whatsappService } from "./whatsapp-service";
+import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
+import { requireRole, requireAuth, requireActiveUser } from "./middleware";
+import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
+import { 
+  insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
+  insertProductSchema, insertPurchaseSchema, insertSaleSchema,
+  insertCollectionSchema, insertSupplierPaymentSchema
+} from "@shared/schema";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  setupAuth(app);
+
+  // Shop routes with multi-shop support
+  app.get("/api/shops", requireAuth, requirePermission('shop.view'), async (req, res) => {
+    try {
+      const shops = await storage.getAllShops();
+      res.json(shops);
+    } catch (error) {
+      console.error("Error fetching shops:", error);
+      res.status(500).json({ message: "Failed to fetch shops" });
+    }
+  });
+
+  app.get("/api/shops/user", requireAuth, async (req, res) => {
+    try {
+      const shops = await storage.getShopsForUser(req.user!.id);
+      res.json(shops);
+    } catch (error) {
+      console.error("Error fetching user shops:", error);
+      res.status(500).json({ message: "Failed to fetch user shops" });
+    }
+  });
+
+  app.get("/api/shops/:id", requireRole(["admin", "manager"]), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const shop = await storage.getShop(id);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching shop:", error);
+      res.status(500).json({ message: "Failed to fetch shop" });
+    }
+  });
+
+  app.post("/api/shops", requireRole(["admin"]), async (req, res) => {
+    try {
+      const shop = insertShopSchema.parse(req.body);
+      const newShop = await storage.createShop(shop);
+      res.status(201).json(newShop);
+    } catch (error) {
+      console.error("Error creating shop:", error);
+      res.status(500).json({ message: "Failed to create shop" });
+    }
+  });
+
+  app.put("/api/shops/:id", requireRole(["admin"]), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const shop = await storage.updateShop(id, req.body);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error updating shop:", error);
+      res.status(500).json({ message: "Failed to update shop" });
+    }
+  });
+
+  app.get("/api/user/shop", requireAuth, async (req, res) => {
+    try {
+      const shop = await storage.getUserShop(req.user!.id);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching user shop:", error);
+      res.status(500).json({ message: "Failed to fetch user shop" });
+    }
+  });
+
+  // User management routes
+  app.get("/api/users", requireAuth, requirePermission('users.view'), async (req, res) => {
+    try {
+      const users = await storage.getAllUsers();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  app.post("/api/users", requireAuth, requirePermission('users.create'), async (req, res) => {
+    try {
+      const userData = req.body;
+      const newUser = await storage.createUser(userData);
+      res.status(201).json(newUser);
+    } catch (error) {
+      console.error("Error creating user:", error);
+      res.status(500).json({ message: "Failed to create user" });
+    }
+  });
+
+  app.patch("/api/users/:id", requireAuth, requirePermission('users.edit'), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const userData = req.body;
+      const updatedUser = await storage.updateUser(id, userData);
+      if (!updatedUser) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      res.status(500).json({ message: "Failed to update user" });
+    }
+  });
+
+  app.delete("/api/users/:id", requireAuth, requirePermission('users.delete'), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      // Prevent users from deleting themselves
+      if (id === req.user!.id) {
+        return res.status(400).json({ message: "Cannot delete your own account" });
+      }
+      
+      const user = await storage.getUser(id);
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      
+      await storage.updateUser(id, { isActive: false });
+      res.json({ message: "User deactivated successfully" });
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      res.status(500).json({ message: "Failed to delete user" });
+    }
+  });
+
+  // User management routes
+  app.get("/api/users", requireRole(["admin", "manager"]), async (req, res) => {
+    try {
+      const shopId = req.user!.role === "admin" ? undefined : req.user!.shopId;
+      const users = shopId ? await storage.getUsersByShop(shopId) : await storage.getUsersByShop(req.user!.shopId!);
+      res.json(users.map(user => ({ ...user, password: undefined })));
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ message: "Failed to fetch users" });
+    }
+  });
+
+  // Places routes
+  app.get("/api/places", async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const places = await storage.getAllPlaces(shopId);
+      res.json(places);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch places" });
+    }
+  });
+
+  app.post("/api/places", async (req, res) => {
+    try {
+      const place = insertPlaceSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
+      const newPlace = await storage.createPlace(place);
+      res.status(201).json(newPlace);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid place data" });
+    }
+  });
+
+  app.put("/api/places/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPlaceSchema.partial().parse(req.body);
+      const updatedPlace = await storage.updatePlace(id, updates);
+      if (!updatedPlace) {
+        return res.status(404).json({ message: "Place not found" });
+      }
+      res.json(updatedPlace);
+    } catch (error) {
+      console.error("Error updating place:", error);
+      res.status(400).json({ message: "Invalid place data", error: error.message });
+    }
+  });
+
+  app.patch("/api/places/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPlaceSchema.partial().parse(req.body);
+      const updatedPlace = await storage.updatePlace(id, updates);
+      if (!updatedPlace) {
+        return res.status(404).json({ message: "Place not found" });
+      }
+      res.json(updatedPlace);
+    } catch (error) {
+      console.error("Error updating place:", error);
+      res.status(400).json({ message: "Invalid place data", error: error.message });
+    }
+  });
+
+  app.delete("/api/places/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const deleted = await storage.deletePlace(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Place not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete place" });
+    }
+  });
+
+  // Parties routes
+  app.get("/api/parties", async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const parties = await storage.getAllParties(shopId);
+      res.json(parties);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch parties" });
+    }
+  });
+
+  app.post("/api/parties", async (req, res) => {
+    try {
+      const party = insertPartySchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
+      const newParty = await storage.createParty(party);
+      res.status(201).json(newParty);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid party data" });
+    }
+  });
+
+  app.put("/api/parties/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPartySchema.partial().parse(req.body);
+      const updatedParty = await storage.updateParty(id, updates);
+      if (!updatedParty) {
+        return res.status(404).json({ message: "Party not found" });
+      }
+      res.json(updatedParty);
+    } catch (error) {
+      console.error("Error updating party:", error);
+      res.status(400).json({ message: "Invalid party data", error: error.message });
+    }
+  });
+
+  app.patch("/api/parties/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertPartySchema.partial().parse(req.body);
+      const updatedParty = await storage.updateParty(id, updates);
+      if (!updatedParty) {
+        return res.status(404).json({ message: "Party not found" });
+      }
+      res.json(updatedParty);
+    } catch (error) {
+      console.error("Error updating party:", error);
+      res.status(400).json({ message: "Invalid party data", error: error.message });
+    }
+  });
+
+  app.delete("/api/parties/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const deleted = await storage.deleteParty(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Party not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete party" });
+    }
+  });
+
+  // Customers routes
+  app.get("/api/customers", async (req, res) => {
+    try {
+      const { placeId } = req.query;
+      const shopId = req.user?.shopId;
+      if (placeId) {
+        const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
+        res.json(customers);
+      } else {
+        const customers = await storage.getAllCustomers(shopId);
+        res.json(customers);
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch customers" });
+    }
+  });
+
+  app.post("/api/customers", async (req, res) => {
+    try {
+      const customer = insertCustomerSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
+      const newCustomer = await storage.createCustomer(customer);
+      res.status(201).json(newCustomer);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid customer data" });
+    }
+  });
+
+  app.put("/api/customers/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertCustomerSchema.partial().parse(req.body);
+      const updatedCustomer = await storage.updateCustomer(id, updates);
+      if (!updatedCustomer) {
+        return res.status(404).json({ message: "Customer not found" });
+      }
+      res.json(updatedCustomer);
+    } catch (error) {
+      console.error("Error updating customer:", error);
+      res.status(400).json({ message: "Invalid customer data", error: error.message });
+    }
+  });
+
+  app.patch("/api/customers/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertCustomerSchema.partial().parse(req.body);
+      const updatedCustomer = await storage.updateCustomer(id, updates);
+      if (!updatedCustomer) {
+        return res.status(404).json({ message: "Customer not found" });
+      }
+      res.json(updatedCustomer);
+    } catch (error) {
+      console.error("Error updating customer:", error);
+      res.status(400).json({ message: "Invalid customer data", error: error.message });
+    }
+  });
+
+  app.delete("/api/customers/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const deleted = await storage.deleteCustomer(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Customer not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete customer" });
+    }
+  });
+
+  // Products routes
+  app.get("/api/products", async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const products = await storage.getAllProducts(shopId);
+      res.json(products);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch products" });
+    }
+  });
+
+  app.post("/api/products", async (req, res) => {
+    try {
+      const product = insertProductSchema.parse({
+        ...req.body,
+        shopId: req.user?.shopId || 1
+      });
+      const newProduct = await storage.createProduct(product);
+      res.status(201).json(newProduct);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid product data" });
+    }
+  });
+
+  app.put("/api/products/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertProductSchema.partial().parse(req.body);
+      const updatedProduct = await storage.updateProduct(id, updates);
+      if (!updatedProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Invalid product data", error: error.message });
+    }
+  });
+
+  app.patch("/api/products/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = insertProductSchema.partial().parse(req.body);
+      const updatedProduct = await storage.updateProduct(id, updates);
+      if (!updatedProduct) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      res.json(updatedProduct);
+    } catch (error) {
+      console.error("Error updating product:", error);
+      res.status(400).json({ message: "Invalid product data", error: error.message });
+    }
+  });
+
+  app.delete("/api/products/:id", async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const deleted = await storage.deleteProduct(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Product not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      res.status(500).json({ message: "Failed to delete product" });
+    }
+  });
+
+  // Purchases routes
+  app.get("/api/purchases", async (req, res) => {
+    try {
+      const purchases = await storage.getAllPurchases();
+      res.json(purchases);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch purchases" });
+    }
+  });
+
+  app.post("/api/purchases", requireAuth, async (req, res) => {
+    try {
+      // Get user's shop from the authenticated user
+      const userShop = await storage.getUserShop(req.user!.id);
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
+      // Parse and validate the purchase data
+      const totalSaleAmount = parseFloat(req.body.total);
+      const commissionPercent = parseFloat(req.body.commissionPercent || "10"); // Default 10%
+      const marketFee = parseFloat(req.body.marketFee || "0");
+      const transport = parseFloat(req.body.transport || "0");
+      const iceCharges = parseFloat(req.body.iceCharges || "0");
+      const boxCharges = parseFloat(req.body.boxCharges || "0");
+      
+      // Calculate commission as percentage of total sale amount
+      const commissionAmount = (totalSaleAmount * commissionPercent) / 100;
+      
+      // Net amount = Total sale - (commission + all charges)
+      // Example: ₹10,000 - (₹1,000 commission + ₹1,000 charges) = ₹8,000 to supplier
+      const netAmount = totalSaleAmount - commissionAmount - marketFee - transport - iceCharges - boxCharges;
+      
+      const purchaseData = {
+        ...req.body,
+        shopId: userShop.id, // Add shopId from authenticated user
+        purchaseDate: new Date(req.body.purchaseDate),
+        partyId: parseInt(req.body.partyId),
+        productId: parseInt(req.body.productId),
+        quantity: req.body.quantity.toString(),
+        price: req.body.price.toString(),
+        total: totalSaleAmount.toString(),
+        commissionPercent: commissionPercent.toString(),
+        commission: commissionAmount.toString(),
+        marketFee: marketFee.toString(),
+        transport: transport.toString(),
+        iceCharges: iceCharges.toString(),
+        boxCharges: boxCharges.toString(),
+        netAmount: netAmount.toString(),
+      };
+      
+      let purchase;
+      try {
+        purchase = insertPurchaseSchema.parse(purchaseData);
+      } catch (schemaError) {
+        console.error("Schema validation error:", schemaError);
+        return res.status(400).json({ 
+          error: "Invalid data format", 
+          details: schemaError instanceof Error ? schemaError.message : "Schema validation failed"
+        });
+      }
+      
+      // Additional server-side validations
+      const { partyId, productId, quantity, price } = purchase;
+      
+      // Validate party exists
+      const party = await storage.getParty(partyId);
+      if (!party) {
+        return res.status(400).json({ error: "Invalid supplier/party ID" });
+      }
+      
+      // Validate product exists
+      const product = await storage.getProduct(productId);
+      if (!product) {
+        return res.status(400).json({ error: "Invalid product ID" });
+      }
+      
+      // Validate numeric ranges
+      const qty = parseFloat(purchase.quantity);
+      const prc = parseFloat(purchase.price);
+      
+      if (qty <= 0 || qty > 10000) {
+        return res.status(400).json({ error: "Invalid quantity range (0-10000)" });
+      }
+      
+      if (prc <= 0 || prc > 100000) {
+        return res.status(400).json({ error: "Invalid price range (₹0-100000)" });
+      }
+      
+      // Validate purchase date is not in future
+      const purchaseDate = new Date(purchase.purchaseDate);
+      const today = new Date();
+      today.setHours(23, 59, 59, 999);
+      if (purchaseDate > today) {
+        return res.status(400).json({ error: "Purchase date cannot be in the future" });
+      }
+
+      const newPurchase = await storage.createPurchase(purchase);
+      
+      res.status(201).json(newPurchase);
+    } catch (error) {
+      console.error("Purchase creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid purchase data", 
+        details: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  });
+
+  // Check if bill exists for supplier on specific date
+  app.get("/api/purchases/check-bill/:partyId/:date", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const date = req.params.date; // Format: YYYY-MM-DD
+      
+      const existingBill = await storage.getPurchasesByPartyAndDate(partyId, date);
+      
+      res.json({
+        exists: existingBill.length > 0,
+        bill: existingBill.length > 0 ? existingBill : null
+      });
+    } catch (error) {
+      console.error("Error checking bill:", error);
+      res.status(500).json({ message: "Failed to check existing bill" });
+    }
+  });
+
+  // Update purchase (for editing existing bills)
+  app.put("/api/purchases/:id", requireAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updates = req.body;
+      
+      const updated = await storage.updatePurchase(id, updates);
+      if (!updated) {
+        return res.status(404).json({ message: "Purchase not found" });
+      }
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating purchase:", error);
+      res.status(500).json({ message: "Failed to update purchase" });
+    }
+  });
+
+  // Delete bill for supplier on specific date
+  app.delete("/api/purchases/bill/:partyId/:date", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const date = req.params.date; // Format: YYYY-MM-DD
+      
+      const deleted = await storage.deletePurchasesByPartyAndDate(partyId, date);
+      
+      res.json({ success: deleted });
+    } catch (error) {
+      console.error("Error deleting bill:", error);
+      res.status(500).json({ message: "Failed to delete bill" });
+    }
+  });
+
+  // Sales routes
+  app.get("/api/sales", async (req, res) => {
+    try {
+      const sales = await storage.getAllSales();
+      res.json(sales);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch sales" });
+    }
+  });
+
+  // Generate bill number endpoint
+  app.post("/api/sales/generate-bill-no", requireAuth, async (req, res) => {
+    try {
+      const billNo = await storage.generateBillNo();
+      res.json({ billNo });
+    } catch (error) {
+      console.error("Error generating bill number:", error);
+      res.status(500).json({ message: "Failed to generate bill number" });
+    }
+  });
+
+  app.post("/api/sales", async (req, res) => {
+    try {
+      // Use provided bill number or generate a new one
+      const billNo = req.body.billNo || await storage.generateBillNo();
+      
+      if (!billNo) {
+        throw new Error("Failed to generate bill number");
+      }
+      
+      // Parse and validate the sale data
+      const saleData = {
+        billNo,
+        customerId: parseInt(req.body.customerId),
+        partyId: parseInt(req.body.partyId),
+        productId: parseInt(req.body.productId),
+        quantity: req.body.quantity.toString(),
+        price: req.body.price.toString(),
+        total: req.body.total.toString(),
+        saleDate: new Date(req.body.saleDate),
+        paid: req.body.paid || false,
+        shopId: req.user?.shopId || 1,
+      };
+      
+      const sale = insertSaleSchema.parse(saleData);
+      const newSale = await storage.createSale(sale);
+      
+      res.status(201).json(newSale);
+    } catch (error) {
+      console.error("Sale creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid sale data", 
+        details: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  });
+
+  // Send WhatsApp bill confirmation
+  app.post("/api/sales/whatsapp-confirmation", async (req, res) => {
+    try {
+      const { customer, billItems, total, billNo, language } = req.body;
+      
+      if (!customer || !billItems || !total || !billNo) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const success = await whatsappService.sendBillConfirmation(
+        customer,
+        billItems,
+        total,
+        billNo,
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+    } catch (error) {
+      console.error("WhatsApp confirmation error:", error);
+      res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
+    }
+  });
+
+  // Collections routes
+  app.get("/api/collections", requireAuth, async (req, res) => {
+    try {
+      const collections = await storage.getAllCollections();
+      res.json(collections);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch collections" });
+    }
+  });
+
+  app.post("/api/collections", requireAuth, async (req, res) => {
+    try {
+      const collectionData = {
+        shopId: req.body.shopId || req.user?.shopId || 1,
+        customerId: parseInt(req.body.customerId),
+        amount: req.body.amount.toString(),
+        collectionDate: new Date(req.body.collectionDate),
+        notes: req.body.notes || null,
+      };
+      
+      const collection = insertCollectionSchema.parse(collectionData);
+      const newCollection = await storage.createCollection(collection);
+      res.status(201).json(newCollection);
+    } catch (error) {
+      console.error("Collection creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid collection data",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Delete collection
+  app.delete("/api/collections/:id", requireAuth, async (req, res) => {
+    try {
+      const collectionId = parseInt(req.params.id);
+      const deleted = await storage.deleteCollection(collectionId);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      
+      res.json({ message: "Collection deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting collection:", error);
+      res.status(500).json({ message: "Failed to delete collection" });
+    }
+  });
+
+  // Send WhatsApp collection confirmation
+  app.post("/api/collections/whatsapp-confirmation", async (req, res) => {
+    try {
+      const { customer, collectionAmount, remainingBalance, language } = req.body;
+      
+      if (!customer || !collectionAmount) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      const success = await whatsappService.sendCollectionConfirmation(
+        customer,
+        parseFloat(collectionAmount),
+        parseFloat(remainingBalance || 0),
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+    } catch (error) {
+      console.error("WhatsApp collection confirmation error:", error);
+      res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
+    }
+  });
+
+  // Send WhatsApp payment reminder
+  app.post("/api/customers/payment-reminder", async (req, res) => {
+    try {
+      const { customerId, language } = req.body;
+      
+      if (!customerId) {
+        return res.status(400).json({ error: "Customer ID is required" });
+      }
+
+      const customer = await storage.getCustomer(parseInt(customerId));
+      if (!customer) {
+        return res.status(404).json({ error: "Customer not found" });
+      }
+
+      const success = await whatsappService.sendPaymentReminder(
+        customer,
+        parseFloat(customer.outstandingBalance),
+        language || 'english'
+      );
+
+      res.json({ success, message: success ? "Payment reminder sent" : "Failed to send payment reminder" });
+    } catch (error) {
+      console.error("WhatsApp payment reminder error:", error);
+      res.status(500).json({ error: "Failed to send payment reminder" });
+    }
+  });
+
+  // Reports routes
+  app.get("/api/reports/sales", async (req, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      if (startDate && endDate) {
+        const sales = await storage.getSalesByDateRange(
+          new Date(startDate as string),
+          new Date(endDate as string)
+        );
+        res.json(sales);
+      } else {
+        const sales = await storage.getAllSales();
+        res.json(sales);
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate sales report" });
+    }
+  });
+
+  app.get("/api/reports/collections", async (req, res) => {
+    try {
+      const { startDate, endDate } = req.query;
+      if (startDate && endDate) {
+        const collections = await storage.getCollectionsByDateRange(
+          new Date(startDate as string),
+          new Date(endDate as string)
+        );
+        res.json(collections);
+      } else {
+        const collections = await storage.getAllCollections();
+        res.json(collections);
+      }
+    } catch (error) {
+      res.status(500).json({ message: "Failed to generate collections report" });
+    }
+  });
+
+  // WhatsApp notification endpoint
+  app.post("/api/whatsapp/send", async (req, res) => {
+    try {
+      const { to, message } = req.body;
+      
+      // Mock WhatsApp integration - replace with actual Twilio implementation
+      console.log(`Sending WhatsApp to ${to}: ${message}`);
+      
+      // In production, use Twilio API:
+      // const twilioClient = require('twilio')(accountSid, authToken);
+      // await twilioClient.messages.create({
+      //   from: 'whatsapp:+14155238886',
+      //   to: `whatsapp:${to}`,
+      //   body: message
+      // });
+      
+      res.json({ success: true, message: "WhatsApp notification sent" });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to send WhatsApp notification" });
+    }
+  });
+
+  // OCR routes
+  app.post("/api/ocr/analyze-sales", async (req, res) => {
+    try {
+      const { image, language } = req.body;
+      
+      if (!image) {
+        return res.status(400).json({ error: "No image provided" });
+      }
+
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      const anthropic = new Anthropic({
+        apiKey: process.env.ANTHROPIC_API_KEY,
+      });
+
+      const prompt = language === "tamil" 
+        ? `இந்த படத்தில் உள்ள விற்பனை தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
+1. தயாரிப்பு பெயர்கள் (தமிழ் மற்றும் ஆங்கிலத்தில்)
+2. அளவுகள் (கிலோ, கிராம் போன்றவை)
+3. விலைகள் (ரூபாய்)
+4. மொத்த தொகைகள்
+5. நம்பிக்கை மதிப்பீடு (0-1)
+
+மீன் விற்பனை தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
+        : `Analyze this sales document image and extract sales information in JSON format. Extract:
+1. Product names (in Tamil and English if available)
+2. Quantities (kg, grams, pieces)
+3. Unit prices (in rupees)
+4. Total amounts
+5. Confidence scores (0-1)
+
+Focus on fish trading related information. Common fish types include: sankara, nethili, aayal, saalai, kanankeluthi, etc.`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 2000,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `${prompt}
+
+Please respond with a JSON object in this exact format:
+{
+  "supplierInfo": "Customer/supplier name (e.g., AVM FISH)",
+  "billNumber": "Bill number",
+  "date": "Date in DD-MM-YYYY format", 
+  "totalAmount": "Overall bill amount",
+  "items": [
+    {
+      "productName": "Fish name from Particulars column",
+      "quantity": "Weight from Total Wgt column", 
+      "rate": "Rate from Rate column (price per kg)",
+      "amount": "Amount from Amount column",
+      "confidence": 0.95
+    }
+  ],
+  "rawText": "All text extracted from image"
+}`
+            },
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: image
+              }
+            }
+          ]
+        }]
+      });
+
+      let result;
+      try {
+        result = JSON.parse(response.content[0].text);
+      } catch (parseError) {
+        // If JSON parsing fails, create a basic response
+        result = {
+          items: [],
+          rawText: response.content[0].text,
+          error: "Could not parse structured data from OCR response"
+        };
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("OCR analysis error:", error);
+      res.status(500).json({ 
+        error: "OCR analysis failed",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // OCR Purchase processing route
+  app.post("/api/ocr/purchase", async (req, res) => {
+    try {
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(500).json({ error: "Anthropic API key not configured" });
+      }
+
+      const { image, language = "english" } = req.body;
+      if (!image) {
+        return res.status(400).json({ error: "Image data is required" });
+      }
+
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      const anthropic = new Anthropic({
+        apiKey: process.env.ANTHROPIC_API_KEY,
+      });
+
+      const prompt = language === "tamil" 
+        ? `இந்த படத்தில் உள்ள கொள்முதல் ரசீது தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
+1. தயாரிப்பு பெயர்கள் (தமிழ் மற்றும் ஆங்கிலத்தில்)
+2. அளவுகள் (கிலோ, கிராம் போன்றவை)
+3. விலைகள் (ரூபாய்)
+4. மொத்த தொகைகள்
+5. விநியோகஸ்தர் தகவல்
+6. பில் எண் மற்றும் தேதி
+7. நம்பிக்கை மதிப்பீடு (0-1)
+
+மீன் கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
+        : `Analyze this fish trading purchase receipt/bill and extract information in JSON format. This appears to be from K.M.M. TRADERS or similar fish commission agents.
+
+**Bill Structure Pattern:**
+- Header: Company name, customer name, bill number, date
+- Columns: Lot, Rate, Particulars (fish name), Box, Kilo, Total Wgt, Amount
+- Items: Each row has: Rate (price per kg), Fish name, Weight in kg, Total amount
+
+**Fish Name Mappings (Tamil to English):**
+- RAAL = Red Snapper
+- OOLEY/OOLI = Pomfret varieties
+- NANDU = Crab varieties  
+- SANKARA = Sankara fish
+- PAARAI = Trevally
+- ARANNA = King fish varieties
+- NETHILI = Anchovy
+- VAAVAL = Bat fish
+- KILAATHI = Small variety fish
+
+**Extract:**
+1. Supplier: Customer name (e.g., "AVM FISH")
+2. Bill number and date 
+3. For each fish item row:
+   - Fish name from "Particulars" column
+   - Rate from "Rate" column (price per kg)
+   - Weight from "Total Wgt" column
+   - Amount from "Amount" column
+4. Overall totals if mentioned
+
+**Important:** Focus only on fish item rows, skip headers/footers/summary sections.`;
+
+      const response = await anthropic.messages.create({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 2000,
+        messages: [{
+          role: "user",
+          content: [
+            {
+              type: "text",
+              text: `${prompt}
+
+Please respond with a JSON object in this format:
+{
+  "items": [
+    {
+      "productName": "Fish name",
+      "quantity": "2.5",
+      "rate": "150.00",
+      "amount": "375.00",
+      "confidence": 0.95
+    }
+  ],
+  "supplierInfo": "Supplier name and details",
+  "billNumber": "Bill/Invoice number",
+  "date": "Date if found",
+  "totalAmount": "Total amount",
+  "rawText": "All text found in the image"
+}`
+            },
+            {
+              type: "image",
+              source: {
+                type: "base64",
+                media_type: "image/jpeg",
+                data: image
+              }
+            }
+          ]
+        }]
+      });
+
+      let result;
+      try {
+        result = JSON.parse(response.content[0].text);
+      } catch (parseError) {
+        // If JSON parsing fails, create a basic response
+        result = {
+          items: [],
+          rawText: response.content[0].text,
+          error: "Could not parse structured data from OCR response"
+        };
+      }
+
+      res.json(result);
+    } catch (error) {
+      console.error("OCR purchase analysis error:", error);
+      res.status(500).json({ 
+        error: "OCR purchase analysis failed",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Purchase Voucher routes
+  app.get("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      const userShop = await storage.getUserShop(user.id);
+      
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
+      const vouchers = await storage.getAllPurchaseVouchers(userShop.id);
+      res.json(vouchers);
+    } catch (error) {
+      console.error("Error fetching purchase vouchers:", error);
+      res.status(500).json({ message: "Failed to fetch purchase vouchers" });
+    }
+  });
+
+  app.post("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const user = req.user as any;
+      const userShop = await storage.getUserShop(user.id);
+      
+      if (!userShop) {
+        return res.status(400).json({ error: "User not associated with any shop" });
+      }
+
+      const voucherData = {
+        ...req.body,
+        shopId: userShop.id,
+        voucherDate: new Date(req.body.voucherDate),
+        partyId: parseInt(req.body.partyId),
+        productId: parseInt(req.body.productId),
+        estimatedQuantity: parseFloat(req.body.estimatedQuantity),
+        estimatedPrice: parseFloat(req.body.estimatedPrice),
+        estimatedTotal: parseFloat(req.body.estimatedTotal),
+      };
+
+      const voucher = await storage.createPurchaseVoucher(voucherData);
+      res.status(201).json(voucher);
+    } catch (error) {
+      console.error("Error creating purchase voucher:", error);
+      res.status(500).json({ error: "Failed to create purchase voucher" });
+    }
+  });
+
+  // Sales by party endpoint for supplier bills
+  app.get("/api/sales/party/:partyId", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      if (isNaN(partyId)) {
+        return res.status(400).json({ error: "Invalid party ID" });
+      }
+
+      const sales = await storage.getSalesByPartyProduct(partyId, 0); // Get all products for this party
+      const allSales = await storage.getAllSales();
+      const partySales = allSales.filter(sale => sale.partyId === partyId);
+      
+      res.json(partySales);
+    } catch (error) {
+      console.error("Error fetching party sales:", error);
+      res.status(500).json({ message: "Failed to fetch party sales" });
+    }
+  });
+
+  // Unbilled sales by party endpoint for supplier bills
+  app.get("/api/sales/party/:partyId/unbilled", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      if (isNaN(partyId)) {
+        return res.status(400).json({ error: "Invalid party ID" });
+      }
+
+      const unbilledSales = await storage.getUnbilledSalesByParty(partyId);
+      res.json(unbilledSales);
+    } catch (error) {
+      console.error("Error fetching unbilled party sales:", error);
+      res.status(500).json({ message: "Failed to fetch unbilled party sales" });
+    }
+  });
+
+  // Mark sales as billed
+  app.post("/api/sales/mark-billed", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const { saleIds, billDate } = req.body;
+      
+      if (!saleIds || !Array.isArray(saleIds) || !billDate) {
+        return res.status(400).json({ error: "Sale IDs array and bill date required" });
+      }
+
+      await storage.markSalesAsBilled(saleIds, billDate);
+      res.json({ success: true, message: "Sales marked as billed" });
+    } catch (error) {
+      console.error("Error marking sales as billed:", error);
+      res.status(500).json({ message: "Failed to mark sales as billed" });
+    }
+  });
+
+  // Update sale route
+  app.put("/api/sales/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid sale ID" });
+      }
+
+      const updatedSale = await storage.updateSale(id, req.body);
+      if (!updatedSale) {
+        return res.status(404).json({ message: "Sale not found" });
+      }
+
+      res.json(updatedSale);
+    } catch (error) {
+      console.error("Error updating sale:", error);
+      res.status(500).json({ message: "Failed to update sale" });
+    }
+  });
+
+  // Delete sale route
+  app.delete("/api/sales/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid sale ID" });
+      }
+
+      const deleted = await storage.deleteSale(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Sale not found" });
+      }
+
+      res.json({ success: true, message: "Sale deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting sale:", error);
+      res.status(500).json({ message: "Failed to delete sale" });
+    }
+  });
+
+  // Supplier Payment routes
+  app.get("/api/supplier-payments", requireAuth, async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const payments = await storage.getAllSupplierPayments(shopId);
+      res.json(payments);
+    } catch (error) {
+      console.error("Error fetching supplier payments:", error);
+      res.status(500).json({ message: "Failed to fetch supplier payments" });
+    }
+  });
+
+  app.post("/api/supplier-payments", requireAuth, async (req, res) => {
+    try {
+      const paymentData = {
+        shopId: req.user?.shopId || 1,
+        partyId: parseInt(req.body.partyId),
+        amount: req.body.amount.toString(),
+        paymentDate: new Date(req.body.paymentDate),
+        paymentMethod: req.body.paymentMethod || "cash",
+        notes: req.body.notes || null,
+      };
+      
+      const payment = insertSupplierPaymentSchema.parse(paymentData);
+      const newPayment = await storage.createSupplierPayment(payment);
+      res.status(201).json(newPayment);
+    } catch (error) {
+      console.error("Supplier payment creation error:", error);
+      res.status(400).json({ 
+        message: "Invalid payment data",
+        details: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  app.get("/api/supplier-payments/party/:partyId", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const payments = await storage.getSupplierPaymentsByParty(partyId);
+      res.json(payments);
+    } catch (error) {
+      console.error("Error fetching supplier payments by party:", error);
+      res.status(500).json({ message: "Failed to fetch supplier payments" });
+    }
+  });
+
+  // Get next bill number
+  app.get("/api/bill-number/:billType", requireAuth, async (req, res) => {
+    try {
+      const { billType } = req.params;
+      const shopId = parseInt(req.query.shopId as string) || 1;
+      const prefix = req.query.prefix as string;
+
+      const billNumber = await storage.getNextBillNumber(shopId, billType, prefix);
+      res.json({ billNumber });
+    } catch (error) {
+      console.error("Error generating bill number:", error);
+      res.status(500).json({ message: "Failed to generate bill number" });
+    }
+  });
+
+  // Generate Tamil PDF reports with proper Unicode support
+  app.post("/api/generate-tamil-pdf", requireAuth, async (req, res) => {
+    try {
+      const { reportType, data, title, html, filename } = req.body;
+      
+      let htmlContent = '';
+      
+      if (reportType === 'net-balance') {
+        htmlContent = createNetBalanceReportHTML(data);
+      } else if (reportType === 'customer-history') {
+        // Use provided HTML content for customer history
+        htmlContent = html || createCustomerHistoryReportHTML(data);
+      } else if (reportType === 'customer-wise-sales') {
+        // Use provided HTML content for customer-wise sales
+        htmlContent = html || createCustomerWiseSalesReportHTML(data);
+      } else if (html) {
+        // Generic HTML content provided directly
+        htmlContent = html;
+      } else {
+        return res.status(400).json({ message: "Unsupported report type" });
+      }
+      
+      // Generate PDF using Puppeteer with Tamil font support
+      const pdfBuffer = await generateTamilPDF(htmlContent, filename || `${reportType}-report.pdf`);
+      
+      // Set headers for PDF download
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename || `${reportType}-report.pdf`}"`);
+      res.setHeader('Content-Length', pdfBuffer.length);
+      
+      // Send PDF
+      res.send(pdfBuffer);
+      
+    } catch (error) {
+      console.error("Error generating Tamil PDF:", error);
+      res.status(500).json({ message: "Failed to generate PDF" });
+    }
+  });
+
+
+
+  const httpServer = createServer(app);
+  return httpServer;
+}

@@ -1,0 +1,563 @@
+import React, { useState } from 'react';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useLanguage } from "@/lib/language-context";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import { type Place, type Party, type Customer, type Product } from "@shared/schema";
+import { useToast } from "@/hooks/use-toast";
+import { TamilInput } from "@/components/tamil-input";
+
+interface MastersSectionProps {
+  type: "places" | "parties" | "customers" | "products";
+}
+
+export function MastersSection({ type }: MastersSectionProps) {
+  const { t } = useLanguage();
+  const { toast } = useToast();
+  const [searchTerm, setSearchTerm] = useState("");
+  const [editingItem, setEditingItem] = useState<any>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [formData, setFormData] = useState<any>({});
+
+  const { data: items = [], isLoading } = useQuery({
+    queryKey: [`/api/${type}`],
+  });
+
+  const { data: places = [] } = useQuery({
+    queryKey: ['/api/places'],
+    enabled: type === 'customers',
+  });
+
+  // Mutations
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await apiRequest('POST', `/api/${type}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      setIsCreateDialogOpen(false);
+      setFormData({});
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record created successfully", "பதிவு வெற்றிகரமாக உருவாக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to create record", "பதிவை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      const response = await apiRequest('PATCH', `/api/${type}/${id}`, data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      setIsEditDialogOpen(false);
+      setEditingItem(null);
+      setFormData({});
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record updated successfully", "பதிவு வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to update record", "பதிவை புதுப்பிக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      await apiRequest('DELETE', `/api/${type}/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("Record deleted successfully", "பதிவு வெற்றிகரமாக நீக்கப்பட்டது"),
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: error.message || t("Failed to delete record", "பதிவை நீக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  const filteredItems = items.filter((item: any) => {
+    const searchValue = searchTerm.toLowerCase();
+    return (
+      item.name?.toLowerCase().includes(searchValue) ||
+      item.tamilName?.toLowerCase().includes(searchValue) ||
+      item.englishName?.toLowerCase().includes(searchValue) ||
+      item.mobile?.includes(searchValue)
+    );
+  });
+
+  const getColumns = () => {
+    switch (type) {
+      case "places":
+        return [
+          { key: "tamilName", label: t("Tamil Name", "தமிழ் பெயர்") },
+          { key: "englishName", label: t("English Name", "ஆங்கில பெயர்") },
+          { key: "pincode", label: t("Pincode", "பின்கோடு") },
+        ];
+      case "parties":
+        return [
+          { key: "name", label: t("Name", "பெயர்") },
+          { key: "mobile", label: t("Mobile", "மொபைல்") },
+          { key: "gstNumber", label: t("GST Number", "ஜிஎஸ்டி எண்") },
+        ];
+      case "customers":
+        return [
+          { key: "name", label: t("Tamil Name", "தமிழ் பெயர்") },
+          { key: "englishName", label: t("English Name", "ஆங்கில பெயர்") },
+          { key: "mobile", label: t("Mobile", "மொபைல்") },
+          { key: "place", label: t("Place", "இடம்") },
+          { key: "currentBalance", label: t("Balance", "நிலுவை") },
+          { key: "creditLimit", label: t("Credit Limit", "கடன் வரம்பு") },
+        ];
+      case "products":
+        return [
+          { key: "tamilName", label: t("Tamil Name", "தமிழ் பெயர்") },
+          { key: "englishName", label: t("English Name", "ஆங்கில பெயர்") },
+          { key: "price", label: t("Price", "விலை") },
+          { key: "unit", label: t("Unit", "அலகு") },
+        ];
+      default:
+        return [];
+    }
+  };
+
+  const getTitle = () => {
+    switch (type) {
+      case "places":
+        return t("Places Management", "இடங்கள் மேலாண்மை");
+      case "parties":
+        return t("Suppliers Management", "விநியோகஸ்தர்கள் மேலாண்மை");
+      case "customers":
+        return t("Customers Management", "வாடிக்கையாளர்கள் மேலாண்மை");
+      case "products":
+        return t("Products Management", "தயாரிப்புகள் மேலாண்மை");
+      default:
+        return "";
+    }
+  };
+
+  const renderCellValue = (item: any, columnKey: string) => {
+    const value = item[columnKey];
+    if (columnKey === "currentBalance" || columnKey === "creditLimit" || columnKey === "price") {
+      return value ? `₹${parseFloat(value).toFixed(2)}` : "₹0.00";
+    }
+    if (columnKey === "place" && type === "customers") {
+      const place = places.find((p: Place) => p.id === item.placeId);
+      return place ? `${place.tamilName} (${place.englishName})` : "-";
+    }
+    return value || "-";
+  };
+
+  const handleEdit = (item: any) => {
+    setEditingItem(item);
+    setFormData({ ...item });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleDelete = (id: number) => {
+    if (window.confirm(t("Are you sure you want to delete this record?", "இந்த பதிவை நீக்க விரும்புகிறீர்களா?"))) {
+      deleteMutation.mutate(id);
+    }
+  };
+
+  const handleCreate = () => {
+    setFormData(getDefaultFormData());
+    setIsCreateDialogOpen(true);
+  };
+
+  const getDefaultFormData = () => {
+    switch (type) {
+      case "places":
+        return { tamilName: "", englishName: "" };
+      case "parties":
+        return { name: "", mobile: "", address: "" };
+      case "customers":
+        return { name: "", mobile: "", address: "", placeId: "", currentBalance: "0", creditLimit: "0" };
+      case "products":
+        return { tamilName: "", englishName: "", price: "0", unit: "kg" };
+      default:
+        return {};
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingItem) {
+      updateMutation.mutate({ id: editingItem.id, data: formData });
+    } else {
+      createMutation.mutate(formData);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <Card>
+        <CardContent className="p-6">
+          <div className="flex items-center justify-center h-32">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-2"></div>
+              <p className="text-gray-600">{t("Loading...", "ஏற்றுகிறது...")}</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <CardTitle>{getTitle()}</CardTitle>
+          <Button size="sm" onClick={handleCreate}>
+            <Plus className="h-4 w-4 mr-2" />
+            {t("Add New", "புதிதாக சேர்")}
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {/* Search */}
+        <div className="flex items-center space-x-2 mb-6">
+          <div className="relative flex-1">
+            <Search className="h-4 w-4 absolute left-3 top-3 text-gray-400" />
+            <Input
+              placeholder={t("Search...", "தேடு...")}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {getColumns().map((column) => (
+                  <TableHead key={column.key}>{column.label}</TableHead>
+                ))}
+                <TableHead>{t("Actions", "செயல்கள்")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredItems.length > 0 ? (
+                filteredItems.map((item: any) => (
+                  <TableRow key={item.id}>
+                    {getColumns().map((column) => (
+                      <TableCell key={column.key}>
+                        {renderCellValue(item, column.key)}
+                      </TableCell>
+                    ))}
+                    <TableCell>
+                      <div className="flex items-center space-x-2">
+                        <Button variant="outline" size="sm" onClick={() => handleEdit(item)}>
+                          <Pencil className="h-3 w-3" />
+                        </Button>
+                        <Button 
+                          variant="outline" 
+                          size="sm" 
+                          className="text-red-600 hover:text-red-700"
+                          onClick={() => handleDelete(item.id)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={getColumns().length + 1} className="text-center py-8">
+                    <div className="text-gray-500">
+                      <p className="text-lg mb-2">{t("No records found", "பதிவுகள் இல்லை")}</p>
+                      <p className="text-sm">
+                        {searchTerm
+                          ? t("Try adjusting your search terms", "உங்கள் தேடல் சொற்களை சரிசெய்ய முயற்சிக்கவும்")
+                          : t("Click 'Add New' to create the first record", "முதல் பதிவை உருவாக்க 'புதிதாக சேர்' என்பதைக் கிளிக் செய்யவும்")
+                        }
+                      </p>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {/* Summary */}
+        {filteredItems.length > 0 && (
+          <div className="mt-4 flex justify-between items-center text-sm text-gray-600">
+            <p>
+              {t("Showing", "காண்பிக்கும்")} {filteredItems.length} {t("of", "இல்")} {items.length} {t("records", "பதிவுகள்")}
+            </p>
+            {searchTerm && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setSearchTerm("")}
+              >
+                {t("Clear Search", "தேடலை அழி")}
+              </Button>
+            )}
+          </div>
+        )}
+      </CardContent>
+
+      {/* Create/Edit Dialog */}
+      <Dialog open={isCreateDialogOpen || isEditDialogOpen} onOpenChange={(open) => {
+        if (!open) {
+          setIsCreateDialogOpen(false);
+          setIsEditDialogOpen(false);
+          setEditingItem(null);
+          setFormData({});
+        }
+      }}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>
+              {editingItem 
+                ? t("Edit Record", "பதிவை திருத்து")
+                : t("Create New Record", "புதிய பதிவை உருவாக்கு")
+              }
+            </DialogTitle>
+          </DialogHeader>
+          
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {type === "places" && (
+              <>
+                <div>
+                  <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
+                  <TamilInput
+                    id="tamilName"
+                    value={formData.tamilName || ""}
+                    onChange={(value) => setFormData({ ...formData, tamilName: value })}
+                    placeholder={t("Enter place name in Tamil", "தமிழில் இடப் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter place name in English", "ஆங்கிலத்தில் இடப் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "parties" && (
+              <>
+                <div>
+                  <Label htmlFor="name">{t("Name", "பெயர்")}</Label>
+                  <TamilInput
+                    id="name"
+                    value={formData.name || ""}
+                    onChange={(value) => setFormData({ ...formData, name: value })}
+                    placeholder={t("Enter supplier name", "விநியோகஸ்தரின் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mobile">{t("Mobile", "மொபைல்")}</Label>
+                  <Input
+                    id="mobile"
+                    value={formData.mobile || ""}
+                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                    placeholder={t("Enter mobile number", "மொபைல் எண்ணை உள்ளிடவும்")}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
+                  <TamilInput
+                    id="address"
+                    value={formData.address || ""}
+                    onChange={(value) => setFormData({ ...formData, address: value })}
+                    placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "customers" && (
+              <>
+                <div>
+                  <Label htmlFor="name">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
+                  <TamilInput
+                    id="name"
+                    value={formData.name || ""}
+                    onChange={(value) => setFormData({ ...formData, name: value })}
+                    placeholder={t("Enter Tamil name", "தமிழ் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter English name", "ஆங்கில பெயரை உள்ளிடவும்")}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="mobile">{t("Mobile", "மொபைல்")}</Label>
+                  <Input
+                    id="mobile"
+                    value={formData.mobile || ""}
+                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
+                    placeholder={t("Enter mobile number", "மொபைல் எண்ணை உள்ளிடவும்")}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
+                  <TamilInput
+                    id="address"
+                    value={formData.address || ""}
+                    onChange={(value) => setFormData({ ...formData, address: value })}
+                    placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="placeId">{t("Place", "இடம்")}</Label>
+                  <Select 
+                    value={formData.placeId?.toString() || ""} 
+                    onValueChange={(value) => setFormData({ ...formData, placeId: value ? parseInt(value) : null })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("Select place", "இடத்தை தேர்ந்தெடுக்கவும்")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {places.map((place: Place) => (
+                        <SelectItem key={place.id} value={place.id.toString()}>
+                          {place.tamilName} ({place.englishName})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label htmlFor="currentBalance">{t("Current Balance", "நடப்பு நிலுவை")}</Label>
+                  <Input
+                    id="currentBalance"
+                    type="number"
+                    step="0.01"
+                    value={formData.currentBalance || "0"}
+                    onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="creditLimit">{t("Credit Limit", "கடன் வரம்பு")}</Label>
+                  <Input
+                    id="creditLimit"
+                    type="number"
+                    step="0.01"
+                    value={formData.creditLimit || "0"}
+                    onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
+                    placeholder="0.00"
+                  />
+                </div>
+              </>
+            )}
+
+            {type === "products" && (
+              <>
+                <div>
+                  <Label htmlFor="tamilName">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
+                  <TamilInput
+                    id="tamilName"
+                    value={formData.tamilName || ""}
+                    onChange={(value) => setFormData({ ...formData, tamilName: value })}
+                    placeholder={t("Enter fish name in Tamil", "தமிழில் மீன் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
+                  <Input
+                    id="englishName"
+                    value={formData.englishName || ""}
+                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
+                    placeholder={t("Enter fish name in English", "ஆங்கிலத்தில் மீன் பெயரை உள்ளிடவும்")}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="price">{t("Price", "விலை")}</Label>
+                  <Input
+                    id="price"
+                    type="number"
+                    step="0.01"
+                    value={formData.price || "0"}
+                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
+                    placeholder="0.00"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="unit">{t("Unit", "அலகு")}</Label>
+                  <Input
+                    id="unit"
+                    value={formData.unit || "kg"}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                    placeholder="kg"
+                    required
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button type="button" variant="outline" onClick={() => {
+                setIsCreateDialogOpen(false);
+                setIsEditDialogOpen(false);
+                setEditingItem(null);
+                setFormData({});
+              }}>
+                {t("Cancel", "ரத்து")}
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={createMutation.isPending || updateMutation.isPending}
+              >
+                {editingItem ? t("Update", "புதுப்பிக்கு") : t("Create", "உருவாக்கு")}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
