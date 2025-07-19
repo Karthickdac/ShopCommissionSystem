@@ -65,8 +65,8 @@ export default function CustomerHistoryPage() {
     const transactions: CustomerTransaction[] = [];
     
     console.log('Debug: Selected Customer ID:', customerId);
-    console.log('Debug: All sales:', sales);
-    console.log('Debug: All customers:', customers);
+    console.log('Debug: Available customers:', customers.map(c => ({id: c.id, name: c.name})));
+    console.log('Debug: Sales for this customer:', sales.filter(s => s.customerId === customerId));
 
     // Get customer sales in date range
     const customerSales = sales.filter(sale => 
@@ -142,7 +142,7 @@ export default function CustomerHistoryPage() {
     transactions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
     // Calculate running balance
-    let runningBalance = parseFloat(selectedCustomer?.balance || "0");
+    let runningBalance = parseFloat(selectedCustomer?.currentBalance || "0");
     
     // Start with opening balance before the period
     const salesBeforePeriod = sales.filter(sale => 
@@ -155,7 +155,8 @@ export default function CustomerHistoryPage() {
     const salesTotal = salesBeforePeriod.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
     const collectionsTotal = collectionsBeforePeriod.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
     
-    runningBalance = salesTotal - collectionsTotal;
+    // Opening balance plus previous transactions
+    runningBalance = parseFloat(selectedCustomer?.currentBalance || "0") + salesTotal - collectionsTotal;
 
     transactions.forEach(transaction => {
       runningBalance += transaction.amount;
@@ -289,6 +290,7 @@ export default function CustomerHistoryPage() {
           
           <div class="customer-info">
             ${t('Customer', 'வாடிக்கையாளர்')}: ${selectedCustomer.name}
+            ${selectedCustomer.englishName ? ` (${selectedCustomer.englishName})` : ''}
           </div>
           
           <div class="date-range">
