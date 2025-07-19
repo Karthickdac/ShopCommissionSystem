@@ -143,7 +143,7 @@ export default function CustomerHistoryPage() {
       ).join(', ');
 
       transactions.push({
-        date,
+        date: new Date(date).toISOString().split('T')[0], // Ensure proper date format
         type: 'sale',
         description,
         billNo,
@@ -156,7 +156,7 @@ export default function CustomerHistoryPage() {
     // Add collection transactions
     customerCollections.forEach(collection => {
       transactions.push({
-        date: collection.collectionDate,
+        date: new Date(collection.collectionDate).toISOString().split('T')[0], // Ensure proper date format
         type: 'collection',
         description: t('Cash Collection', 'பண வசூல்'),
         amount: -parseFloat(collection.amount), // Negative because it reduces balance
@@ -171,12 +171,14 @@ export default function CustomerHistoryPage() {
     let runningBalance = parseFloat(selectedCustomer?.currentBalance || "0");
     
     // Start with opening balance before the period
-    const salesBeforePeriod = sales.filter(sale => 
-      sale.customerId === customerId && sale.saleDate < dateRange.startDate
-    );
-    const collectionsBeforePeriod = collections.filter(collection => 
-      collection.customerId === customerId && collection.collectionDate < dateRange.startDate
-    );
+    const salesBeforePeriod = sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      return sale.customerId === customerId && saleDate < dateRange.startDate;
+    });
+    const collectionsBeforePeriod = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collection.customerId === customerId && collectionDate < dateRange.startDate;
+    });
     
     const salesTotal = salesBeforePeriod.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
     const collectionsTotal = collectionsBeforePeriod.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
@@ -340,7 +342,7 @@ export default function CustomerHistoryPage() {
                 
                 return `
                   <tr>
-                    <td>${new Date(transaction.date).toLocaleDateString('en-GB')}</td>
+                    <td>${new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}</td>
                     <td class="description-cell">
                       ${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}
                     </td>
@@ -684,7 +686,7 @@ export default function CustomerHistoryPage() {
                     {transactions.map((transaction, index) => (
                       <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                         <td className="border border-gray-300 p-2">
-                          {new Date(transaction.date).toLocaleDateString('en-GB')}
+                          {new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}
                         </td>
                         <td className="border border-gray-300 p-2 text-sm">
                           {transaction.billNo && `B/f ${transaction.billNo} - `}
