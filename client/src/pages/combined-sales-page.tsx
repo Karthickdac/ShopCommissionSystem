@@ -74,6 +74,10 @@ export default function CombinedSalesPage() {
     queryKey: ["/api/sales"],
   });
 
+  const { data: places = [] } = useQuery({ 
+    queryKey: ["/api/places"] 
+  });
+
   const createSaleMutation = useMutation({
     mutationFn: async (sale: InsertSale) => {
       const response = await fetch("/api/sales", {
@@ -220,16 +224,25 @@ export default function CombinedSalesPage() {
     }
   };
 
+  // Helper function to get customer display name with place
+  const getCustomerDisplayName = (customer: any) => {
+    const place = places.find(p => p.id === customer.placeId);
+    const placeName = place ? place.tamilName : "";
+    return placeName ? `${customer.name} - ${placeName}` : customer.name;
+  };
+
   // Filter customers based on search term
-  const filteredCustomers = customers.filter(customer =>
-    customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
-    (customer.englishName && customer.englishName.toLowerCase().includes(customerSearchTerm.toLowerCase()))
-  );
+  const filteredCustomers = customers.filter(customer => {
+    const displayName = getCustomerDisplayName(customer);
+    return displayName.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
+           customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
+           (customer.englishName && customer.englishName.toLowerCase().includes(customerSearchTerm.toLowerCase()));
+  });
 
   // Reset form when customer changes
-  const handleCustomerChange = (customerId: string, customerName: string) => {
+  const handleCustomerChange = (customerId: string, customerDisplayName: string) => {
     setSelectedCustomer(customerId);
-    setCustomerSearchTerm(customerName);
+    setCustomerSearchTerm(customerDisplayName);
     setShowCustomerDropdown(false);
     setBillItems([]);
     setCurrentQuantity("");
@@ -312,18 +325,22 @@ export default function CombinedSalesPage() {
               {/* Customer Dropdown */}
               {showCustomerDropdown && filteredCustomers.length > 0 && (
                 <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg max-h-48 overflow-y-auto">
-                  {filteredCustomers.slice(0, 10).map((customer) => (
-                    <div
-                      key={customer.id}
-                      onClick={() => handleCustomerChange(customer.id.toString(), customer.name)}
-                      className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
-                    >
-                      <div className="font-medium">{customer.name}</div>
-                      {customer.englishName && (
-                        <div className="text-xs text-gray-500">{customer.englishName}</div>
-                      )}
-                    </div>
-                  ))}
+                  {filteredCustomers.slice(0, 10).map((customer) => {
+                    const displayName = getCustomerDisplayName(customer);
+                    const place = places.find(p => p.id === customer.placeId);
+                    return (
+                      <div
+                        key={customer.id}
+                        onClick={() => handleCustomerChange(customer.id.toString(), displayName)}
+                        className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
+                      >
+                        <div className="font-medium">{customer.name}</div>
+                        {place && (
+                          <div className="text-xs text-blue-600">{place.tamilName}</div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
               
@@ -476,7 +493,7 @@ export default function CombinedSalesPage() {
             <div className="bg-gray-100 border-t-2 border-gray-400 p-3">
               <div className="flex justify-between items-center">
                 <div className="text-sm">
-                  <span className="font-medium">{t("Customer", "வாடிக்கையாளர்")}:</span> {selectedCustomerData?.name}
+                  <span className="font-medium">{t("Customer", "வாடிக்கையாளர்")}:</span> {selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}
                   <span className="ml-4 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
                   <span className="ml-4 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
                 </div>
