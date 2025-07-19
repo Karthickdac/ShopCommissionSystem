@@ -24,6 +24,11 @@ interface SaleLineItem {
   quantity: string;
   price: string;
   total: number;
+  // Store customer and party info with each item
+  customerId: number;
+  customerName: string;
+  partyId: number;
+  partyName: string;
 }
 
 export default function CombinedSalesPage() {
@@ -169,7 +174,7 @@ export default function CombinedSalesPage() {
 
   // Add item to bill
   const addItemToBill = () => {
-    if (!selectedProduct || !currentQuantity || !basePrice) {
+    if (!selectedProduct || !currentQuantity || !basePrice || !selectedCustomer || !selectedParty) {
       toast({
         title: t("Error", "பிழை"),
         description: t("Please fill all fields", "அனைத்து புலங்களையும் நிரப்பவும்"),
@@ -179,7 +184,10 @@ export default function CombinedSalesPage() {
     }
 
     const product = products.find(p => p.id === parseInt(selectedProduct));
-    if (!product) return;
+    const customer = customers.find(c => c.id === parseInt(selectedCustomer));
+    const party = parties.find(p => p.id === parseInt(selectedParty));
+    
+    if (!product || !customer || !party) return;
 
     const quantity = parseFloat(currentQuantity);
     const price = parseFloat(basePrice);
@@ -191,6 +199,11 @@ export default function CombinedSalesPage() {
       quantity: currentQuantity,
       price: basePrice,
       total,
+      // Store customer and party info with the item
+      customerId: customer.id,
+      customerName: getCustomerDisplayName(customer),
+      partyId: party.id,
+      partyName: party.name,
     };
 
     setBillItems([...billItems, newItem]);
@@ -234,7 +247,7 @@ export default function CombinedSalesPage() {
 
   // Save entire bill
   const saveBill = async () => {
-    if (!selectedCustomer || !selectedParty || billItems.length === 0) {
+    if (billItems.length === 0) {
       toast({
         title: t("Error", "பிழை"),
         description: t("Please add items to the bill", "பில்லில் பொருட்களைச் சேர்க்கவும்"),
@@ -243,10 +256,19 @@ export default function CombinedSalesPage() {
       return;
     }
 
-    if (customerHasSalesToday()) {
+    // Check if any customer in the bill already has sales today
+    const customersWithSalesToday = billItems.filter(item => {
+      const today = new Date(saleDate).toDateString();
+      return existingSales.some(sale => 
+        sale.customerId === item.customerId && 
+        new Date(sale.saleDate).toDateString() === today
+      );
+    });
+
+    if (customersWithSalesToday.length > 0) {
       toast({
         title: t("Error", "பிழை"),
-        description: t("Customer already has a bill today", "வாடிக்கையாளருக்கு இன்று ஏற்கனவே பில் உள்ளது"),
+        description: t("One or more customers already have a bill today", "ஒன்று அல்லது அதற்கு மேற்பட்ட வாடிக்கையாளர்களுக்கு இன்று ஏற்கனவே பில் உள்ளது"),
         variant: "destructive",
       });
       return;
@@ -261,8 +283,8 @@ export default function CombinedSalesPage() {
         const saleData: InsertSale = {
           shopId: 1,
           billNo: billNumber,
-          customerId: parseInt(selectedCustomer),
-          partyId: parseInt(selectedParty),
+          customerId: item.customerId,
+          partyId: item.partyId,
           productId: item.productId,
           quantity: item.quantity,
           price: item.price,
@@ -548,10 +570,10 @@ export default function CombinedSalesPage() {
                     index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
                   }`}
                 >
-                  <div className="font-medium">{selectedPartyData?.name}</div>
+                  <div className="font-medium">{item.partyName || selectedPartyData?.name}</div>
                   <div className="font-medium">{item.product.tamilName}</div>
                   <div>₹{item.price}</div>
-                  <div>{selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}</div>
+                  <div>{item.customerName || (selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : "")}</div>
                   <div>{item.quantity} kg</div>
                   <div className="font-medium">₹{item.total.toFixed(2)}</div>
                   <div>
