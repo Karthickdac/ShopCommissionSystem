@@ -1,151 +1,183 @@
-# Fish Trading POS System - Deployment Guide
+# Fish Trading POS - Hostinger VPS Deployment Guide
 
-## Overview
-This is a comprehensive fish trading Point of Sale (POS) system built with TypeScript, React, Express.js, and PostgreSQL. The system supports Tamil and English languages and is designed for fish trading businesses operating on a commission basis.
+## Prerequisites
+- Hostinger VPS with Ubuntu
+- Domain name (optional but recommended)
+- SSH access to your VPS
 
-## System Requirements
+## Step 1: Server Setup
 
-### Server Requirements
-- Node.js 18 or higher
-- PostgreSQL 12 or higher
-- Minimum 1GB RAM
-- 10GB disk space
-
-### Environment Setup
-1. **Production Server** (Ubuntu/CentOS/Debian)
-2. **Domain Name** with SSL certificate
-3. **PostgreSQL Database** (local or cloud like Neon, Supabase, AWS RDS)
-
-## Environment Variables
-
-Create a `.env` file in the root directory with the following variables:
-
-```env
-# Database Configuration
-DATABASE_URL=postgresql://username:password@host:port/database_name
-
-# Session Configuration  
-SESSION_SECRET=your-strong-session-secret-here
-
-# Node Environment
-NODE_ENV=production
-
-# Server Configuration
-PORT=5000
+### 1.1 Connect to your VPS
+```bash
+ssh root@your-vps-ip
 ```
 
-## Deployment Steps
-
-### 1. Server Setup
-
-#### Ubuntu/Debian:
+### 1.2 Install Required Software
 ```bash
 # Update system
 sudo apt update && sudo apt upgrade -y
 
-# Install Node.js 18+
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
+# Install Node.js 20
+curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
-# Install PostgreSQL (if hosting database locally)
+# Install PostgreSQL
 sudo apt install postgresql postgresql-contrib -y
 
 # Install PM2 for process management
 sudo npm install -g pm2
 
-# Install Nginx for reverse proxy
-sudo apt install nginx -y
-```
-
-#### CentOS/RHEL:
-```bash
-# Update system
-sudo yum update -y
-
-# Install Node.js 18+
-curl -fsSL https://rpm.nodesource.com/setup_18.x | sudo bash -
-sudo yum install -y nodejs
-
-# Install PostgreSQL
-sudo yum install postgresql-server postgresql-contrib -y
-sudo postgresql-setup initdb
-sudo systemctl enable postgresql
-sudo systemctl start postgresql
-
-# Install PM2
-sudo npm install -g pm2
-
 # Install Nginx
-sudo yum install nginx -y
+sudo apt install nginx -y
+
+# Install Git
+sudo apt install git -y
 ```
 
-### 2. Database Setup
+## Step 2: Database Setup
 
-#### Option A: Local PostgreSQL
+### 2.1 Configure PostgreSQL
 ```bash
-# Create database and user
+# Switch to postgres user
 sudo -u postgres psql
-CREATE DATABASE fish_trading_pos;
-CREATE USER pos_user WITH ENCRYPTED PASSWORD 'secure_password';
-GRANT ALL PRIVILEGES ON DATABASE fish_trading_pos TO pos_user;
+
+# In PostgreSQL prompt:
+CREATE DATABASE fish_trading;
+CREATE USER fish_user WITH ENCRYPTED PASSWORD 'your_secure_password';
+GRANT ALL PRIVILEGES ON DATABASE fish_trading TO fish_user;
 \q
 ```
 
-#### Option B: Cloud Database (Recommended)
-- **Neon**: https://neon.tech (Free tier available)
-- **Supabase**: https://supabase.com (Free tier available)
-- **AWS RDS**: https://aws.amazon.com/rds/
-- **Google Cloud SQL**: https://cloud.google.com/sql
+### 2.2 Configure PostgreSQL for remote connections
+```bash
+# Edit PostgreSQL config
+sudo nano /etc/postgresql/*/main/postgresql.conf
+# Change: listen_addresses = 'localhost' to listen_addresses = '*'
 
-### 3. Application Deployment
+# Edit pg_hba.conf
+sudo nano /etc/postgresql/*/main/pg_hba.conf
+# Add: host all all 0.0.0.0/0 md5
 
+# Restart PostgreSQL
+sudo systemctl restart postgresql
+```
+
+## Step 3: Application Deployment
+
+### 3.1 Clone/Upload Your Application
 ```bash
 # Create application directory
-sudo mkdir -p /var/www/fish-trading-pos
-cd /var/www/fish-trading-pos
+sudo mkdir -p /var/www/fish-trading
+cd /var/www/fish-trading
 
-# Clone or upload your application files
-# (Upload all files from your project directory)
+# If using Git (recommended):
+git clone your-repository-url .
 
-# Install dependencies
+# Or upload your files using SCP:
+# scp -r /path/to/your/project root@your-vps-ip:/var/www/fish-trading/
+```
+
+### 3.2 Install Dependencies
+```bash
+cd /var/www/fish-trading
 npm install
+```
 
-# Create environment file
-sudo nano .env
-# Add your environment variables here
-
-# Build the application
+### 3.3 Build the Application
+```bash
+# Build the frontend
 npm run build
 
-# Setup database schema
-npm run db:push
-
-# Test the application
-npm run start
-
-# Setup PM2 for production
-pm2 start dist/index.js --name "fish-trading-pos"
-pm2 save
-pm2 startup
+# The build will create static files in dist/public
 ```
 
-### 4. Nginx Configuration
-
-Create Nginx configuration file:
-
+### 3.4 Environment Configuration
 ```bash
-sudo nano /etc/nginx/sites-available/fish-trading-pos
+# Create environment file
+nano .env
 ```
 
-Add the following configuration:
+Add the following content:
+```env
+NODE_ENV=production
+DATABASE_URL=postgresql://fish_user:your_secure_password@localhost:5432/fish_trading
+SESSION_SECRET=your_very_secure_session_secret_here
+PORT=3000
+```
 
+### 3.5 Database Migration
+```bash
+# Run database migration
+npm run db:push
+```
+
+## Step 4: PM2 Process Management
+
+### 4.1 Create PM2 Ecosystem File
+```bash
+nano ecosystem.config.js
+```
+
+Content:
+```javascript
+module.exports = {
+  apps: [{
+    name: 'fish-trading-pos',
+    script: 'server/index.ts',
+    interpreter: 'node',
+    interpreter_args: '--loader tsx',
+    instances: 1,
+    autorestart: true,
+    watch: false,
+    max_memory_restart: '1G',
+    env: {
+      NODE_ENV: 'production',
+      PORT: 3000
+    }
+  }]
+};
+```
+
+### 4.2 Start Application with PM2
+```bash
+# Start the application
+pm2 start ecosystem.config.js
+
+# Save PM2 configuration
+pm2 save
+
+# Setup PM2 to start on boot
+pm2 startup
+# Follow the command it shows
+```
+
+## Step 5: Nginx Configuration
+
+### 5.1 Create Nginx Configuration
+```bash
+sudo nano /etc/nginx/sites-available/fish-trading
+```
+
+Content:
 ```nginx
 server {
     listen 80;
-    server_name your-domain.com www.your-domain.com;
-
+    server_name your-domain.com www.your-domain.com;  # Replace with your domain or VPS IP
+    
+    # Serve static files
     location / {
-        proxy_pass http://localhost:5000;
+        root /var/www/fish-trading/dist/public;
+        try_files $uri $uri/ /index.html;
+        
+        # Security headers
+        add_header X-Frame-Options "SAMEORIGIN" always;
+        add_header X-XSS-Protection "1; mode=block" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+    
+    # API routes
+    location /api/ {
+        proxy_pass http://localhost:3000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
         proxy_set_header Connection 'upgrade';
@@ -154,135 +186,175 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cache_bypass $http_upgrade;
-        proxy_read_timeout 86400;
     }
+    
+    # Gzip compression
+    gzip on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml text/javascript;
 }
 ```
 
-Enable the site:
+### 5.2 Enable the Site
 ```bash
-sudo ln -s /etc/nginx/sites-available/fish-trading-pos /etc/nginx/sites-enabled/
+# Enable the site
+sudo ln -s /etc/nginx/sites-available/fish-trading /etc/nginx/sites-enabled/
+
+# Remove default site
+sudo rm /etc/nginx/sites-enabled/default
+
+# Test Nginx configuration
 sudo nginx -t
-sudo systemctl reload nginx
+
+# Restart Nginx
+sudo systemctl restart nginx
 ```
 
-### 5. SSL Certificate (Let's Encrypt)
+## Step 6: SSL Certificate (Optional but Recommended)
 
+### 6.1 Install Certbot
 ```bash
-# Install Certbot
 sudo apt install certbot python3-certbot-nginx -y
-
-# Obtain SSL certificate
-sudo certbot --nginx -d your-domain.com -d www.your-domain.com
-
-# Test auto-renewal
-sudo certbot renew --dry-run
 ```
 
-### 6. Firewall Configuration
+### 6.2 Get SSL Certificate
+```bash
+# Replace with your domain
+sudo certbot --nginx -d your-domain.com -d www.your-domain.com
+```
+
+## Step 7: Firewall Configuration
 
 ```bash
-# Ubuntu/Debian
-sudo ufw allow 22    # SSH
-sudo ufw allow 80    # HTTP
-sudo ufw allow 443   # HTTPS
+# Enable firewall
 sudo ufw enable
 
-# CentOS/RHEL
-sudo firewall-cmd --permanent --add-service=ssh
-sudo firewall-cmd --permanent --add-service=http
-sudo firewall-cmd --permanent --add-service=https
-sudo firewall-cmd --reload
+# Allow SSH
+sudo ufw allow ssh
+
+# Allow HTTP and HTTPS
+sudo ufw allow 'Nginx Full'
+
+# Check status
+sudo ufw status
 ```
 
-## Database Migration
-
-The application uses Drizzle ORM. To set up the database schema:
+## Step 8: File Permissions
 
 ```bash
-# Push schema to database
-npm run db:push
+# Set proper ownership
+sudo chown -R www-data:www-data /var/www/fish-trading
+sudo chmod -R 755 /var/www/fish-trading
 ```
 
-## Default User Account
+## Step 9: Monitoring and Maintenance
 
-After deployment, create an admin user by registering through the application interface at `/auth`.
-
-## Monitoring and Maintenance
-
-### PM2 Monitoring
+### 9.1 Check Application Status
 ```bash
-# View application status
+# Check PM2 processes
 pm2 status
 
-# View logs
+# Check application logs
 pm2 logs fish-trading-pos
 
+# Check Nginx status
+sudo systemctl status nginx
+
+# Check PostgreSQL status
+sudo systemctl status postgresql
+```
+
+### 9.2 Restart Services
+```bash
 # Restart application
 pm2 restart fish-trading-pos
 
-# Monitor CPU/Memory usage
-pm2 monit
+# Restart Nginx
+sudo systemctl restart nginx
+
+# Restart PostgreSQL
+sudo systemctl restart postgresql
 ```
 
-### Database Backup
+## Step 10: Backup Strategy
+
+### 10.1 Database Backup
 ```bash
 # Create backup script
-sudo nano /usr/local/bin/backup-fish-trading.sh
+nano /home/backup-db.sh
 ```
 
-Add backup script:
+Content:
 ```bash
 #!/bin/bash
-DATE=$(date +"%Y%m%d_%H%M%S")
-BACKUP_DIR="/var/backups/fish-trading-pos"
+BACKUP_DIR="/home/backups"
+DATE=$(date +%Y%m%d_%H%M%S)
 mkdir -p $BACKUP_DIR
 
-pg_dump $DATABASE_URL > "$BACKUP_DIR/backup_$DATE.sql"
+# Database backup
+pg_dump -h localhost -U fish_user fish_trading > $BACKUP_DIR/fish_trading_$DATE.sql
 
 # Keep only last 7 days of backups
-find $BACKUP_DIR -name "backup_*.sql" -mtime +7 -delete
+find $BACKUP_DIR -name "fish_trading_*.sql" -mtime +7 -delete
 ```
 
-Make executable and add to cron:
 ```bash
-sudo chmod +x /usr/local/bin/backup-fish-trading.sh
-sudo crontab -e
-# Add: 0 2 * * * /usr/local/bin/backup-fish-trading.sh
+# Make executable
+chmod +x /home/backup-db.sh
+
+# Add to crontab for daily backup
+crontab -e
+# Add: 0 2 * * * /home/backup-db.sh
 ```
-
-## Security Considerations
-
-1. **Strong Passwords**: Use strong passwords for database and session secrets
-2. **Regular Updates**: Keep Node.js, PostgreSQL, and system packages updated
-3. **Firewall**: Only open necessary ports
-4. **Backup**: Regular database backups to secure location
-5. **SSL**: Always use HTTPS in production
-6. **Session Security**: Use secure session configuration
 
 ## Troubleshooting
 
-### Common Issues
+### Common Issues:
+1. **Port 3000 not accessible**: Check firewall and Nginx configuration
+2. **Database connection error**: Verify PostgreSQL is running and credentials are correct
+3. **PM2 not starting**: Check the ecosystem.config.js and application logs
+4. **Static files not loading**: Verify Nginx configuration and file permissions
 
-1. **Application won't start**:
-   - Check `.env` file configuration
-   - Verify database connection
-   - Check PM2 logs: `pm2 logs fish-trading-pos`
+### Useful Commands:
+```bash
+# Check all running processes
+sudo netstat -tlnp
 
-2. **Database connection errors**:
-   - Verify DATABASE_URL format
-   - Check database server status
-   - Ensure user has proper permissions
+# Check disk space
+df -h
 
-3. **502 Bad Gateway**:
-   - Check if application is running: `pm2 status`
-   - Verify Nginx configuration
-   - Check application logs
+# Check memory usage
+free -h
 
-### Support
+# Check system logs
+sudo journalctl -f
+```
 
-For technical support or customization requests, contact your development team.
+## Production Checklist
 
-## License
+- [ ] PostgreSQL configured with secure password
+- [ ] Environment variables set correctly
+- [ ] PM2 process running and auto-restart enabled
+- [ ] Nginx configured and running
+- [ ] SSL certificate installed (if using domain)
+- [ ] Firewall configured
+- [ ] Regular backup scheduled
+- [ ] Application accessible via browser
+- [ ] All features tested in production environment
 
-This software is proprietary. All rights reserved.
+## Domain Configuration
+
+If you have a domain name:
+1. Point your domain's A record to your VPS IP
+2. Update the Nginx configuration with your domain name
+3. Install SSL certificate using Certbot
+
+Your fish trading POS application will be accessible at:
+- HTTP: `http://your-domain.com` or `http://your-vps-ip`
+- HTTPS: `https://your-domain.com` (after SSL setup)
+
+## Support
+
+If you encounter issues during deployment:
+1. Check the application logs: `pm2 logs fish-trading-pos`
+2. Check Nginx logs: `sudo tail -f /var/log/nginx/error.log`
+3. Check system logs: `sudo journalctl -f`
