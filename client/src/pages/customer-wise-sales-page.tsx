@@ -143,7 +143,7 @@ export default function CustomerWiseSalesPage() {
       product: products.find(p => p.id === sale.productId) || { id: 0, tamilName: "Unknown Product", englishName: "Unknown Product", rate: 0 }
     }));
 
-    const totalAmount = enrichedSales.reduce((sum, sale) => sum + sale.amount, 0);
+    const totalAmount = enrichedSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
 
     customerSalesGroups.push({
       customer,
@@ -159,7 +159,7 @@ export default function CustomerWiseSalesPage() {
   // Calculate summary statistics
   const totalCustomers = customerSalesGroups.length;
   const totalSales = filteredSales.length;
-  const totalAmount = customerSalesGroups.reduce((sum, group) => sum + group.totalAmount, 0);
+  const totalAmount = customerSalesGroups.reduce((sum, group) => sum + Number(group.totalAmount || 0), 0);
 
   const generatePDF = async () => {
     const reportData = {
@@ -305,7 +305,7 @@ export default function CustomerWiseSalesPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</p>
-                  <p className="text-3xl font-bold text-purple-600">₹{totalAmount.toFixed(2)}</p>
+                  <p className="text-3xl font-bold text-purple-600">₹{Number(totalAmount).toFixed(2)}</p>
                 </div>
                 <IndianRupee className="h-12 w-12 text-purple-500 opacity-20" />
               </div>
@@ -330,7 +330,7 @@ export default function CustomerWiseSalesPage() {
                     )}
                   </div>
                   <Badge variant="secondary" className="text-lg px-4 py-2">
-                    ₹{group.totalAmount.toFixed(2)}
+                    ₹{Number(group.totalAmount || 0).toFixed(2)}
                   </Badge>
                 </div>
               </CardHeader>
@@ -370,17 +370,17 @@ export default function CustomerWiseSalesPage() {
                               {language === 'tamil' ? sale.product.tamilName : sale.product.englishName}
                             </div>
                             <div className="text-sm text-gray-600">
-                              ₹{(sale.rate || 0).toFixed(2)}
+                              ₹{Number(sale.rate || 0).toFixed(2)}
                             </div>
                           </td>
                           <td className="border border-gray-300 p-3">
                             {language === 'tamil' ? sale.party.name : (sale.party.englishName || sale.party.name)}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-medium">
-                            {(sale.quantity || 0).toFixed(2)}
+                            {Number(sale.quantity || 0).toFixed(2)}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-bold">
-                            ₹{(sale.amount || 0).toFixed(2)}
+                            ₹{Number(sale.amount || 0).toFixed(2)}
                           </td>
                         </tr>
                       ))}
@@ -389,7 +389,7 @@ export default function CustomerWiseSalesPage() {
                           {t("Total Amount", "பில் தொகை")}:
                         </td>
                         <td className="border border-gray-300 p-3 text-right text-blue-800">
-                          ₹{(group.totalAmount || 0).toFixed(2)}
+                          ₹{Number(group.totalAmount || 0).toFixed(2)}
                         </td>
                       </tr>
                     </tbody>
