@@ -617,10 +617,10 @@ export default function CombinedSalesPage() {
           )}
         </div>
 
-        {/* Customer Today Warning */}
-        {customerHasSalesToday() && (
-          <div className="mt-2 p-2 bg-orange-100 border border-orange-400 rounded text-sm text-orange-700">
-            ⚠️ {t("Customer already has a bill today", "வாடிக்கையாளருக்கு இன்று ஏற்கனவே பில் உள்ளது")}
+        {/* Bill Items Summary */}
+        {billItems.length > 0 && (
+          <div className="mt-2 p-2 bg-blue-100 border border-blue-400 rounded text-sm text-blue-700">
+            📋 {t("Bill ready with ${count} items for multiple customers", "பல வாடிக்கையாளர்களுக்கு ${count} பொருட்களுடன் பில் தயார்").replace('${count}', billItems.length.toString())}
           </div>
         )}
       </div>
