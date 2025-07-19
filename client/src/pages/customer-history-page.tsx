@@ -63,6 +63,10 @@ export default function CustomerHistoryPage() {
 
     const customerId = parseInt(selectedCustomerId);
     const transactions: CustomerTransaction[] = [];
+    
+    console.log('Debug: Selected Customer ID:', customerId);
+    console.log('Debug: All sales:', sales);
+    console.log('Debug: All customers:', customers);
 
     // Get customer sales in date range
     const customerSales = sales.filter(sale => 
@@ -70,6 +74,8 @@ export default function CustomerHistoryPage() {
       sale.saleDate >= dateRange.startDate &&
       sale.saleDate <= dateRange.endDate
     ).sort((a, b) => new Date(a.saleDate).getTime() - new Date(b.saleDate).getTime());
+    
+    console.log('Debug: Customer sales filtered:', customerSales);
 
     // Get customer collections in date range
     const customerCollections = collections.filter(collection => 
@@ -77,6 +83,8 @@ export default function CustomerHistoryPage() {
       collection.collectionDate >= dateRange.startDate &&
       collection.collectionDate <= dateRange.endDate
     ).sort((a, b) => new Date(a.collectionDate).getTime() - new Date(b.collectionDate).getTime());
+    
+    console.log('Debug: Customer collections filtered:', customerCollections);
 
     // Group sales by bill number and date
     const salesByBill = new Map<string, Sale[]>();
