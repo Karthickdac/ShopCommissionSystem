@@ -37,6 +37,7 @@ import TemplateEditorPage from "@/pages/template-editor-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
+import POSBillsPage from "./pages/pos-bills-page";
 
 function Router() {
   return (
@@ -66,6 +67,7 @@ function Router() {
       <ProtectedRoute path="/bills-management" component={BillsManagementPage} />
       <ProtectedRoute path="/sales-bills-management" component={SalesBillsManagementPage} />
       <ProtectedRoute path="/combined-sales" component={CombinedSalesPage} />
+      <ProtectedRoute path="/pos-bills" component={POSBillsPage} />
       <ProtectedRoute path="/masters" component={MastersPage} />
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />
