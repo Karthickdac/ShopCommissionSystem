@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { SidebarLayout } from "@/components/sidebar-layout";
+
 import { queryClient } from "@/lib/queryClient";
 import { 
   Plus, 
@@ -496,7 +496,6 @@ export default function CombinedSalesPage() {
   };
 
   return (
-    <SidebarLayout currentPage="combined-sales">
       <div className="h-full bg-yellow-50 p-4">
         {/* Header Section - Similar to VB form */}
         <div className="bg-white border-2 border-gray-400 rounded-md p-4 mb-4">
@@ -756,6 +755,5 @@ export default function CombinedSalesPage() {
           </div>
         )}
       </div>
-    </SidebarLayout>
   );
 }
