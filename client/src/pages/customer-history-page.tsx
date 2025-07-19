@@ -1,0 +1,593 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useLanguage } from "@/lib/language-context";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Download, Eye, FileText, ArrowLeft, Filter, User } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import type { Sale, Collection, Customer, Product, Party } from "@shared/schema";
+import { Link } from "wouter";
+
+interface CustomerTransaction {
+  date: string;
+  type: 'sale' | 'collection';
+  description: string;
+  billNo?: string;
+  amount: number;
+  balance: number;
+  products?: {
+    name: string;
+    quantity: number;
+    rate: number;
+    amount: number;
+  }[];
+}
+
+export default function CustomerHistoryPage() {
+  const { t, language } = useLanguage();
+  const { toast } = useToast();
+  const [dateRange, setDateRange] = useState({
+    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
+    endDate: new Date().toISOString().split('T')[0]
+  });
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [showPreview, setShowPreview] = useState(false);
+
+  const { data: sales = [] } = useQuery<Sale[]>({
+    queryKey: ["/api/sales"],
+  });
+
+  const { data: collections = [] } = useQuery<Collection[]>({
+    queryKey: ["/api/collections"],
+  });
+
+  const { data: customers = [] } = useQuery<Customer[]>({
+    queryKey: ["/api/customers"],
+  });
+
+  const { data: products = [] } = useQuery<Product[]>({
+    queryKey: ["/api/products"],
+  });
+
+  const { data: parties = [] } = useQuery<Party[]>({
+    queryKey: ["/api/parties"],
+  });
+
+  const selectedCustomer = customers.find(c => c.id === parseInt(selectedCustomerId));
+
+  const getCustomerTransactions = (): CustomerTransaction[] => {
+    if (!selectedCustomerId) return [];
+
+    const customerId = parseInt(selectedCustomerId);
+    const transactions: CustomerTransaction[] = [];
+
+    // Get customer sales in date range
+    const customerSales = sales.filter(sale => 
+      sale.customerId === customerId &&
+      sale.saleDate >= dateRange.startDate &&
+      sale.saleDate <= dateRange.endDate
+    ).sort((a, b) => new Date(a.saleDate).getTime() - new Date(b.saleDate).getTime());
+
+    // Get customer collections in date range
+    const customerCollections = collections.filter(collection => 
+      collection.customerId === customerId &&
+      collection.collectionDate >= dateRange.startDate &&
+      collection.collectionDate <= dateRange.endDate
+    ).sort((a, b) => new Date(a.collectionDate).getTime() - new Date(b.collectionDate).getTime());
+
+    // Group sales by bill number and date
+    const salesByBill = new Map<string, Sale[]>();
+    customerSales.forEach(sale => {
+      const key = `${sale.billNo}-${sale.saleDate}`;
+      if (!salesByBill.has(key)) {
+        salesByBill.set(key, []);
+      }
+      salesByBill.get(key)!.push(sale);
+    });
+
+    // Add sales transactions
+    salesByBill.forEach((billSales, key) => {
+      const [billNo, date] = key.split('-');
+      const totalAmount = billSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+      
+      const saleProducts = billSales.map(sale => {
+        const product = products.find(p => p.id === sale.productId);
+        return {
+          name: product ? product.tamilName : 'Unknown Product',
+          quantity: parseFloat(sale.quantity),
+          rate: parseFloat(sale.price),
+          amount: parseFloat(sale.total)
+        };
+      });
+
+      // Create description with all products
+      const description = saleProducts.map(p => 
+        `${p.name} - ${p.quantity} ${t('kg', 'கிலோ')} (${p.rate})`
+      ).join(', ');
+
+      transactions.push({
+        date,
+        type: 'sale',
+        description,
+        billNo,
+        amount: totalAmount,
+        balance: 0, // Will be calculated later
+        products: saleProducts
+      });
+    });
+
+    // Add collection transactions
+    customerCollections.forEach(collection => {
+      transactions.push({
+        date: collection.collectionDate,
+        type: 'collection',
+        description: t('Cash Collection', 'பண வசூல்'),
+        amount: -parseFloat(collection.amount), // Negative because it reduces balance
+        balance: 0 // Will be calculated later
+      });
+    });
+
+    // Sort all transactions by date
+    transactions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    // Calculate running balance
+    let runningBalance = parseFloat(selectedCustomer?.balance || "0");
+    
+    // Start with opening balance before the period
+    const salesBeforePeriod = sales.filter(sale => 
+      sale.customerId === customerId && sale.saleDate < dateRange.startDate
+    );
+    const collectionsBeforePeriod = collections.filter(collection => 
+      collection.customerId === customerId && collection.collectionDate < dateRange.startDate
+    );
+    
+    const salesTotal = salesBeforePeriod.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+    const collectionsTotal = collectionsBeforePeriod.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+    
+    runningBalance = salesTotal - collectionsTotal;
+
+    transactions.forEach(transaction => {
+      runningBalance += transaction.amount;
+      transaction.balance = runningBalance;
+    });
+
+    return transactions;
+  };
+
+  const generateCustomerHistoryPDF = async () => {
+    try {
+      if (!selectedCustomer) {
+        toast({
+          title: t("Error", "பிழை"),
+          description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const transactions = getCustomerTransactions();
+      if (transactions.length === 0) {
+        toast({
+          title: t("No Data", "தரவு இல்லை"),
+          description: t("No transactions found for the selected customer and date range", "தேர்ந்தெடுக்கப்பட்ட வாடிக்கையாளர் மற்றும் தேதி வரம்பிற்கு பரிவர்த்தனைகள் இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // Create HTML template for Tamil PDF generation
+      const htmlContent = `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>Customer History - ${selectedCustomer.name}</title>
+          <meta charset="UTF-8">
+          <style>
+            @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&display=swap');
+            
+            body {
+              font-family: 'Noto Sans Tamil', Arial, sans-serif;
+              margin: 20px;
+              font-size: 12px;
+              line-height: 1.4;
+            }
+            
+            .header {
+              text-align: center;
+              margin-bottom: 20px;
+              border-bottom: 2px solid #000;
+              padding-bottom: 10px;
+            }
+            
+            .company-name {
+              font-size: 18px;
+              font-weight: bold;
+              margin-bottom: 5px;
+            }
+            
+            .customer-info {
+              text-align: left;
+              margin-bottom: 15px;
+              font-weight: 600;
+              font-size: 14px;
+            }
+            
+            .date-range {
+              text-align: right;
+              margin-bottom: 15px;
+              font-weight: bold;
+            }
+            
+            .history-table {
+              width: 100%;
+              border-collapse: collapse;
+              margin-bottom: 20px;
+            }
+            
+            .history-table th,
+            .history-table td {
+              border: 1px solid #000;
+              padding: 8px;
+              text-align: left;
+              vertical-align: top;
+            }
+            
+            .history-table th {
+              background-color: #f0f0f0;
+              font-weight: bold;
+              text-align: center;
+            }
+            
+            .amount-positive {
+              color: #000;
+            }
+            
+            .amount-negative {
+              color: #000;
+            }
+            
+            .balance-column {
+              text-align: right;
+              font-weight: bold;
+            }
+            
+            .description-cell {
+              font-size: 11px;
+              line-height: 1.3;
+            }
+            
+            .total-row {
+              background-color: #f8f8f8;
+              font-weight: bold;
+            }
+            
+            .footer {
+              margin-top: 20px;
+              text-align: center;
+              font-size: 10px;
+              border-top: 1px solid #ccc;
+              padding-top: 10px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <div class="company-name">K.M.M. TRADERS</div>
+            <div>Customer Transaction History</div>
+          </div>
+          
+          <div class="customer-info">
+            ${t('Customer', 'வாடிக்கையாளர்')}: ${selectedCustomer.name}
+          </div>
+          
+          <div class="date-range">
+            ${new Date(dateRange.startDate).toLocaleDateString('en-GB')} - ${new Date(dateRange.endDate).toLocaleDateString('en-GB')}
+          </div>
+          
+          <table class="history-table">
+            <thead>
+              <tr>
+                <th>${t('Date', 'தேதி')}</th>
+                <th>${t('Description', 'விபரம்')}</th>
+                <th>${t('Debit', 'பற்று')}</th>
+                <th>${t('Credit', 'வரவு')}</th>
+                <th>${t('Balance', 'பாக்கி')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${transactions.map(transaction => {
+                const debit = transaction.type === 'sale' ? transaction.amount.toFixed(2) : '';
+                const credit = transaction.type === 'collection' ? Math.abs(transaction.amount).toFixed(2) : '';
+                
+                return `
+                  <tr>
+                    <td>${new Date(transaction.date).toLocaleDateString('en-GB')}</td>
+                    <td class="description-cell">
+                      ${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}
+                    </td>
+                    <td class="amount-positive">${debit}</td>
+                    <td class="amount-negative">${credit}</td>
+                    <td class="balance-column">${transaction.balance.toFixed(2)}</td>
+                  </tr>
+                `;
+              }).join('')}
+              
+              <tr class="total-row">
+                <td colspan="2">${t('Total Outstanding', 'மொத்த பாக்கி')}</td>
+                <td>${transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0).toFixed(2)}</td>
+                <td>${transactions.filter(t => t.type === 'collection').reduce((sum, t) => sum + Math.abs(t.amount), 0).toFixed(2)}</td>
+                <td class="balance-column">${transactions[transactions.length - 1]?.balance.toFixed(2) || '0.00'}</td>
+              </tr>
+            </tbody>
+          </table>
+          
+          <div class="footer">
+            Generated on ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}
+          </div>
+        </body>
+        </html>
+      `;
+
+      // Send to server for PDF generation
+      const response = await fetch('/api/generate-tamil-pdf', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          html: htmlContent,
+          filename: `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`
+        }),
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
+
+        toast({
+          title: t("Customer History Downloaded", "வாடிக்கையாளர் வரலாறு பதிவிறக்கப்பட்டது"),
+          description: t(`History report for ${selectedCustomer.name} downloaded successfully`, `${selectedCustomer.name} இன் வரலாறு அறிக்கை வெற்றிகரமாக பதிவிறக்கப்பட்டது`),
+        });
+      } else {
+        throw new Error('Failed to generate PDF');
+      }
+    } catch (error) {
+      console.error("Error generating customer history PDF:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate customer history report", "வாடிக்கையாளர் வரலாறு அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePreview = () => {
+    if (!selectedCustomer) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const transactions = getCustomerTransactions();
+    if (transactions.length === 0) {
+      toast({
+        title: t("No Data", "தரவு இல்லை"),
+        description: t("No transactions found for the selected customer and date range", "தேர்ந்தெடுக்கப்பட்ட வாடிக்கையாளர் மற்றும் தேதி வரம்பிற்கு பரிவர்த்தனைகள் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setShowPreview(true);
+  };
+
+  const clearFilters = () => {
+    setDateRange({
+      startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
+      endDate: new Date().toISOString().split('T')[0]
+    });
+    setSelectedCustomerId("");
+  };
+
+  const transactions = getCustomerTransactions();
+  const totalSales = transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0);
+  const totalCollections = transactions.filter(t => t.type === 'collection').reduce((sum, t) => sum + Math.abs(t.amount), 0);
+  const finalBalance = transactions[transactions.length - 1]?.balance || 0;
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center space-x-4">
+            <Link href="/reports">
+              <Button variant="outline" size="sm">
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
+              </Button>
+            </Link>
+            <div className="flex items-center space-x-2">
+              <FileText className="h-6 w-6 text-blue-600" />
+              <h1 className="text-2xl font-bold text-gray-800">
+                {t("Customer History", "வாடிக்கையாளர் வரலாறு")}
+              </h1>
+            </div>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <Filter className="h-5 w-5" />
+              <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("Customer", "வாடிக்கையாளர்")}
+                </Label>
+                <Select value={selectedCustomerId} onValueChange={setSelectedCustomerId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {customers.map((customer) => (
+                      <SelectItem key={customer.id} value={customer.id.toString()}>
+                        {customer.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("Start Date", "தொடக்க தேதி")}
+                </Label>
+                <Input
+                  type="date"
+                  value={dateRange.startDate}
+                  onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("End Date", "முடிவு தேதி")}
+                </Label>
+                <Input
+                  type="date"
+                  value={dateRange.endDate}
+                  onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                />
+              </div>
+              <div className="flex items-end space-x-2">
+                <Button variant="outline" onClick={clearFilters} className="flex-1">
+                  {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Summary */}
+        {selectedCustomer && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-gray-600">{t("Customer", "வாடிக்கையாளர்")}</div>
+                <div className="text-lg font-bold text-blue-600">{selectedCustomer.name}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-gray-600">{t("Total Sales", "மொத்த விற்பனை")}</div>
+                <div className="text-2xl font-bold text-green-600">₹{totalSales.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-gray-600">{t("Total Collections", "மொத்த வசூல்")}</div>
+                <div className="text-2xl font-bold text-blue-600">₹{totalCollections.toFixed(2)}</div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="p-4">
+                <div className="text-sm text-gray-600">{t("Final Balance", "இறுதி பாக்கி")}</div>
+                <div className={`text-2xl font-bold ${finalBalance >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
+                  ₹{finalBalance.toFixed(2)}
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+
+        {/* Transaction History Preview */}
+        {selectedCustomer && transactions.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle>{t("Transaction History", "பரிவர்த்தனை வரலாறு")}</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse border border-gray-300">
+                  <thead>
+                    <tr className="bg-gray-100">
+                      <th className="border border-gray-300 p-2 text-left">{t("Date", "தேதி")}</th>
+                      <th className="border border-gray-300 p-2 text-left">{t("Description", "விபரம்")}</th>
+                      <th className="border border-gray-300 p-2 text-right">{t("Debit", "பற்று")}</th>
+                      <th className="border border-gray-300 p-2 text-right">{t("Credit", "வரவு")}</th>
+                      <th className="border border-gray-300 p-2 text-right">{t("Balance", "பாக்கி")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {transactions.map((transaction, index) => (
+                      <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                        <td className="border border-gray-300 p-2">
+                          {new Date(transaction.date).toLocaleDateString('en-GB')}
+                        </td>
+                        <td className="border border-gray-300 p-2 text-sm">
+                          {transaction.billNo && `B/f ${transaction.billNo} - `}
+                          {transaction.description}
+                        </td>
+                        <td className="border border-gray-300 p-2 text-right">
+                          {transaction.type === 'sale' ? `₹${transaction.amount.toFixed(2)}` : ''}
+                        </td>
+                        <td className="border border-gray-300 p-2 text-right">
+                          {transaction.type === 'collection' ? `₹${Math.abs(transaction.amount).toFixed(2)}` : ''}
+                        </td>
+                        <td className="border border-gray-300 p-2 text-right font-bold">
+                          ₹{transaction.balance.toFixed(2)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Actions */}
+        <Card>
+          <CardContent className="p-6">
+            <div className="flex justify-center space-x-4">
+              <Button 
+                onClick={handlePreview} 
+                variant="outline" 
+                size="lg"
+                disabled={!selectedCustomerId}
+              >
+                <Eye className="h-5 w-5 mr-2" />
+                {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
+              </Button>
+              <Button 
+                onClick={generateCustomerHistoryPDF} 
+                size="lg" 
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={!selectedCustomerId}
+              >
+                <Download className="h-5 w-5 mr-2" />
+                {t("Download PDF", "PDF பதிவிறக்கம்")}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -54,10 +54,17 @@ export default function ReportsMainPage() {
     },
     {
       title: t("Customer Report", "வாடிக்கையாளர் அறிக்கை"),
-      description: t("Customer transaction history and credit analysis with balances", "வாடிக்கையாளர் பரிவர்த்தனை வரலாறு மற்றும் கடன் பகுப்பாய்வு"),
+      description: t("Customer transaction summary and credit analysis with balances", "வாடிக்கையாளர் பரிவர்த்தனை சுருக்கம் மற்றும் கடன் பகுப்பாய்வு"),
       icon: Users,
       color: "pink",
       href: "/reports/customers"
+    },
+    {
+      title: t("Customer History", "வாடிக்கையாளர் வரலாறு"),
+      description: t("Detailed transaction history by customer with date-wise breakup and running balance", "தேதி வாரியான பிரிவு மற்றும் இயங்கும் சமநிலையுடன் வாடிக்கையாளர் விரிவான பரிவர்த்தனை வரலாறு"),
+      icon: FileText,
+      color: "indigo",
+      href: "/reports/customer-history"
     },
     {
       title: t("Net Balance Report", "நிகர இருப்பு அறிக்கை"),
@@ -73,6 +80,7 @@ export default function ReportsMainPage() {
       blue: "bg-blue-50 border-blue-200 text-blue-800 hover:bg-blue-100",
       green: "bg-green-50 border-green-200 text-green-800 hover:bg-green-100",
       orange: "bg-orange-50 border-orange-200 text-orange-800 hover:bg-orange-100",
+      indigo: "bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100",
       purple: "bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100",
       teal: "bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100",
       pink: "bg-pink-50 border-pink-200 text-pink-800 hover:bg-pink-100"
