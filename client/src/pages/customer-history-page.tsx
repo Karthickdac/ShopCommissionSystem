@@ -6,7 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Download, Eye, FileText, ArrowLeft, Filter, User } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
@@ -34,6 +36,9 @@ export default function CustomerHistoryPage() {
     endDate: new Date().toISOString().split('T')[0]
   });
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [selectedPlaceId, setSelectedPlaceId] = useState<string>("");
+  const [placeSearchText, setPlaceSearchText] = useState("");
+  const [customerSearchText, setCustomerSearchText] = useState("");
   const [showPreview, setShowPreview] = useState(false);
 
   const { data: sales = [] } = useQuery<Sale[]>({
@@ -416,7 +421,45 @@ export default function CustomerHistoryPage() {
       endDate: new Date().toISOString().split('T')[0]
     });
     setSelectedCustomerId("");
+    setSelectedPlaceId("");
+    setPlaceSearchText("");
+    setCustomerSearchText("");
   };
+
+  // Filter customers based on place selection and search text
+  const filteredCustomers = customers.filter(customer => {
+    // Only show customers with sales data
+    const hasSales = sales.some(sale => sale.customerId === customer.id);
+    if (!hasSales) return false;
+    
+    // Filter by place if selected
+    if (selectedPlaceId && customer.placeId?.toString() !== selectedPlaceId) {
+      return false;
+    }
+    
+    // Filter by search text
+    if (customerSearchText) {
+      const searchLower = customerSearchText.toLowerCase();
+      const nameMatch = customer.name.toLowerCase().includes(searchLower);
+      const englishNameMatch = customer.englishName?.toLowerCase().includes(searchLower) || false;
+      const place = places.find(p => p.id === customer.placeId);
+      const placeMatch = place && (
+        place.tamilName.toLowerCase().includes(searchLower) ||
+        place.englishName.toLowerCase().includes(searchLower)
+      );
+      return nameMatch || englishNameMatch || placeMatch;
+    }
+    
+    return true;
+  });
+
+  // Filter places based on search text
+  const filteredPlaces = places.filter(place => {
+    if (!placeSearchText) return true;
+    const searchLower = placeSearchText.toLowerCase();
+    return place.tamilName.toLowerCase().includes(searchLower) ||
+           place.englishName.toLowerCase().includes(searchLower);
+  });
 
   const transactions = getCustomerTransactions();
   const totalSales = transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0);
@@ -456,55 +499,79 @@ export default function CustomerHistoryPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
-                  {t("Place", "இடம்")}
+                  {t("Place Search", "இட தேடல்")}
                 </Label>
-                <Select value="" onValueChange={() => {}}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {places.map((place) => (
-                      <SelectItem key={place.id} value={place.id.toString()}>
-                        {place.tamilName} ({place.englishName})
-                      </SelectItem>
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                  <Input
+                    placeholder={t("Search places...", "இடங்களைத் தேடு...")}
+                    value={placeSearchText}
+                    onChange={(e) => setPlaceSearchText(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                {placeSearchText && (
+                  <div className="mt-2 max-h-32 overflow-y-auto border rounded-md">
+                    {filteredPlaces.map((place) => (
+                      <div
+                        key={place.id}
+                        className={`p-2 cursor-pointer hover:bg-gray-100 ${
+                          selectedPlaceId === place.id.toString() ? 'bg-blue-50 border-l-4 border-blue-500' : ''
+                        }`}
+                        onClick={() => {
+                          setSelectedPlaceId(place.id.toString());
+                          setPlaceSearchText(place.tamilName);
+                        }}
+                      >
+                        <div className="text-sm font-medium">{place.tamilName}</div>
+                        <div className="text-xs text-gray-500">({place.englishName})</div>
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                )}
               </div>
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
-                  {t("Customer", "வாடிக்கையாளர்")}
+                  {t("Customer Search", "வாடிக்கையாளர் தேடல்")}
                 </Label>
-                <Select value={selectedCustomerId} onValueChange={setSelectedCustomerId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {customers
-                      .filter(customer => {
-                        // Only show customers who have sales data
-                        return sales.some(sale => sale.customerId === customer.id);
-                      })
-                      .map((customer) => {
-                        const place = places.find(p => p.id === customer.placeId);
-                        return (
-                          <SelectItem key={customer.id} value={customer.id.toString()}>
-                            <div className="flex flex-col">
-                              <span className="font-medium">{customer.name}</span>
-                              {customer.englishName && (
-                                <span className="text-xs text-gray-500">({customer.englishName})</span>
-                              )}
-                              {place && (
-                                <span className="text-xs text-blue-600">
-                                  {place.tamilName} ({place.englishName})
-                                </span>
-                              )}
+                <div className="relative">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                  <Input
+                    placeholder={t("Search customers...", "வாடிக்கையாளர்களைத் தேடு...")}
+                    value={customerSearchText}
+                    onChange={(e) => setCustomerSearchText(e.target.value)}
+                    className="pl-10"
+                  />
+                </div>
+                {customerSearchText && (
+                  <div className="mt-2 max-h-40 overflow-y-auto border rounded-md">
+                    {filteredCustomers.slice(0, 10).map((customer) => {
+                      const place = places.find(p => p.id === customer.placeId);
+                      return (
+                        <div
+                          key={customer.id}
+                          className={`p-3 cursor-pointer hover:bg-gray-100 border-b last:border-b-0 ${
+                            selectedCustomerId === customer.id.toString() ? 'bg-blue-50 border-l-4 border-blue-500' : ''
+                          }`}
+                          onClick={() => {
+                            setSelectedCustomerId(customer.id.toString());
+                            setCustomerSearchText(customer.name);
+                          }}
+                        >
+                          <div className="font-medium text-gray-900">{customer.name}</div>
+                          {customer.englishName && (
+                            <div className="text-sm text-gray-600">({customer.englishName})</div>
+                          )}
+                          {place && (
+                            <div className="text-xs text-blue-600 mt-1">
+                              {place.tamilName} ({place.englishName})
                             </div>
-                          </SelectItem>
-                        );
-                      })}
-                  </SelectContent>
-                </Select>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
