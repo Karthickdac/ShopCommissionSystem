@@ -132,9 +132,10 @@ export default function CombinedSalesPage() {
 
     setBillItems([...billItems, newItem]);
     
-    // Clear only product name field after adding item
-    // Keep supplier, customer, price, and quantity persistent for multiple entries
-    setSelectedProduct("");
+    // Clear only customer name field after adding item
+    // Keep supplier, product, price, and quantity persistent for multiple entries
+    setSelectedCustomer("");
+    setCustomerSearchTerm("");
     
     toast({
       title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"),
