@@ -374,8 +374,10 @@ export default function CustomerHistoryPage() {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
+          reportType: 'customer-history',
           html: htmlContent,
-          filename: `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`
+          filename: `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`,
+          title: `Customer History - ${selectedCustomer.name}`
         }),
       });
 

@@ -1230,22 +1230,28 @@ Please respond with a JSON object in this format:
   // Generate Tamil PDF reports with proper Unicode support
   app.post("/api/generate-tamil-pdf", requireAuth, async (req, res) => {
     try {
-      const { reportType, data, title } = req.body;
+      const { reportType, data, title, html, filename } = req.body;
       
       let htmlContent = '';
       
       if (reportType === 'net-balance') {
         htmlContent = createNetBalanceReportHTML(data);
+      } else if (reportType === 'customer-history') {
+        // Use provided HTML content for customer history
+        htmlContent = html || createCustomerHistoryReportHTML(data);
+      } else if (html) {
+        // Generic HTML content provided directly
+        htmlContent = html;
       } else {
         return res.status(400).json({ message: "Unsupported report type" });
       }
       
       // Generate PDF using Puppeteer with Tamil font support
-      const pdfBuffer = await generateTamilPDF(htmlContent, `${reportType}-report.pdf`);
+      const pdfBuffer = await generateTamilPDF(htmlContent, filename || `${reportType}-report.pdf`);
       
       // Set headers for PDF download
       res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `attachment; filename="${reportType}-report.pdf"`);
+      res.setHeader('Content-Disposition', `attachment; filename="${filename || `${reportType}-report.pdf`}"`);
       res.setHeader('Content-Length', pdfBuffer.length);
       
       // Send PDF
