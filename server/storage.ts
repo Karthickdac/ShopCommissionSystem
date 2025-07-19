@@ -102,6 +102,7 @@ export interface IStorage {
   getAllCollections(): Promise<Collection[]>;
   getCollection(id: number): Promise<Collection | undefined>;
   createCollection(collection: InsertCollection): Promise<Collection>;
+  deleteCollection(id: number): Promise<boolean>;
   getCollectionsByCustomer(customerId: number): Promise<Collection[]>;
   getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]>;
   
@@ -468,6 +469,17 @@ export class MemStorage implements IStorage {
     await this.updateCustomerBalance(collection.customerId, amount);
     
     return collection;
+  }
+
+  async deleteCollection(id: number): Promise<boolean> {
+    const collection = this.collections.get(id);
+    if (!collection) return false;
+    
+    // Reverse the balance update
+    const amount = parseFloat(collection.amount);
+    await this.updateCustomerBalance(collection.customerId, amount);
+    
+    return this.collections.delete(id);
   }
 
   async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {
@@ -1080,6 +1092,24 @@ export class DatabaseStorage implements IStorage {
     await this.updateCustomerBalance(collection.customerId, amount);
     
     return collection;
+  }
+
+  async deleteCollection(id: number): Promise<boolean> {
+    // Get the collection first to reverse balance update
+    const collection = await this.getCollection(id);
+    if (!collection) return false;
+    
+    // Delete the collection
+    const result = await db.delete(collections).where(eq(collections.id, id));
+    
+    if (result.rowCount && result.rowCount > 0) {
+      // Reverse the balance update
+      const amount = parseFloat(collection.amount);
+      await this.updateCustomerBalance(collection.customerId, amount);
+      return true;
+    }
+    
+    return false;
   }
 
   async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {

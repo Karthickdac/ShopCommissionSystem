@@ -705,6 +705,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete collection
+  app.delete("/api/collections/:id", requireAuth, async (req, res) => {
+    try {
+      const collectionId = parseInt(req.params.id);
+      const deleted = await storage.deleteCollection(collectionId);
+      
+      if (!deleted) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      
+      res.json({ message: "Collection deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting collection:", error);
+      res.status(500).json({ message: "Failed to delete collection" });
+    }
+  });
+
   // Send WhatsApp collection confirmation
   app.post("/api/collections/whatsapp-confirmation", async (req, res) => {
     try {
