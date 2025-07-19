@@ -109,7 +109,7 @@ export default function POSBillsPage() {
 
   // Print POS Bill
   const printBill = (bill: DailyBill) => {
-    const printContent = generatePOSBillHTML(bill);
+    const printContent = generatePOSBillHTML(bill, products, parties);
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       printWindow.document.write(printContent);
@@ -120,7 +120,7 @@ export default function POSBillsPage() {
 
   // Preview POS Bill
   const previewBill = (bill: DailyBill) => {
-    const previewContent = generatePOSBillHTML(bill);
+    const previewContent = generatePOSBillHTML(bill, products, parties);
     const previewWindow = window.open('', '_blank');
     if (previewWindow) {
       previewWindow.document.write(previewContent);
@@ -129,10 +129,7 @@ export default function POSBillsPage() {
   };
 
   // Generate POS Bill HTML
-  const generatePOSBillHTML = (bill: DailyBill): string => {
-    const products = useQuery({ queryKey: ["/api/products"] }).data || [];
-    const parties = useQuery({ queryKey: ["/api/parties"] }).data || [];
-
+  const generatePOSBillHTML = (bill: DailyBill, products: any[], parties: any[]): string => {
     return `
       <!DOCTYPE html>
       <html>

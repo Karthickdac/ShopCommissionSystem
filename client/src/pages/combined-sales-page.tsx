@@ -271,6 +271,9 @@ export default function CombinedSalesPage() {
         return acc;
       }, {} as Record<number, typeof billItems>);
 
+      const customerBillNumbers: Record<number, string> = {};
+      let totalSavedItems = 0;
+
       // Process each customer's items
       for (const [customerIdStr, customerItems] of Object.entries(itemsByCustomer)) {
         const customerId = parseInt(customerIdStr);
@@ -278,12 +281,14 @@ export default function CombinedSalesPage() {
         // Check if customer already has a bill today, if so use that bill number
         let billNumber = getCustomerBillToday(customerId);
         
-        // If no existing bill, generate new bill number
+        // If no existing bill, generate new bill number only once per customer
         if (!billNumber) {
           billNumber = await generateBillNumber();
         }
 
-        // Create sales for each item for this customer
+        customerBillNumbers[customerId] = billNumber;
+
+        // Create sales for each item for this customer with the same bill number
         for (const item of customerItems) {
           const saleData: InsertSale = {
             shopId: 1,
@@ -298,12 +303,16 @@ export default function CombinedSalesPage() {
           };
 
           await createSaleMutation.mutateAsync(saleData);
+          totalSavedItems++;
         }
       }
 
+      const customerCount = Object.keys(itemsByCustomer).length;
+      const billNumbers = Object.values(customerBillNumbers).join(", ");
+
       toast({
-        title: t("Bill Saved", "பில் சேமிக்கப்பட்டது"),
-        description: t(`Bill ${billNumber} saved with ${billItems.length} items`, `பில் ${billNumber} ${billItems.length} பொருட்களுடன் சேமிக்கப்பட்டது`),
+        title: t("Bills Saved", "பில்கள் சேமிக்கப்பட்டன"),
+        description: t(`${totalSavedItems} items saved across ${customerCount} customer bills: ${billNumbers}`, `${totalSavedItems} பொருட்கள் ${customerCount} வாடிக்கையாளர் பில்களில் சேமிக்கப்பட்டன: ${billNumbers}`),
       });
 
       // Clear localStorage and reset form after successful save
@@ -327,9 +336,10 @@ export default function CombinedSalesPage() {
       setSaleDate(new Date().toISOString().split('T')[0]);
       
     } catch (error) {
+      console.error("Save bill error:", error);
       toast({
         title: t("Error", "பிழை"),
-        description: t("Failed to save bill", "பில் சேமிக்க முடியவில்லை"),
+        description: t("Failed to save bill: " + (error as Error).message, "பில் சேமிக்க முடியவில்லை: " + (error as Error).message),
         variant: "destructive",
       });
     }
