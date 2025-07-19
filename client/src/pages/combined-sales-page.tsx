@@ -278,13 +278,8 @@ export default function CombinedSalesPage() {
       for (const [customerIdStr, customerItems] of Object.entries(itemsByCustomer)) {
         const customerId = parseInt(customerIdStr);
         
-        // Check if customer already has a bill today, if so use that bill number
-        let billNumber = getCustomerBillToday(customerId);
-        
-        // If no existing bill, generate new bill number only once per customer
-        if (!billNumber) {
-          billNumber = await generateBillNumber();
-        }
+        // Always generate a new bill number for each customer transaction
+        let billNumber = await generateBillNumber();
 
         customerBillNumbers[customerId] = billNumber;
 
@@ -315,7 +310,7 @@ export default function CombinedSalesPage() {
         description: t(`${totalSavedItems} items saved across ${customerCount} customer bills: ${billNumbers}`, `${totalSavedItems} பொருட்கள் ${customerCount} வாடிக்கையாளர் பில்களில் சேமிக்கப்பட்டன: ${billNumbers}`),
       });
 
-      // Clear localStorage and reset form after successful save
+      // Clear localStorage first
       localStorage.removeItem('combinedSales_billItems');
       localStorage.removeItem('combinedSales_saleDate');
       localStorage.removeItem('combinedSales_selectedCustomer');
@@ -325,7 +320,7 @@ export default function CombinedSalesPage() {
       localStorage.removeItem('combinedSales_basePrice');
       localStorage.removeItem('combinedSales_currentQuantity');
 
-      // Clear the bill
+      // Clear the grid and reset all form fields
       setBillItems([]);
       setSelectedCustomer("");
       setCustomerSearchTerm("");
@@ -334,6 +329,11 @@ export default function CombinedSalesPage() {
       setBasePrice("");
       setCurrentQuantity("");
       setSaleDate(new Date().toISOString().split('T')[0]);
+
+      // Force re-render to ensure grid is completely cleared
+      setTimeout(() => {
+        setBillItems([]);
+      }, 100);
       
     } catch (error) {
       console.error("Save bill error:", error);
@@ -392,6 +392,108 @@ export default function CombinedSalesPage() {
   const selectedCustomerData = customers.find(c => c.id === parseInt(selectedCustomer || "0"));
   const selectedPartyData = parties.find(p => p.id === parseInt(selectedParty || "0"));
   const selectedProductData = products.find(p => p.id === parseInt(selectedProduct || "0"));
+
+  // Preview Bill function
+  const previewBill = () => {
+    const previewContent = generateBillHTML();
+    const previewWindow = window.open('', '_blank');
+    if (previewWindow) {
+      previewWindow.document.write(previewContent);
+      previewWindow.document.close();
+    }
+  };
+
+  // Print Bill function
+  const printBill = () => {
+    const printContent = generateBillHTML();
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(printContent);
+      printWindow.document.close();
+      printWindow.print();
+    }
+  };
+
+  // Generate Bill HTML for preview/print
+  const generateBillHTML = (): string => {
+    const groupedByCustomer = billItems.reduce((acc, item) => {
+      if (!acc[item.customerId]) {
+        acc[item.customerId] = {
+          customerName: item.customerName,
+          items: []
+        };
+      }
+      acc[item.customerId].items.push(item);
+      return acc;
+    }, {} as Record<number, { customerName: string; items: SaleLineItem[] }>);
+
+    return `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Combined Sales Preview - ${saleDate}</title>
+        <style>
+          body { font-family: Arial, sans-serif; margin: 20px; font-size: 12px; }
+          .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; }
+          .customer-section { margin-bottom: 20px; border: 1px solid #ccc; padding: 10px; }
+          .customer-header { font-weight: bold; background-color: #f0f0f0; padding: 5px; margin-bottom: 10px; }
+          .items-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+          .items-table th, .items-table td { border: 1px solid #000; padding: 5px; text-align: left; }
+          .items-table th { background-color: #f0f0f0; font-weight: bold; }
+          .customer-total { text-align: right; font-weight: bold; margin-top: 10px; }
+          .grand-total { text-align: center; font-size: 16px; font-weight: bold; margin-top: 20px; padding: 10px; border: 2px solid #000; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h2>K.M.M. TRADERS</h2>
+          <p>Combined Sales Preview</p>
+          <p>Date: ${new Date(saleDate).toLocaleDateString()}</p>
+        </div>
+
+        ${Object.entries(groupedByCustomer).map(([customerId, customerData]) => {
+          const customerTotal = customerData.items.reduce((sum, item) => sum + item.total, 0);
+          return `
+            <div class="customer-section">
+              <div class="customer-header">Customer: ${customerData.customerName}</div>
+              <table class="items-table">
+                <thead>
+                  <tr>
+                    <th>Product</th>
+                    <th>Supplier</th>
+                    <th>Qty (kg)</th>
+                    <th>Rate (₹)</th>
+                    <th>Amount (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${customerData.items.map(item => `
+                    <tr>
+                      <td>${item.product.tamilName}</td>
+                      <td>${item.partyName}</td>
+                      <td>${item.quantity}</td>
+                      <td>₹${item.price}</td>
+                      <td>₹${item.total.toFixed(2)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+              <div class="customer-total">Customer Total: ₹${customerTotal.toFixed(2)}</div>
+            </div>
+          `;
+        }).join('')}
+
+        <div class="grand-total">
+          Grand Total: ₹${billTotal.toFixed(2)} | Total Items: ${billItems.length}
+        </div>
+
+        <div style="text-align: center; margin-top: 20px; font-size: 10px;">
+          Generated on ${new Date().toLocaleString()}
+        </div>
+      </body>
+      </html>
+    `;
+  };
 
   return (
     <SidebarLayout currentPage="combined-sales">
@@ -550,6 +652,26 @@ export default function CombinedSalesPage() {
             >
               {t("Add", "சேர்")}
             </Button>
+
+            {billItems.length > 0 && (
+              <>
+                <Button
+                  size="sm"
+                  onClick={previewBill}
+                  className="h-8 text-xs bg-blue-200 text-black border border-gray-400 hover:bg-blue-300"
+                >
+                  {t("Preview", "முன்னோட்டம்")}
+                </Button>
+
+                <Button
+                  size="sm"
+                  onClick={printBill}
+                  className="h-8 text-xs bg-orange-200 text-black border border-gray-400 hover:bg-orange-300"
+                >
+                  {t("Print", "அச்சிடு")}
+                </Button>
+              </>
+            )}
 
             <Button
               size="sm" 
