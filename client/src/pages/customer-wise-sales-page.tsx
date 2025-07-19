@@ -139,7 +139,7 @@ export default function CustomerWiseSalesPage() {
     
     const enrichedSales = salesList.map(sale => ({
       ...sale,
-      party: parties.find(p => p.id === sale.partyId) || { id: 0, name: "Unknown Party" },
+      party: parties.find(p => p.id === sale.partyId) || { id: 0, name: "Unknown Party", englishName: "Unknown Party" },
       product: products.find(p => p.id === sale.productId) || { id: 0, tamilName: "Unknown Product", englishName: "Unknown Product", rate: 0 }
     }));
 
@@ -370,17 +370,17 @@ export default function CustomerWiseSalesPage() {
                               {language === 'tamil' ? sale.product.tamilName : sale.product.englishName}
                             </div>
                             <div className="text-sm text-gray-600">
-                              ₹{sale.rate.toFixed(2)}
+                              ₹{(sale.rate || 0).toFixed(2)}
                             </div>
                           </td>
                           <td className="border border-gray-300 p-3">
                             {language === 'tamil' ? sale.party.name : (sale.party.englishName || sale.party.name)}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-medium">
-                            {sale.quantity.toFixed(2)}
+                            {(sale.quantity || 0).toFixed(2)}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-bold">
-                            ₹{sale.amount.toFixed(2)}
+                            ₹{(sale.amount || 0).toFixed(2)}
                           </td>
                         </tr>
                       ))}
@@ -389,7 +389,7 @@ export default function CustomerWiseSalesPage() {
                           {t("Total Amount", "பில் தொகை")}:
                         </td>
                         <td className="border border-gray-300 p-3 text-right text-blue-800">
-                          ₹{group.totalAmount.toFixed(2)}
+                          ₹{(group.totalAmount || 0).toFixed(2)}
                         </td>
                       </tr>
                     </tbody>
