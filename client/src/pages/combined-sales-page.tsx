@@ -3,21 +3,17 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import { SidebarLayout } from "@/components/sidebar-layout";
 import { queryClient } from "@/lib/queryClient";
 import { 
   Plus, 
   Save, 
   Trash2, 
-  Receipt,
-  ShoppingCart,
-  Calculator
+  Receipt
 } from "lucide-react";
 import type { Customer, Product, Party, Sale, InsertSale } from "@shared/schema";
 
@@ -220,239 +216,228 @@ export default function CombinedSalesPage() {
 
   return (
     <SidebarLayout currentPage="combined-sales">
-      <div className="space-y-6">
-        {/* Header */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Receipt className="h-5 w-5" />
-              <span>{t("Combined Sales Entry", "ஒருங்கிணைந்த விற்பனை நுழைவு")}</span>
-            </CardTitle>
-          </CardHeader>
-        </Card>
+      <div className="h-full bg-yellow-50 p-4">
+        {/* Header Section - Similar to VB form */}
+        <div className="bg-white border-2 border-gray-400 rounded-md p-4 mb-4">
+          <div className="flex items-center justify-between mb-4">
+            <h1 className="text-lg font-bold text-gray-800">
+              {t("Sales Allotment Entry", "விற்பனை ஒதுக்கீடு நுழைவு")}
+            </h1>
+            <Button 
+              variant="outline"
+              size="sm"
+              onClick={() => window.close()}
+              className="border-gray-400"
+            >
+              ×
+            </Button>
+          </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Bill Setup */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <ShoppingCart className="h-4 w-4" />
-                <span>{t("Bill Setup", "பில் அமைப்பு")}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Customer Selection */}
-              <div>
-                <Label>{t("Customer", "வாடிக்கையாளர்")} *</Label>
-                <Select value={selectedCustomer} onValueChange={handleCustomerChange}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {customers.map((customer) => (
-                      <SelectItem key={customer.id} value={customer.id.toString()}>
-                        {customer.name} {customer.englishName && `(${customer.englishName})`}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {customerHasSalesToday() && (
-                  <p className="text-sm text-orange-600 mt-1">
-                    {t("Customer already has a bill today", "வாடிக்கையாளருக்கு இன்று ஏற்கனவே பில் உள்ளது")}
-                  </p>
-                )}
-              </div>
+          {/* Form Controls Row */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+            {/* Date */}
+            <div>
+              <Label className="text-sm font-medium">{t("Date", "தேதி")}</Label>
+              <Input
+                type="date"
+                value={saleDate}
+                onChange={(e) => setSaleDate(e.target.value)}
+                className="border-gray-400"
+              />
+            </div>
 
-              {/* Party Selection */}
-              <div>
-                <Label>{t("Supplier/Party", "விநியோகஸ்தர்/கட்சி")} *</Label>
-                <Select value={selectedParty} onValueChange={setSelectedParty}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("Select Party", "கட்சியைத் தேர்ந்தெடுக்கவும்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {parties.map((party) => (
-                      <SelectItem key={party.id} value={party.id.toString()}>
-                        {party.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            {/* Supplier */}
+            <div>
+              <Label className="text-sm font-medium">{t("Supplier", "சப்ளையர் பெயர்")}</Label>
+              <Select value={selectedParty} onValueChange={setSelectedParty}>
+                <SelectTrigger className="border-gray-400">
+                  <SelectValue placeholder={t("Select Supplier", "சப்ளையரைத் தேர்ந்தெடுக்கவும்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {parties.map((party) => (
+                    <SelectItem key={party.id} value={party.id.toString()}>
+                      {party.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-              {/* Sale Date */}
-              <div>
-                <Label>{t("Sale Date", "விற்பனை தேதி")}</Label>
-                <Input
-                  type="date"
-                  value={saleDate}
-                  onChange={(e) => setSaleDate(e.target.value)}
-                />
-              </div>
-            </CardContent>
-          </Card>
+            {/* Customer */}
+            <div>
+              <Label className="text-sm font-medium">{t("Customer", "பொருள் பெயர்")}</Label>
+              <Select value={selectedCustomer} onValueChange={handleCustomerChange}>
+                <SelectTrigger className="border-gray-400">
+                  <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.id} value={customer.id.toString()}>
+                      {customer.name} {customer.englishName && `(${customer.englishName})`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
 
-          {/* Item Entry */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center space-x-2">
-                <Plus className="h-4 w-4" />
-                <span>{t("Add Items", "பொருட்களைச் சேர்க்கவும்")}</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              {/* Product Selection */}
-              <div>
-                <Label>{t("Product", "தயாரிப்பு")} *</Label>
-                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("Select Product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {products.map((product) => (
-                      <SelectItem key={product.id} value={product.id.toString()}>
-                        {product.tamilName} ({product.englishName})
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          {/* Input Controls Row */}
+          <div className="grid grid-cols-6 gap-2 items-end">
+            {/* Sr No */}
+            <div>
+              <Label className="text-xs">{t("எண்", "எண்")}</Label>
+              <Input
+                value={billItems.length + 1}
+                readOnly
+                className="h-8 text-sm border-gray-400 bg-gray-100"
+              />
+            </div>
 
-              {/* Price */}
-              <div>
-                <Label>{t("Price per KG", "கிலோ விலை")} (₹) *</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  value={basePrice}
-                  onChange={(e) => setBasePrice(e.target.value)}
-                  placeholder="0.00"
-                />
-              </div>
+            {/* Vehicle No */}
+            <div>
+              <Label className="text-xs">{t("VNo", "வாகன எண்")}</Label>
+              <Input
+                placeholder="VNo"
+                className="h-8 text-sm border-gray-400"
+              />
+            </div>
 
-              {/* Quantity */}
-              <div>
-                <Label>{t("Quantity", "அளவு")} (kg) *</Label>
-                <Input
-                  type="number"
-                  step="0.1"
-                  value={currentQuantity}
-                  onChange={(e) => setCurrentQuantity(e.target.value)}
-                  placeholder="0.0"
-                />
-              </div>
+            {/* Product */}
+            <div>
+              <Label className="text-xs">{t("விலை", "விலை")}</Label>
+              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+                <SelectTrigger className="h-8 text-sm border-gray-400">
+                  <SelectValue placeholder={t("Product", "தயாரிப்பு")} />
+                </SelectTrigger>
+                <SelectContent>
+                  {products.map((product) => (
+                    <SelectItem key={product.id} value={product.id.toString()}>
+                      {product.tamilName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
 
-              {/* Total Preview */}
-              {currentQuantity && basePrice && (
-                <div className="p-3 bg-blue-50 rounded-lg">
-                  <Label className="text-sm text-blue-700">
-                    {t("Item Total", "பொருள் மொத்தம்")}: ₹{(parseFloat(currentQuantity || "0") * parseFloat(basePrice || "0")).toFixed(2)}
-                  </Label>
-                </div>
-              )}
+            {/* Price */}
+            <div>
+              <Label className="text-xs">{t("பார்ட்டி", "பார்ட்டி")}</Label>
+              <Input
+                type="number"
+                step="0.01"
+                value={basePrice}
+                onChange={(e) => setBasePrice(e.target.value)}
+                placeholder="0.00"
+                className="h-8 text-sm border-gray-400"
+              />
+            </div>
 
-              <Button 
+            {/* Quantity */}
+            <div>
+              <Label className="text-xs">{t("அளவு", "அளவு")}</Label>
+              <Input
+                type="number"
+                step="0.1"
+                value={currentQuantity}
+                onChange={(e) => setCurrentQuantity(e.target.value)}
+                placeholder="0.0"
+                className="h-8 text-sm border-gray-400"
+              />
+            </div>
+
+            {/* Actions */}
+            <div className="flex gap-1">
+              <Button
+                size="sm"
                 onClick={addItemToBill}
-                className="w-full"
                 disabled={!selectedProduct || !currentQuantity || !basePrice}
+                className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
               >
-                <Plus className="h-4 w-4 mr-2" />
-                {t("Add to Bill", "பில்லில் சேர்க்கவும்")}
+                {t("Add Product", "சேர்")}
               </Button>
-            </CardContent>
-          </Card>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-2 mt-4 justify-end">
+            <Button
+              size="sm"
+              className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300"
+              onClick={() => setBillItems([])}
+              disabled={billItems.length === 0}
+            >
+              {t("Delete", "அழி")}
+            </Button>
+            <Button
+              size="sm" 
+              onClick={saveBill}
+              disabled={billItems.length === 0 || !selectedCustomer || !selectedParty || createSaleMutation.isPending}
+              className="h-8 text-xs bg-green-200 text-black border border-gray-400 hover:bg-green-300"
+            >
+              {createSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Save", "சேமி")}
+            </Button>
+          </div>
         </div>
 
-        {/* Bill Items */}
-        {billItems.length > 0 && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <Calculator className="h-4 w-4" />
-                  <span>{t("Bill Items", "பில் பொருட்கள்")}</span>
+        {/* Data Grid - VB style table */}
+        <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
+          <div className="bg-gray-200 border-b border-gray-400 p-2">
+            <div className="grid grid-cols-6 gap-2 text-xs font-medium">
+              <div>{t("எண்", "எண்")}</div>
+              <div>{t("VNo", "வாகன எண்")}</div>
+              <div>{t("பொருள்", "பொருள்")}</div>
+              <div>{t("விலை", "விலை")}</div>
+              <div>{t("அளவு", "அளவு")}</div>
+              <div>{t("தொகை", "தொகை")}</div>
+            </div>
+          </div>
+          
+          <div className="max-h-96 overflow-y-auto">
+            {billItems.length === 0 ? (
+              <div className="p-8 text-center text-gray-500">
+                {t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}
+              </div>
+            ) : (
+              billItems.map((item, index) => (
+                <div 
+                  key={index} 
+                  className={`grid grid-cols-6 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${
+                    index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
+                  }`}
+                >
+                  <div className="text-center">{index + 1}</div>
+                  <div>-</div>
+                  <div className="font-medium">{item.product.tamilName}</div>
+                  <div>₹{item.price}</div>
+                  <div>{item.quantity} kg</div>
+                  <div className="font-medium">₹{item.total.toFixed(2)}</div>
                 </div>
-                <Badge variant="secondary">
-                  {billItems.length} {t("items", "பொருட்கள்")}
-                </Badge>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("Product", "தயாரிப்பு")}</TableHead>
-                    <TableHead>{t("Quantity", "அளவு")}</TableHead>
-                    <TableHead>{t("Price", "விலை")}</TableHead>
-                    <TableHead>{t("Total", "மொத்தம்")}</TableHead>
-                    <TableHead>{t("Action", "செயல்")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {billItems.map((item, index) => (
-                    <TableRow key={index}>
-                      <TableCell>
-                        <div>
-                          <div className="font-medium">{item.product.tamilName}</div>
-                          <div className="text-sm text-gray-500">{item.product.englishName}</div>
-                        </div>
-                      </TableCell>
-                      <TableCell>{item.quantity} kg</TableCell>
-                      <TableCell>₹{item.price}</TableCell>
-                      <TableCell className="font-medium">₹{item.total.toFixed(2)}</TableCell>
-                      <TableCell>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => removeItem(index)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              ))
+            )}
+          </div>
 
-              {/* Bill Summary */}
-              <div className="mt-6 p-4 bg-green-50 rounded-lg">
-                <div className="flex justify-between items-center">
-                  <div>
-                    <p className="text-sm text-gray-600">
-                      {t("Customer", "வாடிக்கையாளர்")}: {selectedCustomerData?.name}
-                    </p>
-                    <p className="text-sm text-gray-600">
-                      {t("Party", "கட்சி")}: {selectedPartyData?.name}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-lg font-bold text-green-700">
-                      {t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}
-                    </p>
-                  </div>
+          {/* Total Section */}
+          {billItems.length > 0 && (
+            <div className="bg-gray-100 border-t-2 border-gray-400 p-3">
+              <div className="flex justify-between items-center">
+                <div className="text-sm">
+                  <span className="font-medium">{t("Customer", "வாடிக்கையாளர்")}:</span> {selectedCustomerData?.name}
+                  <span className="ml-4 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
+                  <span className="ml-4 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
+                </div>
+                <div className="text-lg font-bold text-blue-700">
+                  {t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}
                 </div>
               </div>
+            </div>
+          )}
+        </div>
 
-              <div className="flex gap-3 mt-4">
-                <Button 
-                  onClick={saveBill}
-                  className="flex-1"
-                  disabled={billItems.length === 0 || !selectedCustomer || !selectedParty || createSaleMutation.isPending}
-                >
-                  <Save className="h-4 w-4 mr-2" />
-                  {createSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Save Bill", "பில் சேமிக்கவும்")}
-                </Button>
-                <Button 
-                  variant="outline"
-                  onClick={() => setBillItems([])}
-                  disabled={billItems.length === 0}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  {t("Clear Bill", "பில் அழிக்கவும்")}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
+        {/* Customer Today Warning */}
+        {customerHasSalesToday() && (
+          <div className="mt-2 p-2 bg-orange-100 border border-orange-400 rounded text-sm text-orange-700">
+            ⚠️ {t("Customer already has a bill today", "வாடிக்கையாளருக்கு இன்று ஏற்கனவே பில் உள்ளது")}
+          </div>
         )}
       </div>
     </SidebarLayout>
