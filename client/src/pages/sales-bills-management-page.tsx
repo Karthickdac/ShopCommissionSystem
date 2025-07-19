@@ -206,9 +206,9 @@ export default function SalesBillsManagementPage() {
           updateSaleMutation.mutate({
             id: sale.id,
             updates: {
-              quantity: parseFloat(sale.quantity) || 0,
-              price: parseFloat(sale.price) || 0,
-              total: parseFloat(sale.total) || 0,
+              quantity: sale.quantity.toString(),
+              price: sale.price.toString(),
+              total: sale.total.toString(),
             }
           }, {
             onSuccess: resolve,
@@ -221,6 +221,11 @@ export default function SalesBillsManagementPage() {
         title: t("Success", "வெற்றி"),
         description: t("Bill updated successfully", "பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
       });
+
+      // Close dialog and refresh data
+      setShowEditDialog(false);
+      setSelectedBillForEdit(null);
+      refetchSales();
 
     } catch (error) {
       console.error("Error saving changes:", error);

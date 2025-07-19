@@ -1154,20 +1154,34 @@ Please respond with a JSON object in this format:
 
       console.log(`Updating sale ${id} with data:`, req.body);
 
-      // Validate required fields
-      if (req.body.quantity !== undefined && (isNaN(parseFloat(req.body.quantity)) || parseFloat(req.body.quantity) < 0)) {
-        return res.status(400).json({ error: "Invalid quantity value" });
+      // Validate and convert numeric fields to strings for database storage
+      const updates: any = { ...req.body };
+      
+      if (updates.quantity !== undefined) {
+        const qty = parseFloat(updates.quantity);
+        if (isNaN(qty) || qty < 0) {
+          return res.status(400).json({ error: "Invalid quantity value" });
+        }
+        updates.quantity = qty.toString();
       }
 
-      if (req.body.price !== undefined && (isNaN(parseFloat(req.body.price)) || parseFloat(req.body.price) < 0)) {
-        return res.status(400).json({ error: "Invalid price value" });
+      if (updates.price !== undefined) {
+        const price = parseFloat(updates.price);
+        if (isNaN(price) || price < 0) {
+          return res.status(400).json({ error: "Invalid price value" });
+        }
+        updates.price = price.toString();
       }
 
-      if (req.body.total !== undefined && (isNaN(parseFloat(req.body.total)) || parseFloat(req.body.total) < 0)) {
-        return res.status(400).json({ error: "Invalid total value" });
+      if (updates.total !== undefined) {
+        const total = parseFloat(updates.total);
+        if (isNaN(total) || total < 0) {
+          return res.status(400).json({ error: "Invalid total value" });
+        }
+        updates.total = total.toString();
       }
 
-      const updatedSale = await storage.updateSale(id, req.body);
+      const updatedSale = await storage.updateSale(id, updates);
       if (!updatedSale) {
         console.error(`Sale not found with ID: ${id}`);
         return res.status(404).json({ message: "Sale not found" });

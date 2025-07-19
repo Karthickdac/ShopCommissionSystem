@@ -217,7 +217,11 @@ export const insertPurchaseSchema = createInsertSchema(purchases, {
   createdAt: true,
 });
 
-export const insertSaleSchema = createInsertSchema(sales).omit({
+export const insertSaleSchema = createInsertSchema(sales, {
+  quantity: z.string(),
+  price: z.string(), 
+  total: z.string(),
+}).omit({
   id: true,
   createdAt: true,
   isPrinted: true,
