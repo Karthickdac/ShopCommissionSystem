@@ -112,6 +112,71 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
+  const renderSidebarContent = () => (
+    <>
+      {/* Header */}
+      <div className="p-4 border-b">
+        <div className="flex items-center justify-between mb-3">
+          <div>
+            <div className="text-xl font-bold text-blue-600">
+              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+            </div>
+            <div className="text-sm text-gray-600 mt-1">
+              {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
+            </div>
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSidebarOpen(false)}
+            className="lg:hidden"
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
+      </div>
+
+      {/* Navigation Menu */}
+      <nav className="flex-1 overflow-y-auto">
+        <div className="py-4">
+          {menuStructure.map((item) => renderMenuItem(item))}
+        </div>
+      </nav>
+
+      {/* Additional Links */}
+      <div className="border-t p-4 space-y-2">
+        <Link href="/print-bills" className={`flex items-center space-x-3 px-4 py-2 rounded-lg transition-colors ${
+          location === "/print-bills" ? 'bg-blue-100 text-blue-600' : 'text-gray-600 hover:bg-gray-50'
+        }`}>
+          <Printer className="h-4 w-4" />
+          <span className="text-sm">{t("Print Bills", "பில் அச்சிடு")}</span>
+        </Link>
+      </div>
+
+      {/* User Info */}
+      <div className="border-t p-4">
+        <div className="flex items-center space-x-3 mb-3">
+          <User className="h-5 w-5 text-gray-400" />
+          <div>
+            <div className="text-sm font-medium">{user?.username}</div>
+            <div className="text-xs text-gray-500">{t(user?.role || "user", user?.role || "பயனர்")}</div>
+          </div>
+        </div>
+        <div className="flex items-center justify-between">
+          <LanguageToggle />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => logoutMutation.mutate()}
+            className="text-red-600 hover:text-red-700"
+          >
+            <LogOut className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+    </>
+  );
+
   const renderMenuItem = (item: MenuItem, level: number = 0) => {
     const Icon = item.icon;
     const isOpen = openMenus.includes(item.key);
@@ -164,7 +229,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar Backdrop for mobile */}
+      {/* Mobile backdrop when sidebar is open */}
       {sidebarOpen && (
         <div 
           className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-20"
@@ -172,76 +237,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         />
       )}
       
-      {/* Sidebar */}
+      {/* Desktop Sidebar - Always visible on large screens */}
+      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-screen">{renderSidebarContent()}</aside>
+      
+      {/* Mobile Sidebar Overlay */}
       <aside className={`${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed lg:relative lg:translate-x-0 w-64 bg-white shadow-lg border-r no-print flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>
-        {/* Header */}
-        <div className="p-4 border-b">
-          <div className="flex items-center justify-between mb-3">
-            <div>
-              <div className="text-xl font-bold text-blue-600">
-                {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
-              </div>
-              <div className="text-sm text-gray-600 mt-1">
-                {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
-              </div>
-            </div>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden"
-            >
-              <X className="h-5 w-5" />
-            </Button>
-          </div>
-          
-          {/* Shop Selector - temporarily commented out until component is ready */}
-          {/* <div className="py-2 border-t">
-            <ShopSelector className="w-full" />
-          </div> */}
-        </div>
+      } fixed lg:hidden w-64 bg-white shadow-lg border-r flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>{renderSidebarContent()}</aside>
 
-        {/* Navigation Menu */}
-        <nav className="flex-1 overflow-y-auto">
-          <div className="py-4">
-            {menuStructure.map((item) => renderMenuItem(item))}
-          </div>
-        </nav>
-
-        {/* Additional Links */}
-        <div className="border-t p-4 space-y-2">
-          <Link href="/print-bills" className={`flex items-center space-x-3 px-4 py-2 rounded-lg transition-colors ${
-            location === "/print-bills" ? 'bg-blue-100 text-blue-600' : 'text-gray-600 hover:bg-gray-50'
-          }`}>
-            <Printer className="h-4 w-4" />
-            <span className="text-sm">{t("Print Bills", "பில் அச்சிடு")}</span>
-          </Link>
-        </div>
-
-        {/* User Info */}
-        <div className="border-t p-4">
-          <div className="flex items-center space-x-3 mb-3">
-            <User className="h-5 w-5 text-gray-400" />
-            <div>
-              <div className="text-sm font-medium">{user?.username}</div>
-              <div className="text-xs text-gray-500">{t(user?.role || "user", user?.role || "பயனர்")}</div>
-            </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <LanguageToggle />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => logoutMutation.mutate()}
-              className="text-red-600 hover:text-red-700"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </aside>
 
       {/* Main Content */}
       <main className={`flex-1 overflow-auto transition-all duration-300`}>
