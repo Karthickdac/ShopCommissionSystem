@@ -151,7 +151,6 @@ export default function POSBillsPage() {
           <thead>
             <tr>
               <th>Product</th>
-              <th>Supplier</th>
               <th>Qty (kg)</th>
               <th>Rate (₹)</th>
               <th>Amount (₹)</th>
@@ -160,11 +159,9 @@ export default function POSBillsPage() {
           <tbody>
             ${bill.items.map(item => {
               const product = products.find((p: any) => p.id === item.productId);
-              const party = parties.find((p: any) => p.id === item.partyId);
               return `
                 <tr>
                   <td>${product ? product.tamilName : 'Unknown'}</td>
-                  <td>${party ? party.name : 'Unknown'}</td>
                   <td>${item.quantity}</td>
                   <td>₹${item.price}</td>
                   <td>₹${parseFloat(item.total).toFixed(2)}</td>
