@@ -31,18 +31,37 @@ export default function CombinedSalesPage() {
   const { toast } = useToast();
   const customerDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Form state
-  const [selectedCustomer, setSelectedCustomer] = useState<string>("");
-  const [customerSearchTerm, setCustomerSearchTerm] = useState<string>("");
+  // Form state with localStorage persistence
+  const [selectedCustomer, setSelectedCustomer] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_selectedCustomer') || "";
+  });
+  const [customerSearchTerm, setCustomerSearchTerm] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_customerSearchTerm') || "";
+  });
   const [showCustomerDropdown, setShowCustomerDropdown] = useState<boolean>(false);
-  const [selectedParty, setSelectedParty] = useState<string>("");
-  const [selectedProduct, setSelectedProduct] = useState<string>("");
-  const [basePrice, setBasePrice] = useState<string>("");
-  const [currentQuantity, setCurrentQuantity] = useState<string>("");
+  const [selectedParty, setSelectedParty] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_selectedParty') || "";
+  });
+  const [selectedProduct, setSelectedProduct] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_selectedProduct') || "";
+  });
+  const [basePrice, setBasePrice] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_basePrice') || "";
+  });
+  const [currentQuantity, setCurrentQuantity] = useState<string>(() => {
+    return localStorage.getItem('combinedSales_currentQuantity') || "";
+  });
   
-  // Bill state
-  const [billItems, setBillItems] = useState<SaleLineItem[]>([]);
-  const [saleDate, setSaleDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  // Bill state with localStorage persistence
+  const [billItems, setBillItems] = useState<SaleLineItem[]>(() => {
+    // Load from localStorage on component mount
+    const saved = localStorage.getItem('combinedSales_billItems');
+    return saved ? JSON.parse(saved) : [];
+  });
+  const [saleDate, setSaleDate] = useState<string>(() => {
+    const saved = localStorage.getItem('combinedSales_saleDate');
+    return saved || new Date().toISOString().split('T')[0];
+  });
 
   // Click outside handler for customer dropdown
   useEffect(() => {
@@ -57,6 +76,39 @@ export default function CombinedSalesPage() {
       document.removeEventListener('mousedown', handleClickOutside);
     };
   }, []);
+
+  // Auto-save form data to localStorage whenever state changes
+  useEffect(() => {
+    localStorage.setItem('combinedSales_billItems', JSON.stringify(billItems));
+  }, [billItems]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_saleDate', saleDate);
+  }, [saleDate]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_selectedCustomer', selectedCustomer);
+  }, [selectedCustomer]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_customerSearchTerm', customerSearchTerm);
+  }, [customerSearchTerm]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_selectedParty', selectedParty);
+  }, [selectedParty]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_selectedProduct', selectedProduct);
+  }, [selectedProduct]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_basePrice', basePrice);
+  }, [basePrice]);
+
+  useEffect(() => {
+    localStorage.setItem('combinedSales_currentQuantity', currentQuantity);
+  }, [currentQuantity]);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
@@ -215,9 +267,25 @@ export default function CombinedSalesPage() {
         description: t(`Bill ${billNumber} saved with ${billItems.length} items`, `பில் ${billNumber} ${billItems.length} பொருட்களுடன் சேமிக்கப்பட்டது`),
       });
 
+      // Clear localStorage and reset form after successful save
+      localStorage.removeItem('combinedSales_billItems');
+      localStorage.removeItem('combinedSales_saleDate');
+      localStorage.removeItem('combinedSales_selectedCustomer');
+      localStorage.removeItem('combinedSales_customerSearchTerm');
+      localStorage.removeItem('combinedSales_selectedParty');
+      localStorage.removeItem('combinedSales_selectedProduct');
+      localStorage.removeItem('combinedSales_basePrice');
+      localStorage.removeItem('combinedSales_currentQuantity');
+
       // Clear the bill
       setBillItems([]);
+      setSelectedCustomer("");
+      setCustomerSearchTerm("");
+      setSelectedParty("");
+      setSelectedProduct("");
+      setBasePrice("");
       setCurrentQuantity("");
+      setSaleDate(new Date().toISOString().split('T')[0]);
       
     } catch (error) {
       toast({
@@ -248,6 +316,7 @@ export default function CombinedSalesPage() {
     setSelectedCustomer(customerId);
     setCustomerSearchTerm(customerDisplayName);
     setShowCustomerDropdown(false);
+    // Clear bill items when customer changes (new bill)
     setBillItems([]);
     setCurrentQuantity("");
   };
