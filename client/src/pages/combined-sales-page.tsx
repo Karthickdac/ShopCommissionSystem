@@ -156,6 +156,17 @@ export default function CombinedSalesPage() {
     );
   };
 
+  // Remove item from bill
+  const removeItemFromBill = (indexToRemove: number) => {
+    const updatedItems = billItems.filter((_, index) => index !== indexToRemove);
+    setBillItems(updatedItems);
+    
+    toast({
+      title: t("Item Removed", "பொருள் அகற்றப்பட்டது"),
+      description: t("Item has been removed from the bill", "பில்லிலிருந்து பொருள் அகற்றப்பட்டது"),
+    });
+  };
+
   // Add item to bill
   const addItemToBill = () => {
     if (!selectedProduct || !currentQuantity || !basePrice) {
@@ -513,13 +524,14 @@ export default function CombinedSalesPage() {
         {/* Data Grid - VB style table */}
         <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
           <div className="bg-gray-200 border-b border-gray-400 p-2">
-            <div className="grid grid-cols-6 gap-2 text-xs font-medium">
+            <div className="grid grid-cols-7 gap-2 text-xs font-medium">
               <div>{t("Supplier", "சப்ளையர்")}</div>
               <div>{t("Product", "பொருள்")}</div>
               <div>{t("Price", "விலை")}</div>
               <div>{t("Customer", "வாடிக்கையாளர்")}</div>
               <div>{t("Qty", "அளவு")}</div>
               <div>{t("Amount", "தொகை")}</div>
+              <div>{t("Action", "செயல்")}</div>
             </div>
           </div>
           
@@ -532,7 +544,7 @@ export default function CombinedSalesPage() {
               billItems.map((item, index) => (
                 <div 
                   key={index} 
-                  className={`grid grid-cols-6 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${
+                  className={`grid grid-cols-7 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${
                     index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
                   }`}
                 >
@@ -542,6 +554,16 @@ export default function CombinedSalesPage() {
                   <div>{selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}</div>
                   <div>{item.quantity} kg</div>
                   <div className="font-medium">₹{item.total.toFixed(2)}</div>
+                  <div>
+                    <Button
+                      size="sm"
+                      onClick={() => removeItemFromBill(index)}
+                      className="h-6 w-6 text-xs bg-red-200 text-black border border-gray-400 hover:bg-red-300 p-0"
+                      title={t("Delete item", "பொருள் அழி")}
+                    >
+                      ×
+                    </Button>
+                  </div>
                 </div>
               ))
             )}
