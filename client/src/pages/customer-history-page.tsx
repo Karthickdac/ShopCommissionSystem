@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Download, Eye, FileText, ArrowLeft, Filter, User } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import type { Sale, Collection, Customer, Product, Party } from "@shared/schema";
+import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
 
 interface CustomerTransaction {
@@ -54,6 +54,10 @@ export default function CustomerHistoryPage() {
 
   const { data: parties = [] } = useQuery<Party[]>({
     queryKey: ["/api/parties"],
+  });
+
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ["/api/places"],
   });
 
   const selectedCustomer = customers.find(c => c.id === parseInt(selectedCustomerId));
@@ -457,11 +461,17 @@ export default function CustomerHistoryPage() {
                     <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {customers.map((customer) => (
-                      <SelectItem key={customer.id} value={customer.id.toString()}>
-                        {customer.name}
-                      </SelectItem>
-                    ))}
+                    {customers.map((customer) => {
+                      const place = places.find(p => p.id === customer.placeId);
+                      const displayName = place 
+                        ? `${customer.name} - ${place.tamilName} (${place.englishName})`
+                        : customer.name;
+                      return (
+                        <SelectItem key={customer.id} value={customer.id.toString()}>
+                          {displayName}
+                        </SelectItem>
+                      );
+                    })}
                   </SelectContent>
                 </Select>
               </div>
@@ -500,7 +510,18 @@ export default function CustomerHistoryPage() {
             <Card>
               <CardContent className="p-4">
                 <div className="text-sm text-gray-600">{t("Customer", "வாடிக்கையாளர்")}</div>
-                <div className="text-lg font-bold text-blue-600">{selectedCustomer.name}</div>
+                <div className="text-lg font-bold text-blue-600">
+                  {selectedCustomer.name}
+                  {selectedCustomer.englishName && ` (${selectedCustomer.englishName})`}
+                </div>
+                {(() => {
+                  const place = places.find(p => p.id === selectedCustomer.placeId);
+                  return place && (
+                    <div className="text-sm text-gray-500 mt-1">
+                      {place.tamilName} ({place.englishName})
+                    </div>
+                  );
+                })()}
               </CardContent>
             </Card>
             <Card>
