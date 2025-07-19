@@ -70,7 +70,9 @@ export default function CustomerHistoryPage() {
     
     console.log('Debug: Selected Customer ID:', customerId);
     console.log('Debug: Available customers:', customers.map(c => ({id: c.id, name: c.name})));
+    console.log('Debug: All sales data:', sales);
     console.log('Debug: Sales for this customer:', sales.filter(s => s.customerId === customerId));
+    console.log('Debug: Date range:', dateRange);
 
     // Get customer sales in date range
     const customerSales = sales.filter(sale => 
@@ -451,7 +453,24 @@ export default function CustomerHistoryPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("Place", "இடம்")}
+                </Label>
+                <Select value="" onValueChange={() => {}}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {places.map((place) => (
+                      <SelectItem key={place.id} value={place.id.toString()}>
+                        {place.tamilName} ({place.englishName})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
                   {t("Customer", "வாடிக்கையாளர்")}
@@ -461,17 +480,29 @@ export default function CustomerHistoryPage() {
                     <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
                   </SelectTrigger>
                   <SelectContent>
-                    {customers.map((customer) => {
-                      const place = places.find(p => p.id === customer.placeId);
-                      const displayName = place 
-                        ? `${customer.name} - ${place.tamilName} (${place.englishName})`
-                        : customer.name;
-                      return (
-                        <SelectItem key={customer.id} value={customer.id.toString()}>
-                          {displayName}
-                        </SelectItem>
-                      );
-                    })}
+                    {customers
+                      .filter(customer => {
+                        // Only show customers who have sales data
+                        return sales.some(sale => sale.customerId === customer.id);
+                      })
+                      .map((customer) => {
+                        const place = places.find(p => p.id === customer.placeId);
+                        return (
+                          <SelectItem key={customer.id} value={customer.id.toString()}>
+                            <div className="flex flex-col">
+                              <span className="font-medium">{customer.name}</span>
+                              {customer.englishName && (
+                                <span className="text-xs text-gray-500">({customer.englishName})</span>
+                              )}
+                              {place && (
+                                <span className="text-xs text-blue-600">
+                                  {place.tamilName} ({place.englishName})
+                                </span>
+                              )}
+                            </div>
+                          </SelectItem>
+                        );
+                      })}
                   </SelectContent>
                 </Select>
               </div>
