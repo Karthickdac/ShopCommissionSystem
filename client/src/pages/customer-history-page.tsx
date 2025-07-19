@@ -79,21 +79,36 @@ export default function CustomerHistoryPage() {
     console.log('Debug: Sales for this customer:', sales.filter(s => s.customerId === customerId));
     console.log('Debug: Date range:', dateRange);
 
-    // Get customer sales in date range
-    const customerSales = sales.filter(sale => 
-      sale.customerId === customerId &&
-      sale.saleDate >= dateRange.startDate &&
-      sale.saleDate <= dateRange.endDate
-    ).sort((a, b) => new Date(a.saleDate).getTime() - new Date(b.saleDate).getTime());
+    // Get customer sales in date range (fix date comparison)
+    const customerSales = sales.filter(sale => {
+      if (sale.customerId !== customerId) return false;
+      
+      // Convert sale date to date string for comparison
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const isInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
+      
+      console.log('Debug: Sale date comparison:', {
+        saleDate,
+        startDate: dateRange.startDate,
+        endDate: dateRange.endDate,
+        isInRange
+      });
+      
+      return isInRange;
+    }).sort((a, b) => new Date(a.saleDate).getTime() - new Date(b.saleDate).getTime());
+    
+    console.log('Debug: Customer sales in date range:', customerSales);
     
     console.log('Debug: Customer sales filtered:', customerSales);
 
-    // Get customer collections in date range
-    const customerCollections = collections.filter(collection => 
-      collection.customerId === customerId &&
-      collection.collectionDate >= dateRange.startDate &&
-      collection.collectionDate <= dateRange.endDate
-    ).sort((a, b) => new Date(a.collectionDate).getTime() - new Date(b.collectionDate).getTime());
+    // Get customer collections in date range (fix date comparison)
+    const customerCollections = collections.filter(collection => {
+      if (collection.customerId !== customerId) return false;
+      
+      // Convert collection date to date string for comparison
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
+    }).sort((a, b) => new Date(a.collectionDate).getTime() - new Date(b.collectionDate).getTime());
     
     console.log('Debug: Customer collections filtered:', customerCollections);
 
