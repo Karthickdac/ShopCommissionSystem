@@ -1034,9 +1034,26 @@ export class DatabaseStorage implements IStorage {
   }
 
   async generateBillNo(): Promise<string> {
-    const result = await db.select({ count: sql<number>`count(*)` }).from(sales);
-    const count = result[0]?.count || 0;
-    return `BILL-${(count + 1).toString().padStart(6, '0')}`;
+    // Get the highest bill number and increment
+    const result = await db.select({ 
+      maxBillNo: sql<string>`MAX(bill_no)` 
+    }).from(sales);
+    
+    const maxBillNo = result[0]?.maxBillNo;
+    
+    if (!maxBillNo) {
+      return `BILL-000001`;
+    }
+    
+    // Extract number from BILL-XXXXXX format
+    const match = maxBillNo.match(/BILL-(\d+)/);
+    if (match) {
+      const nextNumber = parseInt(match[1]) + 1;
+      return `BILL-${nextNumber.toString().padStart(6, '0')}`;
+    }
+    
+    // Fallback if format doesn't match
+    return `BILL-000001`;
   }
 
   // Collection methods

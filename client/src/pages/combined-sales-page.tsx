@@ -155,14 +155,15 @@ export default function CombinedSalesPage() {
     },
   });
 
-  // Check if customer already has sales today
-  const customerHasSalesToday = () => {
-    if (!selectedCustomer || !saleDate) return false;
+  // Get existing bill number for customer today (if any)
+  const getCustomerBillToday = (customerId: number) => {
+    if (!saleDate) return null;
     const today = new Date(saleDate).toDateString();
-    return existingSales.some(sale => 
-      sale.customerId === parseInt(selectedCustomer) && 
+    const customerSale = existingSales.find(sale => 
+      sale.customerId === customerId && 
       new Date(sale.saleDate).toDateString() === today
     );
+    return customerSale ? customerSale.billNo : null;
   };
 
   // Remove item from bill
@@ -260,43 +261,44 @@ export default function CombinedSalesPage() {
       return;
     }
 
-    // Check if any customer in the bill already has sales today
-    const customersWithSalesToday = billItems.filter(item => {
-      const today = new Date(saleDate).toDateString();
-      return existingSales.some(sale => 
-        sale.customerId === item.customerId && 
-        new Date(sale.saleDate).toDateString() === today
-      );
-    });
-
-    if (customersWithSalesToday.length > 0) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("One or more customers already have a bill today", "ஒன்று அல்லது அதற்கு மேற்பட்ட வாடிக்கையாளர்களுக்கு இன்று ஏற்கனவே பில் உள்ளது"),
-        variant: "destructive",
-      });
-      return;
-    }
-
     try {
-      // Generate a single bill number for all items
-      const billNumber = await generateBillNumber();
+      // Group items by customer to handle multiple customers properly
+      const itemsByCustomer = billItems.reduce((acc, item) => {
+        if (!acc[item.customerId]) {
+          acc[item.customerId] = [];
+        }
+        acc[item.customerId].push(item);
+        return acc;
+      }, {} as Record<number, typeof billItems>);
 
-      // Create sales for each item in the bill with the same bill number
-      for (const item of billItems) {
-        const saleData: InsertSale = {
-          shopId: 1,
-          billNo: billNumber,
-          customerId: item.customerId,
-          partyId: item.partyId,
-          productId: item.productId,
-          quantity: item.quantity,
-          price: item.price,
-          total: item.total.toString(),
-          saleDate: new Date(saleDate),
-        };
+      // Process each customer's items
+      for (const [customerIdStr, customerItems] of Object.entries(itemsByCustomer)) {
+        const customerId = parseInt(customerIdStr);
+        
+        // Check if customer already has a bill today, if so use that bill number
+        let billNumber = getCustomerBillToday(customerId);
+        
+        // If no existing bill, generate new bill number
+        if (!billNumber) {
+          billNumber = await generateBillNumber();
+        }
 
-        await createSaleMutation.mutateAsync(saleData);
+        // Create sales for each item for this customer
+        for (const item of customerItems) {
+          const saleData: InsertSale = {
+            shopId: 1,
+            billNo: billNumber,
+            customerId: item.customerId,
+            partyId: item.partyId,
+            productId: item.productId,
+            quantity: item.quantity,
+            price: item.price,
+            total: item.total.toString(),
+            saleDate: new Date(saleDate),
+          };
+
+          await createSaleMutation.mutateAsync(saleData);
+        }
       }
 
       toast({
