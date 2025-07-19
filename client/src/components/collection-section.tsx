@@ -152,6 +152,27 @@ export function CollectionSection() {
     return customer.name || customer.englishName;
   };
 
+  const getSortedCustomers = () => {
+    return customers.sort((a, b) => {
+      // Get place names for both customers
+      const placeA = a.placeId ? places.find(p => p.id === a.placeId) : null;
+      const placeB = b.placeId ? places.find(p => p.id === b.placeId) : null;
+      
+      const placeNameA = placeA ? (placeA.tamilName || placeA.englishName || '') : '';
+      const placeNameB = placeB ? (placeB.tamilName || placeB.englishName || '') : '';
+      
+      // First sort by place name
+      if (placeNameA !== placeNameB) {
+        return placeNameA.localeCompare(placeNameB);
+      }
+      
+      // Then sort by customer name within the same place
+      const customerNameA = a.name || a.englishName || '';
+      const customerNameB = b.name || b.englishName || '';
+      return customerNameA.localeCompare(customerNameB);
+    });
+  };
+
   const formatDate = (date: string | Date) => {
     const d = new Date(date);
     return d.toLocaleDateString('en-GB', {
@@ -198,7 +219,7 @@ export function CollectionSection() {
                           </SelectTrigger>
                         </FormControl>
                         <SelectContent>
-                          {customers.map((customer) => (
+                          {getSortedCustomers().map((customer) => (
                             <SelectItem key={customer.id} value={customer.id.toString()}>
                               {getCustomerDisplayName(customer)}
                             </SelectItem>
