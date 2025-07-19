@@ -77,8 +77,8 @@ export default function CustomerWiseSalesPage() {
     startDate: format(new Date(), 'yyyy-MM-dd'),
     endDate: format(new Date(), 'yyyy-MM-dd')
   });
-  const [selectedCustomer, setSelectedCustomer] = useState<string>("");
-  const [selectedPlace, setSelectedPlace] = useState<string>("");
+  const [selectedCustomer, setSelectedCustomer] = useState<string>("all");
+  const [selectedPlace, setSelectedPlace] = useState<string>("all");
   const [previewData, setPreviewData] = useState<CustomerSalesGroup[]>([]);
   const [showPreview, setShowPreview] = useState(false);
 
@@ -110,9 +110,9 @@ export default function CustomerWiseSalesPage() {
     
     if (!isInDateRange) return false;
     
-    if (selectedCustomer && sale.customerId !== parseInt(selectedCustomer)) return false;
+    if (selectedCustomer && selectedCustomer !== "all" && sale.customerId !== parseInt(selectedCustomer)) return false;
     
-    if (selectedPlace) {
+    if (selectedPlace && selectedPlace !== "all") {
       const customer = customers.find(c => c.id === sale.customerId);
       if (!customer || customer.placeId !== parseInt(selectedPlace)) return false;
     }
@@ -245,7 +245,7 @@ export default function CustomerWiseSalesPage() {
                     <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
+                    <SelectItem value="all">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
                     {places.map(place => (
                       <SelectItem key={place.id} value={place.id.toString()}>
                         {language === 'tamil' ? place.tamilName : place.englishName}
@@ -261,7 +261,7 @@ export default function CustomerWiseSalesPage() {
                     <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                    <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
                     {customers.map(customer => (
                       <SelectItem key={customer.id} value={customer.id.toString()}>
                         {language === 'tamil' ? customer.name : customer.englishName}
