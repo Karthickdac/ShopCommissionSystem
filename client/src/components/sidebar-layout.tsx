@@ -181,7 +181,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
               </div>
               <div className="text-sm text-gray-600 mt-1">
-                {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
+                {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
               </div>
             </div>
             <Button

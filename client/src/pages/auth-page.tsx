@@ -49,7 +49,7 @@ export default function AuthPage() {
               {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
             </h1>
             <p className="mt-2 text-gray-600">
-              {t("Union: Meenakshi Traders", "சங்கம்: மீனாட்சி வியாபாரிகள்")}
+              {t("Fish Trading Management System", "மீன் வியாபார மேலாண்மை அமைப்பு")}
             </p>
           </div>
 
