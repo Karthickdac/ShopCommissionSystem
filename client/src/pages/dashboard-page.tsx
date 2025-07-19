@@ -2,6 +2,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/lib/language-context";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { 
   TrendingUp, 
   Users, 
@@ -133,30 +134,38 @@ export default function DashboardPage() {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4">
-              <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed">
-                <div className="text-center">
-                  <FileText className="h-8 w-8 mx-auto mb-2 text-blue-600" />
-                  <p className="text-sm font-medium">{t("New Sale", "புதிய விற்பனை")}</p>
-                </div>
-              </Card>
-              <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed">
-                <div className="text-center">
-                  <Package className="h-8 w-8 mx-auto mb-2 text-green-600" />
-                  <p className="text-sm font-medium">{t("Purchase Voucher", "கொள்முதல் வௌச்சர்")}</p>
-                </div>
-              </Card>
-              <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed">
-                <div className="text-center">
-                  <DollarSign className="h-8 w-8 mx-auto mb-2 text-orange-600" />
-                  <p className="text-sm font-medium">{t("Collection", "வசூல்")}</p>
-                </div>
-              </Card>
-              <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed">
-                <div className="text-center">
-                  <BarChart3 className="h-8 w-8 mx-auto mb-2 text-purple-600" />
-                  <p className="text-sm font-medium">{t("Reports", "அறிக்கைகள்")}</p>
-                </div>
-              </Card>
+              <Link href="/pos">
+                <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed transition-colors">
+                  <div className="text-center">
+                    <FileText className="h-8 w-8 mx-auto mb-2 text-blue-600" />
+                    <p className="text-sm font-medium">{t("New Sale", "புதிய விற்பனை")}</p>
+                  </div>
+                </Card>
+              </Link>
+              <Link href="/purchase-voucher">
+                <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed transition-colors">
+                  <div className="text-center">
+                    <Package className="h-8 w-8 mx-auto mb-2 text-green-600" />
+                    <p className="text-sm font-medium">{t("Purchase Voucher", "கொள்முதல் வௌச்சர்")}</p>
+                  </div>
+                </Card>
+              </Link>
+              <Link href="/collection">
+                <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed transition-colors">
+                  <div className="text-center">
+                    <DollarSign className="h-8 w-8 mx-auto mb-2 text-orange-600" />
+                    <p className="text-sm font-medium">{t("Collection", "வசூல்")}</p>
+                  </div>
+                </Card>
+              </Link>
+              <Link href="/reports">
+                <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed transition-colors">
+                  <div className="text-center">
+                    <BarChart3 className="h-8 w-8 mx-auto mb-2 text-purple-600" />
+                    <p className="text-sm font-medium">{t("Reports", "அறிக்கைகள்")}</p>
+                  </div>
+                </Card>
+              </Link>
             </div>
           </CardContent>
         </Card>

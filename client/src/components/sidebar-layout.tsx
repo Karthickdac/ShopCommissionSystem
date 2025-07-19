@@ -185,14 +185,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
     return (
       <div key={item.key}>
-        <Link href={hasChildren ? "#" : `/${item.key}`}>
+        {hasChildren ? (
           <button
-            onClick={(e) => {
-              if (hasChildren) {
-                e.preventDefault();
-                toggleMenu(item.key);
-              }
-            }}
+            onClick={() => toggleMenu(item.key)}
             className={`w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
               isActive ? 'bg-blue-50 text-blue-600 border-r-2 border-blue-600' : 'text-gray-700'
             } ${level > 0 ? 'pl-8' : ''}`}
@@ -201,11 +196,22 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               <Icon className="h-5 w-5" />
               <span className="font-medium">{item.label}</span>
             </div>
-            {hasChildren && (
-              isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />
-            )}
+            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
           </button>
-        </Link>
+        ) : (
+          <Link href={`/${item.key}`}>
+            <button
+              className={`w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
+                isActive ? 'bg-blue-50 text-blue-600 border-r-2 border-blue-600' : 'text-gray-700'
+              } ${level > 0 ? 'pl-8' : ''}`}
+            >
+              <div className="flex items-center space-x-3">
+                <Icon className="h-5 w-5" />
+                <span className="font-medium">{item.label}</span>
+              </div>
+            </button>
+          </Link>
+        )}
         
         {hasChildren && isOpen && (
           <div className="bg-gray-50">
