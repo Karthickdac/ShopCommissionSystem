@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
@@ -29,9 +29,12 @@ interface SaleLineItem {
 export default function CombinedSalesPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
+  const customerDropdownRef = useRef<HTMLDivElement>(null);
 
   // Form state
   const [selectedCustomer, setSelectedCustomer] = useState<string>("");
+  const [customerSearchTerm, setCustomerSearchTerm] = useState<string>("");
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState<boolean>(false);
   const [selectedParty, setSelectedParty] = useState<string>("");
   const [selectedProduct, setSelectedProduct] = useState<string>("");
   const [basePrice, setBasePrice] = useState<string>("");
@@ -40,6 +43,20 @@ export default function CombinedSalesPage() {
   // Bill state
   const [billItems, setBillItems] = useState<SaleLineItem[]>([]);
   const [saleDate, setSaleDate] = useState<string>(new Date().toISOString().split('T')[0]);
+
+  // Click outside handler for customer dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
+        setShowCustomerDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
@@ -203,11 +220,28 @@ export default function CombinedSalesPage() {
     }
   };
 
+  // Filter customers based on search term
+  const filteredCustomers = customers.filter(customer =>
+    customer.name.toLowerCase().includes(customerSearchTerm.toLowerCase()) ||
+    (customer.englishName && customer.englishName.toLowerCase().includes(customerSearchTerm.toLowerCase()))
+  );
+
   // Reset form when customer changes
-  const handleCustomerChange = (customerId: string) => {
+  const handleCustomerChange = (customerId: string, customerName: string) => {
     setSelectedCustomer(customerId);
+    setCustomerSearchTerm(customerName);
+    setShowCustomerDropdown(false);
     setBillItems([]);
     setCurrentQuantity("");
+  };
+
+  // Handle customer search input
+  const handleCustomerSearch = (value: string) => {
+    setCustomerSearchTerm(value);
+    setShowCustomerDropdown(value.length > 0);
+    if (value.length === 0) {
+      setSelectedCustomer("");
+    }
   };
 
   const selectedCustomerData = customers.find(c => c.id === parseInt(selectedCustomer || "0"));
@@ -263,21 +297,42 @@ export default function CombinedSalesPage() {
               </Select>
             </div>
 
-            {/* Customer */}
-            <div>
+            {/* Customer with Search */}
+            <div className="relative" ref={customerDropdownRef}>
               <Label className="text-sm font-medium">{t("Customer", "பொருள் பெயர்")}</Label>
-              <Select value={selectedCustomer} onValueChange={handleCustomerChange}>
-                <SelectTrigger className="border-gray-400">
-                  <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {customers.map((customer) => (
-                    <SelectItem key={customer.id} value={customer.id.toString()}>
-                      {customer.name} {customer.englishName && `(${customer.englishName})`}
-                    </SelectItem>
+              <Input
+                type="text"
+                value={customerSearchTerm}
+                onChange={(e) => handleCustomerSearch(e.target.value)}
+                onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
+                placeholder={t("Type customer name...", "வாடிக்கையாளர் பெயரை தட்டச்சு செய்யவும்...")}
+                className="border-gray-400"
+              />
+              
+              {/* Customer Dropdown */}
+              {showCustomerDropdown && filteredCustomers.length > 0 && (
+                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                  {filteredCustomers.slice(0, 10).map((customer) => (
+                    <div
+                      key={customer.id}
+                      onClick={() => handleCustomerChange(customer.id.toString(), customer.name)}
+                      className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b border-gray-100 last:border-b-0"
+                    >
+                      <div className="font-medium">{customer.name}</div>
+                      {customer.englishName && (
+                        <div className="text-xs text-gray-500">{customer.englishName}</div>
+                      )}
+                    </div>
                   ))}
-                </SelectContent>
-              </Select>
+                </div>
+              )}
+              
+              {/* No results message */}
+              {showCustomerDropdown && customerSearchTerm.length > 0 && filteredCustomers.length === 0 && (
+                <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg p-3 text-sm text-gray-500">
+                  {t("No customers found", "வாடிக்கையாளர்கள் கிடைக்கவில்லை")}
+                </div>
+              )}
             </div>
           </div>
 
