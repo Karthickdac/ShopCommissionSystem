@@ -67,6 +67,13 @@ export default function ReportsMainPage() {
       href: "/reports/customer-history"
     },
     {
+      title: t("Customer wise Sales", "வாடிக்கையாளர் வாரியான விற்பனை"),
+      description: t("Sales grouped by customer showing bill details, products, quantities and amounts", "பில் விவரங்கள், தயாரிப்புகள், அளவுகள் மற்றும் தொகைகளைக் காட்டும் வாடிக்கையாளர் வாரியாக குழுவாக்கப்பட்ட விற்பனை"),
+      icon: Users,
+      color: "cyan",
+      href: "/reports/customer-wise-sales"
+    },
+    {
       title: t("Net Balance Report", "நிகர இருப்பு அறிக்கை"),
       description: t("Comprehensive customer balance analysis with credit status and payment tracking", "கடன் நிலை மற்றும் பணம் செலுத்துதல் கண்காணிப்புடன் விரிவான வாடிக்கையாளர் இருப்பு பகுப்பாய்வு"),
       icon: FileText,
@@ -83,7 +90,8 @@ export default function ReportsMainPage() {
       indigo: "bg-indigo-50 border-indigo-200 text-indigo-800 hover:bg-indigo-100",
       purple: "bg-purple-50 border-purple-200 text-purple-800 hover:bg-purple-100",
       teal: "bg-teal-50 border-teal-200 text-teal-800 hover:bg-teal-100",
-      pink: "bg-pink-50 border-pink-200 text-pink-800 hover:bg-pink-100"
+      pink: "bg-pink-50 border-pink-200 text-pink-800 hover:bg-pink-100",
+      cyan: "bg-cyan-50 border-cyan-200 text-cyan-800 hover:bg-cyan-100"
     };
     return colorMap[color as keyof typeof colorMap] || colorMap.blue;
   };
@@ -95,7 +103,8 @@ export default function ReportsMainPage() {
       orange: "text-orange-600",
       purple: "text-purple-600",
       teal: "text-teal-600",
-      pink: "text-pink-600"
+      pink: "text-pink-600",
+      cyan: "text-cyan-600"
     };
     return colorMap[color as keyof typeof colorMap] || colorMap.blue;
   };

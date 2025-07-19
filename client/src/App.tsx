@@ -30,6 +30,7 @@ import ItemWiseReportPage from "@/pages/item-wise-report-page";
 import PartyWiseReportPage from "@/pages/party-wise-report-page";
 import CustomerReportPage from "@/pages/customer-report-page";
 import CustomerHistoryPage from "@/pages/customer-history-page";
+import CustomerWiseSalesPage from "@/pages/customer-wise-sales-page";
 import NetBalanceReportPage from "@/pages/net-balance-report-page";
 import ShopManagementPage from "@/pages/shop-management-page";
 import UserManagementPage from "@/pages/user-management-page";
@@ -55,6 +56,7 @@ function Router() {
       <ProtectedRoute path="/reports/parties" component={PartyWiseReportPage} />
       <ProtectedRoute path="/reports/customers" component={CustomerReportPage} />
       <ProtectedRoute path="/reports/customer-history" component={CustomerHistoryPage} />
+      <ProtectedRoute path="/reports/customer-wise-sales" component={CustomerWiseSalesPage} />
       <ProtectedRoute path="/reports/net-balance" component={NetBalanceReportPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
