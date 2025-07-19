@@ -316,8 +316,8 @@ export default function CombinedSalesPage() {
     setSelectedCustomer(customerId);
     setCustomerSearchTerm(customerDisplayName);
     setShowCustomerDropdown(false);
-    // Clear bill items when customer changes (new bill)
-    setBillItems([]);
+    // Keep bill items when customer changes - items should persist
+    // Only clear quantity for new entry
     setCurrentQuantity("");
   };
 
