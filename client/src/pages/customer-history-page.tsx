@@ -168,24 +168,8 @@ export default function CustomerHistoryPage() {
     // Sort all transactions by date
     transactions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    // Calculate running balance
-    let runningBalance = parseFloat(selectedCustomer?.currentBalance || "0");
-    
-    // Start with opening balance before the period
-    const salesBeforePeriod = sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
-      return sale.customerId === customerId && saleDate < dateRange.startDate;
-    });
-    const collectionsBeforePeriod = collections.filter(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
-      return collection.customerId === customerId && collectionDate < dateRange.startDate;
-    });
-    
-    const salesTotal = salesBeforePeriod.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
-    const collectionsTotal = collectionsBeforePeriod.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
-    
-    // Opening balance plus previous transactions
-    runningBalance = parseFloat(selectedCustomer?.currentBalance || "0") + salesTotal - collectionsTotal;
+    // Calculate running balance - start from 0 and build up chronologically
+    let runningBalance = 0;
 
     transactions.forEach(transaction => {
       runningBalance += transaction.amount;
