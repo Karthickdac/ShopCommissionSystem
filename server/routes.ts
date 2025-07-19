@@ -1256,6 +1256,9 @@ Please respond with a JSON object in this format:
       } else if (reportType === 'customer-history') {
         // Use provided HTML content for customer history
         htmlContent = html || createCustomerHistoryReportHTML(data);
+      } else if (reportType === 'customer-wise-sales') {
+        // Use provided HTML content for customer-wise sales
+        htmlContent = html || createCustomerWiseSalesReportHTML(data);
       } else if (html) {
         // Generic HTML content provided directly
         htmlContent = html;

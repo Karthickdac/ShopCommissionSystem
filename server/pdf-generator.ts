@@ -255,3 +255,167 @@ export const createNetBalanceReportHTML = (data: any) => {
 </body>
 </html>`;
 };
+
+// Create HTML template for Customer Wise Sales Report with Tamil support
+export const createCustomerWiseSalesReportHTML = (data: any) => {
+  const customerGroups = data.data || [];
+  const summary = data.summary || {};
+  const title = data.title || 'Customer wise Sales View';
+  const dateRange = data.dateRange || '';
+  const language = data.language || 'english';
+  
+  const customerRows = customerGroups.map((group: any) => {
+    const salesRows = group.sales.map((sale: any) => `
+      <tr>
+        <td style="border: 1px solid #ddd; padding: 8px;">${sale.billNo}</td>
+        <td style="border: 1px solid #ddd; padding: 8px;">${new Date(sale.saleDate).toLocaleDateString('en-GB')}</td>
+        <td style="border: 1px solid #ddd; padding: 8px;">${sale.product.tamilName}</td>
+        <td style="border: 1px solid #ddd; padding: 8px;">${sale.party.name}</td>
+        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">${Number(sale.quantity || 0).toFixed(2)}</td>
+        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(sale.amount || 0).toFixed(2)}</td>
+      </tr>
+    `).join('');
+    
+    return `
+      <div style="margin-bottom: 30px; page-break-inside: avoid;">
+        <h3 style="color: #1e40af; margin-bottom: 10px; font-size: 18px;">
+          ${group.customer.name}
+          ${group.place ? ` - ${group.place.tamilName}` : ''}
+        </h3>
+        <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
+          <thead>
+            <tr style="background-color: #f3f4f6;">
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'பில் எண்' : 'Bill No'}</th>
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'தேதி' : 'Date'}</th>
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'விளை' : 'Product'}</th>
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'விபரம்' : 'Party'}</th>
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'அளவு' : 'Qty'}</th>
+              <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'தொகை' : 'Amount'}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${salesRows}
+            <tr style="background-color: #dbeafe; font-weight: bold;">
+              <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'பில் தொகை' : 'Total Amount'}:</td>
+              <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(group.totalAmount || 0).toFixed(2)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    `;
+  }).join('');
+  
+  return `
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${title}</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Noto Sans Tamil', Arial, sans-serif;
+            font-size: 12px;
+            line-height: 1.4;
+            color: #333;
+            background: white;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+            border-bottom: 2px solid #1e40af;
+            padding-bottom: 20px;
+        }
+        
+        .header h1 {
+            font-size: 24px;
+            color: #1e40af;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+        
+        .header p {
+            font-size: 14px;
+            color: #666;
+        }
+        
+        .summary {
+            margin-bottom: 30px;
+            background-color: #f8fafc;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+        }
+        
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+        }
+        
+        .summary-item {
+            text-align: center;
+        }
+        
+        .summary-item h3 {
+            font-size: 14px;
+            color: #64748b;
+            margin-bottom: 5px;
+        }
+        
+        .summary-item p {
+            font-size: 18px;
+            font-weight: bold;
+            color: #1e40af;
+        }
+        
+        @media print {
+            body {
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            
+            .page-break {
+                page-break-before: always;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>${title}</h1>
+        <p>${language === 'tamil' ? 'தேதி வரம்பு' : 'Date Range'}: ${dateRange}</p>
+    </div>
+    
+    <div class="summary">
+        <div class="summary-grid">
+            <div class="summary-item">
+                <h3>${language === 'tamil' ? 'மொத்த வாடிக்கையாளர்கள்' : 'Total Customers'}</h3>
+                <p>${summary.totalCustomers || 0}</p>
+            </div>
+            <div class="summary-item">
+                <h3>${language === 'tamil' ? 'மொத்த விற்பனை' : 'Total Sales'}</h3>
+                <p>${summary.totalSales || 0}</p>
+            </div>
+            <div class="summary-item">
+                <h3>${language === 'tamil' ? 'மொத்த தொகை' : 'Total Amount'}</h3>
+                <p>₹${Number(summary.totalAmount || 0).toFixed(2)}</p>
+            </div>
+        </div>
+    </div>
+    
+    <div class="content">
+        ${customerRows}
+    </div>
+</body>
+</html>
+  `;
+};

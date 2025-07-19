@@ -16,7 +16,8 @@ import {
   IndianRupee,
   Download,
   Filter,
-  Eye
+  Eye,
+  Printer
 } from "lucide-react";
 import { format } from "date-fns";
 import { generateTamilPDFReport } from "@/utils/tamil-pdf-client";
@@ -321,11 +322,11 @@ export default function CustomerWiseSalesPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <CardTitle className="text-xl text-blue-800">
-                      {language === 'tamil' ? group.customer.name : group.customer.englishName}
+                      {group.customer.name}
                     </CardTitle>
                     {group.place && (
                       <p className="text-sm text-gray-600 mt-1">
-                        {t("Place", "இடம்")}: {language === 'tamil' ? group.place.tamilName : group.place.englishName}
+                        {t("Place", "இடம்")}: {group.place.tamilName}
                       </p>
                     )}
                   </div>
@@ -367,14 +368,14 @@ export default function CustomerWiseSalesPage() {
                           </td>
                           <td className="border border-gray-300 p-3">
                             <div className="font-medium">
-                              {language === 'tamil' ? sale.product.tamilName : sale.product.englishName}
+                              {sale.product.tamilName}
                             </div>
                             <div className="text-sm text-gray-600">
                               ₹{Number(sale.rate || 0).toFixed(2)}
                             </div>
                           </td>
                           <td className="border border-gray-300 p-3">
-                            {language === 'tamil' ? sale.party.name : (sale.party.englishName || sale.party.name)}
+                            {sale.party.name}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-medium">
                             {Number(sale.quantity || 0).toFixed(2)}
@@ -420,39 +421,50 @@ export default function CustomerWiseSalesPage() {
 
         {/* Preview Modal */}
         <Dialog open={showPreview} onOpenChange={setShowPreview}>
-          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>{t("Customer wise Sales Preview", "வாடிக்கையாளர் வாரியான விற்பனை முன்னோட்டம்")}</DialogTitle>
+          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto print:max-w-full print:max-h-full print:overflow-visible">
+            <DialogHeader className="print:hidden">
+              <div className="flex items-center justify-between">
+                <DialogTitle>{t("Customer wise Sales Preview", "வாடிக்கையாளர் வாரியான விற்பனை முன்னோட்டம்")}</DialogTitle>
+                <Button 
+                  onClick={() => window.print()} 
+                  variant="outline" 
+                  size="sm"
+                  className="ml-2"
+                >
+                  <Printer className="h-4 w-4 mr-2" />
+                  {t("Print", "அச்சிடு")}
+                </Button>
+              </div>
             </DialogHeader>
-            <div className="space-y-4">
-              <div className="text-center border-b pb-4">
-                <h2 className="text-2xl font-bold">
+            <div className="space-y-4 print:space-y-2">
+              <div className="text-center border-b pb-4 print:border-b-2 print:border-black">
+                <h2 className="text-2xl font-bold print:text-3xl">
                   {t("Customer wise Sales View", "வாடிக்கையாளர் வாரியான விற்பனை பார்வை")}
                 </h2>
-                <p className="text-gray-600">
+                <p className="text-gray-600 print:text-black print:text-lg">
                   {t("Date Range", "தேதி வரம்பு")}: {dateRange.startDate} {t("to", "முதல்")} {dateRange.endDate}
                 </p>
               </div>
               
               <div className="space-y-4">
                 {previewData.map((group) => (
-                  <div key={group.customer.id} className="border rounded p-4">
+                  <div key={group.customer.id} className="border rounded p-4 print:border-2 print:border-black print:rounded-none print:page-break-inside-avoid">
                     <div className="flex justify-between items-center mb-2">
-                      <h3 className="font-bold text-lg">
-                        {language === 'tamil' ? group.customer.name : group.customer.englishName}
+                      <h3 className="font-bold text-lg print:text-xl">
+                        {group.customer.name}
                       </h3>
-                      <span className="font-bold">₹{Number(group.totalAmount || 0).toFixed(2)}</span>
+                      <span className="font-bold print:text-lg">₹{Number(group.totalAmount || 0).toFixed(2)}</span>
                     </div>
                     {group.place && (
-                      <p className="text-sm text-gray-600 mb-2">
-                        {language === 'tamil' ? group.place.tamilName : group.place.englishName}
+                      <p className="text-sm text-gray-600 mb-2 print:text-base print:text-black">
+                        {group.place.tamilName}
                       </p>
                     )}
-                    <div className="text-sm space-y-1">
+                    <div className="text-sm space-y-1 print:text-base print:space-y-2">
                       {group.sales.map((sale) => (
-                        <div key={sale.id} className="flex justify-between">
+                        <div key={sale.id} className="flex justify-between print:border-b print:border-gray-300 print:pb-1">
                           <span>
-                            {sale.billNo} - {language === 'tamil' ? sale.product.tamilName : sale.product.englishName} 
+                            {sale.billNo} - {sale.product.tamilName} 
                             ({Number(sale.quantity || 0).toFixed(2)})
                           </span>
                           <span>₹{Number(sale.amount || 0).toFixed(2)}</span>
