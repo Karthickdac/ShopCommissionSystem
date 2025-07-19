@@ -8,7 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
@@ -721,7 +722,7 @@ export default function CustomerHistoryPage() {
                 disabled={!selectedCustomerId}
               >
                 <Eye className="h-5 w-5 mr-2" />
-                {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
+                {t("Preview Report", "அறிக்கை முന்নோட்டம்")}
               </Button>
               <Button 
                 onClick={generateCustomerHistoryPDF} 
@@ -735,6 +736,127 @@ export default function CustomerHistoryPage() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Preview Modal */}
+        <Dialog open={showPreview} onOpenChange={setShowPreview}>
+          <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
+            <DialogHeader>
+              <DialogTitle className="flex items-center justify-between">
+                <span>{t("Customer History Preview", "வாடிக்கையாளர் வரலாறு முன்னோட்டம்")}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setShowPreview(false)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
+              </DialogTitle>
+            </DialogHeader>
+            <div className="overflow-y-auto max-h-[calc(90vh-120px)]" id="preview-content">
+              {showPreview && selectedCustomer && (
+                <div className="bg-white p-6 rounded-lg" style={{ fontFamily: 'Arial, sans-serif', fontSize: '12px', lineHeight: '1.4' }}>
+                  <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+                    <h2 style={{ color: '#1e40af', fontSize: '18px', fontWeight: 'bold', margin: '0 0 5px 0' }}>
+                      K.M.M. TRADERS
+                    </h2>
+                    <p style={{ fontSize: '12px', color: '#6b7280', margin: '0' }}>
+                      Fish Trading Business - Customer History Report
+                    </p>
+                  </div>
+                  
+                  <div style={{ marginBottom: '20px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', fontSize: '11px' }}>
+                      <div>
+                        <strong>{t("Customer", "வாடிக்கையாளர்")}: </strong>
+                        <span>{selectedCustomer.name}</span>
+                      </div>
+                      <div>
+                        <strong>{t("Report Period", "அறிக்கை காலம்")}: </strong>
+                        <span>{new Date(dateRange.startDate + 'T00:00:00').toLocaleDateString('en-GB')} - {new Date(dateRange.endDate + 'T00:00:00').toLocaleDateString('en-GB')}</span>
+                      </div>
+                      <div>
+                        <strong>{t("Place", "இடம்")}: </strong>
+                        <span>{(() => {
+                          const place = places.find(p => p.id === selectedCustomer.placeId);
+                          return place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை");
+                        })()}</span>
+                      </div>
+                      <div>
+                        <strong>{t("Generated On", "உருவாக்கப்பட்ட தேதி")}: </strong>
+                        <span>{new Date().toLocaleDateString('en-GB')}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '20px' }}>
+                    <thead>
+                      <tr style={{ backgroundColor: '#e5e7eb' }}>
+                        <th style={{ border: '1px solid #d1d5db', padding: '8px', textAlign: 'left', fontSize: '11px', fontWeight: 'bold' }}>
+                          {t("Date", "தேதி")}
+                        </th>
+                        <th style={{ border: '1px solid #d1d5db', padding: '8px', textAlign: 'left', fontSize: '11px', fontWeight: 'bold' }}>
+                          {t("Description", "விபரம்")}
+                        </th>
+                        <th style={{ border: '1px solid #d1d5db', padding: '8px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                          {t("Debit", "பற்று")}
+                        </th>
+                        <th style={{ border: '1px solid #d1d5db', padding: '8px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                          {t("Credit", "வரவு")}
+                        </th>
+                        <th style={{ border: '1px solid #d1d5db', padding: '8px', textAlign: 'right', fontSize: '11px', fontWeight: 'bold' }}>
+                          {t("Balance", "பாக்கி")}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {transactions.map((transaction, index) => {
+                        const debit = transaction.type === 'sale' ? transaction.amount.toFixed(2) : '';
+                        const credit = transaction.type === 'collection' ? Math.abs(transaction.amount).toFixed(2) : '';
+                        
+                        return (
+                          <tr key={index} style={{ backgroundColor: index % 2 === 0 ? '#ffffff' : '#f9fafb' }}>
+                            <td style={{ border: '1px solid #d1d5db', padding: '6px', fontSize: '10px' }}>
+                              {new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}
+                            </td>
+                            <td style={{ border: '1px solid #d1d5db', padding: '6px', fontSize: '10px' }}>
+                              {transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}{transaction.description}
+                            </td>
+                            <td style={{ border: '1px solid #d1d5db', padding: '6px', textAlign: 'right', fontSize: '10px', color: '#dc2626' }}>
+                              {debit ? `₹${debit}` : ''}
+                            </td>
+                            <td style={{ border: '1px solid #d1d5db', padding: '6px', textAlign: 'right', fontSize: '10px', color: '#059669' }}>
+                              {credit ? `₹${credit}` : ''}
+                            </td>
+                            <td style={{ border: '1px solid #d1d5db', padding: '6px', textAlign: 'right', fontSize: '10px', fontWeight: 'bold', color: '#1e40af' }}>
+                              ₹{transaction.balance.toFixed(2)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '15px', marginTop: '20px', padding: '10px', backgroundColor: '#f3f4f6', borderRadius: '6px' }}>
+                    <div style={{ textAlign: 'center' }}>
+                      <div style={{ fontSize: '10px', color: '#6b7280' }}>{t("Total Sales", "மொத்த விற்பனை")}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#059669' }}>₹{totalSales.toFixed(2)}</div>
+                    </div>
+                    <div style={{ textAlign: 'center' }}>
+                      <div style={{ fontSize: '10px', color: '#6b7280' }}>{t("Total Collections", "மொத்த வசூல்")}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold', color: '#2563eb' }}>₹{totalCollections.toFixed(2)}</div>
+                    </div>
+                    <div style={{ textAlign: 'center' }}>
+                      <div style={{ fontSize: '10px', color: '#6b7280' }}>{t("Final Balance", "இறுதி பாக்கி")}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 'bold', color: finalBalance >= 0 ? '#ea580c' : '#059669' }}>
+                        ₹{finalBalance.toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );
