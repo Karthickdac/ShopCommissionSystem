@@ -441,7 +441,7 @@ export default function CustomerWiseSalesPage() {
                       <h3 className="font-bold text-lg">
                         {language === 'tamil' ? group.customer.name : group.customer.englishName}
                       </h3>
-                      <span className="font-bold">₹{group.totalAmount.toFixed(2)}</span>
+                      <span className="font-bold">₹{Number(group.totalAmount || 0).toFixed(2)}</span>
                     </div>
                     {group.place && (
                       <p className="text-sm text-gray-600 mb-2">
@@ -453,9 +453,9 @@ export default function CustomerWiseSalesPage() {
                         <div key={sale.id} className="flex justify-between">
                           <span>
                             {sale.billNo} - {language === 'tamil' ? sale.product.tamilName : sale.product.englishName} 
-                            ({sale.quantity.toFixed(2)})
+                            ({Number(sale.quantity || 0).toFixed(2)})
                           </span>
-                          <span>₹{sale.amount.toFixed(2)}</span>
+                          <span>₹{Number(sale.amount || 0).toFixed(2)}</span>
                         </div>
                       ))}
                     </div>
