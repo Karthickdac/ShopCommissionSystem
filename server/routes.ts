@@ -1115,6 +1115,46 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Update sale route
+  app.put("/api/sales/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid sale ID" });
+      }
+
+      const updatedSale = await storage.updateSale(id, req.body);
+      if (!updatedSale) {
+        return res.status(404).json({ message: "Sale not found" });
+      }
+
+      res.json(updatedSale);
+    } catch (error) {
+      console.error("Error updating sale:", error);
+      res.status(500).json({ message: "Failed to update sale" });
+    }
+  });
+
+  // Delete sale route
+  app.delete("/api/sales/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid sale ID" });
+      }
+
+      const deleted = await storage.deleteSale(id);
+      if (!deleted) {
+        return res.status(404).json({ message: "Sale not found" });
+      }
+
+      res.json({ success: true, message: "Sale deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting sale:", error);
+      res.status(500).json({ message: "Failed to delete sale" });
+    }
+  });
+
   // Supplier Payment routes
   app.get("/api/supplier-payments", requireAuth, async (req, res) => {
     try {

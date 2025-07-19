@@ -1,0 +1,483 @@
+import React, { useState } from 'react';
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { useLanguage } from "@/lib/language-context";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { queryClient } from "@/lib/queryClient";
+import { type Sale, type Product, type Customer, type Party } from "@shared/schema";
+import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus } from "lucide-react";
+import { format } from "date-fns";
+
+interface SaleBillGroup {
+  billNo: string;
+  customerId: number;
+  customer: Customer;
+  partyId: number;
+  party: Party;
+  saleDate: string;
+  sales: Sale[];
+  totalAmount: number;
+  isPrinted: boolean;
+}
+
+export default function SalesBillsManagementPage() {
+  const { t } = useLanguage();
+  const { toast } = useToast();
+  
+  const [selectedCustomer, setSelectedCustomer] = useState<string>("all");
+  const [selectedDate, setSelectedDate] = useState<string>("");
+  const [selectedBillForEdit, setSelectedBillForEdit] = useState<SaleBillGroup | null>(null);
+  const [editedSales, setEditedSales] = useState<Sale[]>([]);
+  const [showEditDialog, setShowEditDialog] = useState(false);
+
+  const { data: sales = [], refetch: refetchSales } = useQuery<Sale[]>({
+    queryKey: ["/api/sales"],
+  });
+
+  const { data: customers = [] } = useQuery<Customer[]>({
+    queryKey: ["/api/customers"],
+  });
+
+  const { data: parties = [] } = useQuery<Party[]>({
+    queryKey: ["/api/parties"],
+  });
+
+  const { data: products = [] } = useQuery<Product[]>({
+    queryKey: ["/api/products"],
+  });
+
+  // Update sale mutation
+  const updateSaleMutation = useMutation({
+    mutationFn: async ({ id, updates }: { id: number; updates: Partial<Sale> }) => {
+      const response = await fetch(`/api/sales/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updates),
+      });
+      if (!response.ok) throw new Error('Failed to update sale');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
+      toast({
+        title: t("Sale Updated", "விற்பனை புதுப்பிக்கப்பட்டது"),
+        description: t("Sale has been updated successfully", "விற்பனை வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
+      });
+      setShowEditDialog(false);
+      setSelectedBillForEdit(null);
+    },
+    onError: (error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to update sale", "விற்பனையை புதுப்பிக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete sale mutation
+  const deleteSaleMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await fetch(`/api/sales/${id}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) throw new Error('Failed to delete sale');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
+      toast({
+        title: t("Sale Deleted", "விற்பனை நீக்கப்பட்டது"),
+        description: t("Sale has been deleted successfully", "விற்பனை வெற்றிகரமாக நீக்கப்பட்டது"),
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to delete sale", "விற்பனையை நீக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Group sales by bill number
+  const groupedSales: SaleBillGroup[] = React.useMemo(() => {
+    const grouped = sales.reduce((acc, sale) => {
+      const key = `${sale.billNo}-${sale.customerId}-${sale.partyId}-${format(new Date(sale.saleDate), 'yyyy-MM-dd')}`;
+      
+      if (!acc[key]) {
+        const customer = customers.find(c => c.id === sale.customerId);
+        const party = parties.find(p => p.id === sale.partyId);
+        
+        if (customer && party) {
+          acc[key] = {
+            billNo: sale.billNo,
+            customerId: sale.customerId,
+            customer,
+            partyId: sale.partyId,
+            party,
+            saleDate: format(new Date(sale.saleDate), 'yyyy-MM-dd'),
+            sales: [],
+            totalAmount: 0,
+            isPrinted: sale.isPrinted || false,
+          };
+        }
+      }
+      
+      if (acc[key]) {
+        acc[key].sales.push(sale);
+        acc[key].totalAmount += parseFloat(sale.total);
+      }
+      
+      return acc;
+    }, {} as Record<string, SaleBillGroup>);
+
+    return Object.values(grouped).sort((a, b) => 
+      new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime()
+    );
+  }, [sales, customers, parties]);
+
+  // Filter bills
+  const filteredBills = groupedSales.filter(bill => {
+    const customerMatch = selectedCustomer === "all" || bill.customerId.toString() === selectedCustomer;
+    const dateMatch = !selectedDate || bill.saleDate === selectedDate;
+    return customerMatch && dateMatch;
+  });
+
+  const clearFilters = () => {
+    setSelectedCustomer("all");
+    setSelectedDate("");
+  };
+
+  const handleEditBill = (bill: SaleBillGroup) => {
+    setSelectedBillForEdit(bill);
+    setEditedSales([...bill.sales]);
+    setShowEditDialog(true);
+  };
+
+  const handleDeleteBill = (bill: SaleBillGroup) => {
+    if (confirm(t("Are you sure you want to delete this entire bill?", "இந்த முழு பில்லையும் நிச்சயமாக நீக்க விரும்புகிறீர்களா?"))) {
+      // Delete all sales in this bill
+      bill.sales.forEach(sale => {
+        deleteSaleMutation.mutate(sale.id);
+      });
+    }
+  };
+
+  const updateSaleItem = (index: number, field: keyof Sale, value: any) => {
+    const updated = [...editedSales];
+    updated[index] = { ...updated[index], [field]: value };
+    
+    // Recalculate total if quantity or price changed
+    if (field === 'quantity' || field === 'price') {
+      const quantity = field === 'quantity' ? parseFloat(value) : parseFloat(updated[index].quantity);
+      const price = field === 'price' ? parseFloat(value) : parseFloat(updated[index].price);
+      updated[index].total = (quantity * price).toFixed(2);
+    }
+    
+    setEditedSales(updated);
+  };
+
+  const removeSaleItem = (index: number) => {
+    const updated = [...editedSales];
+    updated.splice(index, 1);
+    setEditedSales(updated);
+  };
+
+  const saveChanges = () => {
+    if (!selectedBillForEdit) return;
+
+    // Update each sale
+    editedSales.forEach(sale => {
+      updateSaleMutation.mutate({
+        id: sale.id,
+        updates: {
+          quantity: sale.quantity,
+          price: sale.price,
+          total: sale.total,
+        }
+      });
+    });
+
+    // Handle deleted sales
+    const remainingSaleIds = editedSales.map(s => s.id);
+    selectedBillForEdit.sales.forEach(originalSale => {
+      if (!remainingSaleIds.includes(originalSale.id)) {
+        deleteSaleMutation.mutate(originalSale.id);
+      }
+    });
+  };
+
+  const getProductName = (productId: number) => {
+    const product = products.find(p => p.id === productId);
+    return product ? `${product.tamilName} (${product.englishName})` : 'Unknown Product';
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <Receipt className="h-5 w-5" />
+            <span>{t("Sales Bills Management", "விற்பனை பில் மேலாண்மை")}</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Customer", "வாடிக்கையாளர்")}
+              </label>
+              <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
+                <SelectTrigger>
+                  <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                  {customers.map((customer) => (
+                    <SelectItem key={customer.id} value={customer.id.toString()}>
+                      {customer.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                {t("Date", "தேதி")}
+              </label>
+              <Input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+              />
+            </div>
+
+            <div className="flex items-end">
+              <Button variant="outline" onClick={clearFilters} className="w-full">
+                <Filter className="h-4 w-4 mr-2" />
+                {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Statistics */}
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-gray-600">{t("Total Bills", "மொத்த பில்கள்")}</div>
+            <div className="text-2xl font-bold text-blue-600">{filteredBills.length}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
+            <div className="text-2xl font-bold text-green-600">
+              ₹{filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0).toFixed(2)}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-gray-600">{t("Printed Bills", "அச்சிடப்பட்ட பில்கள்")}</div>
+            <div className="text-2xl font-bold text-purple-600">
+              {filteredBills.filter(bill => bill.isPrinted).length}
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="p-4">
+            <div className="text-sm text-gray-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
+            <div className="text-2xl font-bold text-orange-600">
+              {filteredBills.reduce((sum, bill) => sum + bill.sales.length, 0)}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Bills Table */}
+      <Card>
+        <CardHeader>
+          <CardTitle>{t("Sales Bills", "விற்பனை பில்கள்")}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t("Bill No", "பில் எண்")}</TableHead>
+                  <TableHead>{t("Date", "தேதி")}</TableHead>
+                  <TableHead>{t("Customer", "வாடிக்கையாளர்")}</TableHead>
+                  <TableHead>{t("Party", "கட்சி")}</TableHead>
+                  <TableHead>{t("Items", "பொருட்கள்")}</TableHead>
+                  <TableHead>{t("Amount", "தொகை")}</TableHead>
+                  <TableHead>{t("Status", "நிலை")}</TableHead>
+                  <TableHead>{t("Actions", "செயல்கள்")}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filteredBills.map((bill, index) => (
+                  <TableRow key={index}>
+                    <TableCell className="font-medium">{bill.billNo}</TableCell>
+                    <TableCell>{bill.saleDate}</TableCell>
+                    <TableCell>{bill.customer.name}</TableCell>
+                    <TableCell>{bill.party.name}</TableCell>
+                    <TableCell>{bill.sales.length} items</TableCell>
+                    <TableCell className="font-bold">₹{bill.totalAmount.toFixed(2)}</TableCell>
+                    <TableCell>
+                      <Badge variant={bill.isPrinted ? "default" : "secondary"}>
+                        {bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Draft", "வரைவு")}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex space-x-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleEditBill(bill)}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleDeleteBill(bill)}
+                          className="text-red-600 border-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+
+          {filteredBills.length === 0 && (
+            <div className="text-center py-8">
+              <p className="text-gray-500">
+                {t("No bills found", "பில்கள் எதுவும் கிடைக்கவில்லை")}
+              </p>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Edit Dialog */}
+      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {t("Edit Bill", "பில்லைத் திருத்தவும்")} - {selectedBillForEdit?.billNo}
+            </DialogTitle>
+          </DialogHeader>
+          
+          {selectedBillForEdit && (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
+                <div>
+                  <strong>{t("Customer", "வாடிக்கையாளர்")}:</strong> {selectedBillForEdit.customer.name}
+                </div>
+                <div>
+                  <strong>{t("Party", "கட்சி")}:</strong> {selectedBillForEdit.party.name}
+                </div>
+                <div>
+                  <strong>{t("Date", "தேதி")}:</strong> {selectedBillForEdit.saleDate}
+                </div>
+                <div>
+                  <strong>{t("Bill No", "பில் எண்")}:</strong> {selectedBillForEdit.billNo}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <h4 className="font-semibold">{t("Bill Items", "பில் பொருட்கள்")}</h4>
+                {editedSales.map((sale, index) => (
+                  <div key={sale.id} className="border rounded-lg p-4 space-y-3">
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1">
+                        <div className="font-medium">{getProductName(sale.productId)}</div>
+                        <div className="text-sm text-gray-500">ID: {sale.id}</div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => removeSaleItem(index)}
+                        className="text-red-600 border-red-600 hover:bg-red-50"
+                      >
+                        <Minus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                    
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block text-sm font-medium mb-1">
+                          {t("Quantity", "அளவு")}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.001"
+                          value={sale.quantity}
+                          onChange={(e) => updateSaleItem(index, 'quantity', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-1">
+                          {t("Price", "விலை")}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={sale.price}
+                          onChange={(e) => updateSaleItem(index, 'price', e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-sm font-medium mb-1">
+                          {t("Total", "மொத்தம்")}
+                        </label>
+                        <Input
+                          type="number"
+                          step="0.01"
+                          value={sale.total}
+                          readOnly
+                          className="bg-gray-50"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t pt-4">
+                <div className="flex justify-between items-center">
+                  <div className="text-lg font-semibold">
+                    {t("Total Amount", "மொத்த தொகை")}: ₹{editedSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0).toFixed(2)}
+                  </div>
+                  <div className="space-x-3">
+                    <Button variant="outline" onClick={() => setShowEditDialog(false)}>
+                      {t("Cancel", "ரத்துசெய்")}
+                    </Button>
+                    <Button onClick={saveChanges} disabled={updateSaleMutation.isPending}>
+                      {updateSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Save Changes", "மாற்றங்களைச் சேமிக்கவும்")}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

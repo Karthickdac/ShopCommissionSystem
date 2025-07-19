@@ -89,6 +89,8 @@ export interface IStorage {
   getAllSales(): Promise<Sale[]>;
   getSale(id: number): Promise<Sale | undefined>;
   createSale(sale: InsertSale): Promise<Sale>;
+  updateSale(id: number, sale: Partial<InsertSale>): Promise<Sale | undefined>;
+  deleteSale(id: number): Promise<boolean>;
   getSalesByCustomer(customerId: number): Promise<Sale[]>;
   getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]>;
   getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]>;
@@ -398,6 +400,37 @@ export class MemStorage implements IStorage {
     await this.updateCustomerBalance(sale.customerId, total);
     
     return sale;
+  }
+
+  async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
+    const existingSale = this.sales.get(id);
+    if (!existingSale) return undefined;
+
+    const originalTotal = parseFloat(existingSale.total);
+    const updatedSale = { ...existingSale, ...updates };
+    this.sales.set(id, updatedSale);
+
+    // If total amount changed, update customer balance
+    if (updates.total && originalTotal !== parseFloat(updates.total)) {
+      const newTotal = parseFloat(updates.total);
+      const difference = newTotal - originalTotal;
+      await this.updateCustomerBalance(existingSale.customerId, difference);
+    }
+
+    return updatedSale;
+  }
+
+  async deleteSale(id: number): Promise<boolean> {
+    const sale = this.sales.get(id);
+    if (!sale) return false;
+
+    this.sales.delete(id);
+    
+    // Reverse customer balance update
+    const amount = -parseFloat(sale.total);
+    await this.updateCustomerBalance(sale.customerId, amount);
+
+    return true;
   }
 
   async getSalesByCustomer(customerId: number): Promise<Sale[]> {
@@ -956,6 +989,40 @@ export class DatabaseStorage implements IStorage {
     await this.updateCustomerBalance(sale.customerId, amount);
     
     return sale;
+  }
+
+  async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
+    const originalSale = await this.getSale(id);
+    if (!originalSale) return undefined;
+
+    const [updatedSale] = await db
+      .update(sales)
+      .set(updates)
+      .where(eq(sales.id, id))
+      .returning();
+
+    // If total amount changed, update customer balance
+    if (updates.total && originalSale.total !== updates.total) {
+      const originalAmount = parseFloat(originalSale.total);
+      const newAmount = parseFloat(updates.total);
+      const difference = newAmount - originalAmount;
+      await this.updateCustomerBalance(originalSale.customerId, difference);
+    }
+
+    return updatedSale || undefined;
+  }
+
+  async deleteSale(id: number): Promise<boolean> {
+    const sale = await this.getSale(id);
+    if (!sale) return false;
+
+    const result = await db.delete(sales).where(eq(sales.id, id));
+    
+    // Reverse customer balance update
+    const amount = -parseFloat(sale.total);
+    await this.updateCustomerBalance(sale.customerId, amount);
+
+    return result.rowCount ? result.rowCount > 0 : false;
   }
 
   async getSalesByCustomer(customerId: number): Promise<Sale[]> {
