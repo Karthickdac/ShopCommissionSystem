@@ -901,17 +901,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const customers = [];
+      console.log(`Processing ${customerIds.length} customer IDs for bulk reminders...`);
+      
       for (const id of customerIds) {
         const customer = await storage.getCustomer(parseInt(id));
         if (customer) {
           const outstandingAmount = parseFloat(customer.currentBalance || '0');
+          console.log(`Customer ${customer.name}: Balance ₹${outstandingAmount}, Minimum ₹${minOutstanding}, Mobile: ${customer.mobile}`);
+          
           if (outstandingAmount >= minOutstanding) {
             customers.push({
               customer,
               amount: outstandingAmount,
               daysOverdue: 0 // Can be calculated based on payment history
             });
+            console.log(`✅ Added ${customer.name} to reminder list`);
+          } else {
+            console.log(`❌ Skipped ${customer.name} - balance below minimum`);
           }
+        } else {
+          console.log(`❌ Customer not found for ID: ${id}`);
         }
       }
 

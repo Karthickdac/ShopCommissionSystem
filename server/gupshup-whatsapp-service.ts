@@ -264,26 +264,38 @@ ${daysOverdue > 0 ? `📅 *Days Overdue:* ${daysOverdue} days` : ''}
   }
 
   async sendBulkPaymentReminders(
-    customers: Customer[],
+    customers: Array<{customer: Customer, amount: number, daysOverdue: number}>,
     language: 'english' | 'tamil' = 'english'
   ): Promise<{ success: number; failed: number }> {
     let success = 0;
     let failed = 0;
 
-    for (const customer of customers) {
+    console.log(`Gupshup WhatsApp - Starting bulk reminders for ${customers.length} customers...`);
+    
+    // Debug: Log customer details
+    customers.forEach((item, index) => {
+      console.log(`Customer ${index + 1}: ${item.customer.name}, Mobile: ${item.customer.mobile}, Amount: ₹${item.amount}`);
+    });
+
+    for (const {customer, amount, daysOverdue} of customers) {
       try {
-        const outstandingAmount = parseFloat(customer.currentBalance || '0');
-        if (outstandingAmount > 0) {
-          const result = await this.sendPaymentReminder(customer, outstandingAmount, 0, language);
-          if (result) {
-            success++;
-          } else {
-            failed++;
-          }
-          
-          // Wait between bulk messages
-          await new Promise(resolve => setTimeout(resolve, 2000));
+        if (!customer.mobile) {
+          console.log(`❌ Customer ${customer.name} has no mobile number - skipping`);
+          failed++;
+          continue;
         }
+
+        const result = await this.sendPaymentReminder(customer, amount, daysOverdue, language);
+        if (result) {
+          success++;
+          console.log(`✅ WhatsApp reminder sent successfully to ${customer.name} (${customer.mobile})`);
+        } else {
+          failed++;
+          console.log(`❌ WhatsApp reminder failed for ${customer.name} (${customer.mobile})`);
+        }
+        
+        // Wait between bulk messages to avoid rate limiting
+        await new Promise(resolve => setTimeout(resolve, 3000));
       } catch (error) {
         console.error(`Failed to send WhatsApp payment reminder to ${customer.name}:`, error);
         failed++;
