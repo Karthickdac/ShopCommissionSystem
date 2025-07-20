@@ -43,6 +43,12 @@ export function MastersSection({ type }: MastersSectionProps) {
   // Mutations
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
+      console.log("Creating customer with data:", data);
+      console.log("Photo fields:", {
+        profilePhoto: data.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: data.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: data.aadhaarBackPhoto ? "Present" : "Missing"
+      });
       const response = await apiRequest('POST', `/api/${type}`, data);
       return response.json();
     },
@@ -66,6 +72,12 @@ export function MastersSection({ type }: MastersSectionProps) {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: any }) => {
+      console.log("Updating customer with ID:", id, "and data:", data);
+      console.log("Update photo fields:", {
+        profilePhoto: data.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: data.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: data.aadhaarBackPhoto ? "Present" : "Missing"
+      });
       const response = await apiRequest('PATCH', `/api/${type}/${id}`, data);
       return response.json();
     },

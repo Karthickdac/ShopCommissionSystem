@@ -311,14 +311,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/customers", async (req, res) => {
     try {
+      console.log("Creating customer - request body:", req.body);
+      console.log("Photo fields in request:", {
+        profilePhoto: req.body.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: req.body.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: req.body.aadhaarBackPhoto ? "Present" : "Missing"
+      });
+      
       const customer = insertCustomerSchema.parse({
         ...req.body,
         shopId: req.user?.shopId || 1
       });
+      
+      console.log("Parsed customer data:", customer);
+      console.log("Parsed photo fields:", {
+        profilePhoto: customer.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: customer.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: customer.aadhaarBackPhoto ? "Present" : "Missing"
+      });
+      
       const newCustomer = await storage.createCustomer(customer);
+      console.log("Created customer:", newCustomer);
       res.status(201).json(newCustomer);
     } catch (error) {
-      res.status(400).json({ message: "Invalid customer data" });
+      console.error("Error creating customer:", error);
+      res.status(400).json({ message: "Invalid customer data", error: error.message });
     }
   });
 
@@ -340,11 +357,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/customers/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
+      console.log("Updating customer ID:", id, "with body:", req.body);
+      console.log("Update photo fields in request:", {
+        profilePhoto: req.body.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: req.body.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: req.body.aadhaarBackPhoto ? "Present" : "Missing"
+      });
+      
       const updates = insertCustomerSchema.partial().parse(req.body);
+      console.log("Parsed updates:", updates);
+      
       const updatedCustomer = await storage.updateCustomer(id, updates);
       if (!updatedCustomer) {
         return res.status(404).json({ message: "Customer not found" });
       }
+      console.log("Updated customer:", updatedCustomer);
       res.json(updatedCustomer);
     } catch (error) {
       console.error("Error updating customer:", error);
