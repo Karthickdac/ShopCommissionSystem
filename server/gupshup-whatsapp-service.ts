@@ -88,7 +88,7 @@ export class GupshupWhatsAppService {
         channel: 'whatsapp',
         source: GUPSHUP_SOURCE,
         destination: formattedNumber,
-        'src.name': GUPSHUP_APP_NAME || 'KMFISH',
+        'src.name': GUPSHUP_APP_NAME, // App ID parameter
         message: JSON.stringify({
           isHSM: 'false',
           type: 'text',

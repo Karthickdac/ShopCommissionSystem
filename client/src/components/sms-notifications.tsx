@@ -322,7 +322,7 @@ export function SMSNotifications() {
               </div>
               <div className="text-xs text-purple-700 space-y-1">
                 <div><strong>{t('Phone Number:', 'தொலைபேசி எண்:')}</strong> 917010923391</div>
-                <div><strong>{t('App Name:', 'பயன்பாட்டு பெயர்:')}</strong> 97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515</div>
+                <div><strong>{t('App ID:', 'பயன்பாட்டு ID:')}</strong> 97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515</div>
                 <div><strong>{t('API Key:', 'API விசை:')}</strong> sk_e8020ddc...6db (configured)</div>
                 <div><strong>{t('WABA ID:', 'WABA ID:')}</strong> 1108994454460427</div>
                 <div><strong>{t('BM ID:', 'BM ID:')}</strong> 727006366700310</div>

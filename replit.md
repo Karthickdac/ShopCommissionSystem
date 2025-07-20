@@ -228,7 +228,7 @@ The application prioritizes type safety throughout the stack, uses modern React 
 **Current Status**: GUPSHUP WHATSAPP-ONLY MESSAGING SYSTEM COMPLETED (July 20, 2025):
 - **Gupshup WhatsApp Platform**: Migrated from multiple providers to single Gupshup provider for WhatsApp-only notifications
 - **WhatsApp-Only Delivery**: All notifications sent exclusively via WhatsApp for focused messaging approach
-- **Complete API Integration**: Configured with phone number (917010923391), app name (97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515), and API key
+- **Complete API Integration**: Configured with phone number (917010923391), app ID (97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515), and API key
 - **WhatsApp Business API**: Professional WhatsApp messages with formatting, emojis, and rich content support
 - **Indian Network Optimized**: Gupshup provides better delivery rates for Indian mobile networks compared to international providers
 - **Automatic Sale Notifications**: WhatsApp notifications sent after each sale with bill details and customer info
