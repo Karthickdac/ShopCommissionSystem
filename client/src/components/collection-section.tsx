@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Banknote, Calendar, FileText, MessageCircle } from "lucide-react";
+import { Banknote, Calendar, FileText, MessageCircle, Search, ChevronDown } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection, type Place } from "@shared/schema";
@@ -19,6 +19,12 @@ export function CollectionSection() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
   const { toast } = useToast();
+  
+  // Customer search states
+  const [customerSearchTerm, setCustomerSearchTerm] = useState("");
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const customerDropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
@@ -43,8 +49,28 @@ export function CollectionSection() {
     mode: "onChange",
   });
 
-  const selectedCustomerId = form.watch("customerId");
   const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
+        setShowCustomerDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
+  // Update form when customer is selected
+  useEffect(() => {
+    if (selectedCustomerId) {
+      form.setValue("customerId", selectedCustomerId);
+    }
+  }, [selectedCustomerId, form]);
 
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -76,7 +102,11 @@ export function CollectionSection() {
         });
       }
       
+      // Reset form and search state
       form.reset();
+      setSelectedCustomerId(null);
+      setCustomerSearchTerm("");
+      setShowCustomerDropdown(false);
     },
     onError: (error: Error) => {
       toast({
@@ -127,8 +157,20 @@ export function CollectionSection() {
     console.log("Form errors:", form.formState.errors);
     console.log("User:", user);
     
+    // Use selectedCustomerId if available, otherwise use form data
+    const customerId = selectedCustomerId || data.customerId;
+    if (!customerId) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+    
     // Log form validation
-    const validationResult = insertCollectionSchema.safeParse(data);
+    const validationData = { ...data, customerId };
+    const validationResult = insertCollectionSchema.safeParse(validationData);
     if (!validationResult.success) {
       console.error("Form validation failed:", validationResult.error);
       return;
@@ -136,6 +178,7 @@ export function CollectionSection() {
     
     const submissionData = {
       ...data,
+      customerId,
       shopId: user?.shopId || 1, // Use user's shopId or default to 1
       amount: parseFloat(data.amount).toString(),
     };
@@ -152,8 +195,29 @@ export function CollectionSection() {
     return customer.name || customer.englishName;
   };
 
+  // Filter customers based on search term (includes name and place)
+  const getFilteredCustomers = () => {
+    if (!customerSearchTerm) return customers;
+    
+    const searchLower = customerSearchTerm.toLowerCase();
+    return customers.filter(customer => {
+      // Search in customer name
+      const nameMatch = customer.name?.toLowerCase().includes(searchLower) || 
+                       customer.englishName?.toLowerCase().includes(searchLower);
+      
+      // Search in place name
+      const place = places.find(p => p.id === customer.placeId);
+      const placeMatch = place && (
+        place.tamilName?.toLowerCase().includes(searchLower) ||
+        place.englishName?.toLowerCase().includes(searchLower)
+      );
+      
+      return nameMatch || placeMatch;
+    });
+  };
+
   const getSortedCustomers = () => {
-    return customers.sort((a, b) => {
+    return getFilteredCustomers().sort((a, b) => {
       // Get place names for both customers
       const placeA = a.placeId ? places.find(p => p.id === a.placeId) : null;
       const placeB = b.placeId ? places.find(p => p.id === b.placeId) : null;
@@ -171,6 +235,21 @@ export function CollectionSection() {
       const customerNameB = b.name || b.englishName || '';
       return customerNameA.localeCompare(customerNameB);
     });
+  };
+
+  // Handle customer search and selection
+  const handleCustomerSearch = (value: string) => {
+    setCustomerSearchTerm(value);
+    setShowCustomerDropdown(value.length > 0);
+    if (value.length === 0) {
+      setSelectedCustomerId(null);
+    }
+  };
+
+  const handleCustomerSelect = (customer: Customer) => {
+    setSelectedCustomerId(customer.id);
+    setCustomerSearchTerm(getCustomerDisplayName(customer));
+    setShowCustomerDropdown(false);
   };
 
   const formatDate = (date: string | Date) => {
@@ -212,20 +291,58 @@ export function CollectionSection() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t("Customer", "வாடிக்கையாளர்")}</FormLabel>
-                      <Select onValueChange={(value) => field.onChange(parseInt(value))} value={field.value ? field.value.toString() : ""}>
+                      <div className="relative" ref={customerDropdownRef}>
                         <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={t("Select Customer", "வாடிக்கையாளர் தேர்வு")} />
-                          </SelectTrigger>
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <Input
+                              value={customerSearchTerm}
+                              onChange={(e) => handleCustomerSearch(e.target.value)}
+                              placeholder={t("Search customer by name or place...", "பெயர் அல்லது இடத்தின் மூலம் வாடிக்கையாளரைத் தேடுங்கள்...")}
+                              className="pl-10 pr-10"
+                              onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
+                            />
+                            <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                          </div>
                         </FormControl>
-                        <SelectContent>
-                          {getSortedCustomers().map((customer) => (
-                            <SelectItem key={customer.id} value={customer.id.toString()}>
-                              {getCustomerDisplayName(customer)}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        
+                        {/* Customer Dropdown */}
+                        {showCustomerDropdown && getSortedCustomers().length > 0 && (
+                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
+                            {getSortedCustomers().map((customer) => (
+                              <div
+                                key={customer.id}
+                                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
+                                onClick={() => handleCustomerSelect(customer)}
+                              >
+                                <div className="font-medium text-gray-900">
+                                  {customer.name || customer.englishName}
+                                </div>
+                                {customer.placeId && (
+                                  <div className="text-sm text-gray-500">
+                                    {places.find(p => p.id === customer.placeId)?.tamilName || 
+                                     places.find(p => p.id === customer.placeId)?.englishName}
+                                  </div>
+                                )}
+                                {customer.currentBalance && (
+                                  <div className={`text-xs ${
+                                    parseFloat(customer.currentBalance) < 0 ? "text-red-600" : "text-green-600"
+                                  }`}>
+                                    Balance: ₹{parseFloat(customer.currentBalance).toFixed(2)}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {/* No results message */}
+                        {showCustomerDropdown && customerSearchTerm && getSortedCustomers().length === 0 && (
+                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-gray-500">
+                            {t("No customers found", "வாடிக்கையாளர்கள் இல்லை")}
+                          </div>
+                        )}
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}
