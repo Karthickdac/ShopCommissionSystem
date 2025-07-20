@@ -41,11 +41,19 @@ export function EnhancedCustomerForm({
   console.log("Enhanced Customer Form - aadhaarFrontPhoto:", formData.aadhaarFrontPhoto);
 
   const handlePhotoCapture = (photoData: string) => {
+    const fieldName = captureType === "profile" ? "profilePhoto" : 
+                     captureType === "aadhaar_front" ? "aadhaarFrontPhoto" : "aadhaarBackPhoto";
+    
+    console.log("Photo captured for field:", fieldName);
+    console.log("Photo data length:", photoData?.length);
+    console.log("Photo data preview:", photoData?.substring(0, 50) + "...");
+    
     setFormData({
       ...formData,
-      [captureType === "profile" ? "profilePhoto" : 
-       captureType === "aadhaar_front" ? "aadhaarFrontPhoto" : "aadhaarBackPhoto"]: photoData
+      [fieldName]: photoData
     });
+    
+    console.log("Updated form data after photo capture:", { ...formData, [fieldName]: photoData });
   };
 
   const openPhotoCapture = (type: "profile" | "aadhaar_front" | "aadhaar_back") => {

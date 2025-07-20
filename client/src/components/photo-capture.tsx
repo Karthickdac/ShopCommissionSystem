@@ -137,10 +137,13 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
 
   const handleSavePhoto = useCallback(() => {
     if (capturedPhoto) {
+      console.log("PhotoCapture - Saving photo for type:", type);
+      console.log("PhotoCapture - Photo data length:", capturedPhoto.length);
+      console.log("PhotoCapture - Photo preview:", capturedPhoto.substring(0, 50) + "...");
       onPhotoCapture(capturedPhoto);
       handleClose();
     }
-  }, [capturedPhoto, onPhotoCapture]);
+  }, [capturedPhoto, onPhotoCapture, type]);
 
   const handleClose = useCallback(() => {
     stopCamera();

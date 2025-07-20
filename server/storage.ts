@@ -839,6 +839,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
+    console.log("PostgresStorage - createCustomer - insertCustomer:", insertCustomer);
+    console.log("PostgresStorage - Photo fields:", {
+      profilePhoto: insertCustomer.profilePhoto ? "Present" : "Missing",
+      aadhaarFrontPhoto: insertCustomer.aadhaarFrontPhoto ? "Present" : "Missing", 
+      aadhaarBackPhoto: insertCustomer.aadhaarBackPhoto ? "Present" : "Missing"
+    });
+    
     const [customer] = await db
       .insert(customers)
       .values({
@@ -859,15 +866,26 @@ export class DatabaseStorage implements IStorage {
         gender: insertCustomer.gender || null
       })
       .returning();
+    
+    console.log("PostgresStorage - created customer:", customer);
     return customer;
   }
 
   async updateCustomer(id: number, updates: Partial<InsertCustomer>): Promise<Customer | undefined> {
+    console.log("PostgresStorage - updateCustomer - id:", id, "updates:", updates);
+    console.log("PostgresStorage - Update photo fields:", {
+      profilePhoto: updates.profilePhoto ? "Present" : "Missing",
+      aadhaarFrontPhoto: updates.aadhaarFrontPhoto ? "Present" : "Missing", 
+      aadhaarBackPhoto: updates.aadhaarBackPhoto ? "Present" : "Missing"
+    });
+    
     const [updated] = await db
       .update(customers)
       .set(updates)
       .where(eq(customers.id, id))
       .returning();
+    
+    console.log("PostgresStorage - updated customer:", updated);
     return updated || undefined;
   }
 
