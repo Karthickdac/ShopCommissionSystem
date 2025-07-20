@@ -197,7 +197,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               <div className="h-12 relative bg-gradient-to-r from-blue-600 to-blue-800">
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
-                  <h1 className="text-lg font-bold text-white text-center leading-tight">
+                  <h1 className="text-sm font-bold text-white text-center leading-tight">
                     {currentShop?.name || "KMM FISH TRADERS"}
                   </h1>
                   <p className="text-xs text-blue-100 text-center leading-tight mt-0.5">
