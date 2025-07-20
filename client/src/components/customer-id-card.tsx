@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Printer, CreditCard } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
+import { useQuery } from "@tanstack/react-query";
 import type { Customer, Place } from "@shared/schema";
 
 interface CustomerIdCardProps {
@@ -16,6 +17,15 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
   const { t } = useLanguage();
   const cardRef = useRef<HTMLDivElement>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+
+  // Fetch shop details for address
+  const { data: user } = useQuery({ queryKey: ['/api/user'] });
+  const { data: shops } = useQuery({ 
+    queryKey: ['/api/shops'], 
+    enabled: !!user?.shopId 
+  });
+  
+  const currentShop = shops?.find((shop: any) => shop.id === user?.shopId);
 
   // Generate QR code data URL
   useEffect(() => {
@@ -191,10 +201,10 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-lg font-bold text-white text-center leading-tight">
-                    KMM FISH TRADERS
+                    {currentShop?.name || "KMM FISH TRADERS"}
                   </h1>
                   <p className="text-xs text-blue-100 text-center leading-tight mt-0.5">
-                    Main Street, Fish Market, Tuticorin - 628001
+                    {currentShop?.address || "Main Street, Fish Market, Tuticorin - 628001"}
                   </p>
                 </div>
                 
@@ -211,7 +221,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     <div className="w-full h-full border-2 border-blue-300 rounded-lg overflow-hidden shadow-md">
                       <img
                         src={customer.profilePhoto}
-                        alt="Customer"
+                        alt="Customer Photo"
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -247,8 +257,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     </div>
                   </div>
 
-                  {/* ID Number at bottom center */}
-                  <div className="mt-6 text-center">
+                  {/* ID Number */}
+                  <div className="mt-4 text-center">
                     <div className="bg-gray-100 px-3 py-1 rounded-lg inline-block">
                       <p className="text-base font-bold tracking-wider text-blue-800 font-mono">
                         DGL {customer.id.toString().padStart(6, '0')}
@@ -285,24 +295,22 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                         ****{customer.aadhaar.slice(-4)}
                       </p>
                     )}
-                    <div className="bg-green-50 px-2 py-1 rounded mt-1">
-                      <p className="text-xs text-green-700 font-bold">
-                        ₹{customer.creditLimit || "0"}
-                      </p>
-                      <p className="text-xs text-green-600">
-                        {t("Credit", "கடன்")}
-                      </p>
-                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Bottom Business Stripe */}
-              <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 to-blue-800"></div>
+              {/* Bottom Section - Credit Limit */}
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-center">
+                <div className="text-center">
+                  <p className="text-sm text-white font-bold">
+                    {t("Credit Limit", "கடன் வரம்பு")}: ₹{customer.creditLimit || "0"}
+                  </p>
+                </div>
+              </div>
               
               {/* Corner accents */}
-              <div className="absolute bottom-0 left-0 w-8 h-8 bg-blue-500 transform rotate-45 translate-y-4 -translate-x-4 opacity-50"></div>
-              <div className="absolute bottom-0 right-0 w-8 h-8 bg-blue-500 transform rotate-45 translate-y-4 translate-x-4 opacity-50"></div>
+              <div className="absolute bottom-8 left-0 w-6 h-6 bg-blue-500 transform rotate-45 translate-y-3 -translate-x-3 opacity-30"></div>
+              <div className="absolute bottom-8 right-0 w-6 h-6 bg-blue-500 transform rotate-45 translate-y-3 translate-x-3 opacity-30"></div>
             </div>
           </div>
 
