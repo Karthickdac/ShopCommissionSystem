@@ -74,31 +74,18 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
   const handleDownload = async () => {
     if (cardRef.current) {
       try {
-        // Wait for QR code to load
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Wait for QR code and fonts to load
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
         // Use html2canvas to convert the card to image
         const html2canvas = (await import('html2canvas')).default;
         const canvas = await html2canvas(cardRef.current, {
-          scale: 6, // Ultra high scale for crisp output
+          scale: 4, // High scale for crisp output
           useCORS: true,
-          allowTaint: false,
+          allowTaint: true,
           backgroundColor: '#ffffff',
-          width: cardRef.current.offsetWidth,
-          height: cardRef.current.offsetHeight,
           logging: false,
           imageTimeout: 0,
-          removeContainer: true,
-          foreignObjectRendering: true,
-          onclone: (clonedDoc) => {
-            // Ensure fonts are loaded in cloned document
-            const style = clonedDoc.createElement('style');
-            style.textContent = `
-              @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-              * { font-family: 'Inter', sans-serif !important; }
-            `;
-            clonedDoc.head.appendChild(style);
-          }
         });
         
         // Create download link
@@ -118,27 +105,18 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
   const handlePrint = async () => {
     if (cardRef.current) {
       try {
-        // Wait for QR code to load
-        await new Promise(resolve => setTimeout(resolve, 500));
+        // Wait for QR code and fonts to load
+        await new Promise(resolve => setTimeout(resolve, 1000));
         
         // Create high-quality image for printing
         const html2canvas = (await import('html2canvas')).default;
         const canvas = await html2canvas(cardRef.current, {
-          scale: 6,
+          scale: 4,
           useCORS: true,
-          allowTaint: false,
+          allowTaint: true,
           backgroundColor: '#ffffff',
           logging: false,
           imageTimeout: 0,
-          foreignObjectRendering: true,
-          onclone: (clonedDoc) => {
-            const style = clonedDoc.createElement('style');
-            style.textContent = `
-              @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-              * { font-family: 'Inter', sans-serif !important; }
-            `;
-            clonedDoc.head.appendChild(style);
-          }
         });
         
         const printWindow = window.open('', '_blank');
@@ -255,25 +233,25 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Center Section - Details */}
-                <div className="flex-1 space-y-3 pr-2">
-                  {/* Customer Details - Professional field style */}
-                  <div className="space-y-3">
+                <div className="flex-1 space-y-2 pr-2 pt-1">
+                  {/* Customer Details - Clean without captions */}
+                  <div className="space-y-2">
+                    {/* Name - Tamil only */}
                     <div>
-                      <div className="bg-blue-50 px-2 py-1 rounded-md text-xs text-blue-700 uppercase font-semibold mb-1">
-                        {t("Name", "பெயர்")}
-                      </div>
-                      <p className="text-sm font-bold text-gray-800 leading-tight">{customer.name}</p>
-                      {customer.englishName && (
-                        <p className="text-xs text-gray-600 leading-tight mt-0.5">{customer.englishName}</p>
-                      )}
+                      <p className="text-lg font-bold text-gray-800 leading-tight">{customer.name}</p>
                     </div>
 
+                    {/* Place - Tamil only */}
                     <div>
-                      <div className="bg-blue-50 px-2 py-1 rounded-md text-xs text-blue-700 uppercase font-semibold mb-1">
-                        {t("Place", "இடம்")}
-                      </div>
-                      <p className="text-sm font-semibold text-gray-800 leading-tight">{place?.tamilName || place?.englishName || "Not Specified"}</p>
+                      <p className="text-sm font-semibold text-gray-700 leading-tight">{place?.tamilName || "இடம் குறிப்பிடப்படவில்லை"}</p>
                     </div>
+
+                    {/* Mobile Number */}
+                    {customer.mobile && (
+                      <div>
+                        <p className="text-sm font-mono text-gray-800 leading-tight">{customer.mobile}</p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
