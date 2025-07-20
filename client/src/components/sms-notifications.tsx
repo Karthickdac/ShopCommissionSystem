@@ -300,11 +300,11 @@ export function SMSNotifications() {
               {t('Send Daily Report', 'தினசரி அறிக்கையை அனுப்பவும்')}
             </Button>
 
-            {/* Test SMS Button */}
+            {/* Test Gupshup Button */}
             <Button
               onClick={() => {
                 if (adminMobile) {
-                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test SMS from KMM Fish Trading System. If you receive this, SMS is working properly!" });
+                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from KMM Fish Trading System via Gupshup. Testing SMS and WhatsApp delivery!" });
                 }
               }}
               disabled={!adminMobile || testSmsMutation.isPending}
@@ -312,8 +312,23 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Send className="h-4 w-4 mr-2" />
-              {t('Send Test SMS', 'சோதனை SMS அனுப்பவும்')}
+              {t('Test Gupshup SMS & WhatsApp', 'Gupshup SMS & WhatsApp சோதிக்கவும்')}
             </Button>
+            
+            {/* Gupshup Configuration Display */}
+            <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
+              <div className="text-sm font-medium text-purple-800 mb-2">
+                {t('Gupshup Configuration', 'Gupshup கட்டமைப்பு')}
+              </div>
+              <div className="text-xs text-purple-700 space-y-1">
+                <div><strong>{t('Phone Number:', 'தொலைபேசி எண்:')}</strong> 917010923391</div>
+                <div><strong>{t('WABA ID:', 'WABA ID:')}</strong> 1108994454460427</div>
+                <div><strong>{t('BM ID:', 'BM ID:')}</strong> 727006366700310</div>
+                <div className="text-xs text-purple-600 mt-2">
+                  {t('Both SMS and WhatsApp will be attempted for each notification', 'ஒவ்வொரு அறிவிப்புக்கும் SMS மற்றும் WhatsApp இரண்டும் முயற்சிக்கப்படும்')}
+                </div>
+              </div>
+            </div>
 
             <div className="text-sm text-gray-600 bg-blue-50 p-3 rounded">
               <strong>{t('Report includes:', 'அறிக்கையில் அடங்கியுள்ளவை:')}</strong>

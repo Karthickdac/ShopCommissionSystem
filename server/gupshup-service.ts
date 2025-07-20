@@ -3,7 +3,9 @@ import { Customer } from '@shared/schema';
 
 const GUPSHUP_API_KEY = process.env.GUPSHUP_API_KEY;
 const GUPSHUP_APP_NAME = process.env.GUPSHUP_APP_NAME;
-const GUPSHUP_SOURCE = process.env.GUPSHUP_SOURCE || 'KMFISH';
+const GUPSHUP_SOURCE = process.env.GUPSHUP_SOURCE || '917010923391';
+const GUPSHUP_WABA_ID = process.env.GUPSHUP_WABA_ID || '1108994454460427';
+const GUPSHUP_BM_ID = process.env.GUPSHUP_BM_ID || '727006366700310';
 
 interface BillItem {
   product: any;
@@ -77,7 +79,7 @@ export class GupshupService {
         source: GUPSHUP_SOURCE,
         destination: formattedNumber,
         message: message,
-        'src.name': GUPSHUP_APP_NAME!
+        'src.name': GUPSHUP_APP_NAME || 'KMFISH'
       });
 
       const response = await axios.post(apiUrl, params, {
@@ -90,7 +92,7 @@ export class GupshupService {
       console.log(`Gupshup SMS sent to ${formattedNumber} - Response:`, response.data);
       
       // Gupshup success response format: {"status":"submitted","messageId":"..."}
-      if (response.data && response.data.status === 'submitted') {
+      if (response.data && (response.data.status === 'submitted' || response.data.status === 'success')) {
         return true;
       } else {
         console.error('Gupshup SMS error response:', response.data);
@@ -113,18 +115,19 @@ export class GupshupService {
       const formattedNumber = this.formatPhoneNumber(to);
       await this.checkRateLimit(`whatsapp_${formattedNumber}`);
       
-      // Gupshup WhatsApp API endpoint
-      const apiUrl = 'https://api.gupshup.io/sm/api/v1/msg';
+      // Gupshup WhatsApp API endpoint - using new endpoint format
+      const apiUrl = 'https://api.gupshup.io/wa/api/v1/msg';
       
       const params = new URLSearchParams({
         channel: 'whatsapp',
         source: GUPSHUP_SOURCE,
         destination: formattedNumber,
+        'src.name': GUPSHUP_APP_NAME || 'KMFISH',
         message: JSON.stringify({
+          isHSM: 'false',
           type: 'text',
           text: message
-        }),
-        'src.name': GUPSHUP_APP_NAME!
+        })
       });
 
       const response = await axios.post(apiUrl, params, {
@@ -136,7 +139,7 @@ export class GupshupService {
       
       console.log(`Gupshup WhatsApp sent to ${formattedNumber} - Response:`, response.data);
       
-      if (response.data && response.data.status === 'submitted') {
+      if (response.data && (response.data.status === 'submitted' || response.data.status === 'success')) {
         return true;
       } else {
         console.error('Gupshup WhatsApp error response:', response.data);
