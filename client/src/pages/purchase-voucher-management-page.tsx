@@ -210,13 +210,19 @@ export default function PurchaseVoucherManagementPage() {
     updateVoucherMutation.mutate({ id: editingVoucher.id, updates });
   };
 
-  // Close voucher
-  const handleCloseVoucher = (voucher: PurchaseVoucher) => {
+  // Close all vouchers for a party
+  const handleCloseAllPartyVouchers = (partyId: number) => {
+    const party = parties.find(p => p.id === partyId);
+    const partyVouchers = vouchers.filter(v => v.partyId === partyId && v.isActive);
+    
     if (window.confirm(t(
-      "Are you sure you want to close this voucher? This action cannot be undone.",
-      "இந்த வௌச்சரை மூட விரும்புகிறீர்களா? இந்த செயலை மாற்ற முடியாது."
+      `Are you sure you want to close all ${partyVouchers.length} active vouchers for ${party?.name}? This action cannot be undone.`,
+      `${party?.name} கான ${partyVouchers.length} செயலில் உள்ள வௌச்சர்களை மூட விரும்புகிறீர்களா? இந்த செயலை மாற்ற முடியாது.`
     ))) {
-      closeVoucherMutation.mutate(voucher.id);
+      // Close all active vouchers for this party
+      partyVouchers.forEach(voucher => {
+        closeVoucherMutation.mutate(voucher.id);
+      });
     }
   };
 
@@ -340,13 +346,28 @@ export default function PurchaseVoucherManagementPage() {
                             </p>
                           </div>
                         </div>
-                        <div className="flex space-x-2">
+                        <div className="flex items-center space-x-2">
                           <Badge variant="default" className="bg-blue-100 text-blue-800">
                             {activeVouchersCount} {t("Active", "செயலில்")}
                           </Badge>
                           <Badge variant="secondary">
                             {partyVouchers.length - activeVouchersCount} {t("Closed", "மூடப்பட்டது")}
                           </Badge>
+                          {activeVouchersCount > 0 && (
+                            <Button
+                              variant="destructive"
+                              size="sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCloseAllPartyVouchers(partyId);
+                              }}
+                              disabled={closeVoucherMutation.isPending}
+                              className="ml-2"
+                            >
+                              <XCircle className="h-4 w-4 mr-1" />
+                              {t("Close All Vouchers", "அனைத்து வௌச்சர்களையும் மூடு")}
+                            </Button>
+                          )}
                         </div>
                       </div>
                     </CardHeader>
@@ -386,16 +407,13 @@ export default function PurchaseVoucherManagementPage() {
                                   >
                                     <Edit className="h-4 w-4" />
                                   </Button>
-                                  {voucher.isActive && (
-                                    <Button
-                                      variant="destructive"
-                                      size="sm"
-                                      onClick={() => handleCloseVoucher(voucher)}
-                                      disabled={closeVoucherMutation.isPending}
-                                    >
-                                      {t("Sale Close", "விற்பனை மூடு")}
-                                    </Button>
-                                  )}
+                                  <div className={`px-3 py-1 rounded-full text-xs font-medium ${
+                                    voucher.isActive 
+                                      ? 'bg-green-100 text-green-800' 
+                                      : 'bg-gray-100 text-gray-800'
+                                  }`}>
+                                    {voucher.isActive ? t("Active", "செயலில்") : t("Closed", "மூடப்பட்டது")}
+                                  </div>
                                 </div>
                               </div>
                             </div>
