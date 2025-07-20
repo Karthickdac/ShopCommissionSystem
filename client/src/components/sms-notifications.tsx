@@ -312,7 +312,7 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Send className="h-4 w-4 mr-2" />
-              {t('Test Gupshup SMS & WhatsApp', 'Gupshup SMS & WhatsApp சோதிக்கவும்')}
+              {t('Test Gupshup WhatsApp', 'Gupshup WhatsApp சோதிக்கவும்')}
             </Button>
             
             {/* Gupshup Configuration Display */}
@@ -327,7 +327,7 @@ export function SMSNotifications() {
                 <div><strong>{t('WABA ID:', 'WABA ID:')}</strong> 1108994454460427</div>
                 <div><strong>{t('BM ID:', 'BM ID:')}</strong> 727006366700310</div>
                 <div className="text-xs text-green-600 mt-2 font-medium">
-                  ✅ {t('Gupshup fully configured - Ready for SMS and WhatsApp', 'Gupshup முழுமையாக கட்டமைக்கப்பட்டது - SMS மற்றும் WhatsApp க்கு தயார்')}
+                  ✅ {t('Gupshup fully configured - Ready for WhatsApp Only', 'Gupshup முழுமையாக கட்டமைக்கப்பட்டது - WhatsApp மட்டும் தயார்')}
                 </div>
               </div>
             </div>
@@ -348,17 +348,17 @@ export function SMSNotifications() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
-            <MessageSquare className="h-5 w-5 text-blue-600" />
-            <span>{t('SMS Notification Settings', 'SMS அறிவிப்பு அமைப்புகள்')}</span>
+            <MessageSquare className="h-5 w-5 text-green-600" />
+            <span>{t('WhatsApp Notification Settings', 'WhatsApp அறிவிப்பு அமைப்புகள்')}</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <div className="text-center p-4 bg-green-50 rounded-lg">
-              <div className="text-2xl font-bold text-green-600">Auto</div>
+              <div className="text-2xl font-bold text-green-600">WhatsApp</div>
               <div className="text-sm text-gray-600">{t('Sale Notifications', 'விற்பனை அறிவிப்புகள்')}</div>
               <div className="text-xs text-gray-500 mt-1">
-                {t('Sent automatically after each sale', 'ஒவ்வொரு விற்பனைக்குப் பிறகும் தானாகவே அனுப்பப்படும்')}
+                {t('Sent automatically after each sale via WhatsApp', 'ஒவ்வொரு விற்பனைக்குப் பிறகும் WhatsApp வழியாக தானாகவே அனுப்பப்படும்')}
               </div>
             </div>
             

@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { gupshupService } from "./gupshup-service";
+import { gupshupWhatsAppService } from "./gupshup-whatsapp-service";
 import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -680,17 +680,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total: parseFloat(newSale.total)
           }];
           
-          // Send sale notification via Gupshup (SMS + WhatsApp)
-          gupshupService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+          // Send sale notification via Gupshup WhatsApp Only
+          gupshupWhatsAppService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
             .then(result => {
-              const channels = [];
-              if (result.sms) channels.push('SMS');
-              if (result.whatsapp) channels.push('WhatsApp');
-              
-              if (channels.length > 0) {
-                console.log(`Sale notification sent via Gupshup ${channels.join(' and ')}`);
+              if (result) {
+                console.log(`Sale notification sent via Gupshup WhatsApp`);
               } else {
-                console.log('Sale notification failed via all Gupshup channels');
+                console.log('Sale notification failed via Gupshup WhatsApp');
               }
             })
             .catch(error => console.error('Failed to send sale notification:', error));
@@ -852,20 +848,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
       
-      // Send payment reminder via Gupshup (SMS + WhatsApp)
-      const result = await gupshupService.sendPaymentReminder(customer, outstandingAmount, 0, language);
-      
-      const success = result.sms || result.whatsapp;
-      const methods = [];
-      if (result.sms) methods.push('SMS');
-      if (result.whatsapp) methods.push('WhatsApp');
+      // Send payment reminder via Gupshup WhatsApp Only
+      const result = await gupshupWhatsAppService.sendPaymentReminder(customer, outstandingAmount, 0, language);
 
       res.json({ 
-        success, 
-        message: success ? 
-          `Payment reminder sent via Gupshup ${methods.join(' and ')}` : 
-          "Failed to send payment reminder via Gupshup",
-        details: { sms: result.sms, whatsapp: result.whatsapp }
+        success: result, 
+        message: result ? 
+          `Payment reminder sent via Gupshup WhatsApp` : 
+          "Failed to send payment reminder via Gupshup WhatsApp",
+        details: { whatsapp: result }
       });
     } catch (error) {
       console.error("Payment reminder error:", error);
@@ -933,21 +924,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Send bulk payment reminders via Gupshup
-      const result = await gupshupService.sendBulkPaymentReminders(customers, language);
-      
-      const channels = [];
-      if (result.details.sms > 0) channels.push(`SMS (${result.details.sms})`);
-      if (result.details.whatsapp > 0) channels.push(`WhatsApp (${result.details.whatsapp})`);
+      // Send bulk payment reminders via Gupshup WhatsApp Only
+      const result = await gupshupWhatsAppService.sendBulkPaymentReminders(customers, language);
       
       res.json({ 
         success: result.success > 0,
         message: result.success > 0 ? 
-          `Sent ${result.success} reminders via Gupshup ${channels.join(' and ')}` :
-          `Failed to send reminders via Gupshup`,
+          `Sent ${result.success} WhatsApp reminders via Gupshup` :
+          `Failed to send WhatsApp reminders via Gupshup`,
         details: {
-          total: { success: result.success, failed: result.failed },
-          channels: { sms: result.details.sms, whatsapp: result.details.whatsapp }
+          total: { success: result.success, failed: result.failed }
         }
       });
     } catch (error) {
@@ -980,8 +966,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allCustomers = await storage.getAllCustomers();
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
-      // Send daily report via Gupshup (SMS + WhatsApp)
-      const result = await gupshupService.sendDailySalesReport(
+      // Send daily report via Gupshup WhatsApp Only
+      const result = await gupshupWhatsAppService.sendDailySalesReport(
         adminMobile, 
         todaySales.length, 
         totalSales, 
@@ -991,17 +977,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         language
       );
 
-      const success = result.sms || result.whatsapp;
-      const methods = [];
-      if (result.sms) methods.push('SMS');
-      if (result.whatsapp) methods.push('WhatsApp');
-
       res.json({ 
-        success, 
-        message: success ? 
-          `Daily report sent via Gupshup ${methods.join(' and ')}` : 
-          "Failed to send daily report via Gupshup",
-        details: { sms: result.sms, whatsapp: result.whatsapp }
+        success: result, 
+        message: result ? 
+          `Daily report sent via Gupshup WhatsApp` : 
+          "Failed to send daily report via Gupshup WhatsApp",
+        details: { whatsapp: result }
       });
     } catch (error) {
       console.error("Daily SMS report error:", error);
@@ -1018,21 +999,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
-      // Test Gupshup SMS and WhatsApp
-      const result = await gupshupService.sendTest(mobile, message);
-      const success = result.sms || result.whatsapp;
-
-      const channels = [];
-      if (result.sms) channels.push('SMS');
-      if (result.whatsapp) channels.push('WhatsApp');
+      // Test Gupshup WhatsApp Only
+      const result = await gupshupWhatsAppService.sendTest(mobile, message);
       
       res.json({ 
-        success, 
-        message: success ? 
-          `Test message sent via Gupshup ${channels.join(' and ')}. Check logs for delivery status.` : 
-          "Failed to send test message via Gupshup",
+        success: result, 
+        message: result ? 
+          `Test WhatsApp message sent via Gupshup. Check logs for delivery status.` : 
+          "Failed to send test WhatsApp message via Gupshup",
         mobile: mobile,
-        details: { sms: result.sms, whatsapp: result.whatsapp }
+        details: { whatsapp: result }
       });
     } catch (error) {
       console.error("Test message error:", error);
