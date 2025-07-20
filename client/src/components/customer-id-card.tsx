@@ -256,7 +256,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Right Section - Extra Large QR Code and Info */}
-                <div className="w-28 flex flex-col items-center justify-start pt-2">
+                <div className="w-28 flex flex-col items-start justify-start pt-0 pl-2">
                   {/* Extra Large QR Code */}
                   <div className="w-24 h-24 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
@@ -277,7 +277,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                   </div>
                   
                   {/* Additional Info */}
-                  <div className="text-center mt-1">
+                  <div className="text-left mt-1">
                     {customer.aadhaar && (
                       <p className="text-xs text-gray-600 font-mono leading-tight">
                         ****{customer.aadhaar.slice(-4)}
