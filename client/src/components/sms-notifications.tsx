@@ -160,7 +160,7 @@ export function SMSNotifications() {
       <div className="flex items-center space-x-2">
         <MessageSquare className="h-6 w-6 text-blue-600" />
         <h2 className="text-2xl font-bold text-gray-800">
-          {t('SMS & WhatsApp Notifications', 'SMS & WhatsApp அறிவிப்புகள்')}
+          {t('Multi-Provider SMS & WhatsApp Notifications', 'பல-வழங்குநர் SMS & WhatsApp அறிவிப்புகள்')}
         </h2>
       </div>
 
@@ -362,19 +362,19 @@ export function SMSNotifications() {
             </div>
           </div>
           
-          {/* SMS Issues Notice */}
-          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+          {/* Multi-Provider SMS Notice */}
+          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <div className="flex items-start space-x-2">
-              <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
+              <AlertCircle className="h-5 w-5 text-blue-600 mt-0.5" />
               <div>
-                <div className="font-medium text-yellow-800">
-                  {t('SMS Delivery Issues', 'SMS டெலிவரி பிரச்சனைகள்')}
+                <div className="font-medium text-blue-800">
+                  {t('Multi-Provider SMS System', 'பல-வழங்குநர் SMS அமைப்பு')}
                 </div>
-                <div className="text-sm text-yellow-700 mt-1 space-y-1">
-                  <div>• <strong>{t('Trial Account:', 'சோதனை கணக்கு:')}</strong> {t('Only verified phone numbers receive SMS', 'சரிபார்க்கப்பட்ட தொலைபேசி எண்களுக்கு மட்டுமே SMS வரும்')}</div>
-                  <div>• <strong>{t('Rate Limiting:', 'வர்ணனம் வரம்பு:')}</strong> {t('5 second delay between SMS to same number', 'அதே எண்ணிற்கு SMS க்கு இடையே 5 வினாடி இடைவெளி')}</div>
-                  <div>• <strong>{t('Multiple SMS:', 'பல SMS:')}</strong> {t('Only first SMS delivered due to carrier filtering', 'கேரியர் பில்டரிங் காரணமாக முதல் SMS மட்டுமே வழங்கப்படும்')}</div>
-                  <div>• <strong>{t('Check logs:', 'பதிவுகளைச் சரிபார்க்கவும்:')}</strong> {t('Delivery status appears in workflow console', 'டெலிவரி நிலை வழங்கல் கன்சோலில் தோன்றும்')}</div>
+                <div className="text-sm text-blue-700 mt-1 space-y-1">
+                  <div>• <strong>{t('Twilio SMS:', 'Twilio SMS:')}</strong> {t('International SMS provider with WhatsApp integration', 'WhatsApp ஒருங்கிணைப்புடன் சர்வதேச SMS வழங்குநர்')}</div>
+                  <div>• <strong>{t('SMS Horizon:', 'SMS Horizon:')}</strong> {t('Indian SMS provider with better local delivery rates', 'சிறந்த உள்ளூர் டெலிவரி விகிதங்களுடன் இந்திய SMS வழங்குநர்')}</div>
+                  <div>• <strong>{t('WhatsApp:', 'WhatsApp:')}</strong> {t('Business messaging via Twilio WhatsApp API', 'Twilio WhatsApp API மூலம் வணிக செய்திகள்')}</div>
+                  <div>• <strong>{t('Redundancy:', 'அளிப்பு:')}</strong> {t('If one provider fails, others continue working', 'ஒரு வழங்குநர் தோல்வியுற்றால், மற்றவர்கள் தொடர்ந்து வேலை செய்கிறார்கள்')}</div>
                 </div>
               </div>
             </div>
