@@ -1,8 +1,8 @@
 import axios from 'axios';
 import { Customer } from '@shared/schema';
 
-const GUPSHUP_API_KEY = process.env.GUPSHUP_API_KEY;
-const GUPSHUP_APP_NAME = process.env.GUPSHUP_APP_NAME;
+const GUPSHUP_API_KEY = process.env.GUPSHUP_API_KEY || 'sk_e8020ddc02224ed1985fd058f0d326db';
+const GUPSHUP_APP_NAME = process.env.GUPSHUP_APP_NAME || '97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515';
 const GUPSHUP_SOURCE = process.env.GUPSHUP_SOURCE || '917010923391';
 const GUPSHUP_WABA_ID = process.env.GUPSHUP_WABA_ID || '1108994454460427';
 const GUPSHUP_BM_ID = process.env.GUPSHUP_BM_ID || '727006366700310';
@@ -20,7 +20,16 @@ const MESSAGE_INTERVAL = 5000; // 5 seconds between messages to same number
 
 export class GupshupService {
   private isConfigured(): boolean {
-    return !!(GUPSHUP_API_KEY && GUPSHUP_APP_NAME);
+    const configured = !!(GUPSHUP_API_KEY && GUPSHUP_APP_NAME);
+    if (!configured) {
+      console.log('Gupshup configuration check:', {
+        hasApiKey: !!GUPSHUP_API_KEY,
+        hasAppName: !!GUPSHUP_APP_NAME,
+        source: GUPSHUP_SOURCE,
+        wabaId: GUPSHUP_WABA_ID
+      });
+    }
+    return configured;
   }
 
   private formatPhoneNumber(mobile: string): string {
