@@ -80,7 +80,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
         // Use html2canvas to convert the card to image
         const html2canvas = (await import('html2canvas')).default;
         const canvas = await html2canvas(cardRef.current, {
-          scale: 4, // Higher scale for crisp output
+          scale: 6, // Ultra high scale for crisp output
           useCORS: true,
           allowTaint: false,
           backgroundColor: '#ffffff',
@@ -89,6 +89,16 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           logging: false,
           imageTimeout: 0,
           removeContainer: true,
+          foreignObjectRendering: true,
+          onclone: (clonedDoc) => {
+            // Ensure fonts are loaded in cloned document
+            const style = clonedDoc.createElement('style');
+            style.textContent = `
+              @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+              * { font-family: 'Inter', sans-serif !important; }
+            `;
+            clonedDoc.head.appendChild(style);
+          }
         });
         
         // Create download link
@@ -114,12 +124,21 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
         // Create high-quality image for printing
         const html2canvas = (await import('html2canvas')).default;
         const canvas = await html2canvas(cardRef.current, {
-          scale: 4,
+          scale: 6,
           useCORS: true,
           allowTaint: false,
           backgroundColor: '#ffffff',
           logging: false,
           imageTimeout: 0,
+          foreignObjectRendering: true,
+          onclone: (clonedDoc) => {
+            const style = clonedDoc.createElement('style');
+            style.textContent = `
+              @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+              * { font-family: 'Inter', sans-serif !important; }
+            `;
+            clonedDoc.head.appendChild(style);
+          }
         });
         
         const printWindow = window.open('', '_blank');
@@ -195,7 +214,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
         <div className="space-y-6">
           {/* ID Card - Professional Business Style */}
           <div ref={cardRef} className="id-card mx-auto">
-            <div className="w-[85.6mm] h-[53.98mm] bg-white border border-gray-300 shadow-lg relative overflow-hidden">
+            <div className="w-[85.6mm] h-[53.98mm] bg-white border border-gray-300 shadow-lg relative overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
               {/* Header with Company Branding */}
               <div className="h-14 relative bg-gradient-to-r from-blue-600 to-blue-800">
                 {/* Company Name and Address */}
@@ -214,9 +233,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Main Content */}
-              <div className="flex h-38 p-3 pt-1">
+              <div className="flex h-38 p-3 pt-2">
                 {/* Left Section - Large Photo */}
-                <div className="w-24 h-30 mr-3 flex-shrink-0">
+                <div className="w-24 h-28 mr-3 flex-shrink-0">
                   {customer.profilePhoto ? (
                     <div className="w-full h-full border-2 border-blue-300 rounded-lg overflow-hidden shadow-md">
                       <img
@@ -236,35 +255,32 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Center Section - Details */}
-                <div className="flex-1 space-y-2 pr-2">
+                <div className="flex-1 space-y-3 pr-2">
                   {/* Customer Details - Professional field style */}
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     <div>
-                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
+                      <div className="bg-blue-50 px-2 py-1 rounded-md text-xs text-blue-700 uppercase font-semibold mb-1">
                         {t("Name", "பெயர்")}
                       </div>
-                      <p className="text-sm font-bold text-gray-800 mt-1 leading-tight">{customer.name}</p>
+                      <p className="text-sm font-bold text-gray-800 leading-tight">{customer.name}</p>
                       {customer.englishName && (
-                        <p className="text-xs text-gray-600 leading-tight">{customer.englishName}</p>
+                        <p className="text-xs text-gray-600 leading-tight mt-0.5">{customer.englishName}</p>
                       )}
                     </div>
 
                     <div>
-                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
+                      <div className="bg-blue-50 px-2 py-1 rounded-md text-xs text-blue-700 uppercase font-semibold mb-1">
                         {t("Place", "இடம்")}
                       </div>
-                      <p className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{place?.tamilName || place?.englishName || "Not Specified"}</p>
+                      <p className="text-sm font-semibold text-gray-800 leading-tight">{place?.tamilName || place?.englishName || "Not Specified"}</p>
                     </div>
                   </div>
-
-                  {/* Empty space for layout */}
-                  <div className="mt-4"></div>
                 </div>
 
                 {/* Right Section - Extra Large QR Code and Info */}
-                <div className="w-28 flex flex-col items-center justify-start pt-1">
+                <div className="w-28 flex flex-col items-center justify-start pt-2">
                   {/* Extra Large QR Code */}
-                  <div className="w-26 h-26 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
+                  <div className="w-24 h-24 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
@@ -283,9 +299,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                   </div>
                   
                   {/* Additional Info */}
-                  <div className="text-center mt-2">
+                  <div className="text-center mt-1">
                     {customer.aadhaar && (
-                      <p className="text-xs text-gray-600 font-mono">
+                      <p className="text-xs text-gray-600 font-mono leading-tight">
                         ****{customer.aadhaar.slice(-4)}
                       </p>
                     )}
@@ -294,17 +310,17 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Bottom Section - ID Number and Credit Limit */}
-              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-4">
+              <div className="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-4">
                 {/* Left: ID Number */}
-                <div className="bg-white bg-opacity-20 px-2 py-1 rounded">
-                  <p className="text-sm text-white font-bold font-mono">
+                <div className="bg-white bg-opacity-20 px-3 py-1.5 rounded">
+                  <p className="text-sm text-white font-bold font-mono leading-tight">
                     DGL {customer.id.toString().padStart(6, '0')}
                   </p>
                 </div>
                 
                 {/* Right: Credit Limit */}
-                <div className="text-center">
-                  <p className="text-sm text-white font-bold">
+                <div className="text-right">
+                  <p className="text-sm text-white font-bold leading-tight">
                     {t("Credit Limit", "கடன் வரம்பு")}: ₹{customer.creditLimit || "0"}
                   </p>
                 </div>
