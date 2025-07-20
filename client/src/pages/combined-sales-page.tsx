@@ -116,6 +116,22 @@ export default function CombinedSalesPage() {
     localStorage.setItem('combinedSales_currentQuantity', currentQuantity);
   }, [currentQuantity]);
 
+  // Reset selected party if it's no longer available (has no active vouchers)
+  useEffect(() => {
+    if (selectedParty && purchaseVouchers.length > 0) {
+      const availableParties = getAvailableParties();
+      const isSelectedPartyAvailable = availableParties.some(p => p.id.toString() === selectedParty);
+      
+      if (!isSelectedPartyAvailable) {
+        console.log("Resetting selected party because no active vouchers found");
+        setSelectedParty("");
+        setSelectedProduct("");
+        localStorage.removeItem('combinedSales_selectedParty');
+        localStorage.removeItem('combinedSales_selectedProduct');
+      }
+    }
+  }, [purchaseVouchers, selectedParty]);
+
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
   });
@@ -400,13 +416,17 @@ export default function CombinedSalesPage() {
   // Get available parties/suppliers that have ACTIVE vouchers only
   const getAvailableParties = () => {
     // Only show parties that have at least one active voucher
-    const partiesWithActiveVouchers = [...new Set(
-      purchaseVouchers
-        .filter((v: any) => v.isActive === true)
-        .map((v: any) => v.partyId)
-    )];
+    const activeVouchers = purchaseVouchers.filter((v: any) => v.isActive === true);
+    const partiesWithActiveVouchers = [...new Set(activeVouchers.map((v: any) => v.partyId))];
     
-    return parties.filter(party => partiesWithActiveVouchers.includes(party.id));
+    console.log("Active vouchers:", activeVouchers);
+    console.log("Parties with active vouchers:", partiesWithActiveVouchers);
+    console.log("All parties:", parties);
+    
+    const availableParties = parties.filter(party => partiesWithActiveVouchers.includes(party.id));
+    console.log("Available parties for dropdown:", availableParties);
+    
+    return availableParties;
   };
 
   // Filter customers based on search term
