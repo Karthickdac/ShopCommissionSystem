@@ -169,14 +169,15 @@ export function POSSection() {
     );
     
     if (existingItem) {
-      updateQuantity(product.id, existingItem.quantity + 1, voucher.id);
+      // Item already exists, don't add again - user can edit quantity in grid
+      return;
     } else {
       const newItem: BillItem = {
         productId: product.id,
         product,
-        quantity: 1,
+        quantity: 0,
         price: parseFloat(product.price),
-        total: parseFloat(product.price),
+        total: 0,
         voucherId: voucher.id,
       };
       setBillItems([...billItems, newItem]);
@@ -432,7 +433,8 @@ export function POSSection() {
             return (
               <div 
                 key={product.id} 
-                className={`${colorClass} text-white rounded-xl p-4 h-40 shadow-lg flex flex-col justify-between transition-all duration-300`}
+                className={`${colorClass} text-white rounded-xl p-4 h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300`}
+                onClick={() => addProduct(product)}
               >
                 <div className="text-center flex-1 flex items-center justify-center">
                   <div className="text-lg font-bold text-white leading-tight line-clamp-2">
@@ -440,55 +442,20 @@ export function POSSection() {
                   </div>
                 </div>
                 
-                <div className="space-y-2">
-                  <div className="flex items-center justify-center space-x-1">
-                    <span className="text-sm text-white/80">₹</span>
-                    <Input
-                      type="number"
-                      defaultValue={product.price}
-                      className="w-20 h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
-                      step="0.01"
-                      min="1"
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
-                        product.price = newPrice.toString();
-                      }}
-                    />
-                  </div>
-                  
-                  <div className="flex items-center justify-center space-x-1">
-                    <span className="text-sm text-white/80">{t("Qty:", "அளவு:")}</span>
-                    <Input
-                      type="number"
-                      defaultValue="0"
-                      className="w-16 h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
-                      step="0.01"
-                      min="0"
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        const quantity = parseFloat(e.target.value) || 0;
-                        const input = e.target as HTMLInputElement;
-                        input.setAttribute('data-quantity', quantity.toString());
-                      }}
-                    />
-                    <Button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        const qtyInput = e.currentTarget.parentElement?.querySelector('input[type="number"]:last-of-type') as HTMLInputElement;
-                        const quantity = parseFloat(qtyInput?.getAttribute('data-quantity') || qtyInput?.value || '0');
-                        if (quantity > 0) {
-                          addProductWithQuantity(product, quantity);
-                          qtyInput.value = '0';
-                          qtyInput.removeAttribute('data-quantity');
-                        }
-                      }}
-                      className="h-7 w-12 text-xs bg-white/20 hover:bg-white/30 border-white/30"
-                      size="sm"
-                    >
-                      {t("Add", "சேர்")}
-                    </Button>
-                  </div>
+                <div className="flex items-center justify-center space-x-1">
+                  <span className="text-sm text-white/80">₹</span>
+                  <Input
+                    type="number"
+                    defaultValue={product.price}
+                    className="w-20 h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                    step="0.01"
+                    min="1"
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={(e) => {
+                      const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
+                      product.price = newPrice.toString();
+                    }}
+                  />
                 </div>
               </div>
             );
@@ -538,10 +505,10 @@ export function POSSection() {
                       type="number"
                       value={item.quantity}
                       onChange={(e) =>
-                        updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 1), item.voucherId)
+                        updateQuantity(item.productId, Math.max(0, parseFloat(e.target.value) || 0), item.voucherId)
                       }
                       className="w-20 h-8 text-sm text-center"
-                      min="0.01"
+                      min="0"
                       step="0.01"
                     />
                     <span className="text-xs text-gray-500">{item.product.unit}</span>
