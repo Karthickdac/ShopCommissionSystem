@@ -18,18 +18,29 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
 
   const handleDownload = async () => {
     if (cardRef.current) {
-      // Use html2canvas to convert the card to image
-      const html2canvas = (await import('html2canvas')).default;
-      const canvas = await html2canvas(cardRef.current, {
-        scale: 2,
-        useCORS: true,
-        allowTaint: true,
-      });
-      
-      const link = document.createElement('a');
-      link.download = `${customer.name}_ID_Card.png`;
-      link.href = canvas.toDataURL();
-      link.click();
+      try {
+        // Use html2canvas to convert the card to image
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(cardRef.current, {
+          scale: 3,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          width: cardRef.current.offsetWidth,
+          height: cardRef.current.offsetHeight,
+        });
+        
+        // Create download link
+        const link = document.createElement('a');
+        link.download = `DGL${customer.id.toString().padStart(6, '0')}_${customer.name.replace(/\s+/g, '_')}_ID_Card.png`;
+        link.href = canvas.toDataURL('image/png', 1.0);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } catch (error) {
+        console.error('Download failed:', error);
+        alert(t("Download failed. Please try again.", "பதிவிறக்கம் தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்."));
+      }
     }
   };
 
@@ -37,16 +48,36 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
     if (cardRef.current) {
       const printWindow = window.open('', '_blank');
       if (printWindow) {
+        // Get all stylesheet links from current page
+        const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+          .map(el => el.outerHTML)
+          .join('\n');
+
         printWindow.document.write(`
           <html>
             <head>
-              <title>${customer.name} - ID Card</title>
+              <title>DGL${customer.id.toString().padStart(6, '0')} - ${customer.name} ID Card</title>
+              ${stylesheets}
               <style>
-                body { margin: 0; padding: 20px; font-family: Arial, sans-serif; }
-                .id-card { margin: 0 auto; }
+                body { 
+                  margin: 0; 
+                  padding: 20px; 
+                  font-family: Arial, sans-serif; 
+                  background: white;
+                }
+                .id-card { 
+                  margin: 0 auto; 
+                  box-shadow: none !important;
+                }
                 @media print {
-                  body { margin: 0; padding: 0; }
-                  .id-card { page-break-inside: avoid; }
+                  body { margin: 0; padding: 10px; }
+                  .id-card { 
+                    page-break-inside: avoid; 
+                    box-shadow: none !important;
+                  }
+                  @page {
+                    margin: 0.5in;
+                  }
                 }
               </style>
             </head>
@@ -56,7 +87,12 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           </html>
         `);
         printWindow.document.close();
-        printWindow.print();
+        
+        // Wait for styles to load, then print
+        setTimeout(() => {
+          printWindow.print();
+          printWindow.close();
+        }, 500);
       }
     }
   };
@@ -105,7 +141,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     </div>
                   )}
                   <div className="text-center">
-                    <div className="text-xs font-bold text-blue-800">ID: {customer.id.toString().padStart(4, '0')}</div>
+                    <div className="text-xs font-bold text-blue-800">DGL{customer.id.toString().padStart(6, '0')}</div>
                     <div className="text-xs text-blue-600 mt-1">
                       {t("FISH TRADER", "மீன் வியாபாரி")}
                     </div>

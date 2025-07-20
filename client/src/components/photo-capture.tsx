@@ -118,8 +118,8 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
                   <Camera className="mx-auto h-12 w-12 text-gray-400" />
                   <p className="text-gray-600">
                     {type === "profile" 
-                      ? t("Take a profile photo or upload from gallery", "प्रोफाइल फोटो लें या गैलरी से अपलोड करें")
-                      : t("Capture Aadhar card or upload from gallery", "आधार कार्ड कैप्चर करें या गैलरी से अपलोड करें")}
+                      ? t("Take a profile photo or upload from gallery", "சுயவிவர புகைப்படம் எடுக்கவும் அல்லது கேலரியில் இருந்து பதிவேற்றவும்")
+                      : t("Capture Aadhar card or upload from gallery", "ஆதார் கார்டைப் படம் எடுக்கவும் அல்லது கேலரியில் இருந்து பதிவேற்றவும்")}
                   </p>
                 </div>
               </div>
@@ -127,7 +127,7 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
               <div className="flex gap-3 justify-center">
                 <Button onClick={startCamera} className="flex items-center gap-2">
                   <Camera className="h-4 w-4" />
-                  {t("Open Camera", "कैमरा खोलें")}
+                  {t("Open Camera", "கேமராவைத் திற")}
                 </Button>
                 <Button 
                   variant="outline" 
@@ -135,7 +135,7 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
                   className="flex items-center gap-2"
                 >
                   <Upload className="h-4 w-4" />
-                  {t("Upload File", "फ़ाइल अपलोड करें")}
+                  {t("Upload File", "கோப்பு பதிவேற்று")}
                 </Button>
               </div>
             </div>
@@ -154,8 +154,8 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
                   <div className="absolute inset-0 border-4 border-yellow-400 rounded-lg pointer-events-none">
                     <div className="absolute top-2 left-2 bg-yellow-400 text-black px-2 py-1 rounded text-sm">
                       {type === "aadhaar_front" 
-                        ? t("Aadhar Front Side", "आधार अगला भाग") 
-                        : t("Aadhar Back Side", "आधार पिछला भाग")}
+                        ? t("Aadhar Front Side", "ஆதார் முன்பக்கம்") 
+                        : t("Aadhar Back Side", "ஆதார் பின்பக்கம்")}
                     </div>
                   </div>
                 )}
@@ -163,10 +163,10 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
               <div className="flex gap-3 justify-center">
                 <Button onClick={capturePhoto} size="lg" className="flex items-center gap-2">
                   <Camera className="h-4 w-4" />
-                  {t("Capture Photo", "फोटो कैप्चर करें")}
+                  {t("Capture Photo", "புகைப்படம் எடுக்கவும்")}
                 </Button>
                 <Button variant="outline" onClick={stopCamera}>
-                  {t("Cancel", "रद्द करें")}
+                  {t("Cancel", "ரத்து")}
                 </Button>
               </div>
             </div>
@@ -184,14 +184,14 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
               <div className="flex gap-3 justify-center">
                 <Button onClick={handleSavePhoto} className="flex items-center gap-2">
                   <Camera className="h-4 w-4" />
-                  {t("Save Photo", "फोटो सेव करें")}
+                  {t("Save Photo", "புகைப்படம் சேமி")}
                 </Button>
                 <Button variant="outline" onClick={retakePhoto} className="flex items-center gap-2">
                   <RotateCcw className="h-4 w-4" />
-                  {t("Retake", "दोबारा लें")}
+                  {t("Retake", "மீண்டும் எடு")}
                 </Button>
                 <Button variant="outline" onClick={handleClose}>
-                  {t("Cancel", "रद्द करें")}
+                  {t("Cancel", "ரத்து")}
                 </Button>
               </div>
             </div>
