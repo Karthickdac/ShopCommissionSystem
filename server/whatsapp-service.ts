@@ -240,6 +240,61 @@ Great day! 🎉`;
 
     return await this.sendWhatsAppMessage(adminMobile, message);
   }
+
+  // Alias for sendCollectionConfirmation to match SMS service
+  async sendPaymentReceipt(
+    customer: Customer,
+    collectionAmount: number,
+    remainingBalance: number,
+    receiptNo: string,
+    paymentMethod: string = 'Cash',
+    language: 'english' | 'tamil' = 'english'
+  ): Promise<boolean> {
+    return await this.sendCollectionConfirmation(customer, collectionAmount, remainingBalance, language);
+  }
+
+  // Alias for sendDailyReport to match SMS service  
+  async sendDailySalesReport(
+    adminMobile: string,
+    salesCount: number,
+    totalSales: number,
+    collectionsCount: number,
+    totalCollections: number,
+    outstandingAmount: number,
+    language: 'english' | 'tamil' = 'english'
+  ): Promise<boolean> {
+    return await this.sendDailyReport(adminMobile, salesCount, totalSales, collectionsCount, totalCollections, language);
+  }
+
+  async sendBulkPaymentReminders(
+    customers: Array<{customer: Customer, amount: number, daysOverdue: number}>,
+    language: 'english' | 'tamil' = 'english'
+  ): Promise<{success: number, failed: number}> {
+    let success = 0;
+    let failed = 0;
+
+    console.log(`Sending WhatsApp payment reminders to ${customers.length} customers...`);
+
+    for (const {customer, amount, daysOverdue} of customers) {
+      try {
+        const sent = await this.sendPaymentReminder(customer, amount, language);
+        if (sent) {
+          success++;
+        } else {
+          failed++;
+        }
+        
+        // Add delay to avoid rate limiting
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      } catch (error) {
+        console.error(`Failed to send WhatsApp reminder to ${customer.name}:`, error);
+        failed++;
+      }
+    }
+
+    console.log(`WhatsApp payment reminders sent: ${success} success, ${failed} failed`);
+    return {success, failed};
+  }
 }
 
 export const whatsappService = new WhatsAppService();

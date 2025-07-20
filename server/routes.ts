@@ -684,6 +684,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Send SMS notification (async - don't wait for response)
           smsService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
             .catch(error => console.error('Failed to send sale SMS notification:', error));
+          
+          // Send WhatsApp notification (async - don't wait for response)
+          whatsappService.sendBillConfirmation(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+            .catch(error => console.error('Failed to send sale WhatsApp notification:', error));
         }
       } catch (error) {
         console.error("Error sending sale notification:", error);
@@ -765,6 +769,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
             'Cash', // Default payment method
             'english'
           ).catch(error => console.error('Failed to send payment receipt SMS:', error));
+          
+          // Send WhatsApp notification (async - don't wait for response)
+          whatsappService.sendPaymentReceipt(
+            customer,
+            collectionAmount,
+            Math.max(0, remainingBalance),
+            receiptNo,
+            'Cash', // Default payment method
+            'english'
+          ).catch(error => console.error('Failed to send payment receipt WhatsApp:', error));
         }
       } catch (error) {
         console.error("Error sending payment receipt notification:", error);
@@ -836,17 +850,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
-      const success = await smsService.sendPaymentReminder(
+      
+      // Send both SMS and WhatsApp reminders
+      const smsSuccess = await smsService.sendPaymentReminder(
         customer,
         outstandingAmount,
         0, // days overdue - can be calculated based on last payment date
         language
       );
 
-      res.json({ success, message: success ? "SMS payment reminder sent" : "Failed to send SMS reminder" });
+      const whatsappSuccess = await whatsappService.sendPaymentReminder(
+        customer,
+        outstandingAmount,
+        language
+      ).catch(error => {
+        console.error('WhatsApp payment reminder failed:', error);
+        return false;
+      });
+
+      const success = smsSuccess || whatsappSuccess;
+      const methods = [];
+      if (smsSuccess) methods.push('SMS');
+      if (whatsappSuccess) methods.push('WhatsApp');
+
+      res.json({ 
+        success, 
+        message: success ? 
+          `Payment reminder sent via ${methods.join(' and ')}` : 
+          "Failed to send payment reminder via SMS and WhatsApp" 
+      });
     } catch (error) {
-      console.error("SMS payment reminder error:", error);
-      res.status(500).json({ error: "Failed to send SMS payment reminder" });
+      console.error("Payment reminder error:", error);
+      res.status(500).json({ error: "Failed to send payment reminder" });
     }
   });
 
@@ -910,14 +945,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const result = await smsService.sendBulkPaymentReminders(customers, language);
+      // Send both SMS and WhatsApp reminders in parallel
+      const [smsResult, whatsappResult] = await Promise.allSettled([
+        smsService.sendBulkPaymentReminders(customers, language),
+        whatsappService.sendBulkPaymentReminders(customers, language)
+      ]);
+
+      const smsSuccess = smsResult.status === 'fulfilled' ? smsResult.value : {success: 0, failed: 0};
+      const whatsappSuccess = whatsappResult.status === 'fulfilled' ? whatsappResult.value : {success: 0, failed: 0};
+
+      const totalSuccess = smsSuccess.success + whatsappSuccess.success;
+      const totalSent = Math.max(smsSuccess.success, whatsappSuccess.success); // Don't double count same customer
       
       res.json({ 
-        success: result.success > 0,
-        message: result.success > 0 ? 
-          `Sent ${result.success} reminders successfully${result.failed > 0 ? `, ${result.failed} failed` : ''}` :
-          `Failed to send all ${result.failed} reminders. Please check Twilio configuration and phone number verification.`,
-        details: result
+        success: totalSent > 0,
+        message: totalSent > 0 ? 
+          `Sent ${totalSent} reminders via SMS (${smsSuccess.success}) and WhatsApp (${whatsappSuccess.success})${totalSuccess !== totalSent ? `, some duplicates` : ''}` :
+          `Failed to send reminders. Check Twilio configuration and phone verification.`,
+        details: {
+          sms: smsSuccess,
+          whatsapp: whatsappSuccess,
+          total: { success: totalSent, failed: smsSuccess.failed + whatsappSuccess.failed }
+        }
       });
     } catch (error) {
       console.error("Bulk SMS payment reminder error:", error);
@@ -949,17 +998,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allCustomers = await storage.getAllCustomers();
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
-      const success = await smsService.sendDailySalesReport(
-        adminMobile,
-        todaySales.length,
-        totalSales,
-        todayCollections.length,
-        totalCollections,
-        totalOutstanding,
-        language
-      );
+      // Send both SMS and WhatsApp daily reports
+      const [smsSuccess, whatsappSuccess] = await Promise.allSettled([
+        smsService.sendDailySalesReport(
+          adminMobile,
+          todaySales.length,
+          totalSales,
+          todayCollections.length,
+          totalCollections,
+          totalOutstanding,
+          language
+        ),
+        whatsappService.sendDailySalesReport(
+          adminMobile,
+          todaySales.length,
+          totalSales,
+          todayCollections.length,
+          totalCollections,
+          totalOutstanding,
+          language
+        )
+      ]);
 
-      res.json({ success, message: success ? "Daily report sent via SMS" : "Failed to send daily report SMS" });
+      const sms = smsSuccess.status === 'fulfilled' ? smsSuccess.value : false;
+      const whatsapp = whatsappSuccess.status === 'fulfilled' ? whatsappSuccess.value : false;
+      const success = sms || whatsapp;
+
+      const methods = [];
+      if (sms) methods.push('SMS');
+      if (whatsapp) methods.push('WhatsApp');
+
+      res.json({ 
+        success, 
+        message: success ? 
+          `Daily report sent via ${methods.join(' and ')}` : 
+          "Failed to send daily report via SMS and WhatsApp",
+        details: { sms, whatsapp }
+      });
     } catch (error) {
       console.error("Daily SMS report error:", error);
       res.status(500).json({ error: "Failed to send daily SMS report" });

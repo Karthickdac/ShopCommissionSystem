@@ -160,7 +160,7 @@ export function SMSNotifications() {
       <div className="flex items-center space-x-2">
         <MessageSquare className="h-6 w-6 text-blue-600" />
         <h2 className="text-2xl font-bold text-gray-800">
-          {t('SMS Notifications', 'SMS அறிவிப்புகள்')}
+          {t('SMS & WhatsApp Notifications', 'SMS & WhatsApp அறிவிப்புகள்')}
         </h2>
       </div>
 
@@ -170,7 +170,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <AlertCircle className="h-5 w-5 text-orange-600" />
-              <span>{t('Payment Reminders', 'பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
+              <span>{t('SMS & WhatsApp Payment Reminders', 'SMS & WhatsApp பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -254,7 +254,7 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Users className="h-4 w-4 mr-2" />
-              {t(`Send Bulk Reminders (${selectedCustomers.length})`, `மொத்த நினைவூட்டல்கள் அனுப்பவும் (${selectedCustomers.length})`)}
+              {t(`Send Bulk SMS & WhatsApp (${selectedCustomers.length})`, `மொத்த SMS & WhatsApp அனுப்பவும் (${selectedCustomers.length})`)}
             </Button>
           </CardContent>
         </Card>
@@ -264,7 +264,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <TrendingUp className="h-5 w-5 text-green-600" />
-              <span>{t('Daily Reports', 'தினசரி அறிக்கைகள்')}</span>
+              <span>{t('Daily SMS & WhatsApp Reports', 'தினசரி SMS & WhatsApp அறிக்கைகள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
