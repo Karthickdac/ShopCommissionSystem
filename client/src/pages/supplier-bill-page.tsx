@@ -82,6 +82,12 @@ export default function SupplierBillPage() {
     queryKey: ["/api/parties"],
   });
 
+  const { data: purchaseVouchers = [] } = useQuery({
+    queryKey: ["/api/purchase-vouchers"],
+    staleTime: 0, // Always fetch fresh data
+    refetchOnWindowFocus: true, // Refresh when window gains focus
+  });
+
   // Fetch sales data for selected party (only unbilled sales)
   const { data: salesData = [], refetch: refetchSales } = useQuery<Sale[]>({
     queryKey: ["/api/sales/party/unbilled", selectedPartyId],
@@ -153,6 +159,38 @@ export default function SupplierBillPage() {
       checkExistingBill(selectedPartyId, billDate);
     }
   }, [selectedPartyId, billDate, products]);
+
+  // Get available parties/suppliers that have CLOSED vouchers only (for billing)
+  const getAvailablePartiesForBilling = () => {
+    // Only show parties that have at least one closed voucher
+    const closedVouchers = purchaseVouchers.filter((v: any) => v.isActive === false);
+    const partiesWithClosedVouchers = [...new Set(closedVouchers.map((v: any) => v.partyId))];
+    
+    console.log("Closed vouchers:", closedVouchers);
+    console.log("Parties with closed vouchers:", partiesWithClosedVouchers);
+    console.log("All parties:", parties);
+    
+    const availableParties = parties.filter(party => partiesWithClosedVouchers.includes(party.id));
+    console.log("Available parties for billing:", availableParties);
+    
+    return availableParties;
+  };
+
+  // Reset selected party if it's no longer available (has no closed vouchers)
+  useEffect(() => {
+    if (selectedPartyId && purchaseVouchers.length > 0 && parties.length > 0) {
+      const availableParties = getAvailablePartiesForBilling();
+      const isSelectedPartyAvailable = availableParties.some(p => p.id === selectedPartyId);
+      
+      if (!isSelectedPartyAvailable) {
+        console.log("Resetting selected party because no closed vouchers found for billing");
+        setSelectedPartyId(undefined);
+        setBillItems([]);
+        setIsEditingBill(false);
+        setExistingBill(null);
+      }
+    }
+  }, [purchaseVouchers, selectedPartyId, parties]);
 
   // Auto-populate bill items when party changes (only if no existing bill)
   useEffect(() => {
@@ -689,7 +727,7 @@ export default function SupplierBillPage() {
                   <SelectValue placeholder={t("Select supplier", "விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {parties.map((party) => (
+                  {getAvailablePartiesForBilling().map((party) => (
                     <SelectItem key={party.id} value={party.id.toString()}>
                       <div className="flex flex-col">
                         <span className="font-medium">{party.name}</span>
