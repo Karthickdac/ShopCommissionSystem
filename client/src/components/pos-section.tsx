@@ -297,7 +297,7 @@ export function POSSection() {
                   onClick={() => handlePlaceSelect(place)}
                   className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
                 >
-                  <div className="text-base font-bold text-white line-clamp-2">
+                  <div className="text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     {t(place.englishName, place.tamilName)}
                   </div>
                 </button>
@@ -327,7 +327,7 @@ export function POSSection() {
                   className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-20 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
                 >
                   <div className="text-center">
-                    <div className="text-lg font-bold text-white line-clamp-1">{customer.name}</div>
+                    <div className="text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
                   </div>
                   <div className="text-xs text-white/90 text-center">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
@@ -363,7 +363,7 @@ export function POSSection() {
                 onClick={() => handlePartySelect(party)}
                 className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[80px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
               >
-                <div className="text-xl font-bold text-white">
+                <div className="text-xl font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                   {party.name}
                 </div>
               </button>

@@ -315,11 +315,11 @@ export function CollectionSection() {
                                 className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
                                 onClick={() => handleCustomerSelect(customer)}
                               >
-                                <div className="font-medium text-gray-900">
+                                <div className="font-medium text-gray-900 break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                                   {customer.name || customer.englishName}
                                 </div>
                                 {customer.placeId && (
-                                  <div className="text-sm text-gray-500">
+                                  <div className="text-sm text-gray-500 break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                                     {places.find(p => p.id === customer.placeId)?.tamilName || 
                                      places.find(p => p.id === customer.placeId)?.englishName}
                                   </div>

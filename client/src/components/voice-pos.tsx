@@ -488,12 +488,12 @@ export function VoicePOS() {
             <div className="flex items-center justify-between">
               <div>
                 {selectedCustomer && (
-                  <p className="text-sm">
+                  <p className="text-sm break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     <strong>{t("Customer:", "வாடிக்கையாளர்:")}</strong> {selectedCustomer.name}
                   </p>
                 )}
                 {selectedParty && (
-                  <p className="text-sm">
+                  <p className="text-sm break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     <strong>{t("Party:", "கட்சி:")}</strong> {selectedParty.name}
                   </p>
                 )}
