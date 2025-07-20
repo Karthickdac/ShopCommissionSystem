@@ -112,6 +112,30 @@ export function SMSNotifications() {
     },
   });
 
+  // Test SMS mutation
+  const testSmsMutation = useMutation({
+    mutationFn: async ({ mobile, message }: { mobile: string, message: string }) => {
+      const response = await apiRequest('POST', '/api/test-sms', {
+        mobile,
+        message
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: t('Test SMS Sent', 'சோதனை SMS அனுப்பப்பட்டது'),
+        description: `${data.message} to ${data.mobile}`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t('Test SMS Failed', 'சோதனை SMS தோல்வி'),
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
   const handleCustomerToggle = (customerId: number) => {
     setSelectedCustomers(prev => 
       prev.includes(customerId)
@@ -270,10 +294,25 @@ export function SMSNotifications() {
             <Button
               onClick={() => dailyReportMutation.mutate()}
               disabled={!adminMobile || dailyReportMutation.isPending}
-              className="w-full"
+              className="w-full mb-4"
             >
               <Calendar className="h-4 w-4 mr-2" />
               {t('Send Daily Report', 'தினசரி அறிக்கையை அனுப்பவும்')}
+            </Button>
+
+            {/* Test SMS Button */}
+            <Button
+              onClick={() => {
+                if (adminMobile) {
+                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test SMS from KMM Fish Trading System. If you receive this, SMS is working properly!" });
+                }
+              }}
+              disabled={!adminMobile || testSmsMutation.isPending}
+              variant="outline"
+              className="w-full"
+            >
+              <Send className="h-4 w-4 mr-2" />
+              {t('Send Test SMS', 'சோதனை SMS அனுப்பவும்')}
             </Button>
 
             <div className="text-sm text-gray-600 bg-blue-50 p-3 rounded">

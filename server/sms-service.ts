@@ -19,17 +19,33 @@ interface BillItem {
 }
 
 export class SMSService {
+  // Public method for testing SMS delivery
+  async sendTestSMS(to: string, message: string): Promise<boolean> {
+    return this.sendSMS(to, message);
+  }
+
   private formatPhoneNumber(mobile: string): string {
     // Remove any non-digit characters
     const digits = mobile.replace(/\D/g, '');
     
+    console.log(`Formatting phone number: ${mobile} -> digits: ${digits}`);
+    
     // Add country code if not present (assuming India +91)
     if (digits.length === 10) {
-      return `+91${digits}`;
+      const formatted = `+91${digits}`;
+      console.log(`Formatted 10-digit number: ${formatted}`);
+      return formatted;
     } else if (digits.length === 12 && digits.startsWith('91')) {
-      return `+${digits}`;
+      const formatted = `+${digits}`;
+      console.log(`Formatted 12-digit number: ${formatted}`);
+      return formatted;
+    } else if (digits.length === 13 && digits.startsWith('91')) {
+      const formatted = `+${digits.substring(0, 12)}`;
+      console.log(`Formatted 13-digit number (truncated): ${formatted}`);
+      return formatted;
     }
     
+    console.log(`Returning number as-is: ${mobile}`);
     return mobile; // Return as-is if format is unclear
   }
 
@@ -43,13 +59,13 @@ export class SMSService {
     try {
       const formattedNumber = this.formatPhoneNumber(to);
       
-      await client.messages.create({
+      const messageResponse = await client.messages.create({
         body: message,
         from: twilioPhoneNumber,
         to: formattedNumber
       });
       
-      console.log(`SMS sent to ${formattedNumber}`);
+      console.log(`SMS sent to ${formattedNumber} - Message SID: ${messageResponse.sid} - Status: ${messageResponse.status}`);
       return true;
     } catch (error: any) {
       console.error('Failed to send SMS:', error);

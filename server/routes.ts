@@ -966,6 +966,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Test SMS sending - for debugging delivery issues
+  app.post("/api/test-sms", requireAuth, async (req, res) => {
+    try {
+      const { mobile, message = "Test SMS from KMM Fish Trading System" } = req.body;
+      
+      if (!mobile) {
+        return res.status(400).json({ error: "Mobile number is required" });
+      }
+
+      const success = await smsService.sendTestSMS(mobile, message);
+      
+      res.json({ 
+        success, 
+        message: success ? "Test SMS sent successfully" : "Failed to send test SMS",
+        mobile: mobile
+      });
+    } catch (error) {
+      console.error("Test SMS error:", error);
+      res.status(500).json({ error: "Failed to send test SMS" });
+    }
+  });
+
   // Reports routes
   app.get("/api/reports/sales", async (req, res) => {
     try {
