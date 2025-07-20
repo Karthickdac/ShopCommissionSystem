@@ -969,7 +969,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Test SMS sending - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Test SMS from KMM Fish Trading System" } = req.body;
+      const { mobile, message = "Test SMS from KMM Fish Trading System - Testing delivery" } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
@@ -979,7 +979,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ 
         success, 
-        message: success ? "Test SMS sent successfully" : "Failed to send test SMS",
+        message: success ? 
+          "Test SMS queued for delivery. Check logs for delivery status." : 
+          "Failed to send test SMS - check rate limiting or phone verification",
         mobile: mobile
       });
     } catch (error) {

@@ -19,9 +19,26 @@ interface BillItem {
 }
 
 export class SMSService {
+  private lastSentTime: Map<string, number> = new Map();
+  private readonly MIN_INTERVAL = 5000; // 5 seconds between SMS to same number
+  
   // Public method for testing SMS delivery
   async sendTestSMS(to: string, message: string): Promise<boolean> {
     return this.sendSMS(to, message);
+  }
+
+  private canSendToNumber(mobile: string): boolean {
+    const now = Date.now();
+    const lastSent = this.lastSentTime.get(mobile) || 0;
+    const timeDiff = now - lastSent;
+    
+    if (timeDiff < this.MIN_INTERVAL) {
+      console.log(`Rate limiting: ${this.MIN_INTERVAL - timeDiff}ms remaining for ${mobile}`);
+      return false;
+    }
+    
+    this.lastSentTime.set(mobile, now);
+    return true;
   }
 
   private formatPhoneNumber(mobile: string): string {
@@ -56,9 +73,15 @@ export class SMSService {
       return false;
     }
 
+    const formattedNumber = this.formatPhoneNumber(to);
+    
+    // Check rate limiting
+    if (!this.canSendToNumber(formattedNumber)) {
+      console.log(`SMS rate limited for ${formattedNumber}`);
+      return false;
+    }
+
     try {
-      const formattedNumber = this.formatPhoneNumber(to);
-      
       const messageResponse = await client.messages.create({
         body: message,
         from: twilioPhoneNumber,
@@ -66,6 +89,23 @@ export class SMSService {
       });
       
       console.log(`SMS sent to ${formattedNumber} - Message SID: ${messageResponse.sid} - Status: ${messageResponse.status}`);
+      
+      // Check message status after a short delay
+      setTimeout(async () => {
+        try {
+          const message = await client.messages(messageResponse.sid).fetch();
+          console.log(`SMS Status Update - ${formattedNumber}: ${message.status} (SID: ${messageResponse.sid})`);
+          if (message.status === 'failed' || message.status === 'undelivered') {
+            console.error(`SMS delivery failed for ${formattedNumber}: ${message.errorMessage || 'Unknown error'}`);
+          }
+        } catch (error) {
+          console.error(`Failed to check SMS status for ${messageResponse.sid}:`, error);
+        }
+      }, 5000); // Check status after 5 seconds
+      
+      // Add small delay to prevent rapid succession
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      
       return true;
     } catch (error: any) {
       console.error('Failed to send SMS:', error);
@@ -250,8 +290,8 @@ ${twilioPhoneNumber?.replace('whatsapp:', '') || ''}`;
           failed++;
         }
         
-        // Add small delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        // Add delay to avoid rate limiting
+        await new Promise(resolve => setTimeout(resolve, 2000));
       } catch (error) {
         console.error(`Failed to send reminder to ${customer.name}:`, error);
         failed++;
