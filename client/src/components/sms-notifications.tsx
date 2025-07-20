@@ -160,7 +160,7 @@ export function SMSNotifications() {
       <div className="flex items-center space-x-2">
         <MessageSquare className="h-6 w-6 text-blue-600" />
         <h2 className="text-2xl font-bold text-gray-800">
-          {t('Multi-Provider SMS & WhatsApp Notifications', 'பல-வழங்குநர் SMS & WhatsApp அறிவிப்புகள்')}
+          {t('Gupshup SMS & WhatsApp Notifications', 'Gupshup SMS & WhatsApp அறிவிப்புகள்')}
         </h2>
       </div>
 
@@ -170,7 +170,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <AlertCircle className="h-5 w-5 text-orange-600" />
-              <span>{t('SMS & WhatsApp Payment Reminders', 'SMS & WhatsApp பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
+              <span>{t('Gupshup Payment Reminders', 'Gupshup பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -254,7 +254,7 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Users className="h-4 w-4 mr-2" />
-              {t(`Send Bulk SMS & WhatsApp (${selectedCustomers.length})`, `மொத்த SMS & WhatsApp அனுப்பவும் (${selectedCustomers.length})`)}
+              {t(`Send via Gupshup (${selectedCustomers.length})`, `Gupshup மூலம் அனுப்பவும் (${selectedCustomers.length})`)}
             </Button>
           </CardContent>
         </Card>
@@ -264,7 +264,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <TrendingUp className="h-5 w-5 text-green-600" />
-              <span>{t('Daily SMS & WhatsApp Reports', 'தினசரி SMS & WhatsApp அறிக்கைகள்')}</span>
+              <span>{t('Daily Gupshup Reports', 'தினசரி Gupshup அறிக்கைகள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -362,19 +362,19 @@ export function SMSNotifications() {
             </div>
           </div>
           
-          {/* Multi-Provider SMS Notice */}
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          {/* Gupshup Integration Notice */}
+          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
             <div className="flex items-start space-x-2">
-              <AlertCircle className="h-5 w-5 text-blue-600 mt-0.5" />
+              <AlertCircle className="h-5 w-5 text-green-600 mt-0.5" />
               <div>
-                <div className="font-medium text-blue-800">
-                  {t('Multi-Provider SMS System', 'பல-வழங்குநர் SMS அமைப்பு')}
+                <div className="font-medium text-green-800">
+                  {t('Gupshup Unified Messaging Platform', 'Gupshup ஒருங்கிணைந்த செய்தி தளம்')}
                 </div>
-                <div className="text-sm text-blue-700 mt-1 space-y-1">
-                  <div>• <strong>{t('Twilio SMS:', 'Twilio SMS:')}</strong> {t('International SMS provider with WhatsApp integration', 'WhatsApp ஒருங்கிணைப்புடன் சர்வதேச SMS வழங்குநர்')}</div>
-                  <div>• <strong>{t('SMS Horizon:', 'SMS Horizon:')}</strong> {t('Indian SMS provider with better local delivery rates', 'சிறந்த உள்ளூர் டெலிவரி விகிதங்களுடன் இந்திய SMS வழங்குநர்')}</div>
-                  <div>• <strong>{t('WhatsApp:', 'WhatsApp:')}</strong> {t('Business messaging via Twilio WhatsApp API', 'Twilio WhatsApp API மூலம் வணிக செய்திகள்')}</div>
-                  <div>• <strong>{t('Redundancy:', 'அளிப்பு:')}</strong> {t('If one provider fails, others continue working', 'ஒரு வழங்குநர் தோல்வியுற்றால், மற்றவர்கள் தொடர்ந்து வேலை செய்கிறார்கள்')}</div>
+                <div className="text-sm text-green-700 mt-1 space-y-1">
+                  <div>• <strong>{t('Single Provider:', 'ஒற்றை வழங்குநர்:')}</strong> {t('Gupshup handles both SMS and WhatsApp from one platform', 'Gupshup ஒரே தளத்தில் SMS மற்றும் WhatsApp இரண்டையும் கையாளுகிறது')}</div>
+                  <div>• <strong>{t('Indian Focus:', 'இந்திய கவனம்:')}</strong> {t('Optimized for Indian mobile networks with better delivery rates', 'சிறந்த டெலிவரி விகிதங்களுடன் இந்திய மொபைல் நெட்வொர்க்குகளுக்கு உகந்தது')}</div>
+                  <div>• <strong>{t('WhatsApp Business:', 'WhatsApp வணிகம்:')}</strong> {t('Official WhatsApp Business API with rich formatting support', 'பணக்கார வடிவமைப்பு ஆதரவுடன் அதிகாரபூர்வ WhatsApp வணிக API')}</div>
+                  <div>• <strong>{t('Rate Limiting:', 'வர்ணனம் வரம்பு:')}</strong> {t('5-second delay between messages prevents carrier blocking', 'செய்திகளுக்கு இடையே 5-வினாடி தாமதம் கேரியர் தடுப்பைத் தடுக்கிறது')}</div>
                 </div>
               </div>
             </div>

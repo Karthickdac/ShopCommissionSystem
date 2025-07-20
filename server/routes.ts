@@ -2,9 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { whatsappService } from "./whatsapp-service";
-import { smsService } from "./sms-service";
-import { smsHorizonService } from "./sms-horizon-service";
+import { gupshupService } from "./gupshup-service";
 import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -682,21 +680,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total: parseFloat(newSale.total)
           }];
           
-          // Send notifications via multiple channels (async - don't wait for response)
-          Promise.allSettled([
-            smsService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english'),
-            smsHorizonService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english'),
-            whatsappService.sendBillConfirmation(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
-          ]).then(results => {
-            const channels = ['Twilio SMS', 'SMS Horizon', 'WhatsApp'];
-            results.forEach((result, index) => {
-              if (result.status === 'fulfilled' && result.value) {
-                console.log(`Sale notification sent via ${channels[index]}`);
+          // Send sale notification via Gupshup (SMS + WhatsApp)
+          gupshupService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+            .then(result => {
+              const channels = [];
+              if (result.sms) channels.push('SMS');
+              if (result.whatsapp) channels.push('WhatsApp');
+              
+              if (channels.length > 0) {
+                console.log(`Sale notification sent via Gupshup ${channels.join(' and ')}`);
               } else {
-                console.log(`Sale notification failed via ${channels[index]}`);
+                console.log('Sale notification failed via all Gupshup channels');
               }
-            });
-          });
+            })
+            .catch(error => console.error('Failed to send sale notification:', error));
         }
       } catch (error) {
         console.error("Error sending sale notification:", error);
@@ -769,21 +766,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const remainingBalance = parseFloat(customer.currentBalance) - collectionAmount;
           const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
           
-          // Send payment receipt notifications via multiple channels
-          Promise.allSettled([
-            smsService.sendPaymentReceipt(customer, collectionAmount, Math.max(0, remainingBalance), receiptNo, 'Cash', 'english'),
-            smsHorizonService.sendPaymentReceipt(customer, collectionAmount, Math.max(0, remainingBalance), receiptNo, 'Cash', 'english'),
-            whatsappService.sendPaymentReceipt(customer, collectionAmount, Math.max(0, remainingBalance), receiptNo, 'Cash', 'english')
-          ]).then(results => {
-            const channels = ['Twilio SMS', 'SMS Horizon', 'WhatsApp'];
-            results.forEach((result, index) => {
-              if (result.status === 'fulfilled' && result.value) {
-                console.log(`Payment receipt sent via ${channels[index]}`);
+          // Send payment receipt via Gupshup (SMS + WhatsApp)
+          gupshupService.sendPaymentReceipt(customer, collectionAmount, Math.max(0, remainingBalance), receiptNo, 'Cash', 'english')
+            .then(result => {
+              const channels = [];
+              if (result.sms) channels.push('SMS');
+              if (result.whatsapp) channels.push('WhatsApp');
+              
+              if (channels.length > 0) {
+                console.log(`Payment receipt sent via Gupshup ${channels.join(' and ')}`);
               } else {
-                console.log(`Payment receipt failed via ${channels[index]}`);
+                console.log('Payment receipt failed via all Gupshup channels');
               }
-            });
-          });
+            })
+            .catch(error => console.error('Failed to send payment receipt:', error));
         }
       } catch (error) {
         console.error("Error sending payment receipt notification:", error);
@@ -856,29 +852,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
       
-      // Send payment reminders via all available channels
-      const [twilioResult, horizonResult, whatsappResult] = await Promise.allSettled([
-        smsService.sendPaymentReminder(customer, outstandingAmount, 0, language),
-        smsHorizonService.sendPaymentReminder(customer, outstandingAmount, 0, language),
-        whatsappService.sendPaymentReminder(customer, outstandingAmount, language)
-      ]);
-
-      const twilioSuccess = twilioResult.status === 'fulfilled' && twilioResult.value;
-      const horizonSuccess = horizonResult.status === 'fulfilled' && horizonResult.value;
-      const whatsappSuccess = whatsappResult.status === 'fulfilled' && whatsappResult.value;
-
-      const success = twilioSuccess || horizonSuccess || whatsappSuccess;
+      // Send payment reminder via Gupshup (SMS + WhatsApp)
+      const result = await gupshupService.sendPaymentReminder(customer, outstandingAmount, 0, language);
+      
+      const success = result.sms || result.whatsapp;
       const methods = [];
-      if (twilioSuccess) methods.push('Twilio SMS');
-      if (horizonSuccess) methods.push('SMS Horizon');
-      if (whatsappSuccess) methods.push('WhatsApp');
+      if (result.sms) methods.push('SMS');
+      if (result.whatsapp) methods.push('WhatsApp');
 
       res.json({ 
         success, 
         message: success ? 
-          `Payment reminder sent via ${methods.join(', ')}` : 
-          "Failed to send payment reminder via all channels",
-        details: { twilioSuccess, horizonSuccess, whatsappSuccess }
+          `Payment reminder sent via Gupshup ${methods.join(' and ')}` : 
+          "Failed to send payment reminder via Gupshup",
+        details: { sms: result.sms, whatsapp: result.whatsapp }
       });
     } catch (error) {
       console.error("Payment reminder error:", error);
@@ -946,33 +933,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Send reminders via all available channels
-      const [twilioResult, horizonResult, whatsappResult] = await Promise.allSettled([
-        smsService.sendBulkPaymentReminders(customers, language),
-        smsHorizonService.sendBulkPaymentReminders(customers, language),
-        whatsappService.sendBulkPaymentReminders(customers, language)
-      ]);
-
-      const twilioSuccess = twilioResult.status === 'fulfilled' ? twilioResult.value : {success: 0, failed: 0};
-      const horizonSuccess = horizonResult.status === 'fulfilled' ? horizonResult.value : {success: 0, failed: 0};
-      const whatsappSuccess = whatsappResult.status === 'fulfilled' ? whatsappResult.value : {success: 0, failed: 0};
-
-      const totalSent = Math.max(twilioSuccess.success, horizonSuccess.success, whatsappSuccess.success);
+      // Send bulk payment reminders via Gupshup
+      const result = await gupshupService.sendBulkPaymentReminders(customers, language);
+      
       const channels = [];
-      if (twilioSuccess.success > 0) channels.push(`Twilio SMS (${twilioSuccess.success})`);
-      if (horizonSuccess.success > 0) channels.push(`SMS Horizon (${horizonSuccess.success})`);
-      if (whatsappSuccess.success > 0) channels.push(`WhatsApp (${whatsappSuccess.success})`);
+      if (result.details.sms > 0) channels.push(`SMS (${result.details.sms})`);
+      if (result.details.whatsapp > 0) channels.push(`WhatsApp (${result.details.whatsapp})`);
       
       res.json({ 
-        success: totalSent > 0,
-        message: totalSent > 0 ? 
-          `Sent ${totalSent} reminders via ${channels.join(', ')}` :
-          `Failed to send reminders via all channels`,
+        success: result.success > 0,
+        message: result.success > 0 ? 
+          `Sent ${result.success} reminders via Gupshup ${channels.join(' and ')}` :
+          `Failed to send reminders via Gupshup`,
         details: {
-          twilio: twilioSuccess,
-          horizon: horizonSuccess,
-          whatsapp: whatsappSuccess,
-          total: { success: totalSent, failed: twilioSuccess.failed + horizonSuccess.failed + whatsappSuccess.failed }
+          total: { success: result.success, failed: result.failed },
+          channels: { sms: result.details.sms, whatsapp: result.details.whatsapp }
         }
       });
     } catch (error) {
@@ -1005,29 +980,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allCustomers = await storage.getAllCustomers();
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
-      // Send daily reports via all available channels
-      const [twilioResult, horizonResult, whatsappResult] = await Promise.allSettled([
-        smsService.sendDailySalesReport(adminMobile, todaySales.length, totalSales, todayCollections.length, totalCollections, totalOutstanding, language),
-        smsHorizonService.sendDailySalesReport(adminMobile, todaySales.length, totalSales, todayCollections.length, totalCollections, totalOutstanding, language),
-        whatsappService.sendDailySalesReport(adminMobile, todaySales.length, totalSales, todayCollections.length, totalCollections, totalOutstanding, language)
-      ]);
+      // Send daily report via Gupshup (SMS + WhatsApp)
+      const result = await gupshupService.sendDailySalesReport(
+        adminMobile, 
+        todaySales.length, 
+        totalSales, 
+        todayCollections.length, 
+        totalCollections, 
+        totalOutstanding, 
+        language
+      );
 
-      const twilioSuccess = twilioResult.status === 'fulfilled' && twilioResult.value;
-      const horizonSuccess = horizonResult.status === 'fulfilled' && horizonResult.value;
-      const whatsappSuccess = whatsappResult.status === 'fulfilled' && whatsappResult.value;
-      const success = twilioSuccess || horizonSuccess || whatsappSuccess;
-
+      const success = result.sms || result.whatsapp;
       const methods = [];
-      if (twilioSuccess) methods.push('Twilio SMS');
-      if (horizonSuccess) methods.push('SMS Horizon');
-      if (whatsappSuccess) methods.push('WhatsApp');
+      if (result.sms) methods.push('SMS');
+      if (result.whatsapp) methods.push('WhatsApp');
 
       res.json({ 
         success, 
         message: success ? 
-          `Daily report sent via ${methods.join(', ')}` : 
-          "Failed to send daily report via all channels",
-        details: { twilioSuccess, horizonSuccess, whatsappSuccess }
+          `Daily report sent via Gupshup ${methods.join(' and ')}` : 
+          "Failed to send daily report via Gupshup",
+        details: { sms: result.sms, whatsapp: result.whatsapp }
       });
     } catch (error) {
       console.error("Daily SMS report error:", error);
@@ -1035,40 +1009,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Test SMS sending via all providers - for debugging delivery issues
+  // Test SMS and WhatsApp sending via Gupshup - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Test SMS from KMM Fish Trading System - Multi-provider test" } = req.body;
+      const { mobile, message = "Test message from KMM Fish Trading System via Gupshup" } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
-      // Test all SMS providers
-      const [twilioResult, horizonResult] = await Promise.allSettled([
-        smsService.sendTestSMS(mobile, `${message} (via Twilio)`),
-        smsHorizonService.sendTestSMS(mobile, `${message} (via SMS Horizon)`)
-      ]);
+      // Test Gupshup SMS and WhatsApp
+      const result = await gupshupService.sendTest(mobile, message);
+      const success = result.sms || result.whatsapp;
 
-      const twilioSuccess = twilioResult.status === 'fulfilled' && twilioResult.value;
-      const horizonSuccess = horizonResult.status === 'fulfilled' && horizonResult.value;
-      const success = twilioSuccess || horizonSuccess;
-
-      const providers = [];
-      if (twilioSuccess) providers.push('Twilio');
-      if (horizonSuccess) providers.push('SMS Horizon');
+      const channels = [];
+      if (result.sms) channels.push('SMS');
+      if (result.whatsapp) channels.push('WhatsApp');
       
       res.json({ 
         success, 
         message: success ? 
-          `Test SMS sent via ${providers.join(' and ')}. Check logs for delivery status.` : 
-          "Failed to send test SMS via all providers",
+          `Test message sent via Gupshup ${channels.join(' and ')}. Check logs for delivery status.` : 
+          "Failed to send test message via Gupshup",
         mobile: mobile,
-        details: { twilioSuccess, horizonSuccess }
+        details: { sms: result.sms, whatsapp: result.whatsapp }
       });
     } catch (error) {
-      console.error("Test SMS error:", error);
-      res.status(500).json({ error: "Failed to send test SMS" });
+      console.error("Test message error:", error);
+      res.status(500).json({ error: "Failed to send test message" });
     }
   });
 
