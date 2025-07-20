@@ -6,21 +6,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { useLanguage } from "@/lib/language-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
-import { FileText, Edit, XCircle, Filter, Calendar, Package, ShoppingCart } from "lucide-react";
+import { FileText, Edit, XCircle, Filter, Calendar, Package, ShoppingCart, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { format } from "date-fns";
 
 export default function PurchaseVoucherManagementPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   
-  const [selectedParty, setSelectedParty] = useState<string>("all");
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [selectedDate, setSelectedDate] = useState<string>("");
+  const [expandedParties, setExpandedParties] = useState<Set<number>>(new Set());
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editingVoucher, setEditingVoucher] = useState<PurchaseVoucher | null>(null);
   const [editForm, setEditForm] = useState({
@@ -107,16 +108,36 @@ export default function PurchaseVoucherManagementPage() {
     },
   });
 
-  // Filter vouchers
-  const filteredVouchers = vouchers.filter(voucher => {
-    const partyMatch = selectedParty === "all" || voucher.partyId.toString() === selectedParty;
+  // Group vouchers by party and apply filters
+  const groupedVouchers = vouchers.reduce((acc, voucher) => {
+    // Apply filters
     const statusMatch = selectedStatus === "all" || 
       (selectedStatus === "active" && voucher.isActive) ||
       (selectedStatus === "closed" && !voucher.isActive);
     const dateMatch = !selectedDate || format(new Date(voucher.voucherDate), 'yyyy-MM-dd') === selectedDate;
     
-    return partyMatch && statusMatch && dateMatch;
-  });
+    if (statusMatch && dateMatch) {
+      if (!acc[voucher.partyId]) {
+        acc[voucher.partyId] = [];
+      }
+      acc[voucher.partyId].push(voucher);
+    }
+    
+    return acc;
+  }, {} as Record<number, PurchaseVoucher[]>);
+
+  // Toggle party expansion
+  const togglePartyExpansion = (partyId: number) => {
+    setExpandedParties(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(partyId)) {
+        newSet.delete(partyId);
+      } else {
+        newSet.add(partyId);
+      }
+      return newSet;
+    });
+  };
 
   // Get party and product names
   const getPartyName = (partyId: number) => {
@@ -197,7 +218,6 @@ export default function PurchaseVoucherManagementPage() {
 
   // Clear filters
   const clearFilters = () => {
-    setSelectedParty("all");
     setSelectedStatus("all");
     setSelectedDate("");
   };
@@ -205,8 +225,9 @@ export default function PurchaseVoucherManagementPage() {
   // Calculate statistics
   const activeVouchers = vouchers.filter(v => v.isActive);
   const closedVouchers = vouchers.filter(v => !v.isActive);
-  const totalValue = filteredVouchers.reduce((sum, v) => sum + parseFloat(v.estimatedTotal.toString()), 0);
-  const uniqueParties = new Set(filteredVouchers.map(v => v.partyId)).size;
+  const allFilteredVouchers = Object.values(groupedVouchers).flat();
+  const totalValue = allFilteredVouchers.reduce((sum, v) => sum + parseFloat(v.estimatedTotal.toString()), 0);
+  const uniqueParties = Object.keys(groupedVouchers).length;
 
   return (
     <div className="space-y-6">
@@ -259,20 +280,7 @@ export default function PurchaseVoucherManagementPage() {
           </div>
 
           {/* Filters */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <Select value={selectedParty} onValueChange={setSelectedParty}>
-              <SelectTrigger>
-                <SelectValue placeholder={t("Select Party", "கட்சியைத் தேர்ந்தெடுக்கவும்")} />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t("All Parties", "அனைத்து கட்சிகள்")}</SelectItem>
-                {parties.map(party => (
-                  <SelectItem key={party.id} value={party.id.toString()}>
-                    {party.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
 
             <Select value={selectedStatus} onValueChange={setSelectedStatus}>
               <SelectTrigger>
@@ -297,68 +305,103 @@ export default function PurchaseVoucherManagementPage() {
             </Button>
           </div>
 
-          {/* Vouchers Table */}
-          <div className="border rounded-lg">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t("Date", "தேதி")}</TableHead>
-                  <TableHead>{t("Party", "கட்சி")}</TableHead>
-                  <TableHead>{t("Product", "தயாரிப்பு")}</TableHead>
-                  <TableHead>{t("Quantity", "அளவு")}</TableHead>
-                  <TableHead>{t("Price", "விலை")}</TableHead>
-                  <TableHead>{t("Total", "மொத்தம்")}</TableHead>
-                  <TableHead>{t("Status", "நிலை")}</TableHead>
-                  <TableHead>{t("Actions", "செயல்கள்")}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredVouchers.map((voucher) => (
-                  <TableRow key={voucher.id}>
-                    <TableCell>
-                      {format(new Date(voucher.voucherDate), 'dd-MM-yyyy')}
-                    </TableCell>
-                    <TableCell>{getPartyName(voucher.partyId)}</TableCell>
-                    <TableCell>{getProductName(voucher.productId)}</TableCell>
-                    <TableCell>{parseFloat(voucher.estimatedQuantity.toString()).toFixed(3)} kg</TableCell>
-                    <TableCell>₹{parseFloat(voucher.estimatedPrice.toString()).toFixed(2)}</TableCell>
-                    <TableCell>₹{parseFloat(voucher.estimatedTotal.toString()).toFixed(2)}</TableCell>
-                    <TableCell>
-                      <Badge variant={voucher.isActive ? "default" : "secondary"}>
-                        {voucher.isActive ? t("Active", "செயலில்") : t("Closed", "மூடப்பட்டது")}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex space-x-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => openEditDialog(voucher)}
-                          disabled={!voucher.isActive}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        {voucher.isActive && (
-                          <Button
-                            variant="destructive"
-                            size="sm"
-                            onClick={() => handleCloseVoucher(voucher)}
-                            disabled={closeVoucherMutation.isPending}
-                          >
-                            {t("Sale Close", "விற்பனை மூடு")}
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-
-            {filteredVouchers.length === 0 && (
+          {/* Party-wise Voucher Management */}
+          <div className="space-y-4">
+            {Object.keys(groupedVouchers).length === 0 ? (
               <div className="text-center py-8 text-gray-500">
-                {t("No vouchers found", "வௌச்சர்கள் எதுவும் கிடைக்கவில்லை")}
+                <Package className="h-12 w-12 mx-auto mb-4 text-gray-300" />
+                <p>{t("No vouchers found matching the filters", "வடிப்பான்களுக்கு பொருந்தும் வௌச்சர்கள் எதுவும் கிடைக்கவில்லை")}</p>
               </div>
+            ) : (
+              Object.entries(groupedVouchers).map(([partyIdStr, partyVouchers]) => {
+                const partyId = parseInt(partyIdStr);
+                const party = parties.find(p => p.id === partyId);
+                const isExpanded = expandedParties.has(partyId);
+                const activeVouchersCount = partyVouchers.filter(v => v.isActive).length;
+                const totalValue = partyVouchers.reduce((sum, v) => sum + parseFloat(v.estimatedTotal.toString()), 0);
+                
+                return (
+                  <Card key={partyId} className="border-l-4 border-l-blue-500">
+                    <CardHeader className="cursor-pointer" onClick={() => togglePartyExpansion(partyId)}>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center space-x-3">
+                          {isExpanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+                          <Users className="h-5 w-5 text-blue-600" />
+                          <div>
+                            <h3 className="text-lg font-semibold">{party?.name || `Party ${partyId}`}</h3>
+                            <p className="text-sm text-gray-600">
+                              {partyVouchers.length} {t("vouchers", "வௌச்சர்கள்")} • 
+                              {activeVouchersCount} {t("active", "செயலில்")} • 
+                              ₹{totalValue.toFixed(2)} {t("total", "மொத்தம்")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex space-x-2">
+                          <Badge variant="default" className="bg-blue-100 text-blue-800">
+                            {activeVouchersCount} {t("Active", "செயலில்")}
+                          </Badge>
+                          <Badge variant="secondary">
+                            {partyVouchers.length - activeVouchersCount} {t("Closed", "மூடப்பட்டது")}
+                          </Badge>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    
+                    {isExpanded && (
+                      <CardContent>
+                        <div className="space-y-3">
+                          {partyVouchers.map((voucher) => (
+                            <div key={voucher.id} className={`p-4 rounded-lg border ${voucher.isActive ? 'bg-green-50 border-green-200' : 'bg-gray-50 border-gray-200'}`}>
+                              <div className="grid grid-cols-1 md:grid-cols-6 gap-4 items-center">
+                                <div>
+                                  <p className="text-sm text-gray-600">{t("Date", "தேதி")}</p>
+                                  <p className="font-medium">{format(new Date(voucher.voucherDate), 'dd-MM-yyyy')}</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm text-gray-600">{t("Product", "தயாரிப்பு")}</p>
+                                  <p className="font-medium">{getProductName(voucher.productId)}</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm text-gray-600">{t("Quantity", "அளவு")}</p>
+                                  <p className="font-medium">{parseFloat(voucher.estimatedQuantity.toString()).toFixed(3)} kg</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm text-gray-600">{t("Price", "விலை")}</p>
+                                  <p className="font-medium">₹{parseFloat(voucher.estimatedPrice.toString()).toFixed(2)}</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm text-gray-600">{t("Total", "மொத்தம்")}</p>
+                                  <p className="font-bold text-green-600">₹{parseFloat(voucher.estimatedTotal.toString()).toFixed(2)}</p>
+                                </div>
+                                <div className="flex space-x-2">
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => openEditDialog(voucher)}
+                                    disabled={!voucher.isActive}
+                                  >
+                                    <Edit className="h-4 w-4" />
+                                  </Button>
+                                  {voucher.isActive && (
+                                    <Button
+                                      variant="destructive"
+                                      size="sm"
+                                      onClick={() => handleCloseVoucher(voucher)}
+                                      disabled={closeVoucherMutation.isPending}
+                                    >
+                                      {t("Sale Close", "விற்பனை மூடு")}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    )}
+                  </Card>
+                );
+              })
             )}
           </div>
         </CardContent>
