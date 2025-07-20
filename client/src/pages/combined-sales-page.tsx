@@ -197,9 +197,19 @@ export default function CombinedSalesPage() {
     
     if (!product || !customer || !party) return;
 
-    // Find the specific voucher for this product-party combination
-    const productVoucherInfo = getAvailableProductsWithVouchers().find(item => item.product.id === product.id);
-    const voucher = productVoucherInfo?.voucher;
+    // Find the FIRST available active voucher for this product-party combination
+    const productVoucherInfo = getAvailableVoucherProducts().find(item => item.product.id === product.id);
+    
+    if (!productVoucherInfo) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("No active voucher available for this product", "இந்த தயாரிப்பிற்கு செயலில் உள்ள வௌச்சர் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    const voucher = productVoucherInfo.voucher;
 
     const quantity = parseFloat(currentQuantity);
     const price = parseFloat(basePrice);
@@ -216,7 +226,7 @@ export default function CombinedSalesPage() {
       customerName: getCustomerDisplayName(customer),
       partyId: party.id,
       partyName: party.name,
-      voucherId: voucher?.id, // Track which voucher this item comes from
+      voucherId: voucher.id, // Track which voucher this item comes from
     };
 
     setBillItems([...billItems, newItem]);
@@ -360,28 +370,31 @@ export default function CombinedSalesPage() {
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
   };
 
-  // Get available products with their specific voucher information
-  const getAvailableProductsWithVouchers = () => {
+  // Get available voucher-product combinations (each voucher is treated as separate inventory)
+  const getAvailableVoucherProducts = () => {
     if (!selectedParty) return [];
     
-    const availableItems: Array<{product: Product, voucher: any}> = [];
-    
-    // Add products from active vouchers (each voucher is treated separately)
-    purchaseVouchers
+    // Only include ACTIVE vouchers - when a voucher is closed, its products become unavailable
+    return purchaseVouchers
       .filter((v: any) => v.partyId === parseInt(selectedParty) && v.isActive === true)
-      .forEach((voucher: any) => {
+      .map((voucher: any) => {
         const product = products.find(p => p.id === voucher.productId);
-        if (product) {
-          availableItems.push({ product, voucher });
-        }
-      });
-    
-    return availableItems;
+        return product ? { product, voucher, key: `${voucher.id}-${product.id}` } : null;
+      })
+      .filter(item => item !== null);
   };
 
   // Get available products for selected supplier from ACTIVE purchase vouchers only
   const getAvailableProducts = () => {
-    return getAvailableProductsWithVouchers().map(item => item.product);
+    const voucherProducts = getAvailableVoucherProducts();
+    // Return unique products (but we'll track voucher internally)
+    return voucherProducts
+      .reduce((unique, item) => {
+        if (!unique.find(u => u.id === item.product.id)) {
+          unique.push(item.product);
+        }
+        return unique;
+      }, []);
   };
 
   // Filter customers based on search term

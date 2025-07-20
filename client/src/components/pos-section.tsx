@@ -58,37 +58,31 @@ export function POSSection() {
     purchaseVouchers.some(voucher => voucher.partyId === party.id && voucher.isActive)
   );
 
-  // Get available products with their specific voucher information
-  const getAvailableProductsWithVouchers = () => {
+  // Get available voucher-product combinations (each voucher is treated as separate inventory)
+  const getAvailableVoucherProducts = () => {
     if (!selectedParty) return [];
     
-    const availableItems: Array<{product: Product, voucher: any}> = [];
-    
-    // Add products from active vouchers (each voucher is treated separately)
-    purchaseVouchers
+    // Only include ACTIVE vouchers - when a voucher is closed, its products become unavailable
+    return purchaseVouchers
       .filter(voucher => voucher.partyId === selectedParty.id && voucher.isActive)
-      .forEach(voucher => {
+      .map(voucher => {
         const product = allProducts.find(p => p.id === voucher.productId);
-        if (product) {
-          availableItems.push({ product, voucher });
-        }
-      });
-    
-    // Add products from regular purchases (for backward compatibility)
-    purchases
-      .filter(purchase => purchase.partyId === selectedParty.id)
-      .forEach(purchase => {
-        const product = allProducts.find(p => p.id === purchase.productId);
-        if (product && !availableItems.some(item => item.product.id === product.id)) {
-          availableItems.push({ product, voucher: null });
-        }
-      });
-    
-    return availableItems;
+        return product ? { product, voucher, key: `${voucher.id}-${product.id}` } : null;
+      })
+      .filter(item => item !== null);
   };
 
-  const availableProductsWithVouchers = getAvailableProductsWithVouchers();
-  const availableProducts = availableProductsWithVouchers.map(item => item.product);
+  const availableVoucherProducts = getAvailableVoucherProducts();
+  
+  // For display purposes, show unique products (but track voucher internally)
+  const availableProducts = availableVoucherProducts
+    .reduce((unique, item) => {
+      if (!unique.find(u => u.product.id === item.product.id)) {
+        unique.push(item);
+      }
+      return unique;
+    }, [])
+    .map(item => item.product);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers", selectedPlace?.id],
@@ -155,18 +149,28 @@ export function POSSection() {
   });
 
   const addProduct = (product: Product) => {
-    // Find the voucher for this product and party combination
-    const productVoucherInfo = availableProductsWithVouchers.find(item => item.product.id === product.id);
-    const voucher = productVoucherInfo?.voucher;
+    // Find the FIRST available active voucher for this product and party
+    const productVoucherInfo = availableVoucherProducts.find(item => item.product.id === product.id);
+    
+    if (!productVoucherInfo) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("No active voucher available for this product", "இந்த தயாரிப்பிற்கு செயலில் உள்ள வௌச்சர் இல்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    const voucher = productVoucherInfo.voucher;
     
     // Check if there's already an item from the same voucher
     const existingItem = billItems.find(item => 
       item.productId === product.id && 
-      item.voucherId === voucher?.id
+      item.voucherId === voucher.id
     );
     
     if (existingItem) {
-      updateQuantity(product.id, existingItem.quantity + 1, voucher?.id);
+      updateQuantity(product.id, existingItem.quantity + 1, voucher.id);
     } else {
       const newItem: BillItem = {
         productId: product.id,
@@ -174,7 +178,7 @@ export function POSSection() {
         quantity: 1,
         price: parseFloat(product.price),
         total: parseFloat(product.price),
-        voucherId: voucher?.id,
+        voucherId: voucher.id,
       };
       setBillItems([...billItems, newItem]);
     }

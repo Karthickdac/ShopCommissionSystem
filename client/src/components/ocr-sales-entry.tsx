@@ -63,17 +63,31 @@ export function OCRSalesEntry() {
     refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
-  // Get available products from active purchase vouchers only
-  const getAvailableProducts = () => {
+  // Get available voucher-product combinations (each voucher is treated as separate inventory)
+  const getAvailableVoucherProducts = () => {
     if (!selectedParty) return [];
     
-    // Only include products from active (not closed) purchase vouchers
-    const activePartyVouchers = purchaseVouchers.filter((v: any) => 
-      v.partyId === selectedParty.id && v.isActive === true
-    );
-    const productIds = [...new Set(activePartyVouchers.map((v: any) => v.productId))];
-    
-    return products.filter(product => productIds.includes(product.id));
+    // Only include ACTIVE vouchers - when a voucher is closed, its products become unavailable
+    return purchaseVouchers
+      .filter((v: any) => v.partyId === selectedParty.id && v.isActive === true)
+      .map((voucher: any) => {
+        const product = products.find(p => p.id === voucher.productId);
+        return product ? { product, voucher, key: `${voucher.id}-${product.id}` } : null;
+      })
+      .filter(item => item !== null);
+  };
+
+  // Get available products from active purchase vouchers only  
+  const getAvailableProducts = () => {
+    const voucherProducts = getAvailableVoucherProducts();
+    // Return unique products (but we'll track voucher internally)
+    return voucherProducts
+      .reduce((unique, item) => {
+        if (!unique.find(u => u.id === item.product.id)) {
+          unique.push(item.product);
+        }
+        return unique;
+      }, []);
   };
 
   // Create sales mutation
