@@ -23,7 +23,7 @@ export default function CollectionReportPage() {
     startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0]
   });
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>("all");
   const [customerSearchText, setCustomerSearchText] = useState("");
 
   const { data: collections = [] } = useQuery<Collection[]>({
@@ -69,7 +69,7 @@ export default function CollectionReportPage() {
     
     if (!isInDateRange) return false;
     
-    if (selectedCustomerId && collection.customerId?.toString() !== selectedCustomerId) {
+    if (selectedCustomerId && selectedCustomerId !== "all" && collection.customerId?.toString() !== selectedCustomerId) {
       return false;
     }
     
@@ -188,7 +188,7 @@ export default function CollectionReportPage() {
                     <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                    <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
                     {filteredCustomers.map(customer => {
                       const place = places.find(p => p.id === customer.placeId);
                       return (

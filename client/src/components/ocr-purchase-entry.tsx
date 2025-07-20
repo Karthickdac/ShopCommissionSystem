@@ -536,14 +536,14 @@ export function OCRPurchaseEntry() {
                           </TableCell>
                           <TableCell>
                             <Select
-                              value={item.productId?.toString() || ""}
-                              onValueChange={(value) => updateItem(index, 'productId', parseInt(value))}
+                              value={item.productId?.toString() || "none"}
+                              onValueChange={(value) => updateItem(index, 'productId', value === "none" ? undefined : parseInt(value))}
                             >
                               <SelectTrigger className="min-w-40">
                                 <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="">
+                                <SelectItem value="none">
                                   <span className="text-gray-500">{t("-- Select Product --", "-- தயாரிப்பைத் தேர்ந்தெடுக்கவும் --")}</span>
                                 </SelectItem>
                                 {matchedProduct && (
