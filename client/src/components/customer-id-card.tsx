@@ -194,7 +194,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           <div ref={cardRef} className="id-card mx-auto">
             <div className="w-[8.5cm] h-[5.5cm] bg-white border border-gray-300 shadow-lg relative overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
               {/* Header with Company Branding */}
-              <div className="h-14 relative bg-gradient-to-r from-blue-600 to-blue-800">
+              <div className="h-12 relative bg-gradient-to-r from-blue-600 to-blue-800">
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-lg font-bold text-white text-center leading-tight">
@@ -211,9 +211,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Main Content */}
-              <div className="flex h-38 p-3 pt-2">
+              <div className="flex h-32 p-2 pt-1">
                 {/* Left Section - Large Photo */}
-                <div className="w-24 h-28 mr-3 flex-shrink-0">
+                <div className="w-20 h-24 mr-2 flex-shrink-0">
                   {customer.profilePhoto ? (
                     <div className="w-full h-full border-2 border-blue-300 rounded-lg overflow-hidden shadow-md">
                       <img
@@ -233,12 +233,12 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Center Section - Details */}
-                <div className="flex-1 space-y-2 pr-2 pt-1">
+                <div className="flex-1 space-y-1 pr-1 pt-0">
                   {/* Customer Details - Clean without captions */}
-                  <div className="space-y-2">
+                  <div className="space-y-1">
                     {/* Name - Tamil only */}
                     <div>
-                      <p className="text-lg font-bold text-gray-800 leading-tight">{customer.name}</p>
+                      <p className="text-base font-bold text-gray-800 leading-tight">{customer.name}</p>
                     </div>
 
                     {/* Place - Tamil only */}
@@ -256,9 +256,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Right Section - Extra Large QR Code and Info */}
-                <div className="w-28 flex flex-col items-start justify-start pt-0 pl-2">
+                <div className="w-20 flex flex-col items-start justify-start pt-0 pl-1">
                   {/* Extra Large QR Code */}
-                  <div className="w-24 h-24 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
+                  <div className="w-18 h-18 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
@@ -288,25 +288,25 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Bottom Section - ID Number and Credit Limit */}
-              <div className="absolute bottom-0 left-0 right-0 h-10 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-4">
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-3">
                 {/* Left: ID Number */}
-                <div className="bg-white bg-opacity-20 px-3 py-1.5 rounded">
-                  <p className="text-sm text-white font-bold font-mono leading-tight">
+                <div className="bg-white bg-opacity-20 px-2 py-1 rounded">
+                  <p className="text-xs text-white font-bold font-mono leading-tight">
                     DGL {customer.id.toString().padStart(6, '0')}
                   </p>
                 </div>
                 
                 {/* Right: Credit Limit */}
                 <div className="text-right">
-                  <p className="text-sm text-white font-bold leading-tight">
+                  <p className="text-xs text-white font-bold leading-tight">
                     {t("Credit Limit", "கடன் வரம்பு")}: ₹{customer.creditLimit || "0"}
                   </p>
                 </div>
               </div>
               
               {/* Corner accents */}
-              <div className="absolute bottom-8 left-0 w-6 h-6 bg-blue-500 transform rotate-45 translate-y-3 -translate-x-3 opacity-30"></div>
-              <div className="absolute bottom-8 right-0 w-6 h-6 bg-blue-500 transform rotate-45 translate-y-3 translate-x-3 opacity-30"></div>
+              <div className="absolute bottom-8 left-0 w-4 h-4 bg-blue-500 transform rotate-45 translate-y-2 -translate-x-2 opacity-30"></div>
+              <div className="absolute bottom-8 right-0 w-4 h-4 bg-blue-500 transform rotate-45 translate-y-2 translate-x-2 opacity-30"></div>
             </div>
           </div>
 
