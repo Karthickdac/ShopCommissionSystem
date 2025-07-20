@@ -20,33 +20,82 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string>('');
 
   const startCamera = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage('');
+    setIsCameraActive(false);
+    
     try {
+      // Stop any existing streams first
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        setStream(null);
+      }
+
+      // Check if getUserMedia is available
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Camera API not supported');
+      }
+      
+      // Try with basic constraints first
       const constraints = {
-        video: { 
-          width: { ideal: 640, max: 1280 },
-          height: { ideal: 480, max: 720 },
-          facingMode: type === "profile" ? "user" : "environment"
-        }
+        video: true,
+        audio: false
       };
       
+      console.log("Requesting camera access with constraints:", constraints);
       const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
+      console.log("Got media stream:", mediaStream);
+      
       setStream(mediaStream);
-      setIsCameraActive(true);
       
       if (videoRef.current) {
+        console.log("Setting video source object");
         videoRef.current.srcObject = mediaStream;
-        videoRef.current.onloadedmetadata = () => {
-          videoRef.current?.play();
-        };
+        
+        // Ensure autoplay
+        videoRef.current.muted = true;
+        videoRef.current.playsInline = true;
+        
+        const playPromise = videoRef.current.play();
+        if (playPromise !== undefined) {
+          await playPromise;
+          console.log("Video started playing");
+          setIsCameraActive(true);
+          setIsLoading(false);
+        }
       }
     } catch (error) {
       console.error("Error accessing camera:", error);
-      alert(t("Camera access denied. Please allow camera permission and refresh the page.", "கேமரா அணுகல் மறுக்கப்பட்டது. தயவுசெய்து கேமரா அனுமதியை அனுமதித்து பக்கத்தை புதுப்பிக்கவும்."));
+      setIsLoading(false);
       setIsCameraActive(false);
+      
+      let errorMsg = "Camera access failed";
+      if (error instanceof Error) {
+        console.log("Error name:", error.name, "Error message:", error.message);
+        
+        switch (error.name) {
+          case 'NotAllowedError':
+            errorMsg = t("Camera permission denied. Please allow camera access.", "கேமரா அனுமதி மறுக்கப்பட்டது. கேமரா அணுகலை அனுமதிக்கவும்.");
+            break;
+          case 'NotFoundError':
+            errorMsg = t("No camera found. Please connect a camera.", "கேமரா கிடைக்கவில்லை. கேமராவை இணைக்கவும்.");
+            break;
+          case 'NotReadableError':
+            errorMsg = t("Camera is being used by another application.", "கேமரா வேறு பயன்பாட்டால் பயன்படுத்தப்படுகிறது.");
+            break;
+          default:
+            errorMsg = t("Camera error: " + error.message, "கேமரா பிழை: " + error.message);
+        }
+      }
+      
+      setErrorMessage(errorMsg);
+      alert(errorMsg);
     }
-  }, [type, t]);
+  }, [type, t, stream]);
 
   const stopCamera = useCallback(() => {
     if (stream) {
@@ -162,37 +211,100 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
             </div>
           )}
 
-          {isCameraActive && !capturedPhoto && (
+          {(isCameraActive || isLoading) && !capturedPhoto && (
             <div className="space-y-4">
-              <div className="relative bg-black rounded-lg overflow-hidden">
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  className="w-full h-96 object-cover"
-                  style={{ aspectRatio: type === "profile" ? "4/3" : "16/10" }}
-                />
-                <canvas ref={canvasRef} className="hidden" />
-                {type !== "profile" && (
-                  <div className="absolute inset-0 border-4 border-yellow-400 rounded-lg pointer-events-none">
-                    <div className="absolute top-2 left-2 bg-yellow-400 text-black px-2 py-1 rounded text-sm">
-                      {type === "aadhaar_front" 
-                        ? t("Aadhar Front Side", "ஆதார் முன்பக்கம்") 
-                        : t("Aadhar Back Side", "ஆதார் பின்பக்கம்")}
+              <div className="relative bg-black rounded-lg overflow-hidden min-h-96">
+                {errorMessage && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-red-50 text-red-700 p-4 text-center">
+                    <div>
+                      <Camera className="mx-auto h-8 w-8 mb-2 text-red-500" />
+                      <p className="text-sm">{errorMessage}</p>
+                      <Button 
+                        onClick={startCamera} 
+                        className="mt-2"
+                        size="sm"
+                      >
+                        {t("Try Again", "மீண்டும் முயற்சிக்கவும்")}
+                      </Button>
                     </div>
                   </div>
                 )}
                 
-                {/* Camera status indicator */}
-                <div className="absolute top-2 right-2 bg-red-500 text-white px-2 py-1 rounded text-xs flex items-center gap-1">
-                  <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
-                  {t("LIVE", "நேரடி")}
-                </div>
+                {!errorMessage && (
+                  <>
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      controls={false}
+                      className="w-full h-96 object-cover"
+                      style={{ 
+                        aspectRatio: type === "profile" ? "4/3" : "16/10",
+                        minHeight: "240px",
+                        backgroundColor: "#000"
+                      }}
+                      onLoadedMetadata={() => {
+                        console.log("Video metadata loaded");
+                        videoRef.current?.play();
+                      }}
+                      onCanPlay={() => {
+                        console.log("Video can play - camera should be visible now");
+                        setIsCameraActive(true);
+                        setIsLoading(false);
+                      }}
+                      onPlaying={() => {
+                        console.log("Video is playing");
+                        setIsCameraActive(true);
+                        setIsLoading(false);
+                      }}
+                      onError={(e) => {
+                        console.error("Video error:", e);
+                        setErrorMessage(t("Video display error", "வீடியோ காட்சி பிழை"));
+                        setIsCameraActive(false);
+                        setIsLoading(false);
+                      }}
+                    />
+                    <canvas ref={canvasRef} className="hidden" />
+                    
+                    {/* Loading overlay */}
+                    {isLoading && (
+                      <div className="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50">
+                        <div className="text-white text-center">
+                          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white mx-auto mb-2"></div>
+                          <p className="text-sm">{t("Starting camera...", "கேமராவை துவக்குகிறது...")}</p>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {type !== "profile" && !isLoading && (
+                      <div className="absolute inset-0 border-4 border-yellow-400 rounded-lg pointer-events-none">
+                        <div className="absolute top-2 left-2 bg-yellow-400 text-black px-2 py-1 rounded text-sm">
+                          {type === "aadhaar_front" 
+                            ? t("Aadhar Front Side", "ஆதார் முன்பக்கம்") 
+                            : t("Aadhar Back Side", "ஆதார் பின்பக்கம்")}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* Camera status indicator - show when video is ready */}
+                    {stream && isCameraActive && !isLoading && (
+                      <div className="absolute top-2 right-2 bg-red-500 text-white px-2 py-1 rounded text-xs flex items-center gap-1">
+                        <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                        {t("LIVE", "நேரடி")}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
               
               <div className="flex gap-3 justify-center">
-                <Button onClick={capturePhoto} size="lg" className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700">
+                <Button 
+                  onClick={capturePhoto} 
+                  size="lg" 
+                  className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700"
+                  disabled={!isCameraActive || isLoading || !!errorMessage}
+                >
                   <Camera className="h-4 w-4" />
                   {t("Capture Photo", "புகைப்படம் எடுக்கவும்")}
                 </Button>
