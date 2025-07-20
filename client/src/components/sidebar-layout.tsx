@@ -78,7 +78,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         { key: "sales-bills-management", icon: Receipt, label: t("Sales Bills", "விற்பனை பில்கள்") },
         { key: "purchase", icon: ShoppingCart, label: t("Purchase", "கொள்முதல்") },
         { key: "ocr-purchase", icon: FileImage, label: t("OCR Purchase", "OCR கொள்முதல்") },
-        { key: "masters", icon: Database, label: t("Masters", "மாஸ்டர்ஸ்") },
         { key: "templates", icon: Printer, label: t("Templates", "டெம்ப்ளேட்ஸ்") },
       ]
     },
@@ -93,6 +92,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         { key: "analytics", icon: BarChart3, label: t("Analytics", "பகுப்பாய்வு") },
         { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },
       ]
+    },
+    {
+      key: "masters",
+      icon: Database,
+      label: t("Masters", "மாஸ்டர்ஸ்"),
+      children: []
     },
     ...(['admin', 'super_admin'].includes(user?.role || '') ? [{
       key: "admin",
