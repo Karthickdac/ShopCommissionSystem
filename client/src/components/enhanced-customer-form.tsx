@@ -33,6 +33,13 @@ export function EnhancedCustomerForm({
   const [captureType, setCaptureType] = useState<"profile" | "aadhaar_front" | "aadhaar_back">("profile");
   const [idCardOpen, setIdCardOpen] = useState(false);
 
+  // Debug: Log form data and customer data
+  console.log("Enhanced Customer Form - isEditing:", isEditing);
+  console.log("Enhanced Customer Form - customer:", customer);
+  console.log("Enhanced Customer Form - formData:", formData);
+  console.log("Enhanced Customer Form - profilePhoto:", formData.profilePhoto);
+  console.log("Enhanced Customer Form - aadhaarFrontPhoto:", formData.aadhaarFrontPhoto);
+
   const handlePhotoCapture = (photoData: string) => {
     setFormData({
       ...formData,

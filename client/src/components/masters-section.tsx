@@ -181,6 +181,9 @@ export function MastersSection({ type }: MastersSectionProps) {
   };
 
   const handleEdit = (item: any) => {
+    console.log("Masters Section - handleEdit - item:", item);
+    console.log("Masters Section - handleEdit - item.profilePhoto:", item.profilePhoto);
+    console.log("Masters Section - handleEdit - item.aadhaarFrontPhoto:", item.aadhaarFrontPhoto);
     setEditingItem(item);
     setFormData({ ...item });
     setIsEditDialogOpen(true);
