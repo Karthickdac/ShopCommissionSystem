@@ -192,7 +192,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
         <div className="space-y-6">
           {/* ID Card - Professional Business Style */}
           <div ref={cardRef} className="id-card mx-auto">
-            <div className="w-[85.6mm] h-[53.98mm] bg-white border border-gray-300 shadow-lg relative overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
+            <div className="w-[8.5cm] h-[5.5cm] bg-white border border-gray-300 shadow-lg relative overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
               {/* Header with Company Branding */}
               <div className="h-14 relative bg-gradient-to-r from-blue-600 to-blue-800">
                 {/* Company Name and Address */}
