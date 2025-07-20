@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
-import { SidebarLayout } from "@/components/sidebar-layout";
+
 import { 
   Printer, 
   Filter
@@ -119,8 +119,7 @@ export default function PrintBillsPage() {
   const groupedSales = getGroupedSales();
 
   return (
-    <SidebarLayout currentPage="Print Bills">
-      <div>
+    <div className="p-6 space-y-6">
         <h2 className="text-2xl font-bold text-gray-800 mb-6">
           {t("Print Bills", "பில் அச்சிடுங்கள்")}
         </h2>
@@ -256,7 +255,6 @@ export default function PrintBillsPage() {
           customer={selectedCustomer}
           total={billItems.reduce((sum, item) => sum + item.total, 0)}
         />
-      </div>
-    </SidebarLayout>
+    </div>
   );
 }
