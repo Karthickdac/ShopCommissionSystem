@@ -850,7 +850,13 @@ export class DatabaseStorage implements IStorage {
         referredBy: insertCustomer.referredBy || null,
         openingBalance: insertCustomer.openingBalance || null,
         currentBalance: insertCustomer.currentBalance || null,
-        creditLimit: insertCustomer.creditLimit || null
+        creditLimit: insertCustomer.creditLimit || null,
+        profilePhoto: insertCustomer.profilePhoto || null,
+        aadhaarFrontPhoto: insertCustomer.aadhaarFrontPhoto || null,
+        aadhaarBackPhoto: insertCustomer.aadhaarBackPhoto || null,
+        dateOfBirth: insertCustomer.dateOfBirth || null,
+        fatherName: insertCustomer.fatherName || null,
+        gender: insertCustomer.gender || null
       })
       .returning();
     return customer;
