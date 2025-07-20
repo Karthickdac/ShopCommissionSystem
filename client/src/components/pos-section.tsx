@@ -16,6 +16,7 @@ interface BillItem {
   quantity: number;
   price: number;
   total: number;
+  voucherId?: number; // Track which voucher this item comes from
 }
 
 export function POSSection() {
@@ -51,28 +52,43 @@ export function POSSection() {
     refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
-  // Filter parties and products based on purchase history AND vouchers
+  // Filter parties that have active vouchers
   const availableParties = allParties.filter(party => 
     purchases.some(purchase => purchase.partyId === party.id) ||
     purchaseVouchers.some(voucher => voucher.partyId === party.id && voucher.isActive)
   );
 
-  const availableProducts = selectedParty 
-    ? allProducts.filter(product => 
-        purchases.some(purchase => 
-          purchase.productId === product.id && 
-          purchase.partyId === selectedParty.id
-        ) ||
-        purchaseVouchers.some(voucher => 
-          voucher.productId === product.id && 
-          voucher.partyId === selectedParty.id && 
-          voucher.isActive
-        )
-      )
-    : allProducts.filter(product => 
-        purchases.some(purchase => purchase.productId === product.id) ||
-        purchaseVouchers.some(voucher => voucher.productId === product.id && voucher.isActive)
-      );
+  // Get available products with their specific voucher information
+  const getAvailableProductsWithVouchers = () => {
+    if (!selectedParty) return [];
+    
+    const availableItems: Array<{product: Product, voucher: any}> = [];
+    
+    // Add products from active vouchers (each voucher is treated separately)
+    purchaseVouchers
+      .filter(voucher => voucher.partyId === selectedParty.id && voucher.isActive)
+      .forEach(voucher => {
+        const product = allProducts.find(p => p.id === voucher.productId);
+        if (product) {
+          availableItems.push({ product, voucher });
+        }
+      });
+    
+    // Add products from regular purchases (for backward compatibility)
+    purchases
+      .filter(purchase => purchase.partyId === selectedParty.id)
+      .forEach(purchase => {
+        const product = allProducts.find(p => p.id === purchase.productId);
+        if (product && !availableItems.some(item => item.product.id === product.id)) {
+          availableItems.push({ product, voucher: null });
+        }
+      });
+    
+    return availableItems;
+  };
+
+  const availableProductsWithVouchers = getAvailableProductsWithVouchers();
+  const availableProducts = availableProductsWithVouchers.map(item => item.product);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers", selectedPlace?.id],
@@ -96,6 +112,7 @@ export function POSSection() {
           customerId: selectedCustomer.id,
           partyId: selectedParty.id,
           productId: item.productId,
+          voucherId: item.voucherId, // Include voucher ID
           quantity: item.quantity.toString(),
           price: item.price.toString(),
           total: item.total.toString(),
@@ -138,10 +155,18 @@ export function POSSection() {
   });
 
   const addProduct = (product: Product) => {
-    const existingItem = billItems.find(item => item.productId === product.id);
+    // Find the voucher for this product and party combination
+    const productVoucherInfo = availableProductsWithVouchers.find(item => item.product.id === product.id);
+    const voucher = productVoucherInfo?.voucher;
+    
+    // Check if there's already an item from the same voucher
+    const existingItem = billItems.find(item => 
+      item.productId === product.id && 
+      item.voucherId === voucher?.id
+    );
     
     if (existingItem) {
-      updateQuantity(product.id, existingItem.quantity + 1);
+      updateQuantity(product.id, existingItem.quantity + 1, voucher?.id);
     } else {
       const newItem: BillItem = {
         productId: product.id,
@@ -149,33 +174,36 @@ export function POSSection() {
         quantity: 1,
         price: parseFloat(product.price),
         total: parseFloat(product.price),
+        voucherId: voucher?.id,
       };
       setBillItems([...billItems, newItem]);
     }
   };
 
-  const updateQuantity = (productId: number, quantity: number) => {
+  const updateQuantity = (productId: number, quantity: number, voucherId?: number) => {
     setBillItems(items =>
       items.map(item =>
-        item.productId === productId
+        item.productId === productId && item.voucherId === voucherId
           ? { ...item, quantity, total: quantity * item.price }
           : item
       )
     );
   };
 
-  const updatePrice = (productId: number, price: number) => {
+  const updatePrice = (productId: number, price: number, voucherId?: number) => {
     setBillItems(items =>
       items.map(item =>
-        item.productId === productId
+        item.productId === productId && item.voucherId === voucherId
           ? { ...item, price, total: item.quantity * price }
           : item
       )
     );
   };
 
-  const removeItem = (productId: number) => {
-    setBillItems(items => items.filter(item => item.productId !== productId));
+  const removeItem = (productId: number, voucherId?: number) => {
+    setBillItems(items => items.filter(item => 
+      !(item.productId === productId && item.voucherId === voucherId)
+    ));
   };
 
   const clearBill = () => {

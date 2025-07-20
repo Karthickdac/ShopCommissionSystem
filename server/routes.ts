@@ -628,6 +628,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customerId: parseInt(req.body.customerId),
         partyId: parseInt(req.body.partyId),
         productId: parseInt(req.body.productId),
+        voucherId: req.body.voucherId ? parseInt(req.body.voucherId) : null, // Include voucher ID
         quantity: req.body.quantity.toString(),
         price: req.body.price.toString(),
         total: req.body.total.toString(),

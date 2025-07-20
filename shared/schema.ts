@@ -119,6 +119,7 @@ export const sales = pgTable("sales", {
   customerId: integer("customer_id").references(() => customers.id).notNull(),
   partyId: integer("party_id").references(() => parties.id).notNull(),
   productId: integer("product_id").references(() => products.id).notNull(),
+  voucherId: integer("voucher_id").references(() => purchaseVouchers.id), // Track which voucher this sale comes from
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),

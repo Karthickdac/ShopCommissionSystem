@@ -29,6 +29,7 @@ interface SaleLineItem {
   customerName: string;
   partyId: number;
   partyName: string;
+  voucherId?: number; // Track which voucher this item comes from
 }
 
 export default function CombinedSalesPage() {
@@ -196,6 +197,10 @@ export default function CombinedSalesPage() {
     
     if (!product || !customer || !party) return;
 
+    // Find the specific voucher for this product-party combination
+    const productVoucherInfo = getAvailableProductsWithVouchers().find(item => item.product.id === product.id);
+    const voucher = productVoucherInfo?.voucher;
+
     const quantity = parseFloat(currentQuantity);
     const price = parseFloat(basePrice);
     const total = quantity * price;
@@ -211,6 +216,7 @@ export default function CombinedSalesPage() {
       customerName: getCustomerDisplayName(customer),
       partyId: party.id,
       partyName: party.name,
+      voucherId: voucher?.id, // Track which voucher this item comes from
     };
 
     setBillItems([...billItems, newItem]);
@@ -354,17 +360,28 @@ export default function CombinedSalesPage() {
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
   };
 
-  // Get available products for selected supplier from ACTIVE purchase vouchers only
-  const getAvailableProducts = () => {
+  // Get available products with their specific voucher information
+  const getAvailableProductsWithVouchers = () => {
     if (!selectedParty) return [];
     
-    // Only include products from active (not closed) purchase vouchers
-    const activePartyVouchers = purchaseVouchers.filter((v: any) => 
-      v.partyId === parseInt(selectedParty) && v.isActive === true
-    );
-    const productIds = [...new Set(activePartyVouchers.map((v: any) => v.productId))];
+    const availableItems: Array<{product: Product, voucher: any}> = [];
     
-    return products.filter(product => productIds.includes(product.id));
+    // Add products from active vouchers (each voucher is treated separately)
+    purchaseVouchers
+      .filter((v: any) => v.partyId === parseInt(selectedParty) && v.isActive === true)
+      .forEach((voucher: any) => {
+        const product = products.find(p => p.id === voucher.productId);
+        if (product) {
+          availableItems.push({ product, voucher });
+        }
+      });
+    
+    return availableItems;
+  };
+
+  // Get available products for selected supplier from ACTIVE purchase vouchers only
+  const getAvailableProducts = () => {
+    return getAvailableProductsWithVouchers().map(item => item.product);
   };
 
   // Filter customers based on search term

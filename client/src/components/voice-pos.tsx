@@ -21,6 +21,7 @@ interface CartItem {
   quantity: number;
   price: number;
   total: number;
+  voucherId?: number; // Track which voucher this item comes from
 }
 
 export function VoicePOS() {
