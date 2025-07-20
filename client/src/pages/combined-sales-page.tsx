@@ -116,22 +116,6 @@ export default function CombinedSalesPage() {
     localStorage.setItem('combinedSales_currentQuantity', currentQuantity);
   }, [currentQuantity]);
 
-  // Reset selected party if it's no longer available (has no active vouchers)
-  useEffect(() => {
-    if (selectedParty && purchaseVouchers.length > 0) {
-      const availableParties = getAvailableParties();
-      const isSelectedPartyAvailable = availableParties.some(p => p.id.toString() === selectedParty);
-      
-      if (!isSelectedPartyAvailable) {
-        console.log("Resetting selected party because no active vouchers found");
-        setSelectedParty("");
-        setSelectedProduct("");
-        localStorage.removeItem('combinedSales_selectedParty');
-        localStorage.removeItem('combinedSales_selectedProduct');
-      }
-    }
-  }, [purchaseVouchers, selectedParty]);
-
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
   });
@@ -149,6 +133,8 @@ export default function CombinedSalesPage() {
     staleTime: 0, // Always fetch fresh data
     refetchOnWindowFocus: true, // Refresh when window gains focus
   });
+
+
 
   const { data: existingSales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
@@ -428,6 +414,22 @@ export default function CombinedSalesPage() {
     
     return availableParties;
   };
+
+  // Reset selected party if it's no longer available (has no active vouchers)
+  useEffect(() => {
+    if (selectedParty && purchaseVouchers.length > 0 && parties.length > 0) {
+      const availableParties = getAvailableParties();
+      const isSelectedPartyAvailable = availableParties.some(p => p.id.toString() === selectedParty);
+      
+      if (!isSelectedPartyAvailable) {
+        console.log("Resetting selected party because no active vouchers found");
+        setSelectedParty("");
+        setSelectedProduct("");
+        localStorage.removeItem('combinedSales_selectedParty');
+        localStorage.removeItem('combinedSales_selectedProduct');
+      }
+    }
+  }, [purchaseVouchers, selectedParty, parties]);
 
   // Filter customers based on search term
   const filteredCustomers = customers.filter(customer => {
