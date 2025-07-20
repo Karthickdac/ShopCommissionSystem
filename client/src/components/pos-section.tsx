@@ -279,7 +279,7 @@ export function POSSection() {
 
       {/* Place Selection */}
       {currentStep === 1 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
+        <div className="grid grid-cols-4 gap-4 mb-6">
           {places.map((place, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
