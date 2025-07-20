@@ -397,6 +397,18 @@ export default function CombinedSalesPage() {
       }, []);
   };
 
+  // Get available parties/suppliers that have ACTIVE vouchers only
+  const getAvailableParties = () => {
+    // Only show parties that have at least one active voucher
+    const partiesWithActiveVouchers = [...new Set(
+      purchaseVouchers
+        .filter((v: any) => v.isActive === true)
+        .map((v: any) => v.partyId)
+    )];
+    
+    return parties.filter(party => partiesWithActiveVouchers.includes(party.id));
+  };
+
   // Filter customers based on search term
   const filteredCustomers = customers.filter(customer => {
     const displayName = getCustomerDisplayName(customer);
@@ -571,7 +583,7 @@ export default function CombinedSalesPage() {
                   <SelectValue placeholder={t("Supplier", "சப்ளையர்")} />
                 </SelectTrigger>
                 <SelectContent>
-                  {parties.map((party) => (
+                  {getAvailableParties().map((party) => (
                     <SelectItem key={party.id} value={party.id.toString()}>
                       {party.name}
                     </SelectItem>

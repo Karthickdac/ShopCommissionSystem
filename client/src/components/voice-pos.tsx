@@ -73,6 +73,16 @@ export function VoicePOS() {
       .filter(item => item !== null);
   };
 
+  // Get available parties/suppliers that have ACTIVE vouchers only
+  const getAvailableParties = () => {
+    const partiesWithActiveVouchers = [...new Set(
+      purchaseVouchers
+        .filter((v: any) => v.isActive === true)
+        .map((v: any) => v.partyId)
+    )];
+    return parties.filter(party => partiesWithActiveVouchers.includes(party.id));
+  };
+
   // Get available products from active purchase vouchers only
   const getAvailableProducts = () => {
     const voucherProducts = getAvailableVoucherProducts();

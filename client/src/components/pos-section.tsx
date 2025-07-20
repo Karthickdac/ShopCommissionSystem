@@ -52,9 +52,8 @@ export function POSSection() {
     refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
-  // Filter parties that have active vouchers
+  // Filter parties that have ACTIVE vouchers only
   const availableParties = allParties.filter(party => 
-    purchases.some(purchase => purchase.partyId === party.id) ||
     purchaseVouchers.some(voucher => voucher.partyId === party.id && voucher.isActive)
   );
 
