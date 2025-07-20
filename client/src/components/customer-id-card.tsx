@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Printer, CreditCard } from "lucide-react";
@@ -15,6 +15,51 @@ interface CustomerIdCardProps {
 export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdCardProps) {
   const { t } = useLanguage();
   const cardRef = useRef<HTMLDivElement>(null);
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
+
+  // Generate QR code data URL
+  useEffect(() => {
+    const generateQrCode = async () => {
+      try {
+        const QRCode = (await import('qrcode')).default;
+        const qrData = `DGL${customer.id.toString().padStart(6, '0')}|${customer.name}|${customer.mobile || ''}|${place?.tamilName || ''}`;
+        const qrDataUrl = await QRCode.toDataURL(qrData, {
+          width: 64,
+          margin: 1,
+          color: {
+            dark: '#000000',
+            light: '#FFFFFF'
+          }
+        });
+        setQrCodeDataUrl(qrDataUrl);
+      } catch (error) {
+        console.error('Failed to generate QR code:', error);
+        // Fallback to simple pattern if QR code generation fails
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = 64;
+        canvas.height = 64;
+        
+        if (ctx) {
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, 64, 64);
+          ctx.fillStyle = '#fff';
+          
+          for (let i = 0; i < 8; i++) {
+            for (let j = 0; j < 8; j++) {
+              if ((i + j + customer.id) % 3 === 0) {
+                ctx.fillRect(i * 8, j * 8, 6, 6);
+              }
+            }
+          }
+        }
+        
+        setQrCodeDataUrl(canvas.toDataURL());
+      }
+    };
+
+    generateQrCode();
+  }, [customer.id, customer.name, customer.mobile, place?.tamilName]);
 
   const handleDownload = async () => {
     if (cardRef.current) {
@@ -155,9 +200,6 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     <h3 className="text-xs font-bold text-blue-800 text-center">
                       KMM FISH TRADERS
                     </h3>
-                    <p className="text-xs text-center text-blue-600">
-                      {t("Customer ID Card", "வாடிக்கையாளர் அடையாள அட்டை")}
-                    </p>
                   </div>
 
                   {/* Customer Details */}
@@ -197,11 +239,15 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     </div>
                   </div>
 
-                  {/* Footer */}
+                  {/* QR Code */}
                   <div className="absolute bottom-1 right-2">
-                    <p className="text-xs text-gray-500">
-                      {new Date().toLocaleDateString('en-IN')}
-                    </p>
+                    {qrCodeDataUrl && (
+                      <img 
+                        src={qrCodeDataUrl} 
+                        alt="QR Code" 
+                        className="w-8 h-8 border border-gray-300 rounded"
+                      />
+                    )}
                   </div>
                 </div>
               </div>
