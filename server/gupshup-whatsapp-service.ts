@@ -306,11 +306,10 @@ ${remainingBalance > 0 ?
 
     console.log(`Sending payment reminder template to ${customer.name} (${customer.mobile}) for amount ₹${outstandingAmount}`);
 
-    // Use the approved template with parameters
+    // Use the approved template with parameters (name and amount only)
     const templateParams = [
       customer.englishName || customer.name, // Customer name
-      outstandingAmount.toFixed(2), // Amount due
-      new Date().toLocaleDateString() // Current date
+      outstandingAmount.toFixed(2) // Amount due
     ];
 
     return await this.sendWhatsAppTemplate(customer.mobile, 'payment_reminder', templateParams);
@@ -412,11 +411,10 @@ ${remainingBalance > 0 ?
   async sendTest(mobile: string, message: string): Promise<boolean> {
     console.log(`Testing WhatsApp template delivery to ${mobile}`);
     
-    // Test with payment_reminder template
+    // Test with payment_reminder template (only name and amount)
     const templateParams = [
       "Test Customer", // Customer name
-      "100.00", // Amount due 
-      new Date().toLocaleDateString() // Current date
+      "100.00" // Amount due 
     ];
     
     console.log(`Using template: payment_reminder with params:`, templateParams);

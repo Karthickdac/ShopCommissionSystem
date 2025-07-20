@@ -1022,6 +1022,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         details: { 
           whatsapp: result,
           template: "payment_reminder",
+          parameters: "name, amount",
           note: "Template message submitted to Gupshup. Should deliver if template is approved."
         }
       });
