@@ -64,6 +64,13 @@ export const customers = pgTable("customers", {
   openingBalance: numeric("opening_balance", { precision: 10, scale: 2 }).default("0"),
   currentBalance: numeric("current_balance", { precision: 10, scale: 2 }).default("0"),
   creditLimit: numeric("credit_limit", { precision: 10, scale: 2 }).default("0"),
+  // Photo and document fields
+  profilePhoto: text("profile_photo"), // Base64 encoded photo
+  aadhaarFrontPhoto: text("aadhaar_front_photo"), // Base64 encoded Aadhar front
+  aadhaarBackPhoto: text("aadhaar_back_photo"), // Base64 encoded Aadhar back
+  dateOfBirth: text("date_of_birth"), // From Aadhar or manual entry
+  fatherName: text("father_name"), // From Aadhar or manual entry
+  gender: text("gender", { enum: ["male", "female", "other"] }), // From Aadhar or manual entry
   createdAt: timestamp("created_at").defaultNow(),
 });
 

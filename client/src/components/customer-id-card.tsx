@@ -1,0 +1,196 @@
+import React, { useRef } from 'react';
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Download, Printer, CreditCard } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
+import type { Customer, Place } from "@shared/schema";
+
+interface CustomerIdCardProps {
+  isOpen: boolean;
+  onClose: () => void;
+  customer: Customer;
+  place?: Place;
+}
+
+export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdCardProps) {
+  const { t } = useLanguage();
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  const handleDownload = async () => {
+    if (cardRef.current) {
+      // Use html2canvas to convert the card to image
+      const html2canvas = (await import('html2canvas')).default;
+      const canvas = await html2canvas(cardRef.current, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+      });
+      
+      const link = document.createElement('a');
+      link.download = `${customer.name}_ID_Card.png`;
+      link.href = canvas.toDataURL();
+      link.click();
+    }
+  };
+
+  const handlePrint = () => {
+    if (cardRef.current) {
+      const printWindow = window.open('', '_blank');
+      if (printWindow) {
+        printWindow.document.write(`
+          <html>
+            <head>
+              <title>${customer.name} - ID Card</title>
+              <style>
+                body { margin: 0; padding: 20px; font-family: Arial, sans-serif; }
+                .id-card { margin: 0 auto; }
+                @media print {
+                  body { margin: 0; padding: 0; }
+                  .id-card { page-break-inside: avoid; }
+                }
+              </style>
+            </head>
+            <body>
+              ${cardRef.current.outerHTML}
+            </body>
+          </html>
+        `);
+        printWindow.document.close();
+        printWindow.print();
+      }
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onClose}>
+      <DialogContent className="max-w-4xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <CreditCard className="h-5 w-5" />
+            {t("Customer ID Card", "வாடிக்கையாளர் அடையாள அட்டை")}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-6">
+          {/* ID Card */}
+          <div ref={cardRef} className="id-card mx-auto">
+            <div className="w-[85.6mm] h-[53.98mm] bg-gradient-to-br from-blue-600 to-blue-800 rounded-lg shadow-lg p-1 relative overflow-hidden">
+              {/* Background Pattern */}
+              <div className="absolute inset-0 opacity-10">
+                <svg width="100%" height="100%" viewBox="0 0 100 100" className="absolute inset-0">
+                  <defs>
+                    <pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse">
+                      <path d="M 10 0 L 0 0 0 10" fill="none" stroke="white" strokeWidth="0.5"/>
+                    </pattern>
+                  </defs>
+                  <rect width="100%" height="100%" fill="url(#grid)" />
+                </svg>
+              </div>
+
+              {/* Inner Card */}
+              <div className="bg-white rounded-md h-full flex">
+                {/* Left Section - Photo */}
+                <div className="w-1/3 bg-gradient-to-b from-blue-50 to-blue-100 rounded-l-md p-2 flex flex-col items-center justify-center">
+                  {customer.profilePhoto ? (
+                    <img
+                      src={customer.profilePhoto}
+                      alt={customer.name}
+                      className="w-16 h-16 rounded-full object-cover border-2 border-blue-300 mb-1"
+                    />
+                  ) : (
+                    <div className="w-16 h-16 rounded-full bg-blue-200 border-2 border-blue-300 mb-1 flex items-center justify-center">
+                      <span className="text-blue-600 text-lg font-bold">
+                        {customer.name.charAt(0)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="text-center">
+                    <div className="text-xs font-bold text-blue-800">ID: {customer.id.toString().padStart(4, '0')}</div>
+                    <div className="text-xs text-blue-600 mt-1">
+                      {t("FISH TRADER", "மீன் வியாபாரி")}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Section - Details */}
+                <div className="w-2/3 p-2 space-y-1">
+                  {/* Header */}
+                  <div className="border-b border-blue-200 pb-1 mb-2">
+                    <h3 className="text-xs font-bold text-blue-800 text-center">
+                      KMM FISH TRADERS
+                    </h3>
+                    <p className="text-xs text-center text-blue-600">
+                      {t("Customer ID Card", "வாடிக்கையாளர் அடையாள அட்டை")}
+                    </p>
+                  </div>
+
+                  {/* Customer Details */}
+                  <div className="space-y-1">
+                    <div>
+                      <span className="text-xs font-semibold text-gray-600">{t("Name", "பெயர்")}:</span>
+                      <p className="text-xs font-bold text-gray-800 break-words leading-tight">{customer.name}</p>
+                      {customer.englishName && (
+                        <p className="text-xs text-gray-600 break-words leading-tight">{customer.englishName}</p>
+                      )}
+                    </div>
+
+                    {place && (
+                      <div>
+                        <span className="text-xs font-semibold text-gray-600">{t("Place", "இடம்")}:</span>
+                        <p className="text-xs text-gray-800 break-words leading-tight">{place.tamilName}</p>
+                      </div>
+                    )}
+
+                    {customer.mobile && (
+                      <div>
+                        <span className="text-xs font-semibold text-gray-600">{t("Mobile", "மொபைல்")}:</span>
+                        <p className="text-xs text-gray-800">{customer.mobile}</p>
+                      </div>
+                    )}
+
+                    {customer.aadhaar && (
+                      <div>
+                        <span className="text-xs font-semibold text-gray-600">{t("Aadhar", "ஆதார்")}:</span>
+                        <p className="text-xs text-gray-800">XXXX-XXXX-{customer.aadhaar.slice(-4)}</p>
+                      </div>
+                    )}
+
+                    <div>
+                      <span className="text-xs font-semibold text-gray-600">{t("Credit Limit", "கடன் வரம்பு")}:</span>
+                      <p className="text-xs font-bold text-green-600">₹{customer.creditLimit || "0"}</p>
+                    </div>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="absolute bottom-1 right-2">
+                    <p className="text-xs text-gray-500">
+                      {new Date().toLocaleDateString('en-IN')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Security Strip */}
+              <div className="absolute top-0 right-0 w-1 h-full bg-gradient-to-b from-yellow-400 to-yellow-600 rounded-r-lg"></div>
+            </div>
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-3 justify-center">
+            <Button onClick={handleDownload} className="flex items-center gap-2">
+              <Download className="h-4 w-4" />
+              {t("Download PNG", "PNG डाउनलोड करें")}
+            </Button>
+            <Button onClick={handlePrint} variant="outline" className="flex items-center gap-2">
+              <Printer className="h-4 w-4" />
+              {t("Print Card", "कार्ड प्रिंट करें")}
+            </Button>
+            <Button variant="outline" onClick={onClose}>
+              {t("Close", "बंद करें")}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

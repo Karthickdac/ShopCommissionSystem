@@ -1,0 +1,212 @@
+import React, { useRef, useState, useCallback } from 'react';
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Camera, Upload, X, RotateCcw } from "lucide-react";
+import { useLanguage } from "@/lib/language-context";
+
+interface PhotoCaptureProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onPhotoCapture: (photoData: string) => void;
+  title: string;
+  type: "profile" | "aadhaar_front" | "aadhaar_back";
+}
+
+export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: PhotoCaptureProps) {
+  const { t } = useLanguage();
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [isCameraActive, setIsCameraActive] = useState(false);
+  const [capturedPhoto, setCapturedPhoto] = useState<string | null>(null);
+
+  const startCamera = useCallback(async () => {
+    try {
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { width: 640, height: 480, facingMode: type === "profile" ? "user" : "environment" }
+      });
+      setStream(mediaStream);
+      setIsCameraActive(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = mediaStream;
+      }
+    } catch (error) {
+      console.error("Error accessing camera:", error);
+      alert(t("Camera access denied. Please allow camera permission.", "கேமரா அணுகல் மறுக்கப்பட்டது. தயவுசெய்து கேமரா அனுமதியை அனுமதிக்கவும்."));
+    }
+  }, [type, t]);
+
+  const stopCamera = useCallback(() => {
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      setStream(null);
+      setIsCameraActive(false);
+    }
+  }, [stream]);
+
+  const capturePhoto = useCallback(() => {
+    if (videoRef.current && canvasRef.current) {
+      const canvas = canvasRef.current;
+      const video = videoRef.current;
+      const context = canvas.getContext('2d');
+
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+
+      if (context) {
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const photoData = canvas.toDataURL('image/jpeg', 0.8);
+        setCapturedPhoto(photoData);
+        stopCamera();
+      }
+    }
+  }, [stopCamera]);
+
+  const handleFileUpload = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const result = e.target?.result as string;
+        setCapturedPhoto(result);
+      };
+      reader.readAsDataURL(file);
+    }
+  }, []);
+
+  const handleSavePhoto = useCallback(() => {
+    if (capturedPhoto) {
+      onPhotoCapture(capturedPhoto);
+      handleClose();
+    }
+  }, [capturedPhoto, onPhotoCapture]);
+
+  const handleClose = useCallback(() => {
+    stopCamera();
+    setCapturedPhoto(null);
+    setIsCameraActive(false);
+    onClose();
+  }, [stopCamera, onClose]);
+
+  const retakePhoto = useCallback(() => {
+    setCapturedPhoto(null);
+    startCamera();
+  }, [startCamera]);
+
+  React.useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  return (
+    <Dialog open={isOpen} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Camera className="h-5 w-5" />
+            {title}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {!isCameraActive && !capturedPhoto && (
+            <div className="text-center space-y-4">
+              <div className="border-2 border-dashed border-gray-300 rounded-lg p-8">
+                <div className="space-y-4">
+                  <Camera className="mx-auto h-12 w-12 text-gray-400" />
+                  <p className="text-gray-600">
+                    {type === "profile" 
+                      ? t("Take a profile photo or upload from gallery", "प्रोफाइल फोटो लें या गैलरी से अपलोड करें")
+                      : t("Capture Aadhar card or upload from gallery", "आधार कार्ड कैप्चर करें या गैलरी से अपलोड करें")}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex gap-3 justify-center">
+                <Button onClick={startCamera} className="flex items-center gap-2">
+                  <Camera className="h-4 w-4" />
+                  {t("Open Camera", "कैमरा खोलें")}
+                </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-2"
+                >
+                  <Upload className="h-4 w-4" />
+                  {t("Upload File", "फ़ाइल अपलोड करें")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {isCameraActive && !capturedPhoto && (
+            <div className="space-y-4">
+              <div className="relative">
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  className="w-full rounded-lg"
+                />
+                {type !== "profile" && (
+                  <div className="absolute inset-0 border-4 border-yellow-400 rounded-lg pointer-events-none">
+                    <div className="absolute top-2 left-2 bg-yellow-400 text-black px-2 py-1 rounded text-sm">
+                      {type === "aadhaar_front" 
+                        ? t("Aadhar Front Side", "आधार अगला भाग") 
+                        : t("Aadhar Back Side", "आधार पिछला भाग")}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="flex gap-3 justify-center">
+                <Button onClick={capturePhoto} size="lg" className="flex items-center gap-2">
+                  <Camera className="h-4 w-4" />
+                  {t("Capture Photo", "फोटो कैप्चर करें")}
+                </Button>
+                <Button variant="outline" onClick={stopCamera}>
+                  {t("Cancel", "रद्द करें")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {capturedPhoto && (
+            <div className="space-y-4">
+              <div className="relative">
+                <img
+                  src={capturedPhoto}
+                  alt="Captured"
+                  className="w-full rounded-lg max-h-96 object-contain"
+                />
+              </div>
+              <div className="flex gap-3 justify-center">
+                <Button onClick={handleSavePhoto} className="flex items-center gap-2">
+                  <Camera className="h-4 w-4" />
+                  {t("Save Photo", "फोटो सेव करें")}
+                </Button>
+                <Button variant="outline" onClick={retakePhoto} className="flex items-center gap-2">
+                  <RotateCcw className="h-4 w-4" />
+                  {t("Retake", "दोबारा लें")}
+                </Button>
+                <Button variant="outline" onClick={handleClose}>
+                  {t("Cancel", "रद्द करें")}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <canvas ref={canvasRef} className="hidden" />
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

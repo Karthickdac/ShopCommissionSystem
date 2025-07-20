@@ -9,10 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useLanguage } from "@/lib/language-context";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Plus, Pencil, Trash2, Search } from "lucide-react";
+import { Plus, Pencil, Trash2, Search, Camera, CreditCard, Eye } from "lucide-react";
 import { type Place, type Party, type Customer, type Product } from "@shared/schema";
 import { useToast } from "@/hooks/use-toast";
 import { TamilInput } from "@/components/tamil-input";
+import { EnhancedCustomerForm } from "@/components/enhanced-customer-form";
+import { CustomerIdCard } from "@/components/customer-id-card";
 
 interface MastersSectionProps {
   type: "places" | "parties" | "customers" | "products";
@@ -26,6 +28,8 @@ export function MastersSection({ type }: MastersSectionProps) {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [formData, setFormData] = useState<any>({});
+  const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
+  const [isIdCardOpen, setIsIdCardOpen] = useState(false);
 
   const { data: items = [], isLoading } = useQuery({
     queryKey: [`/api/${type}`],
@@ -200,7 +204,22 @@ export function MastersSection({ type }: MastersSectionProps) {
       case "parties":
         return { name: "", mobile: "", address: "" };
       case "customers":
-        return { name: "", mobile: "", address: "", placeId: "", currentBalance: "0", creditLimit: "0" };
+        return { 
+          name: "", 
+          englishName: "",
+          mobile: "", 
+          address: "", 
+          placeId: "", 
+          currentBalance: "0", 
+          creditLimit: "0",
+          aadhaar: "",
+          dateOfBirth: "",
+          fatherName: "",
+          gender: "",
+          profilePhoto: "",
+          aadhaarFrontPhoto: "",
+          aadhaarBackPhoto: ""
+        };
       case "products":
         return { tamilName: "", englishName: "", price: "0", unit: "kg" };
       default:
@@ -279,6 +298,36 @@ export function MastersSection({ type }: MastersSectionProps) {
                     ))}
                     <TableCell>
                       <div className="flex items-center space-x-2">
+                        {type === "customers" ? (
+                          <>
+                            {/* View Photos button for customers */}
+                            {(item.profilePhoto || item.aadhaarFrontPhoto || item.aadhaarBackPhoto) && (
+                              <Button 
+                                variant="outline" 
+                                size="sm" 
+                                onClick={() => {
+                                  setViewingCustomer(item);
+                                  setIsIdCardOpen(true);
+                                }}
+                                title={t("View Photos & Generate ID Card", "புகைப்படங்களைப் பார்த்து அடையாள அட்டை உருவாக்கவும்")}
+                              >
+                                <Camera className="h-3 w-3" />
+                              </Button>
+                            )}
+                            {/* Generate ID Card button for customers */}
+                            <Button 
+                              variant="outline" 
+                              size="sm" 
+                              onClick={() => {
+                                setViewingCustomer(item);
+                                setIsIdCardOpen(true);
+                              }}
+                              title={t("Generate ID Card", "அடையாள அட்டை உருவாக்கு")}
+                            >
+                              <CreditCard className="h-3 w-3" />
+                            </Button>
+                          </>
+                        ) : null}
                         <Button variant="outline" size="sm" onClick={() => handleEdit(item)}>
                           <Pencil className="h-3 w-3" />
                         </Button>
@@ -341,7 +390,7 @@ export function MastersSection({ type }: MastersSectionProps) {
           setFormData({});
         }
       }}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className={type === "customers" ? "sm:max-w-4xl max-h-[90vh] overflow-y-auto" : "sm:max-w-[500px]"}>
           <DialogHeader>
             <DialogTitle>
               {editingItem 
@@ -411,85 +460,14 @@ export function MastersSection({ type }: MastersSectionProps) {
             )}
 
             {type === "customers" && (
-              <>
-                <div>
-                  <Label htmlFor="name">{t("Tamil Name", "தமிழ் பெயர்")}</Label>
-                  <TamilInput
-                    id="name"
-                    value={formData.name || ""}
-                    onChange={(value) => setFormData({ ...formData, name: value })}
-                    placeholder={t("Enter Tamil name", "தமிழ் பெயரை உள்ளிடவும்")}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="englishName">{t("English Name", "ஆங்கில பெயர்")}</Label>
-                  <Input
-                    id="englishName"
-                    value={formData.englishName || ""}
-                    onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
-                    placeholder={t("Enter English name", "ஆங்கில பெயரை உள்ளிடவும்")}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="mobile">{t("Mobile", "மொபைல்")}</Label>
-                  <Input
-                    id="mobile"
-                    value={formData.mobile || ""}
-                    onChange={(e) => setFormData({ ...formData, mobile: e.target.value })}
-                    placeholder={t("Enter mobile number", "மொபைல் எண்ணை உள்ளிடவும்")}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="address">{t("Address", "முகவரி")}</Label>
-                  <TamilInput
-                    id="address"
-                    value={formData.address || ""}
-                    onChange={(value) => setFormData({ ...formData, address: value })}
-                    placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="placeId">{t("Place", "இடம்")}</Label>
-                  <Select 
-                    value={formData.placeId?.toString() || ""} 
-                    onValueChange={(value) => setFormData({ ...formData, placeId: value ? parseInt(value) : null })}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder={t("Select place", "இடத்தை தேர்ந்தெடுக்கவும்")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {places.map((place: Place) => (
-                        <SelectItem key={place.id} value={place.id.toString()}>
-                          {place.tamilName} ({place.englishName})
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <Label htmlFor="currentBalance">{t("Current Balance", "நடப்பு நிலுவை")}</Label>
-                  <Input
-                    id="currentBalance"
-                    type="number"
-                    step="0.01"
-                    value={formData.currentBalance || "0"}
-                    onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
-                    placeholder="0.00"
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="creditLimit">{t("Credit Limit", "கடன் வரம்பு")}</Label>
-                  <Input
-                    id="creditLimit"
-                    type="number"
-                    step="0.01"
-                    value={formData.creditLimit || "0"}
-                    onChange={(e) => setFormData({ ...formData, creditLimit: e.target.value })}
-                    placeholder="0.00"
-                  />
-                </div>
-              </>
+              <EnhancedCustomerForm
+                formData={formData}
+                setFormData={setFormData}
+                places={places}
+                onSubmit={handleSubmit}
+                isEditing={!!editingItem}
+                customer={editingItem}
+              />
             )}
 
             {type === "products" && (
@@ -539,25 +517,40 @@ export function MastersSection({ type }: MastersSectionProps) {
               </>
             )}
 
-            <div className="flex justify-end space-x-2 pt-4">
-              <Button type="button" variant="outline" onClick={() => {
-                setIsCreateDialogOpen(false);
-                setIsEditDialogOpen(false);
-                setEditingItem(null);
-                setFormData({});
-              }}>
-                {t("Cancel", "ரத்து")}
-              </Button>
-              <Button 
-                type="submit" 
-                disabled={createMutation.isPending || updateMutation.isPending}
-              >
-                {editingItem ? t("Update", "புதுப்பிக்கு") : t("Create", "உருவாக்கு")}
-              </Button>
-            </div>
+            {type !== "customers" && (
+              <div className="flex justify-end space-x-2 pt-4">
+                <Button type="button" variant="outline" onClick={() => {
+                  setIsCreateDialogOpen(false);
+                  setIsEditDialogOpen(false);
+                  setEditingItem(null);
+                  setFormData({});
+                }}>
+                  {t("Cancel", "ரத்து")}
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={createMutation.isPending || updateMutation.isPending}
+                >
+                  {editingItem ? t("Update", "புதுப்பிக்கு") : t("Create", "உருவாக்கு")}
+                </Button>
+              </div>
+            )}
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Customer ID Card Modal */}
+      {viewingCustomer && (
+        <CustomerIdCard
+          isOpen={isIdCardOpen}
+          onClose={() => {
+            setIsIdCardOpen(false);
+            setViewingCustomer(null);
+          }}
+          customer={viewingCustomer}
+          place={places.find(p => p.id === viewingCustomer.placeId)}
+        />
+      )}
     </Card>
   );
 }
