@@ -533,34 +533,17 @@ export function POSSection() {
                 </div>
                 <div className="flex justify-between items-center mt-2">
                   <div className="flex items-center space-x-2">
-                    <div className="flex items-center border rounded">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => updateQuantity(item.productId, Math.max(1, item.quantity - 1))}
-                        className="h-8 w-8 p-0"
-                      >
-                        -
-                      </Button>
-                      <Input
-                        type="number"
-                        value={item.quantity}
-                        onChange={(e) =>
-                          updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 1))
-                        }
-                        className="w-16 h-8 text-sm text-center border-0"
-                        min="0.01"
-                        step="0.01"
-                      />
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                        className="h-8 w-8 p-0"
-                      >
-                        +
-                      </Button>
-                    </div>
+                    <span className="text-xs text-gray-500">{t("Qty:", "அளவு:")}</span>
+                    <Input
+                      type="number"
+                      value={item.quantity}
+                      onChange={(e) =>
+                        updateQuantity(item.productId, Math.max(0.01, parseFloat(e.target.value) || 1), item.voucherId)
+                      }
+                      className="w-20 h-8 text-sm text-center"
+                      min="0.01"
+                      step="0.01"
+                    />
                     <span className="text-xs text-gray-500">{item.product.unit}</span>
                   </div>
                   <div className="flex items-center space-x-2">
