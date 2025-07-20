@@ -262,9 +262,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
 
                 {/* Right Section - Extra Large QR Code and Info */}
-                <div className="w-24 flex flex-col items-center justify-start pt-1">
+                <div className="w-28 flex flex-col items-center justify-start pt-1">
                   {/* Extra Large QR Code */}
-                  <div className="w-22 h-22 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
+                  <div className="w-26 h-26 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
