@@ -1002,11 +1002,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Test SMS and WhatsApp sending via Gupshup - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Test message from KMM Fish Trading System via Gupshup" } = req.body;
+      const { mobile, message = "Hello! This is a test message from KMM Fish Trading System. If you receive this, WhatsApp notifications are working correctly." } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
       }
+
+      console.log(`Testing WhatsApp with mobile: ${mobile}, message: ${message}`);
 
       // Test Gupshup WhatsApp Only
       const result = await gupshupWhatsAppService.sendTest(mobile, message);
@@ -1014,10 +1016,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ 
         success: result, 
         message: result ? 
-          `Test WhatsApp message sent via Gupshup. Check logs for delivery status.` : 
-          "Failed to send test WhatsApp message via Gupshup",
+          `Test WhatsApp message submitted via Gupshup. Check your WhatsApp and logs for delivery status.` : 
+          "Failed to submit test WhatsApp message via Gupshup",
         mobile: mobile,
-        details: { whatsapp: result }
+        details: { 
+          whatsapp: result,
+          note: "Message submitted to Gupshup. Delivery depends on WhatsApp Business API approval and conversation status."
+        }
       });
     } catch (error) {
       console.error("Test message error:", error);

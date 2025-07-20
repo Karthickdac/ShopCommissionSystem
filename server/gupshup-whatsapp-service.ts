@@ -84,13 +84,32 @@ export class GupshupWhatsAppService {
       // Gupshup WhatsApp API endpoint
       const apiUrl = 'https://api.gupshup.io/wa/api/v1/msg';
       
+      // Try first with opt-in to establish conversation
+      try {
+        const optInUrl = 'https://api.gupshup.io/wa/api/v1/users';
+        const optInParams = new URLSearchParams({
+          source: GUPSHUP_SOURCE,
+          user: formattedNumber
+        });
+        
+        const optInResponse = await axios.post(optInUrl, optInParams, {
+          headers: {
+            'apikey': GUPSHUP_API_KEY!,
+            'Content-Type': 'application/x-www-form-urlencoded'
+          }
+        });
+        
+        console.log(`Gupshup WhatsApp opt-in response for ${formattedNumber}:`, optInResponse.data);
+      } catch (optInError: any) {
+        console.log(`Gupshup WhatsApp opt-in info for ${formattedNumber}:`, optInError.response?.data || 'Already opted in');
+      }
+
       const params = new URLSearchParams({
         channel: 'whatsapp',
         source: GUPSHUP_SOURCE,
         destination: formattedNumber,
         'src.name': GUPSHUP_APP_NAME, // App ID parameter
         message: JSON.stringify({
-          isHSM: 'false',
           type: 'text',
           text: message
         })
@@ -104,6 +123,16 @@ export class GupshupWhatsAppService {
       });
       
       console.log(`Gupshup WhatsApp sent to ${formattedNumber} - Response:`, response.data);
+      
+      // Also log the request details for debugging
+      console.log(`Request details:`, {
+        url: apiUrl,
+        params: Object.fromEntries(params.entries()),
+        headers: {
+          'apikey': GUPSHUP_API_KEY ? 'configured' : 'missing',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      });
       
       if (response.data && (response.data.status === 'submitted' || response.data.status === 'success')) {
         return true;
