@@ -47,6 +47,8 @@ export function POSSection() {
 
   const { data: purchaseVouchers = [] } = useQuery<any[]>({
     queryKey: ["/api/purchase-vouchers"],
+    staleTime: 0, // Always fetch fresh data
+    refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
   // Filter parties and products based on purchase history AND vouchers

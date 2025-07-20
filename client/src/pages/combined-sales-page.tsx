@@ -129,6 +129,8 @@ export default function CombinedSalesPage() {
 
   const { data: purchaseVouchers = [] } = useQuery({
     queryKey: ["/api/purchase-vouchers"],
+    staleTime: 0, // Always fetch fresh data
+    refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
   const { data: existingSales = [] } = useQuery<Sale[]>({

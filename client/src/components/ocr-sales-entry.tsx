@@ -59,6 +59,8 @@ export function OCRSalesEntry() {
 
   const { data: purchaseVouchers = [] } = useQuery<any[]>({
     queryKey: ["/api/purchase-vouchers"],
+    staleTime: 0, // Always fetch fresh data
+    refetchOnWindowFocus: true, // Refresh when window gains focus
   });
 
   // Get available products from active purchase vouchers only

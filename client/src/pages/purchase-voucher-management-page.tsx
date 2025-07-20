@@ -97,7 +97,11 @@ export default function PurchaseVoucherManagementPage() {
         title: t("Success", "வெற்றி"),
         description: t("Purchase voucher closed successfully", "கொள்முதல் வௌச்சர் வெற்றிகரமாக மூடப்பட்டது"),
       });
+      // Force invalidate all purchase voucher queries across the app
       queryClient.invalidateQueries({ queryKey: ["/api/purchase-vouchers"] });
+      queryClient.refetchQueries({ queryKey: ["/api/purchase-vouchers"] });
+      // Also refresh products queries since product availability depends on vouchers
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
     },
     onError: (error: Error) => {
       toast({
