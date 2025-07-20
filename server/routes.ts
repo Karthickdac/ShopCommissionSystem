@@ -1091,6 +1091,62 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Update purchase voucher
+  app.put("/api/purchase-vouchers/:id", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid voucher ID" });
+      }
+
+      const updates = {
+        partyId: req.body.partyId ? parseInt(req.body.partyId) : undefined,
+        productId: req.body.productId ? parseInt(req.body.productId) : undefined,
+        estimatedQuantity: req.body.estimatedQuantity ? parseFloat(req.body.estimatedQuantity) : undefined,
+        estimatedPrice: req.body.estimatedPrice ? parseFloat(req.body.estimatedPrice) : undefined,
+        estimatedTotal: req.body.estimatedTotal ? parseFloat(req.body.estimatedTotal) : undefined,
+        voucherDate: req.body.voucherDate ? new Date(req.body.voucherDate) : undefined,
+      };
+
+      // Remove undefined values
+      Object.keys(updates).forEach(key => {
+        if (updates[key as keyof typeof updates] === undefined) {
+          delete updates[key as keyof typeof updates];
+        }
+      });
+
+      const updatedVoucher = await storage.updatePurchaseVoucher(id, updates);
+      if (!updatedVoucher) {
+        return res.status(404).json({ message: "Purchase voucher not found" });
+      }
+
+      res.json(updatedVoucher);
+    } catch (error) {
+      console.error("Error updating purchase voucher:", error);
+      res.status(500).json({ message: "Failed to update purchase voucher" });
+    }
+  });
+
+  // Close purchase voucher (set isActive to false)
+  app.put("/api/purchase-vouchers/:id/close", requireAuth, async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      if (isNaN(id)) {
+        return res.status(400).json({ error: "Invalid voucher ID" });
+      }
+
+      const closedVoucher = await storage.closePurchaseVoucher(id);
+      if (!closedVoucher) {
+        return res.status(404).json({ message: "Purchase voucher not found" });
+      }
+
+      res.json(closedVoucher);
+    } catch (error) {
+      console.error("Error closing purchase voucher:", error);
+      res.status(500).json({ message: "Failed to close purchase voucher" });
+    }
+  });
+
   // Sales by party endpoint for supplier bills
   app.get("/api/sales/party/:partyId", requireAuth, async (req: Request, res: Response) => {
     try {

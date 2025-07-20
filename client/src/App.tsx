@@ -16,6 +16,7 @@ import OCRSalesPage from "@/pages/ocr-sales-page";
 import CollectionPage from "@/pages/collection-page";
 import PurchasePage from "@/pages/purchase-page";
 import PurchaseVoucherPage from "@/pages/purchase-voucher-page";
+import PurchaseVoucherManagementPage from "@/pages/purchase-voucher-management-page";
 import SupplierBillPage from "@/pages/supplier-bill-page";
 import SupplierPaymentsPage from "@/pages/supplier-payments-page";
 import BillsManagementPage from "@/pages/bills-management-page";
@@ -66,6 +67,7 @@ function Router() {
       <ProtectedRoute path="/home" component={HomePage} />
       <ProtectedRoute path="/purchase" component={PurchasePage} />
       <ProtectedRoute path="/purchase-voucher" component={PurchaseVoucherPage} />
+      <ProtectedRoute path="/purchase-voucher-management" component={PurchaseVoucherManagementPage} />
       <ProtectedRoute path="/supplier-bill" component={SupplierBillPage} />
       <ProtectedRoute path="/supplier-payments" component={SupplierPaymentsPage} />
       <ProtectedRoute path="/bills-management" component={BillsManagementPage} />

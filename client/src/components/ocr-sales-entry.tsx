@@ -57,6 +57,23 @@ export function OCRSalesEntry() {
     queryKey: ["/api/parties"],
   });
 
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({
+    queryKey: ["/api/purchase-vouchers"],
+  });
+
+  // Get available products from active purchase vouchers only
+  const getAvailableProducts = () => {
+    if (!selectedParty) return [];
+    
+    // Only include products from active (not closed) purchase vouchers
+    const activePartyVouchers = purchaseVouchers.filter((v: any) => 
+      v.partyId === selectedParty.id && v.isActive === true
+    );
+    const productIds = [...new Set(activePartyVouchers.map((v: any) => v.productId))];
+    
+    return products.filter(product => productIds.includes(product.id));
+  };
+
   // Create sales mutation
   const createSalesMutation = useMutation({
     mutationFn: async (salesData: any[]) => {
@@ -147,7 +164,10 @@ export function OCRSalesEntry() {
 
   const matchProductByName = (productName: string): Product | undefined => {
     const normalizedName = productName.toLowerCase().trim();
-    return products.find(p => 
+    // Use available products from active vouchers if party is selected
+    const availableProducts = selectedParty ? getAvailableProducts() : products;
+    
+    return availableProducts.find(p => 
       p.name.toLowerCase().includes(normalizedName) ||
       p.tamilName.toLowerCase().includes(normalizedName) ||
       normalizedName.includes(p.name.toLowerCase()) ||

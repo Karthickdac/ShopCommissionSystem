@@ -28,9 +28,11 @@ export interface IStorage {
   updateShopUserCount(shopId: number): Promise<void>;
   
   // Purchase Voucher methods
-  getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]>;
+  getAllPurchaseVouchers(shopId: number): Promise<PurchaseVoucher[]>;
   getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined>;
   createPurchaseVoucher(voucher: InsertPurchaseVoucher): Promise<PurchaseVoucher>;
+  updatePurchaseVoucher(id: number, updates: Partial<InsertPurchaseVoucher>): Promise<PurchaseVoucher | undefined>;
+  closePurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined>;
   getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
   getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
   
@@ -1148,6 +1150,29 @@ export class DatabaseStorage implements IStorage {
   async getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
     const vouchersList = await db.select().from(purchaseVouchers)
       .where(eq(purchaseVouchers.partyId, partyId));
+    return vouchersList;
+  }
+
+  async updatePurchaseVoucher(id: number, updates: Partial<InsertPurchaseVoucher>): Promise<PurchaseVoucher | undefined> {
+    const [voucher] = await db.update(purchaseVouchers)
+      .set(updates)
+      .where(eq(purchaseVouchers.id, id))
+      .returning();
+    return voucher || undefined;
+  }
+
+  async closePurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
+    const [voucher] = await db.update(purchaseVouchers)
+      .set({ isActive: false })
+      .where(eq(purchaseVouchers.id, id))
+      .returning();
+    return voucher || undefined;
+  }
+
+  async getAllPurchaseVouchers(shopId: number): Promise<PurchaseVoucher[]> {
+    const vouchersList = await db.select().from(purchaseVouchers)
+      .where(eq(purchaseVouchers.shopId, shopId))
+      .orderBy(purchaseVouchers.createdAt);
     return vouchersList;
   }
 

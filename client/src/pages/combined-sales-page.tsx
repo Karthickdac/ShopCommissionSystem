@@ -352,12 +352,15 @@ export default function CombinedSalesPage() {
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
   };
 
-  // Get available products for selected supplier from purchase vouchers
+  // Get available products for selected supplier from ACTIVE purchase vouchers only
   const getAvailableProducts = () => {
     if (!selectedParty) return [];
     
-    const partyVouchers = purchaseVouchers.filter((v: any) => v.partyId === parseInt(selectedParty));
-    const productIds = [...new Set(partyVouchers.map((v: any) => v.productId))];
+    // Only include products from active (not closed) purchase vouchers
+    const activePartyVouchers = purchaseVouchers.filter((v: any) => 
+      v.partyId === parseInt(selectedParty) && v.isActive === true
+    );
+    const productIds = [...new Set(activePartyVouchers.map((v: any) => v.productId))];
     
     return products.filter(product => productIds.includes(product.id));
   };

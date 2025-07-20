@@ -52,6 +52,23 @@ export function VoicePOS() {
     queryKey: ["/api/parties"],
   });
 
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({
+    queryKey: ["/api/purchase-vouchers"],
+  });
+
+  // Get available products from active purchase vouchers only
+  const getAvailableProducts = () => {
+    if (!selectedParty) return [];
+    
+    // Only include products from active (not closed) purchase vouchers
+    const activePartyVouchers = purchaseVouchers.filter((v: any) => 
+      v.partyId === selectedParty.id && v.isActive === true
+    );
+    const productIds = [...new Set(activePartyVouchers.map((v: any) => v.productId))];
+    
+    return products.filter(product => productIds.includes(product.id));
+  };
+
   // Initialize speech recognition
   useEffect(() => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
@@ -241,7 +258,10 @@ export function VoicePOS() {
   };
 
   const addProductByName = (productName: string) => {
-    const product = products.find(p => 
+    // Use available products from active vouchers if party is selected
+    const availableProducts = selectedParty ? getAvailableProducts() : products;
+    
+    const product = availableProducts.find(p => 
       p.name.toLowerCase().includes(productName.toLowerCase()) ||
       p.tamilName.toLowerCase().includes(productName.toLowerCase())
     );
@@ -250,7 +270,7 @@ export function VoicePOS() {
       addProductToCart(product);
       speak(t(`Added ${product.name} to cart`, `${product.tamilName} வண்டியில் சேர்க்கப்பட்டது`));
     } else {
-      speak(t(`Product ${productName} not found`, `${productName} தயாரிப்பு கிடைக்கவில்லை`));
+      speak(t(`Product ${productName} not found or not available from selected supplier`, `${productName} தயாரிப்பு கிடைக்கவில்லை அல்லது தேர்ந்தெடுக்கப்பட்ட விநியோகஸ்தரிடமிருந்து கிடைக்கவில்லை`));
     }
   };
 
