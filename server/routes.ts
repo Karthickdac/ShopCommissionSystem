@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { whatsappService } from "./whatsapp-service";
+import { smsService } from "./sms-service";
 import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -667,6 +668,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sale = insertSaleSchema.parse(saleData);
       const newSale = await storage.createSale(sale);
       
+      // Send SMS notification after successful sale creation
+      try {
+        const customer = await storage.getCustomer(newSale.customerId);
+        const product = await storage.getProduct(newSale.productId);
+        
+        if (customer && product) {
+          const billItems = [{
+            product,
+            quantity: parseFloat(newSale.quantity),
+            price: parseFloat(newSale.price),
+            total: parseFloat(newSale.total)
+          }];
+          
+          // Send SMS notification (async - don't wait for response)
+          smsService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+            .catch(error => console.error('Failed to send sale SMS notification:', error));
+        }
+      } catch (error) {
+        console.error("Error sending sale notification:", error);
+        // Don't fail the sale creation if notification fails
+      }
+      
       res.status(201).json(newSale);
     } catch (error) {
       console.error("Sale creation error:", error);
@@ -723,6 +746,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       const collection = insertCollectionSchema.parse(collectionData);
       const newCollection = await storage.createCollection(collection);
+      
+      // Send SMS payment receipt notification
+      try {
+        const customer = await storage.getCustomer(newCollection.customerId);
+        
+        if (customer) {
+          const collectionAmount = parseFloat(newCollection.amount);
+          const remainingBalance = parseFloat(customer.currentBalance) - collectionAmount;
+          const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
+          
+          // Send SMS notification (async - don't wait for response)
+          smsService.sendPaymentReceipt(
+            customer, 
+            collectionAmount, 
+            Math.max(0, remainingBalance),
+            receiptNo,
+            'Cash', // Default payment method
+            'english'
+          ).catch(error => console.error('Failed to send payment receipt SMS:', error));
+        }
+      } catch (error) {
+        console.error("Error sending payment receipt notification:", error);
+        // Don't fail the collection creation if notification fails
+      }
+      
       res.status(201).json(newCollection);
     } catch (error) {
       console.error("Collection creation error:", error);
@@ -773,6 +821,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Send SMS payment reminder
+  app.post("/api/customers/sms-payment-reminder", requireAuth, async (req, res) => {
+    try {
+      const { customerId, language = 'english' } = req.body;
+      
+      if (!customerId) {
+        return res.status(400).json({ error: "Customer ID is required" });
+      }
+
+      const customer = await storage.getCustomer(parseInt(customerId));
+      if (!customer) {
+        return res.status(404).json({ error: "Customer not found" });
+      }
+
+      const outstandingAmount = parseFloat(customer.currentBalance || '0');
+      const success = await smsService.sendPaymentReminder(
+        customer,
+        outstandingAmount,
+        0, // days overdue - can be calculated based on last payment date
+        language
+      );
+
+      res.json({ success, message: success ? "SMS payment reminder sent" : "Failed to send SMS reminder" });
+    } catch (error) {
+      console.error("SMS payment reminder error:", error);
+      res.status(500).json({ error: "Failed to send SMS payment reminder" });
+    }
+  });
+
   // Send WhatsApp payment reminder
   app.post("/api/customers/payment-reminder", async (req, res) => {
     try {
@@ -797,6 +874,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("WhatsApp payment reminder error:", error);
       res.status(500).json({ error: "Failed to send payment reminder" });
+    }
+  });
+
+  // Send bulk SMS payment reminders
+  app.post("/api/customers/bulk-sms-reminders", requireAuth, async (req, res) => {
+    try {
+      const { customerIds, language = 'english', minOutstanding = 0 } = req.body;
+      
+      if (!customerIds || !Array.isArray(customerIds)) {
+        return res.status(400).json({ error: "Customer IDs array is required" });
+      }
+
+      const customers = [];
+      for (const id of customerIds) {
+        const customer = await storage.getCustomer(parseInt(id));
+        if (customer) {
+          const outstandingAmount = parseFloat(customer.currentBalance || '0');
+          if (outstandingAmount >= minOutstanding) {
+            customers.push({
+              customer,
+              amount: outstandingAmount,
+              daysOverdue: 0 // Can be calculated based on payment history
+            });
+          }
+        }
+      }
+
+      const result = await smsService.sendBulkPaymentReminders(customers, language);
+      
+      res.json({ 
+        success: result.success > 0,
+        message: `Sent ${result.success} reminders successfully, ${result.failed} failed`,
+        details: result
+      });
+    } catch (error) {
+      console.error("Bulk SMS payment reminder error:", error);
+      res.status(500).json({ error: "Failed to send bulk SMS reminders" });
+    }
+  });
+
+  // Send daily sales report SMS
+  app.post("/api/reports/daily-sms", requireAuth, async (req, res) => {
+    try {
+      const { adminMobile, language = 'english' } = req.body;
+      
+      if (!adminMobile) {
+        return res.status(400).json({ error: "Admin mobile number is required" });
+      }
+
+      // Get today's sales and collections
+      const today = new Date();
+      const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+
+      const todaySales = await storage.getSalesByDateRange(startOfDay, endOfDay);
+      const todayCollections = await storage.getCollectionsByDateRange(startOfDay, endOfDay);
+      
+      const totalSales = todaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+      const totalCollections = todayCollections.reduce((sum, col) => sum + parseFloat(col.amount), 0);
+      
+      // Calculate total outstanding from all customers
+      const allCustomers = await storage.getAllCustomers();
+      const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
+
+      const success = await smsService.sendDailySalesReport(
+        adminMobile,
+        todaySales.length,
+        totalSales,
+        todayCollections.length,
+        totalCollections,
+        totalOutstanding,
+        language
+      );
+
+      res.json({ success, message: success ? "Daily report sent via SMS" : "Failed to send daily report SMS" });
+    } catch (error) {
+      console.error("Daily SMS report error:", error);
+      res.status(500).json({ error: "Failed to send daily SMS report" });
     }
   });
 

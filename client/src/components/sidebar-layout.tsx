@@ -23,7 +23,8 @@ import {
   Menu,
   X,
   Calculator,
-  Users
+  Users,
+  MessageSquare
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopSelector } from "./shop-selector";
@@ -88,6 +89,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       children: [
         { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
         { key: "supplier-payments", icon: Receipt, label: t("Supplier Payments", "விநியோகஸ்தர் பணம்") },
+        { key: "sms-notifications", icon: MessageSquare, label: t("SMS Notifications", "SMS அறிவிப்புகள்") },
         { key: "accounting", icon: Calculator, label: t("Accounting", "கணக்கியல்") },
         { key: "analytics", icon: BarChart3, label: t("Analytics", "பகுப்பாய்வு") },
         { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கைகள்") },

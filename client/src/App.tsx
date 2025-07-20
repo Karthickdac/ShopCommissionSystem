@@ -37,6 +37,7 @@ import ShopManagementPage from "@/pages/shop-management-page";
 import UserManagementPage from "@/pages/user-management-page";
 import TemplatesPage from "@/pages/templates-page";
 import TemplateEditorPage from "@/pages/template-editor-page";
+import SMSNotificationsPage from "@/pages/sms-notifications-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
@@ -60,6 +61,7 @@ function Router() {
       <ProtectedRoute path="/reports/customer-wise-sales" component={CustomerWiseSalesPage} />
       <ProtectedRoute path="/reports/net-balance" component={NetBalanceReportPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
+      <ProtectedRoute path="/sms-notifications" component={SMSNotificationsPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
       <ProtectedRoute path="/pos" component={POSPage} />
       <ProtectedRoute path="/voice" component={VoicePOSPage} />
