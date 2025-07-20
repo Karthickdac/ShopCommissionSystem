@@ -65,7 +65,6 @@ export function EnhancedCustomerForm({
 
   return (
     <div className="space-y-6">
-      <form onSubmit={onSubmit} className="space-y-6">
         {/* Basic Information */}
         <Card>
           <CardHeader>
@@ -356,11 +355,7 @@ export function EnhancedCustomerForm({
               {t("Generate ID Card", "அடையாள அட்டை உருவாக்கு")}
             </Button>
           )}
-          <Button type="submit">
-            {isEditing ? t("Update Customer", "வாடிக்கையாளரைப் புதுப்பிக்கவும்") : t("Create Customer", "வாடிக்கையாளர் உருவாக்கு")}
-          </Button>
         </div>
-      </form>
 
       {/* Photo Capture Modal */}
       <PhotoCapture

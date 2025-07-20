@@ -244,6 +244,19 @@ export function MastersSection({ type }: MastersSectionProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    console.log("Masters Section - handleSubmit called");
+    console.log("Masters Section - formData:", formData);
+    console.log("Masters Section - editingItem:", editingItem);
+    
+    // For customers, ensure photo fields are included
+    if (type === 'customers') {
+      console.log("Masters Section - Customer photo fields:", {
+        profilePhoto: formData.profilePhoto ? "Present" : "Missing",
+        aadhaarFrontPhoto: formData.aadhaarFrontPhoto ? "Present" : "Missing",
+        aadhaarBackPhoto: formData.aadhaarBackPhoto ? "Present" : "Missing"
+      });
+    }
+    
     if (editingItem) {
       updateMutation.mutate({ id: editingItem.id, data: formData });
     } else {
@@ -475,14 +488,21 @@ export function MastersSection({ type }: MastersSectionProps) {
             )}
 
             {type === "customers" && (
-              <EnhancedCustomerForm
-                formData={formData}
-                setFormData={setFormData}
-                places={places}
-                onSubmit={handleSubmit}
-                isEditing={!!editingItem}
-                customer={editingItem}
-              />
+              <>
+                <EnhancedCustomerForm
+                  formData={formData}
+                  setFormData={setFormData}
+                  places={places}
+                  onSubmit={handleSubmit}
+                  isEditing={!!editingItem}
+                  customer={editingItem}
+                />
+                <div className="flex justify-end">
+                  <Button type="submit">
+                    {editingItem ? t("Update Customer", "வாடிக்கையாளரைப் புதுப்பிக்கவும்") : t("Create Customer", "வாடிக்கையாளர் உருவாக்கு")}
+                  </Button>
+                </div>
+              </>
             )}
 
             {type === "products" && (
