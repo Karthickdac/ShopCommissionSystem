@@ -187,12 +187,15 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           <div ref={cardRef} className="id-card mx-auto">
             <div className="w-[85.6mm] h-[53.98mm] bg-white border border-gray-300 shadow-lg relative overflow-hidden">
               {/* Header with Company Branding */}
-              <div className="h-12 relative bg-gradient-to-r from-blue-600 to-blue-800">
-                {/* Company Name - Prominent */}
-                <div className="flex items-center justify-center h-full px-4">
+              <div className="h-14 relative bg-gradient-to-r from-blue-600 to-blue-800">
+                {/* Company Name and Address */}
+                <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-lg font-bold text-white text-center leading-tight">
                     KMM FISH TRADERS
                   </h1>
+                  <p className="text-xs text-blue-100 text-center leading-tight mt-0.5">
+                    Main Street, Fish Market, Tuticorin - 628001
+                  </p>
                 </div>
                 
                 {/* Decorative elements */}
@@ -201,9 +204,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Main Content */}
-              <div className="flex h-40 p-3 pt-2">
+              <div className="flex h-38 p-3 pt-1">
                 {/* Left Section - Large Photo */}
-                <div className="w-24 h-32 mr-4 flex-shrink-0">
+                <div className="w-24 h-30 mr-3 flex-shrink-0">
                   {customer.profilePhoto ? (
                     <div className="w-full h-full border-2 border-blue-300 rounded-lg overflow-hidden shadow-md">
                       <img
@@ -214,7 +217,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     </div>
                   ) : (
                     <div className="w-full h-full border-2 border-blue-300 rounded-lg bg-gradient-to-b from-blue-50 to-blue-100 flex flex-col items-center justify-center shadow-md">
-                      <div className="w-16 h-20 bg-blue-200 rounded mb-2 flex items-center justify-center">
+                      <div className="w-16 h-18 bg-blue-200 rounded mb-1 flex items-center justify-center">
                         <span className="text-blue-600 text-2xl">👤</span>
                       </div>
                       <span className="text-xs text-blue-600 text-center font-medium">{t("Photo", "புகைப்படம்")}</span>
@@ -238,21 +241,14 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
 
                     <div>
                       <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
-                        {t("Mobile", "மொபைல்")}
-                      </div>
-                      <p className="text-sm font-semibold text-gray-800 mt-1">{customer.mobile || "Not Provided"}</p>
-                    </div>
-
-                    <div>
-                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
-                        {t("Address", "முகவரி")}
+                        {t("Place", "இடம்")}
                       </div>
                       <p className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{place?.tamilName || place?.englishName || "Not Specified"}</p>
                     </div>
                   </div>
 
                   {/* ID Number at bottom center */}
-                  <div className="mt-4 text-center">
+                  <div className="mt-6 text-center">
                     <div className="bg-gray-100 px-3 py-1 rounded-lg inline-block">
                       <p className="text-base font-bold tracking-wider text-blue-800 font-mono">
                         DGL {customer.id.toString().padStart(6, '0')}
@@ -261,10 +257,10 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                   </div>
                 </div>
 
-                {/* Right Section - QR Code and Info */}
-                <div className="w-16 flex flex-col items-center justify-start pt-2">
-                  {/* QR Code */}
-                  <div className="w-14 h-14 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
+                {/* Right Section - Large QR Code and Info */}
+                <div className="w-20 flex flex-col items-center justify-start pt-1">
+                  {/* Large QR Code */}
+                  <div className="w-18 h-18 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
@@ -273,8 +269,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                       />
                     ) : (
                       <div className="w-full h-full bg-black flex items-center justify-center rounded">
-                        <div className="grid grid-cols-3 gap-0.5 w-8 h-8">
-                          {[...Array(9)].map((_, i) => (
+                        <div className="grid grid-cols-4 gap-0.5 w-12 h-12">
+                          {[...Array(16)].map((_, i) => (
                             <div key={i} className={`${Math.random() > 0.5 ? 'bg-white' : 'bg-black'} w-1 h-1`}></div>
                           ))}
                         </div>
@@ -283,7 +279,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                   </div>
                   
                   {/* Additional Info */}
-                  <div className="text-center mt-3">
+                  <div className="text-center mt-2">
                     {customer.aadhaar && (
                       <p className="text-xs text-gray-600 font-mono">
                         ****{customer.aadhaar.slice(-4)}
