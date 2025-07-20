@@ -257,20 +257,14 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     </div>
                   </div>
 
-                  {/* ID Number */}
-                  <div className="mt-4 text-center">
-                    <div className="bg-gray-100 px-3 py-1 rounded-lg inline-block">
-                      <p className="text-base font-bold tracking-wider text-blue-800 font-mono">
-                        DGL {customer.id.toString().padStart(6, '0')}
-                      </p>
-                    </div>
-                  </div>
+                  {/* Empty space for layout */}
+                  <div className="mt-4"></div>
                 </div>
 
-                {/* Right Section - Large QR Code and Info */}
-                <div className="w-20 flex flex-col items-center justify-start pt-1">
-                  {/* Large QR Code */}
-                  <div className="w-18 h-18 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
+                {/* Right Section - Extra Large QR Code and Info */}
+                <div className="w-24 flex flex-col items-center justify-start pt-1">
+                  {/* Extra Large QR Code */}
+                  <div className="w-22 h-22 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
@@ -279,8 +273,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                       />
                     ) : (
                       <div className="w-full h-full bg-black flex items-center justify-center rounded">
-                        <div className="grid grid-cols-4 gap-0.5 w-12 h-12">
-                          {[...Array(16)].map((_, i) => (
+                        <div className="grid grid-cols-5 gap-0.5 w-16 h-16">
+                          {[...Array(25)].map((_, i) => (
                             <div key={i} className={`${Math.random() > 0.5 ? 'bg-white' : 'bg-black'} w-1 h-1`}></div>
                           ))}
                         </div>
@@ -299,8 +293,16 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 </div>
               </div>
 
-              {/* Bottom Section - Credit Limit */}
-              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-center">
+              {/* Bottom Section - ID Number and Credit Limit */}
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-4">
+                {/* Left: ID Number */}
+                <div className="bg-white bg-opacity-20 px-2 py-1 rounded">
+                  <p className="text-sm text-white font-bold font-mono">
+                    DGL {customer.id.toString().padStart(6, '0')}
+                  </p>
+                </div>
+                
+                {/* Right: Credit Limit */}
                 <div className="text-center">
                   <p className="text-sm text-white font-bold">
                     {t("Credit Limit", "கடன் வரம்பு")}: ₹{customer.creditLimit || "0"}
