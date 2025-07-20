@@ -70,6 +70,61 @@ export class GupshupWhatsAppService {
     lastMessageTime.set(phoneNumber, Date.now());
   }
 
+  private async sendWhatsAppTemplate(to: string, templateName: string, params: string[] = []): Promise<boolean> {
+    if (!this.isConfigured()) {
+      console.log('Gupshup WhatsApp not configured. Would send template to', to);
+      console.log('Template:', templateName, 'Params:', params);
+      return false;
+    }
+
+    try {
+      const formattedNumber = this.formatPhoneNumber(to);
+      await this.checkRateLimit(`whatsapp_template_${formattedNumber}`);
+      
+      // Gupshup WhatsApp Template API endpoint
+      const apiUrl = 'https://api.gupshup.io/wa/api/v1/template/msg';
+      
+      const templateParams = new URLSearchParams({
+        source: GUPSHUP_SOURCE,
+        destination: formattedNumber,
+        template: JSON.stringify({
+          id: templateName,
+          params: params
+        })
+      });
+
+      const response = await axios.post(apiUrl, templateParams, {
+        headers: {
+          'apikey': GUPSHUP_API_KEY!,
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      });
+      
+      console.log(`Gupshup WhatsApp template sent to ${formattedNumber} - Response:`, response.data);
+      
+      // Also log the request details for debugging
+      console.log(`Template request details:`, {
+        url: apiUrl,
+        params: Object.fromEntries(templateParams.entries()),
+        headers: {
+          'apikey': GUPSHUP_API_KEY ? 'configured' : 'missing',
+          'Content-Type': 'application/x-www-form-urlencoded'
+        }
+      });
+      
+      if (response.data && (response.data.status === 'submitted' || response.data.status === 'success')) {
+        console.log(`✅ Template message submitted successfully. Message ID: ${response.data.messageId}`);
+        return true;
+      } else {
+        console.error('Gupshup WhatsApp template error response:', response.data);
+        return false;
+      }
+    } catch (error: any) {
+      console.error('Failed to send WhatsApp template via Gupshup:', error.response?.data || error.message);
+      return false;
+    }
+  }
+
   private async sendWhatsApp(to: string, message: string): Promise<boolean> {
     if (!this.isConfigured()) {
       console.log('Gupshup WhatsApp not configured. Would send WhatsApp to', to);
@@ -249,42 +304,16 @@ ${remainingBalance > 0 ?
       return false;
     }
 
-    const whatsappMessage = language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
+    console.log(`Sending payment reminder template to ${customer.name} (${customer.mobile}) for amount ₹${outstandingAmount}`);
 
-👤 அன்புள்ள *${customer.name}*,
+    // Use the approved template with parameters
+    const templateParams = [
+      customer.englishName || customer.name, // Customer name
+      outstandingAmount.toFixed(2), // Amount due
+      new Date().toLocaleDateString() // Current date
+    ];
 
-💰 *நிலுவைத் தொகை:* ₹${outstandingAmount.toFixed(2)}
-${daysOverdue > 0 ? `📅 *நாட்கள் தாமதம்:* ${daysOverdue} நாட்கள்` : ''}
-
-💳 *பணம் செலுத்த முடியும்:*
-• கடையில் நேரில்
-• UPI/PhonePe/Paytm
-• வங்கி பரிமாற்றம்
-
-📞 *தொடர்புக்கு:* 917010923391
-
-🙏 விரைவில் பணம் செலுத்தவும். நன்றி!` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *Payment Reminder*
-
-👤 Dear *${customer.name}*,
-
-💰 *Outstanding Amount:* ₹${outstandingAmount.toFixed(2)}
-${daysOverdue > 0 ? `📅 *Days Overdue:* ${daysOverdue} days` : ''}
-
-💳 *Payment Options:*
-• Visit our shop
-• UPI/PhonePe/Paytm
-• Bank Transfer
-
-📞 *Contact:* 917010923391
-
-🙏 Please pay at your earliest convenience. Thank you!`;
-
-    return await this.sendWhatsApp(customer.mobile, whatsappMessage);
+    return await this.sendWhatsAppTemplate(customer.mobile, 'payment_reminder', templateParams);
   }
 
   async sendBulkPaymentReminders(
@@ -381,16 +410,18 @@ ${daysOverdue > 0 ? `📅 *Days Overdue:* ${daysOverdue} days` : ''}
   }
 
   async sendTest(mobile: string, message: string): Promise<boolean> {
-    const testMessage = `🧪 *Test Message* 🧪
-
-${message}
-
-📅 ${new Date().toLocaleString()}
-📱 Sent via Gupshup WhatsApp API
-
-✅ If you receive this, WhatsApp is working!`;
-
-    return await this.sendWhatsApp(mobile, testMessage);
+    console.log(`Testing WhatsApp template delivery to ${mobile}`);
+    
+    // Test with payment_reminder template
+    const templateParams = [
+      "Test Customer", // Customer name
+      "100.00", // Amount due 
+      new Date().toLocaleDateString() // Current date
+    ];
+    
+    console.log(`Using template: payment_reminder with params:`, templateParams);
+    
+    return await this.sendWhatsAppTemplate(mobile, 'payment_reminder', templateParams);
   }
 }
 

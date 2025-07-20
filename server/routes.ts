@@ -1008,20 +1008,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
-      console.log(`Testing WhatsApp with mobile: ${mobile}, message: ${message}`);
+      console.log(`Testing WhatsApp template with mobile: ${mobile}`);
 
-      // Test Gupshup WhatsApp Only
+      // Test Gupshup WhatsApp Template (payment_reminder)
       const result = await gupshupWhatsAppService.sendTest(mobile, message);
       
       res.json({ 
         success: result, 
         message: result ? 
-          `Test WhatsApp message submitted via Gupshup. Check your WhatsApp and logs for delivery status.` : 
-          "Failed to submit test WhatsApp message via Gupshup",
+          `Test WhatsApp template 'payment_reminder' submitted via Gupshup. Check your WhatsApp for delivery!` : 
+          "Failed to submit test WhatsApp template via Gupshup",
         mobile: mobile,
         details: { 
           whatsapp: result,
-          note: "Message submitted to Gupshup. Delivery depends on WhatsApp Business API approval and conversation status."
+          template: "payment_reminder",
+          note: "Template message submitted to Gupshup. Should deliver if template is approved."
         }
       });
     } catch (error) {
