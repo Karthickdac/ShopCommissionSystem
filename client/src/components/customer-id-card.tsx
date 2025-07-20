@@ -64,15 +64,21 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
   const handleDownload = async () => {
     if (cardRef.current) {
       try {
+        // Wait for QR code to load
+        await new Promise(resolve => setTimeout(resolve, 500));
+        
         // Use html2canvas to convert the card to image
         const html2canvas = (await import('html2canvas')).default;
         const canvas = await html2canvas(cardRef.current, {
-          scale: 3,
+          scale: 4, // Higher scale for crisp output
           useCORS: true,
           allowTaint: false,
           backgroundColor: '#ffffff',
           width: cardRef.current.offsetWidth,
           height: cardRef.current.offsetHeight,
+          logging: false,
+          imageTimeout: 0,
+          removeContainer: true,
         });
         
         // Create download link
@@ -89,55 +95,79 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
     }
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
     if (cardRef.current) {
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        // Get all stylesheet links from current page
-        const stylesheets = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-          .map(el => el.outerHTML)
-          .join('\n');
-
-        printWindow.document.write(`
-          <html>
-            <head>
-              <title>DGL${customer.id.toString().padStart(6, '0')} - ${customer.name} ID Card</title>
-              ${stylesheets}
-              <style>
-                body { 
-                  margin: 0; 
-                  padding: 20px; 
-                  font-family: Arial, sans-serif; 
-                  background: white;
-                }
-                .id-card { 
-                  margin: 0 auto; 
-                  box-shadow: none !important;
-                }
-                @media print {
-                  body { margin: 0; padding: 10px; }
-                  .id-card { 
-                    page-break-inside: avoid; 
-                    box-shadow: none !important;
-                  }
-                  @page {
-                    margin: 0.5in;
-                  }
-                }
-              </style>
-            </head>
-            <body>
-              ${cardRef.current.outerHTML}
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
+      try {
+        // Wait for QR code to load
+        await new Promise(resolve => setTimeout(resolve, 500));
         
-        // Wait for styles to load, then print
-        setTimeout(() => {
-          printWindow.print();
-          printWindow.close();
-        }, 500);
+        // Create high-quality image for printing
+        const html2canvas = (await import('html2canvas')).default;
+        const canvas = await html2canvas(cardRef.current, {
+          scale: 4,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: '#ffffff',
+          logging: false,
+          imageTimeout: 0,
+        });
+        
+        const printWindow = window.open('', '_blank');
+        if (printWindow) {
+          const imageDataUrl = canvas.toDataURL('image/png', 1.0);
+          
+          printWindow.document.write(`
+            <html>
+              <head>
+                <title>DGL${customer.id.toString().padStart(6, '0')} - ${customer.name} ID Card</title>
+                <style>
+                  body { 
+                    margin: 0; 
+                    padding: 20px; 
+                    font-family: Arial, sans-serif; 
+                    background: white;
+                    display: flex;
+                    justify-content: center;
+                    align-items: center;
+                    min-height: 100vh;
+                  }
+                  .print-image {
+                    max-width: 100%;
+                    height: auto;
+                    border: 1px solid #ccc;
+                  }
+                  @media print {
+                    body { 
+                      margin: 0; 
+                      padding: 10px; 
+                    }
+                    .print-image {
+                      max-width: 100%;
+                      page-break-inside: avoid;
+                    }
+                    @page {
+                      margin: 0.5in;
+                      size: A4;
+                    }
+                  }
+                </style>
+              </head>
+              <body>
+                <img src="${imageDataUrl}" alt="Customer ID Card" class="print-image" />
+              </body>
+            </html>
+          `);
+          printWindow.document.close();
+          
+          // Wait for image to load, then print
+          setTimeout(() => {
+            printWindow.print();
+            printWindow.close();
+          }, 1000);
+        }
+      } catch (error) {
+        console.error('Print failed:', error);
+        alert(t("Print failed. Please try again.", "அச்சிடுதல் தோல்வியடைந்தது. மீண்டும் முயற்சிக்கவும்."));
       }
     }
   };

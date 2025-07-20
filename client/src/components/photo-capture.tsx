@@ -23,17 +23,28 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
 
   const startCamera = useCallback(async () => {
     try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 640, height: 480, facingMode: type === "profile" ? "user" : "environment" }
-      });
+      const constraints = {
+        video: { 
+          width: { ideal: 640, max: 1280 },
+          height: { ideal: 480, max: 720 },
+          facingMode: type === "profile" ? "user" : "environment"
+        }
+      };
+      
+      const mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
       setStream(mediaStream);
       setIsCameraActive(true);
+      
       if (videoRef.current) {
         videoRef.current.srcObject = mediaStream;
+        videoRef.current.onloadedmetadata = () => {
+          videoRef.current?.play();
+        };
       }
     } catch (error) {
       console.error("Error accessing camera:", error);
-      alert(t("Camera access denied. Please allow camera permission.", "கேமரா அணுகல் மறுக்கப்பட்டது. தயவுசெய்து கேமரா அனுமதியை அனுமதிக்கவும்."));
+      alert(t("Camera access denied. Please allow camera permission and refresh the page.", "கேமரா அணுகல் மறுக்கப்பட்டது. தயவுசெய்து கேமரா அனுமதியை அனுமதித்து பக்கத்தை புதுப்பிக்கவும்."));
+      setIsCameraActive(false);
     }
   }, [type, t]);
 
@@ -95,10 +106,20 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
   }, [startCamera]);
 
   React.useEffect(() => {
-    return () => {
+    if (!isOpen) {
       stopCamera();
+      setCapturedPhoto(null);
+      setIsCameraActive(false);
+    }
+  }, [isOpen, stopCamera]);
+
+  React.useEffect(() => {
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
     };
-  }, [stopCamera]);
+  }, [stream]);
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
@@ -143,13 +164,16 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
 
           {isCameraActive && !capturedPhoto && (
             <div className="space-y-4">
-              <div className="relative">
+              <div className="relative bg-black rounded-lg overflow-hidden">
                 <video
                   ref={videoRef}
                   autoPlay
                   playsInline
-                  className="w-full rounded-lg"
+                  muted
+                  className="w-full h-96 object-cover"
+                  style={{ aspectRatio: type === "profile" ? "4/3" : "16/10" }}
                 />
+                <canvas ref={canvasRef} className="hidden" />
                 {type !== "profile" && (
                   <div className="absolute inset-0 border-4 border-yellow-400 rounded-lg pointer-events-none">
                     <div className="absolute top-2 left-2 bg-yellow-400 text-black px-2 py-1 rounded text-sm">
@@ -159,9 +183,16 @@ export function PhotoCapture({ isOpen, onClose, onPhotoCapture, title, type }: P
                     </div>
                   </div>
                 )}
+                
+                {/* Camera status indicator */}
+                <div className="absolute top-2 right-2 bg-red-500 text-white px-2 py-1 rounded text-xs flex items-center gap-1">
+                  <div className="w-2 h-2 bg-white rounded-full animate-pulse"></div>
+                  {t("LIVE", "நேரடி")}
+                </div>
               </div>
+              
               <div className="flex gap-3 justify-center">
-                <Button onClick={capturePhoto} size="lg" className="flex items-center gap-2">
+                <Button onClick={capturePhoto} size="lg" className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700">
                   <Camera className="h-4 w-4" />
                   {t("Capture Photo", "புகைப்படம் எடுக்கவும்")}
                 </Button>
