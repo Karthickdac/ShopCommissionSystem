@@ -183,51 +183,29 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
         </DialogHeader>
 
         <div className="space-y-6">
-          {/* ID Card - Aadhar Style */}
+          {/* ID Card - Professional Business Style */}
           <div ref={cardRef} className="id-card mx-auto">
             <div className="w-[85.6mm] h-[53.98mm] bg-white border border-gray-300 shadow-lg relative overflow-hidden">
-              {/* Header with Indian Flag Colors */}
-              <div className="h-12 relative bg-white">
-                {/* Orange stripe */}
-                <div className="absolute top-0 left-0 right-0 h-2 bg-orange-500"></div>
-                
-                {/* Government emblem */}
-                <div className="absolute left-2 top-2 w-8 h-8 flex items-center justify-center">
-                  <div className="w-6 h-6 rounded-full bg-blue-800 flex items-center justify-center text-white text-xs">
-                    🏛️
-                  </div>
-                </div>
-                
-                {/* Government of India text with brush stroke effect */}
-                <div className="absolute left-12 top-2 right-16">
-                  <div className="relative">
-                    <div className="absolute inset-0 bg-gradient-to-r from-orange-400 via-white to-green-500 h-4 rounded opacity-40"></div>
-                    <h2 className="relative text-sm font-bold text-green-800 leading-tight">
-                      Government of India
-                    </h2>
-                  </div>
-                  <p className="text-xs text-blue-700 font-semibold mt-1">
+              {/* Header with Company Branding */}
+              <div className="h-12 relative bg-gradient-to-r from-blue-600 to-blue-800">
+                {/* Company Name - Prominent */}
+                <div className="flex items-center justify-center h-full px-4">
+                  <h1 className="text-lg font-bold text-white text-center leading-tight">
                     KMM FISH TRADERS
-                  </p>
+                  </h1>
                 </div>
                 
-                {/* Digital India logo */}
-                <div className="absolute right-2 top-2 w-8 h-8 flex items-center justify-center">
-                  <div className="w-6 h-6 rounded-full bg-orange-500 flex items-center justify-center text-white text-xs">
-                    🏳️
-                  </div>
-                </div>
-                
-                {/* Green stripe */}
-                <div className="absolute bottom-0 left-0 right-0 h-2 bg-green-600"></div>
+                {/* Decorative elements */}
+                <div className="absolute top-0 left-0 w-8 h-8 bg-blue-500 transform rotate-45 -translate-x-4 -translate-y-4"></div>
+                <div className="absolute top-0 right-0 w-8 h-8 bg-blue-500 transform rotate-45 translate-x-4 -translate-y-4"></div>
               </div>
 
               {/* Main Content */}
-              <div className="flex h-40 p-3 pt-1">
+              <div className="flex h-40 p-3 pt-2">
                 {/* Left Section - Large Photo */}
                 <div className="w-24 h-32 mr-4 flex-shrink-0">
                   {customer.profilePhoto ? (
-                    <div className="w-full h-full border-2 border-gray-400 rounded overflow-hidden">
+                    <div className="w-full h-full border-2 border-blue-300 rounded-lg overflow-hidden shadow-md">
                       <img
                         src={customer.profilePhoto}
                         alt="Customer"
@@ -235,54 +213,58 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                       />
                     </div>
                   ) : (
-                    <div className="w-full h-full border-2 border-gray-400 rounded bg-gray-200 flex flex-col items-center justify-center">
-                      <div className="w-16 h-20 bg-gray-300 rounded mb-1"></div>
-                      <span className="text-xs text-gray-600 text-center">{t("Photo", "புகைப்படம்")}</span>
+                    <div className="w-full h-full border-2 border-blue-300 rounded-lg bg-gradient-to-b from-blue-50 to-blue-100 flex flex-col items-center justify-center shadow-md">
+                      <div className="w-16 h-20 bg-blue-200 rounded mb-2 flex items-center justify-center">
+                        <span className="text-blue-600 text-2xl">👤</span>
+                      </div>
+                      <span className="text-xs text-blue-600 text-center font-medium">{t("Photo", "புகைப்படம்")}</span>
                     </div>
                   )}
                 </div>
 
                 {/* Center Section - Details */}
-                <div className="flex-1 space-y-1 pr-2">
-                  {/* Customer Details - field style similar to Aadhar */}
-                  <div className="space-y-1">
+                <div className="flex-1 space-y-2 pr-2">
+                  {/* Customer Details - Professional field style */}
+                  <div className="space-y-2">
                     <div>
-                      <div className="bg-gray-100 px-1 py-0.5 rounded text-xs text-gray-600 uppercase">
+                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
                         {t("Name", "பெயர்")}
                       </div>
-                      <p className="text-sm font-bold text-black mt-0.5">{customer.name}</p>
+                      <p className="text-sm font-bold text-gray-800 mt-1 leading-tight">{customer.name}</p>
                       {customer.englishName && (
-                        <p className="text-xs text-gray-700">{customer.englishName}</p>
+                        <p className="text-xs text-gray-600 leading-tight">{customer.englishName}</p>
                       )}
                     </div>
 
                     <div>
-                      <div className="bg-gray-100 px-1 py-0.5 rounded text-xs text-gray-600 uppercase">
+                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
                         {t("Mobile", "மொபைல்")}
                       </div>
-                      <p className="text-sm font-semibold text-black mt-0.5">{customer.mobile || "Not Provided"}</p>
+                      <p className="text-sm font-semibold text-gray-800 mt-1">{customer.mobile || "Not Provided"}</p>
                     </div>
 
                     <div>
-                      <div className="bg-gray-100 px-1 py-0.5 rounded text-xs text-gray-600 uppercase">
+                      <div className="bg-blue-50 px-2 py-0.5 rounded-md text-xs text-blue-700 uppercase font-semibold">
                         {t("Address", "முகவரி")}
                       </div>
-                      <p className="text-sm font-semibold text-black mt-0.5">{place?.tamilName || place?.englishName || "Not Specified"}</p>
+                      <p className="text-sm font-semibold text-gray-800 mt-1 leading-tight">{place?.tamilName || place?.englishName || "Not Specified"}</p>
                     </div>
                   </div>
 
-                  {/* Masked ID Number at bottom center */}
-                  <div className="mt-3 text-center">
-                    <p className="text-lg font-bold tracking-widest text-black font-mono">
-                      XXXX XXXX {customer.id.toString().padStart(4, '0')}
-                    </p>
+                  {/* ID Number at bottom center */}
+                  <div className="mt-4 text-center">
+                    <div className="bg-gray-100 px-3 py-1 rounded-lg inline-block">
+                      <p className="text-base font-bold tracking-wider text-blue-800 font-mono">
+                        DGL {customer.id.toString().padStart(6, '0')}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
                 {/* Right Section - QR Code and Info */}
-                <div className="w-16 flex flex-col items-center justify-between">
+                <div className="w-16 flex flex-col items-center justify-start pt-2">
                   {/* QR Code */}
-                  <div className="w-14 h-14 border border-gray-500">
+                  <div className="w-14 h-14 border-2 border-blue-300 rounded-lg p-1 bg-white shadow-sm">
                     {qrCodeDataUrl ? (
                       <img 
                         src={qrCodeDataUrl} 
@@ -290,8 +272,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                         className="w-full h-full"
                       />
                     ) : (
-                      <div className="w-full h-full bg-black flex items-center justify-center">
-                        <div className="grid grid-cols-3 gap-0.5 w-10 h-10">
+                      <div className="w-full h-full bg-black flex items-center justify-center rounded">
+                        <div className="grid grid-cols-3 gap-0.5 w-8 h-8">
                           {[...Array(9)].map((_, i) => (
                             <div key={i} className={`${Math.random() > 0.5 ? 'bg-white' : 'bg-black'} w-1 h-1`}></div>
                           ))}
@@ -300,25 +282,31 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     )}
                   </div>
                   
-                  {/* DGL ID */}
-                  <div className="text-center mt-1">
-                    <p className="text-xs font-bold text-blue-800">
-                      DGL{customer.id.toString().padStart(6, '0')}
-                    </p>
+                  {/* Additional Info */}
+                  <div className="text-center mt-3">
                     {customer.aadhaar && (
-                      <p className="text-xs text-gray-700 font-mono mt-1">
+                      <p className="text-xs text-gray-600 font-mono">
                         ****{customer.aadhaar.slice(-4)}
                       </p>
                     )}
-                    <p className="text-xs text-green-600 font-bold mt-1">
-                      ₹{customer.creditLimit || "0"}
-                    </p>
+                    <div className="bg-green-50 px-2 py-1 rounded mt-1">
+                      <p className="text-xs text-green-700 font-bold">
+                        ₹{customer.creditLimit || "0"}
+                      </p>
+                      <p className="text-xs text-green-600">
+                        {t("Credit", "கடன்")}
+                      </p>
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Bottom Red Security Stripe */}
-              <div className="absolute bottom-0 left-0 right-0 h-1 bg-red-600"></div>
+              {/* Bottom Business Stripe */}
+              <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-blue-600 to-blue-800"></div>
+              
+              {/* Corner accents */}
+              <div className="absolute bottom-0 left-0 w-8 h-8 bg-blue-500 transform rotate-45 translate-y-4 -translate-x-4 opacity-50"></div>
+              <div className="absolute bottom-0 right-0 w-8 h-8 bg-blue-500 transform rotate-45 translate-y-4 translate-x-4 opacity-50"></div>
             </div>
           </div>
 
