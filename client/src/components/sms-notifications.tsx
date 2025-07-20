@@ -71,8 +71,11 @@ export function SMSNotifications() {
     },
     onSuccess: (data) => {
       toast({
-        title: t('Bulk SMS Sent', 'மொத்த SMS அனுப்பப்பட்டது'),
+        title: data.success ? 
+          t('Bulk SMS Sent', 'மொத்த SMS அனுப்பப்பட்டது') : 
+          t('SMS Issue', 'SMS பிரச்சனை'),
         description: data.message,
+        variant: data.success ? 'default' : 'destructive',
       });
       setSelectedCustomers([]);
     },
@@ -294,7 +297,7 @@ export function SMSNotifications() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
             <div className="text-center p-4 bg-green-50 rounded-lg">
               <div className="text-2xl font-bold text-green-600">Auto</div>
               <div className="text-sm text-gray-600">{t('Sale Notifications', 'விற்பனை அறிவிப்புகள்')}</div>
@@ -316,6 +319,22 @@ export function SMSNotifications() {
               <div className="text-sm text-gray-600">{t('Payment Reminders', 'பணம் செலுத்துதல் நினைவூட்டல்கள்')}</div>
               <div className="text-xs text-gray-500 mt-1">
                 {t('Send manually using controls above', 'மேலே உள்ள கட்டுப்பாடுகளைப் பயன்படுத்தி கைமுறையாக அனுப்பவும்')}
+              </div>
+            </div>
+          </div>
+          
+          {/* Twilio Trial Account Notice */}
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <div className="flex items-start space-x-2">
+              <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5" />
+              <div>
+                <div className="font-medium text-yellow-800">
+                  {t('Twilio Trial Account Notice', 'Twilio சோதனை கணக்கு அறிவிப்பு')}
+                </div>
+                <div className="text-sm text-yellow-700 mt-1">
+                  {t('If using a Twilio trial account, you can only send SMS to verified phone numbers. To send to all customers, either verify their numbers in your Twilio console or upgrade to a paid account.',
+                    'Twilio சோதனை கணக்கை பயன்படுத்தினால், சரிபார்க்கப்பட்ட தொலைபேசி எண்களுக்கு மட்டுமே SMS அனுப்ப முடியும். அனைத்து வாடிக்கையாளர்களுக்கும் அனுப்ப, அவர்களின் எண்களை Twilio கன்சோலில் சரிபார்க்கவும் அல்லது பணம் செலுத்தும் கணக்கிற்கு மேம்படுத்தவும்.')}
+                </div>
               </div>
             </div>
           </div>

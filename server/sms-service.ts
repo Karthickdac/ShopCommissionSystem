@@ -55,7 +55,9 @@ export class SMSService {
       console.error('Failed to send SMS:', error);
       
       // Provide specific error guidance for common Twilio SMS issues
-      if (error?.code === 21614) {
+      if (error?.code === 21608) {
+        console.error(`Twilio Trial Account: Phone number ${formattedNumber} needs verification`);
+      } else if (error?.code === 21614) {
         console.error('Twilio Error: Invalid "To" phone number format');
       } else if (error?.code === 21408) {
         console.error('Twilio Error: Permission denied or account issue');

@@ -901,11 +901,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Handle case where no customers meet the criteria
+      if (customers.length === 0) {
+        return res.json({ 
+          success: false,
+          message: `No customers found with outstanding balance >= Rs${minOutstanding}`,
+          details: { success: 0, failed: 0 }
+        });
+      }
+
       const result = await smsService.sendBulkPaymentReminders(customers, language);
       
       res.json({ 
         success: result.success > 0,
-        message: `Sent ${result.success} reminders successfully, ${result.failed} failed`,
+        message: result.success > 0 ? 
+          `Sent ${result.success} reminders successfully${result.failed > 0 ? `, ${result.failed} failed` : ''}` :
+          `Failed to send all ${result.failed} reminders. Please check Twilio configuration and phone number verification.`,
         details: result
       });
     } catch (error) {
