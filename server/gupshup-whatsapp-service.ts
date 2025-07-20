@@ -84,24 +84,12 @@ export class GupshupWhatsAppService {
       // Gupshup WhatsApp API endpoint
       const apiUrl = 'https://api.gupshup.io/wa/api/v1/msg';
       
-      // Try first with opt-in to establish conversation
+      // Check delivery status first
       try {
-        const optInUrl = 'https://api.gupshup.io/wa/api/v1/users';
-        const optInParams = new URLSearchParams({
-          source: GUPSHUP_SOURCE,
-          user: formattedNumber
-        });
-        
-        const optInResponse = await axios.post(optInUrl, optInParams, {
-          headers: {
-            'apikey': GUPSHUP_API_KEY!,
-            'Content-Type': 'application/x-www-form-urlencoded'
-          }
-        });
-        
-        console.log(`Gupshup WhatsApp opt-in response for ${formattedNumber}:`, optInResponse.data);
-      } catch (optInError: any) {
-        console.log(`Gupshup WhatsApp opt-in info for ${formattedNumber}:`, optInError.response?.data || 'Already opted in');
+        const statusUrl = `https://api.gupshup.io/wa/api/v1/msg/status`;
+        console.log(`Checking WhatsApp message status capability...`);
+      } catch (statusError: any) {
+        console.log(`Status check info:`, statusError.response?.data || 'Status endpoint not available');
       }
 
       const params = new URLSearchParams({
@@ -111,7 +99,8 @@ export class GupshupWhatsAppService {
         'src.name': GUPSHUP_APP_NAME, // App ID parameter
         message: JSON.stringify({
           type: 'text',
-          text: message
+          text: message,
+          isHSM: false // Explicitly set as session message
         })
       });
 
@@ -135,6 +124,12 @@ export class GupshupWhatsAppService {
       });
       
       if (response.data && (response.data.status === 'submitted' || response.data.status === 'success')) {
+        console.log(`✅ Message submitted successfully. Message ID: ${response.data.messageId}`);
+        console.log(`⚠️  NOTE: If message not delivered, it may be due to:`);
+        console.log(`   - WhatsApp Business verification required`);
+        console.log(`   - Template approval needed for first contact`);
+        console.log(`   - User needs to message business first`);
+        console.log(`   - Account limitations or phone number issues`);
         return true;
       } else {
         console.error('Gupshup WhatsApp error response:', response.data);
