@@ -146,20 +146,30 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Prepare data for English PDF generation
-      const reportData = filteredData.map(customer => ({
-        'Customer': customer.englishName || customer.name,
-        'Place': customer.place,
-        'Mobile': customer.mobile,
-        'Current Balance': `₹${customer.currentBalance.toFixed(2)}`,
-        'Total Sales': `₹${customer.totalSales.toFixed(2)}`,
-        'Total Collections': `₹${customer.totalCollections.toFixed(2)}`,
-        'Status': customer.currentBalance > 0 ? 'Credit' : customer.currentBalance < 0 ? 'Debit' : 'Zero'
+      // Prepare simplified data for Net Balance PDF - only essential fields
+      const reportData = filteredData.map((customer, index) => ({
+        'SNo': index + 1,
+        'Customer Name': customer.englishName || customer.name,
+        'Balance': `₹${customer.currentBalance.toFixed(2)}`
       }));
 
-      const headers = ['Customer', 'Place', 'Mobile', 'Current Balance', 'Total Sales', 'Total Collections', 'Status'];
+      const headers = ['SNo', 'Customer Name', 'Balance'];
       
-      generateEnglishPDF(reportData, 'net_balance_report', headers, 'Net Balance Report', {});
+      const currentDate = new Date().toLocaleDateString('en-GB', { 
+        day: 'numeric', 
+        month: 'short', 
+        year: 'numeric' 
+      }).replace(/\s+/g, '/');
+      
+      // Calculate total balance for footer
+      const totalBalance = filteredData.reduce((sum, customer) => sum + customer.currentBalance, 0);
+      
+      generateEnglishPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
+        showTotal: true,
+        totalLabel: 'Total Balance',
+        totalValue: `₹${totalBalance.toFixed(2)}`,
+        balanceColumns: ['Balance'] // Specify which columns to sum
+      });
       
       toast({
         title: "Net Balance Report Downloaded",

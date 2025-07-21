@@ -111,6 +111,17 @@ export const generateEnglishPDF = (data, filename, headers, title, options = {})
       theme: 'striped',
     });
     
+    // Add total if specified
+    if (options.showTotal && options.totalValue) {
+      const finalY = doc.previousAutoTable.finalY + 10;
+      
+      // Add total row
+      doc.setFontSize(10);
+      doc.setFont("helvetica", "bold");
+      doc.text(options.totalLabel || 'Total:', 120, finalY);
+      doc.text(options.totalValue, 170, finalY, { align: 'right' });
+    }
+    
     // Save with English filename
     doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
     
