@@ -891,6 +891,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Test WhatsApp reminder functionality (debug endpoint)
+  app.post("/api/test-whatsapp-reminder", async (req, res) => {
+    try {
+      const { phoneNumber, customerName = "Test Customer", amount = 1000 } = req.body;
+      
+      if (!phoneNumber) {
+        return res.status(400).json({ error: "Phone number is required" });
+      }
+
+      console.log(`Testing WhatsApp reminder to ${phoneNumber} for customer ${customerName} with amount ₹${amount}`);
+
+      // Create a test customer object
+      const testCustomer = {
+        id: 999,
+        name: customerName,
+        englishName: customerName,
+        mobile: phoneNumber,
+        currentBalance: amount
+      };
+
+      // Test the Gupshup WhatsApp service
+      const result = await gupshupWhatsAppService.sendPaymentReminder(testCustomer, amount, 0, 'english');
+
+      res.json({ 
+        success: result, 
+        message: result ? 
+          `WhatsApp reminder sent successfully to ${phoneNumber}` : 
+          "Failed to send WhatsApp reminder",
+        testCustomer,
+        gupshupConfigured: !!(process.env.GUPSHUP_API_KEY && process.env.GUPSHUP_APP_NAME)
+      });
+    } catch (error) {
+      console.error("Test WhatsApp reminder error:", error);
+      res.status(500).json({ 
+        error: "Failed to test WhatsApp reminder", 
+        details: error.message,
+        gupshupConfigured: !!(process.env.GUPSHUP_API_KEY && process.env.GUPSHUP_APP_NAME)
+      });
+    }
+  });
+
   // Send bulk SMS payment reminders
   app.post("/api/customers/bulk-sms-reminders", requireAuth, async (req, res) => {
     try {
