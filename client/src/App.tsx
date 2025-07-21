@@ -40,6 +40,7 @@ import TemplateEditorPage from "@/pages/template-editor-page";
 import SMSNotificationsPage from "@/pages/sms-notifications-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
+import { ThemeProvider } from "./lib/theme-context";
 import { ProtectedRoute } from "./lib/protected-route";
 import POSBillsPage from "./pages/pos-bills-page";
 import OCRPurchasePage from "./pages/ocr-purchase-page";
@@ -92,14 +93,16 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <LanguageProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Router />
-          </TooltipProvider>
-        </LanguageProvider>
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <LanguageProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Router />
+            </TooltipProvider>
+          </LanguageProvider>
+        </AuthProvider>
+      </ThemeProvider>
     </QueryClientProvider>
   );
 }

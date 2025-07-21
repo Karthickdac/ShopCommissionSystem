@@ -4,6 +4,7 @@ import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
+import { ThemeSelector } from "@/components/theme-selector";
 import { 
   Home,
   ScanBarcode, 
@@ -371,6 +372,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 </div>
               </div>
 
+              {/* Theme Selector */}
+              <ThemeSelector />
+              
               {/* Language Toggle */}
               <LanguageToggle />
               
