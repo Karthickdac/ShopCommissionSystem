@@ -13,6 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { ReportPreview } from "@/components/report-preview";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { formatCollectionDate } from "@/utils/date-formatter";
 import type { Collection, Customer, Place } from "@shared/schema";
 import { Link, useLocation } from "wouter";
 
@@ -134,21 +135,8 @@ export default function CollectionReportPage() {
         const customer = customers.find(c => c.id === collection.customerId);
         const place = places.find(p => p.id === customer?.placeId);
         
-        // Fix date formatting
-        let formattedDate = '';
-        try {
-          const dateObj = new Date(collection.collectionDate);
-          if (dateObj && !isNaN(dateObj.getTime())) {
-            formattedDate = dateObj.toLocaleDateString('en-GB');
-          } else {
-            formattedDate = String(collection.collectionDate);
-          }
-        } catch (error) {
-          formattedDate = String(collection.collectionDate);
-        }
-        
         return {
-          collectionDate: formattedDate,
+          collectionDate: formatCollectionDate(collection.collectionDate),
           customer: customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),
           place: place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை"),
           amount: parseFloat(collection.amount),
@@ -194,21 +182,8 @@ export default function CollectionReportPage() {
         const customer = customers.find(c => c.id === collection.customerId);
         const place = places.find(p => p.id === customer?.placeId);
         
-        // Fix date formatting
-        let formattedDate = '';
-        try {
-          const dateObj = new Date(collection.collectionDate);
-          if (dateObj && !isNaN(dateObj.getTime())) {
-            formattedDate = dateObj.toLocaleDateString('en-GB');
-          } else {
-            formattedDate = String(collection.collectionDate);
-          }
-        } catch (error) {
-          formattedDate = String(collection.collectionDate);
-        }
-        
         return {
-          'Date': formattedDate,
+          'Date': formatCollectionDate(collection.collectionDate),
           'Customer': customer?.name || 'Unknown Customer',
           'Place': place ? `${place.tamilName} (${place.englishName})` : 'Not specified',
           'Amount': collection.amount,
@@ -417,7 +392,7 @@ export default function CollectionReportPage() {
                       return (
                         <tr key={collection.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                           <td className="border border-gray-300 p-3 text-sm">
-                            {new Date(collection.collectionDate).toLocaleDateString('en-GB')}
+                            {formatCollectionDate(collection.collectionDate)}
                           </td>
                           <td className="border border-gray-300 p-3 text-sm">
                             {customer ? customer.name : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}

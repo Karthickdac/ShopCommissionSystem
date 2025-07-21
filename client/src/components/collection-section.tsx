@@ -20,6 +20,11 @@ export function CollectionSection() {
   const { t, language } = useLanguage();
   const { toast } = useToast();
   
+  // Get edit ID from URL parameters
+  const urlParams = new URLSearchParams(window.location.search);
+  const editId = urlParams.get('edit');
+  const isEditing = !!editId;
+  
   // Customer search states
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
@@ -36,6 +41,12 @@ export function CollectionSection() {
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
+  });
+
+  // Fetch specific collection data when editing
+  const { data: editingCollection } = useQuery<Collection>({
+    queryKey: ["/api/collections", editId],
+    enabled: isEditing && !!editId,
   });
 
   const form = useForm({
@@ -72,11 +83,35 @@ export function CollectionSection() {
     }
   }, [selectedCustomerId, form]);
 
+  // Populate form when editing
+  useEffect(() => {
+    if (isEditing && editingCollection) {
+      const customer = customers.find(c => c.id === editingCollection.customerId);
+      if (customer) {
+        setSelectedCustomerId(customer.id);
+        setCustomerSearchTerm(customer.name);
+      }
+      
+      // Format date for form input
+      const collectionDate = new Date(editingCollection.collectionDate);
+      const formattedDate = collectionDate.toISOString().split('T')[0];
+      
+      form.reset({
+        customerId: editingCollection.customerId,
+        amount: editingCollection.amount,
+        collectionDate: formattedDate,
+        notes: editingCollection.notes || "",
+      });
+    }
+  }, [isEditing, editingCollection, customers, form]);
+
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
       try {
         console.log("Making API request with data:", data);
-        const response = await apiRequest("POST", "/api/collections", data);
+        const method = isEditing ? "PATCH" : "POST";
+        const url = isEditing ? `/api/collections/${editId}` : "/api/collections";
+        const response = await apiRequest(method, url, data);
         console.log("API response:", response);
         return response.json();
       } catch (error) {
@@ -87,7 +122,7 @@ export function CollectionSection() {
     onSuccess: (data, variables) => {
       toast({
         title: t("Success", "வெற்றி"),
-        description: t("Collection recorded successfully", "வசூல் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
+        description: isEditing ? t("Collection updated successfully", "வசூல் வெற்றிகரமாக புதுப்பிக்கப்பட்டது") : t("Collection recorded successfully", "வசூல் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
@@ -279,7 +314,7 @@ export function CollectionSection() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <Banknote className="h-5 w-5 text-green-600" />
-              <span>{t("Record Collection", "வசூல் பதிவு")}</span>
+              <span>{isEditing ? t("Edit Collection", "வசூல் திருத்து") : t("Record Collection", "வசூல் பதிவு")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>

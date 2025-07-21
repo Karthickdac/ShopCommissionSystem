@@ -104,6 +104,7 @@ export interface IStorage {
   getAllCollections(): Promise<Collection[]>;
   getCollection(id: number): Promise<Collection | undefined>;
   createCollection(collection: InsertCollection): Promise<Collection>;
+  updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined>;
   deleteCollection(id: number): Promise<boolean>;
   getCollectionsByCustomer(customerId: number): Promise<Collection[]>;
   getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]>;
@@ -471,6 +472,43 @@ export class MemStorage implements IStorage {
     await this.updateCustomerBalance(collection.customerId, amount);
     
     return collection;
+  }
+
+  async updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined> {
+    const existingCollection = this.collections.get(id);
+    if (!existingCollection) return undefined;
+    
+    // If amount or customer is changing, we need to adjust balances
+    const oldAmount = parseFloat(existingCollection.amount);
+    const newAmount = updates.amount ? parseFloat(updates.amount) : oldAmount;
+    const oldCustomerId = existingCollection.customerId;
+    const newCustomerId = updates.customerId || oldCustomerId;
+    
+    // Create updated collection
+    const updatedCollection: Collection = {
+      ...existingCollection,
+      ...updates,
+      amount: updates.amount || existingCollection.amount,
+      collectionDate: updates.collectionDate || existingCollection.collectionDate,
+      notes: updates.notes !== undefined ? updates.notes : existingCollection.notes
+    };
+    
+    // Update in memory
+    this.collections.set(id, updatedCollection);
+    
+    // Adjust customer balances if needed
+    if (oldCustomerId !== newCustomerId) {
+      // Reverse the old collection (add back the old amount)
+      await this.updateCustomerBalance(oldCustomerId, oldAmount);
+      // Apply the new collection (subtract the new amount)
+      await this.updateCustomerBalance(newCustomerId, -newAmount);
+    } else if (oldAmount !== newAmount) {
+      // Same customer, different amount
+      const difference = newAmount - oldAmount;
+      await this.updateCustomerBalance(oldCustomerId, -difference);
+    }
+    
+    return updatedCollection;
   }
 
   async deleteCollection(id: number): Promise<boolean> {
@@ -1118,6 +1156,47 @@ export class DatabaseStorage implements IStorage {
     await this.updateCustomerBalance(collection.customerId, amount);
     
     return collection;
+  }
+
+  async updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined> {
+    const existingCollection = await this.getCollection(id);
+    if (!existingCollection) return undefined;
+    
+    // If amount or customer is changing, we need to adjust balances
+    const oldAmount = parseFloat(existingCollection.amount);
+    const newAmount = updates.amount ? parseFloat(updates.amount) : oldAmount;
+    const oldCustomerId = existingCollection.customerId;
+    const newCustomerId = updates.customerId || oldCustomerId;
+    
+    // Prepare the update data
+    const updateData: any = {};
+    if (updates.customerId !== undefined) updateData.customerId = updates.customerId;
+    if (updates.amount !== undefined) updateData.amount = updates.amount.toString();
+    if (updates.collectionDate !== undefined) updateData.collectionDate = updates.collectionDate;
+    if (updates.notes !== undefined) updateData.notes = updates.notes;
+    
+    const result = await db.update(collections)
+      .set(updateData)
+      .where(eq(collections.id, id))
+      .returning();
+    
+    if (result.length > 0) {
+      // Adjust customer balances if needed
+      if (oldCustomerId !== newCustomerId) {
+        // Reverse the old collection (add back the old amount)
+        await this.updateCustomerBalance(oldCustomerId, oldAmount);
+        // Apply the new collection (subtract the new amount)
+        await this.updateCustomerBalance(newCustomerId, -newAmount);
+      } else if (oldAmount !== newAmount) {
+        // Same customer, different amount
+        const difference = newAmount - oldAmount;
+        await this.updateCustomerBalance(oldCustomerId, -difference);
+      }
+      
+      return result[0];
+    }
+    
+    return undefined;
   }
 
   async deleteCollection(id: number): Promise<boolean> {

@@ -792,6 +792,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update collection
+  app.patch("/api/collections/:id", requireAuth, async (req, res) => {
+    try {
+      const collectionId = parseInt(req.params.id);
+      const updates = req.body;
+      
+      // Validate the updates
+      const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      
+      const updatedCollection = await storage.updateCollection(collectionId, validatedUpdates);
+      
+      if (!updatedCollection) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      
+      res.json(updatedCollection);
+    } catch (error) {
+      console.error("Error updating collection:", error);
+      res.status(500).json({ message: "Failed to update collection" });
+    }
+  });
+
   // Delete collection
   app.delete("/api/collections/:id", requireAuth, async (req, res) => {
     try {
