@@ -299,6 +299,88 @@
       -ms-user-select: none;
       user-select: none;
     }
+
+    /* Mobile app-like styling */
+    .mobile-page-card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      margin: 0.5rem;
+      overflow: hidden;
+    }
+
+    .mobile-section {
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      margin-bottom: 1rem;
+    }
+
+    .mobile-button-primary {
+      background: linear-gradient(135deg, #2563eb 0%, #16a34a 100%);
+      color: white;
+      border: none;
+      border-radius: 12px;
+      padding: 0.875rem 1.5rem;
+      font-weight: 600;
+      font-size: 1rem;
+      box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+      transition: all 0.2s ease-in-out;
+    }
+
+    .mobile-button-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 16px rgba(37, 99, 235, 0.4);
+    }
+
+    .mobile-button-primary:active {
+      transform: translateY(0);
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+    }
+
+    /* Mobile navigation enhancement */
+    .mobile-nav-item {
+      position: relative;
+      border-radius: 12px;
+      transition: all 0.2s ease-in-out;
+    }
+
+    .mobile-nav-item:active {
+      background-color: rgba(37, 99, 235, 0.1);
+      transform: scale(0.98);
+    }
+
+    .mobile-nav-item::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      right: 16px;
+      width: 3px;
+      height: 16px;
+      background: linear-gradient(135deg, #2563eb 0%, #16a34a 100%);
+      border-radius: 2px;
+      transform: translateY(-50%) scaleY(0);
+      transition: transform 0.2s ease-in-out;
+    }
+
+    .mobile-nav-item.active::after {
+      transform: translateY(-50%) scaleY(1);
+    }
+
+    /* Swipe indicators for mobile gestures */
+    .swipe-indicator {
+      position: absolute;
+      top: 50%;
+      left: -20px;
+      transform: translateY(-50%);
+      opacity: 0;
+      transition: all 0.3s ease-in-out;
+    }
+
+    .swipe-indicator.show {
+      opacity: 1;
+      left: -10px;
+    }
   }
 }
 

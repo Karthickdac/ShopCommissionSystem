@@ -334,7 +334,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay */}
       <aside className={`${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed lg:hidden w-80 bg-white shadow-2xl border-r flex flex-col h-full z-50 transition-transform duration-300 ease-out`}>{renderSidebarContent()}</aside>
+      } fixed lg:hidden w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl`}>{renderSidebarContent()}</aside>
 
 
       {/* Main Content */}
