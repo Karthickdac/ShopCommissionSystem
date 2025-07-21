@@ -42,6 +42,7 @@ import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ProtectedRoute } from "./lib/protected-route";
 import POSBillsPage from "./pages/pos-bills-page";
+import OCRPurchasePage from "./pages/ocr-purchase-page";
 
 function Router() {
   return (
@@ -80,7 +81,7 @@ function Router() {
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />
       <ProtectedRoute path="/collection" component={CollectionPage} />
-      <ProtectedRoute path="/ocr-purchase" component={() => <div className="p-6"><h1>OCR Purchase will be implemented</h1></div>} />
+      <ProtectedRoute path="/ocr-purchase" component={OCRPurchasePage} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />

@@ -66,13 +66,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       const posChildren: MenuItem[] = [];
       
       if (can('sales.create')) {
-        posChildren.push({ key: "pos-sale", icon: ScanBarcode, label: t("Manual Entry", "கைமுறை நுழைவு") });
+        posChildren.push({ key: "pos", icon: ScanBarcode, label: t("Manual Entry", "கைமுறை நுழைவு") });
       }
       if (can('sales.voice_pos')) {
-        posChildren.push({ key: "voice-pos", icon: Mic, label: t("Voice Entry", "குரல் நுழைவு") });
+        posChildren.push({ key: "voice", icon: Mic, label: t("Voice Entry", "குரல் நுழைவு") });
       }
       if (can('sales.ocr_sales')) {
-        posChildren.push({ key: "ocr-sales", icon: FileImage, label: t("Bill Scan", "பில் ஸ்கேன்") });
+        posChildren.push({ key: "ocr", icon: FileImage, label: t("Bill Scan", "பில் ஸ்கேன்") });
       }
       if (can('sales.combined_sales')) {
         posChildren.push({ key: "combined-sales", icon: Receipt, label: t("Bulk Entry", "மொத்த நுழைவு") });
@@ -252,32 +252,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </Link>
       </div>
 
-      {/* User Info */}
+      {/* Simplified Footer */}
       <div className="border-t p-4">
-        <div className="flex items-center space-x-3 mb-3">
-          <User className="h-5 w-5 text-gray-400" />
-          <div className="flex-1">
-            <div className="text-sm font-medium">{user?.username}</div>
-            <div className="flex items-center gap-2 mt-1">
-              {roleInfo && (
-                <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${roleInfo.color}`}>
-                  {t(roleInfo.label, roleInfo.labelTamil)}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-        <div className="space-y-3">
-          <LanguageToggle />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => logoutMutation.mutate()}
-            className="w-full text-red-600 hover:text-red-700 border-red-300 hover:border-red-400"
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            {t("Logout", "வெளியேறு")}
-          </Button>
+        <div className="text-center text-xs text-gray-500">
+          {t("KMM Fish Trading POS", "கே.எம்.எம் மீன் வியாபார POS")}
         </div>
       </div>
     </>
@@ -379,6 +357,23 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
+              
+              {/* User Info in Header */}
+              <div className="flex items-center space-x-3 px-3 py-2 bg-gray-50 rounded-lg">
+                <User className="h-4 w-4 text-gray-400" />
+                <div className="text-sm">
+                  <div className="font-medium">{user?.username}</div>
+                  {roleInfo && (
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${roleInfo.color}`}>
+                      {t(roleInfo.label, roleInfo.labelTamil)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Language Toggle */}
+              <LanguageToggle />
+              
               {/* Header Logout Button */}
               <Button
                 variant="outline"
