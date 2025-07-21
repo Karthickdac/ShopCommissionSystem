@@ -133,8 +133,15 @@ export default function CollectionReportPage() {
         const customer = customers.find(c => c.id === collection.customerId);
         const place = places.find(p => p.id === customer?.placeId);
         
+        // Debug date formatting
+        const formattedDate = formatCollectionDate(collection.collectionDate);
+        console.log('Date formatting debug:', {
+          original: collection.collectionDate,
+          formatted: formattedDate
+        });
+        
         return {
-          date: formatCollectionDate(collection.collectionDate),
+          date: formattedDate,
           customer: customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),
           place: place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை"),
           amount: parseFloat(collection.amount),
