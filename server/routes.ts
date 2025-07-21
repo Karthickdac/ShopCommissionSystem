@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { gupshupWhatsAppService } from "./gupshup-whatsapp-service";
-import { generateTamilPDF, createNetBalanceReportHTML } from "./pdf-generator";
+import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
 import { 
@@ -1603,7 +1603,7 @@ Please respond with a JSON object in this format:
         htmlContent = createNetBalanceReportHTML(data);
       } else if (reportType === 'customer-history') {
         // Use provided HTML content for customer history
-        htmlContent = html || createCustomerHistoryReportHTML(data);
+        htmlContent = html || '';
       } else if (reportType === 'customer-wise-sales') {
         // Use provided HTML content for customer-wise sales
         htmlContent = html || createCustomerWiseSalesReportHTML(data);

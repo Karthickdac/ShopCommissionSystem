@@ -163,11 +163,12 @@ export default function CustomerWiseSalesPage() {
   const totalAmount = customerSalesGroups.reduce((sum, group) => sum + Number(group.totalAmount || 0), 0);
 
   const generatePDF = async () => {
+    // Always generate English PDF for download as per requirement
     const reportData = {
-      title: language === 'tamil' ? 'வாடிக்கையாளர் வாரியான விற்பனை அறிக்கை' : 'Customer wise Sales View',
+      title: 'Customer wise Sales View',
       dateRange: `${dateRange.startDate} to ${dateRange.endDate}`,
       data: customerSalesGroups,
-      language,
+      language: 'english', // Force English for PDF download
       summary: {
         totalCustomers,
         totalSales,
@@ -178,8 +179,8 @@ export default function CustomerWiseSalesPage() {
     await generateTamilPDFReport(
       'customer-wise-sales',
       reportData,
-      language === 'tamil' ? 'வாடிக்கையாளர் வாரியான விற்பனை அறிக்கை' : 'Customer wise Sales View',
-      language === 'tamil' ? 'வாடிக்கையாளர்_வாரியான_விற்பனை_அறிக்கை.pdf' : 'customer_wise_sales_report.pdf'
+      'Customer wise Sales View',
+      'customer_wise_sales_report.pdf'
     );
   };
 
@@ -467,7 +468,7 @@ export default function CustomerWiseSalesPage() {
                             {sale.billNo} - {sale.product.tamilName} 
                             ({Number(sale.quantity || 0).toFixed(2)})
                           </span>
-                          <span>₹{Number(sale.amount || 0).toFixed(2)}</span>
+                          <span>₹{Number(sale.total || 0).toFixed(2)}</span>
                         </div>
                       ))}
                     </div>

@@ -272,7 +272,7 @@ export const createCustomerWiseSalesReportHTML = (data: any) => {
         <td style="border: 1px solid #ddd; padding: 8px;">${sale.product.tamilName}</td>
         <td style="border: 1px solid #ddd; padding: 8px;">${sale.party.name}</td>
         <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">${Number(sale.quantity || 0).toFixed(2)}</td>
-        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(sale.amount || 0).toFixed(2)}</td>
+        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(sale.total || 0).toFixed(2)}</td>
       </tr>
     `).join('');
     
