@@ -49,9 +49,7 @@ export default function CollectionReportPage() {
   // Delete collection mutation
   const deleteCollectionMutation = useMutation({
     mutationFn: async (collectionId: number) => {
-      return apiRequest(`/api/collections/${collectionId}`, {
-        method: "DELETE",
-      });
+      return apiRequest("DELETE", `/api/collections/${collectionId}`);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
@@ -134,6 +132,13 @@ export default function CollectionReportPage() {
       const data = filteredCollections.map(collection => {
         const customer = customers.find(c => c.id === collection.customerId);
         const place = places.find(p => p.id === customer?.placeId);
+        
+        // Debug the actual data format
+        console.log('Collection date debug:', {
+          original: collection.collectionDate,
+          type: typeof collection.collectionDate,
+          formatted: formatCollectionDate(collection.collectionDate)
+        });
         
         return {
           date: formatCollectionDate(collection.collectionDate),
