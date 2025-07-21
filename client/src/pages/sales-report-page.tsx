@@ -89,15 +89,25 @@ export default function SalesReportPage() {
       const data = filteredSales.map(sale => {
         const customer = customers.find(c => c.id === sale.customerId);
         const product = products.find(p => p.id === sale.productId);
-        const party = parties.find(p => p.id === sale.partyId);
+        
+        // Fix date formatting - handle both string and Date objects
+        let formattedDate = '';
+        try {
+          const dateObj = typeof sale.saleDate === 'string' ? new Date(sale.saleDate) : sale.saleDate;
+          if (dateObj && !isNaN(dateObj.getTime())) {
+            formattedDate = dateObj.toLocaleDateString('en-GB');
+          } else {
+            formattedDate = 'Invalid Date';
+          }
+        } catch (error) {
+          formattedDate = 'Invalid Date';
+        }
         
         return {
           billNo: sale.billNo,
-          saleDate: new Date(sale.saleDate).toLocaleDateString('en-GB'),
+          saleDate: formattedDate,
           customer: customer?.name || '',
           productTamil: product?.tamilName || '',
-          productEnglish: product?.englishName || '',
-          party: party?.name || '',
           quantity: parseFloat(sale.quantity),
           price: parseFloat(sale.price),
           total: parseFloat(sale.total)
@@ -111,8 +121,6 @@ export default function SalesReportPage() {
         { key: 'saleDate', label: 'Date', labelTamil: 'தேதி' },
         { key: 'customer', label: 'Customer', labelTamil: 'வாடிக்கையாளர்' },
         { key: 'productTamil', label: 'Product Tamil', labelTamil: 'தயாரிப்பு தமிழ்' },
-        { key: 'productEnglish', label: 'Product English', labelTamil: 'தயாரிப்பு ஆங்கிலம்' },
-        { key: 'party', label: 'Party', labelTamil: 'கட்சி' },
         { key: 'quantity', label: 'Quantity', labelTamil: 'அளவு' },
         { key: 'price', label: 'Price', labelTamil: 'விலை' },
         { key: 'total', label: 'Total', labelTamil: 'மொத்தம்' }
@@ -144,22 +152,32 @@ export default function SalesReportPage() {
       const csvData = filteredSales.map(sale => {
         const customer = customers.find(c => c.id === sale.customerId);
         const product = products.find(p => p.id === sale.productId);
-        const party = parties.find(p => p.id === sale.partyId);
+        
+        // Fix date formatting for PDF generation too
+        let formattedDate = '';
+        try {
+          const dateObj = typeof sale.saleDate === 'string' ? new Date(sale.saleDate) : sale.saleDate;
+          if (dateObj && !isNaN(dateObj.getTime())) {
+            formattedDate = dateObj.toLocaleDateString('en-GB');
+          } else {
+            formattedDate = 'Invalid Date';
+          }
+        } catch (error) {
+          formattedDate = 'Invalid Date';
+        }
         
         return {
           'Bill No': sale.billNo,
-          'Date': new Date(sale.saleDate).toLocaleDateString('en-GB'),
+          'Date': formattedDate,
           'Customer': customer?.name || '',
           'Product Tamil': product?.tamilName || '',
-          'Product English': product?.englishName || '',
-          'Party': party?.name || '',
           'Quantity': sale.quantity,
           'Price': sale.price,
           'Total': sale.total
         };
       });
 
-      const headers = ['Bill No', 'Date', 'Customer', 'Product Tamil', 'Product English', 'Party', 'Quantity', 'Price', 'Total'];
+      const headers = ['Bill No', 'Date', 'Customer', 'Product Tamil', 'Quantity', 'Price', 'Total'];
       generatePDF(csvData, 'sales_report', headers, t('Sales Report', 'விற்பனை அறிக்கை'));
 
       const totalSales = filteredSales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0);
