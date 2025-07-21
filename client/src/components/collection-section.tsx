@@ -85,25 +85,34 @@ export function CollectionSection() {
 
   // Populate form when editing
   useEffect(() => {
+    console.log('Edit useEffect triggered:', { isEditing, editingCollection, customersLength: customers.length });
+    
     if (isEditing && editingCollection) {
-      // Set customer data
-      if (customers.length > 0) {
-        const customer = customers.find(c => c.id === editingCollection.customerId);
-        if (customer) {
-          setSelectedCustomerId(customer.id);
-          setCustomerSearchTerm(customer.name);
-          form.setValue('customerId', customer.id);
-        }
+      console.log('Editing collection:', editingCollection);
+      
+      // Set customer data first
+      const customer = customers.find(c => c.id === editingCollection.customerId);
+      console.log('Found customer:', customer);
+      
+      if (customer) {
+        setSelectedCustomerId(customer.id);
+        setCustomerSearchTerm(customer.name);
       }
       
       // Format date for form input
       const collectionDate = new Date(editingCollection.collectionDate);
       const formattedDate = collectionDate.toISOString().split('T')[0];
+      console.log('Date formatting:', { original: editingCollection.collectionDate, formatted: formattedDate });
       
-      // Set all form values
-      form.setValue('amount', editingCollection.amount);
-      form.setValue('collectionDate', formattedDate);
-      form.setValue('notes', editingCollection.notes || '');
+      // Use setTimeout to ensure form is ready
+      setTimeout(() => {
+        form.setValue('customerId', editingCollection.customerId);
+        form.setValue('amount', editingCollection.amount);
+        form.setValue('collectionDate', formattedDate);
+        form.setValue('notes', editingCollection.notes || '');
+        
+        console.log('Form values set:', form.getValues());
+      }, 100);
     }
   }, [isEditing, editingCollection, customers, form]);
 
