@@ -50,29 +50,29 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [location] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
 
-  // Auto-close sidebar on route change (mobile) and handle resize
+  // Handle responsive behavior and sidebar management
   useEffect(() => {
-    const handleResize = () => {
-      if (window.innerWidth >= 1024) {
+    const checkMobile = () => {
+      const mobile = window.innerWidth < 1024;
+      setIsMobile(mobile);
+      if (!mobile) {
         setSidebarOpen(false); // Always close sidebar on desktop
       }
     };
 
-    if (window.innerWidth < 1024) {
-      setSidebarOpen(false);
-    }
-
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [location]);
-
-  // Ensure sidebar is closed on desktop by default
-  useEffect(() => {
-    if (window.innerWidth >= 1024) {
-      setSidebarOpen(false);
-    }
+    checkMobile(); // Check on mount
+    window.addEventListener('resize', checkMobile);
+    return () => window.removeEventListener('resize', checkMobile);
   }, []);
+
+  // Auto-close sidebar on route change (mobile only)
+  useEffect(() => {
+    if (isMobile) {
+      setSidebarOpen(false);
+    }
+  }, [location, isMobile]);
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -271,7 +271,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <Link href="/print-bills">
           <button 
             onClick={() => {
-              if (window.innerWidth < 1024) {
+              if (isMobile) {
                 setSidebarOpen(false);
               }
             }}
@@ -302,7 +302,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
     const handleMenuItemClick = () => {
       // Close sidebar on mobile when navigating
-      if (window.innerWidth < 1024) {
+      if (isMobile) {
         setSidebarOpen(false);
       }
     };
@@ -366,21 +366,23 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
-      {/* Desktop Sidebar - Always visible on large screens */}
-      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">{renderSidebarContent()}</aside>
+      {/* Desktop Sidebar - Always visible on large screens, completely hidden on mobile */}
+      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
+        {renderSidebarContent()}
+      </aside>
       
       {/* Mobile Sidebar Overlay - Only shown on mobile when sidebarOpen is true */}
-      {sidebarOpen && (
+      {sidebarOpen && isMobile && (
         <>
           {/* Mobile backdrop */}
           <div 
-            className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40 backdrop-blur-sm"
+            className="fixed inset-0 bg-black bg-opacity-50 z-40 backdrop-blur-sm"
             onClick={() => setSidebarOpen(false)}
             onTouchEnd={() => setSidebarOpen(false)}
           />
           
           {/* Mobile Sidebar */}
-          <aside className="fixed lg:hidden w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl transform translate-x-0">
+          <aside className="fixed left-0 top-0 w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl">
             {renderSidebarContent()}
           </aside>
         </>
