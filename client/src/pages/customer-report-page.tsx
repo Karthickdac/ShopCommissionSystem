@@ -242,7 +242,7 @@ export default function CustomerReportPage() {
       }));
 
       const headers = ['Customer Name', 'Place', 'Mobile', 'Sales Value', 'Collections', 'Current Balance', 'Outstanding', 'Sales Count', 'Last Sale'];
-      generatePDF(csvData, 'customer_report', headers, t('Customer Report', 'வாடிக்கையாளர் அறிக்கை'));
+      generatePDF(csvData, 'customer_report', headers, 'Customer Report'); // Always use English for PDF
 
       const totalOutstanding = data.reduce((sum, customer) => sum + customer.outstandingAmount, 0);
 
