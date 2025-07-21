@@ -401,3 +401,17 @@ The application prioritizes type safety throughout the stack, uses modern React 
 - Type-safe permission system with TypeScript integration throughout the stack
 
 **Current Status**: RBAC system fully operational and tested with all roles functioning correctly. Admin users can manage other users, while restricted roles only access their permitted features. Authentication is stable with proper session management and role-based navigation working seamlessly.
+
+### Menu Hierarchy Restructuring (July 21, 2025 - Evening)
+- **Complete Menu Redesign**: Restructured sidebar navigation with business workflow-focused hierarchy
+- **New Menu Structure**:
+  - **Point of Sale**: Manual Entry, Voice Entry, Bill Scan, Bulk Entry
+  - **Procurement**: New Voucher, Manage Vouchers, Scan Bills, Supplier Bills, Manual Purchase
+  - **Finance**: Collections, Supplier Payments, Reports, Accounting, Analytics
+  - **Operations**: Purchase Bills, Sales Bills, Templates, Notifications
+  - **Master Data**: Centralized master data management
+  - **Administration**: Shop Settings, User Management (admin only)
+- **Enhanced RBAC Integration**: Fixed permission checking to combine role-based AND custom user permissions
+- **Logical Workflow Organization**: Menu structure reflects natural fish trading business processes
+- **Permission-Based Visibility**: Each menu section dynamically shows/hides based on user permissions
+- **Clear Naming Convention**: Simplified and descriptive menu labels in both English and Tamil
