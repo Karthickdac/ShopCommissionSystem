@@ -53,130 +53,52 @@ export default function AuthPage() {
             </p>
           </div>
 
-          <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="login">
-                {t("Login", "உள்நுழைவு")}
-              </TabsTrigger>
-              <TabsTrigger value="register">
-                {t("Register", "பதிவு")}
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="login">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("Login", "உள்நுழைவு")}</CardTitle>
-                  <CardDescription>
-                    {t("Enter your credentials to access the system", "கணினியில் நுழைய உங்கள் விவரங்களை உள்ளிடுங்கள்")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleLogin} className="space-y-4">
-                    <div>
-                      <Label htmlFor="username">
-                        {t("Username", "பயனர் பெயர்")}
-                      </Label>
-                      <Input
-                        id="username"
-                        type="text"
-                        value={loginForm.username}
-                        onChange={(e) => setLoginForm(prev => ({ ...prev, username: e.target.value }))}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="password">
-                        {t("Password", "கடவுச்சொல்")}
-                      </Label>
-                      <Input
-                        id="password"
-                        type="password"
-                        value={loginForm.password}
-                        onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
-                        required
-                      />
-                    </div>
-                    <Button 
-                      type="submit" 
-                      className="w-full"
-                      disabled={loginMutation.isPending}
-                    >
-                      {loginMutation.isPending 
-                        ? t("Logging in...", "உள்நுழைகிறது...") 
-                        : t("Login", "உள்நுழைவு")
-                      }
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-            </TabsContent>
-
-            <TabsContent value="register">
-              <Card>
-                <CardHeader>
-                  <CardTitle>{t("Register", "பதிவு")}</CardTitle>
-                  <CardDescription>
-                    {t("Create a new account", "புதிய கணக்கு உருவாக்கவும்")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <form onSubmit={handleRegister} className="space-y-4">
-                    <div>
-                      <Label htmlFor="reg-username">
-                        {t("Username", "பயனர் பெயர்")}
-                      </Label>
-                      <Input
-                        id="reg-username"
-                        type="text"
-                        value={registerForm.username}
-                        onChange={(e) => setRegisterForm(prev => ({ ...prev, username: e.target.value }))}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="reg-password">
-                        {t("Password", "கடவுச்சொல்")}
-                      </Label>
-                      <Input
-                        id="reg-password"
-                        type="password"
-                        value={registerForm.password}
-                        onChange={(e) => setRegisterForm(prev => ({ ...prev, password: e.target.value }))}
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="role">
-                        {t("Role", "பதவி")}
-                      </Label>
-                      <select 
-                        id="role"
-                        className="w-full p-2 border border-gray-300 rounded focus:ring-2 focus:ring-primary focus:border-primary"
-                        value={registerForm.role}
-                        onChange={(e) => setRegisterForm(prev => ({ ...prev, role: e.target.value }))}
-                      >
-                        <option value="cashier">{t("Cashier", "காசாளர்")}</option>
-                        <option value="accountant">{t("Accountant", "கணக்காளர்")}</option>
-                        <option value="salesman">{t("Salesman", "விற்பனையாளர்")}</option>
-                        <option value="admin">{t("Admin", "நிர்வாகி")}</option>
-                      </select>
-                    </div>
-                    <Button 
-                      type="submit" 
-                      className="w-full"
-                      disabled={registerMutation.isPending}
-                    >
-                      {registerMutation.isPending 
-                        ? t("Creating account...", "கணக்கு உருவாக்குகிறது...") 
-                        : t("Register", "பதிவு")
-                      }
-                    </Button>
-                  </form>
-                </CardContent>
-              </Card>
-            </TabsContent>
-          </Tabs>
+          <Card>
+            <CardHeader>
+              <CardTitle>{t("Login", "உள்நுழைவு")}</CardTitle>
+              <CardDescription>
+                {t("Enter your credentials to access the system", "கணினியில் நுழைய உங்கள் விவரங்களை உள்ளிடுங்கள்")}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div>
+                  <Label htmlFor="username">
+                    {t("Username", "பயனர் பெயர்")}
+                  </Label>
+                  <Input
+                    id="username"
+                    type="text"
+                    value={loginForm.username}
+                    onChange={(e) => setLoginForm(prev => ({ ...prev, username: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="password">
+                    {t("Password", "கடவுச்சொல்")}
+                  </Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    value={loginForm.password}
+                    onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
+                    required
+                  />
+                </div>
+                <Button 
+                  type="submit" 
+                  className="w-full"
+                  disabled={loginMutation.isPending}
+                >
+                  {loginMutation.isPending 
+                    ? t("Logging in...", "உள்நுழைகிறது...") 
+                    : t("Login", "உள்நுழைவு")
+                  }
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
