@@ -254,8 +254,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setSidebarOpen(false)}
-            className="lg:hidden text-white hover:bg-white/20 h-10 w-10 p-0"
+            onClick={() => {
+              console.log('Mobile sidebar close button clicked');
+              setSidebarOpen(false);
+            }}
+            className="text-white hover:bg-white/20 h-10 w-10 p-0 rounded-full"
           >
             <X className="h-6 w-6" />
           </Button>
@@ -380,8 +383,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           {/* Mobile backdrop */}
           <div 
             className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm"
-            onClick={() => setSidebarOpen(false)}
-            onTouchEnd={() => setSidebarOpen(false)}
+            onClick={() => {
+              console.log('Mobile backdrop clicked');
+              setSidebarOpen(false);
+            }}
+            onTouchEnd={() => {
+              console.log('Mobile backdrop touched');
+              setSidebarOpen(false);
+            }}
           />
           
           {/* Mobile Sidebar */}
@@ -401,7 +410,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
+                onClick={() => {
+                  console.log('Hamburger menu clicked, current state:', sidebarOpen, 'isMobile:', isMobile);
+                  setSidebarOpen(!sidebarOpen);
+                }}
                 className="lg:hidden p-2 h-10 w-10 hover:bg-gray-100 active:bg-gray-200"
               >
                 <Menu className="h-5 w-5" />
