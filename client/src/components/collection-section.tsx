@@ -133,7 +133,7 @@ export function CollectionSection() {
         sendCollectionWhatsAppMutation.mutate({
           customer,
           collectionAmount: variables.amount,
-          remainingBalance: customer.outstandingBalance ? parseFloat(customer.outstandingBalance) - parseFloat(variables.amount) : 0
+          remainingBalance: customer.currentBalance ? parseFloat(customer.currentBalance) - parseFloat(variables.amount) : 0
         });
       }
       
@@ -283,7 +283,7 @@ export function CollectionSection() {
 
   const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomerId(customer.id);
-    setCustomerSearchTerm(getCustomerDisplayName(customer));
+    setCustomerSearchTerm(getCustomerDisplayName(customer) || "");
     setShowCustomerDropdown(false);
   };
 
@@ -420,7 +420,7 @@ export function CollectionSection() {
                         <Input 
                           {...field} 
                           type="date" 
-                          value={field.value instanceof Date ? field.value.toISOString().split('T')[0] : field.value}
+                          value={typeof field.value === 'string' ? field.value : new Date().toISOString().split('T')[0]}
                           onChange={(e) => field.onChange(e.target.value)}
                         />
                       </FormControl>
