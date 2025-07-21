@@ -6,38 +6,45 @@ export function useRBAC() {
   const { user } = useAuth();
   
   const userRole = user?.role as UserRole;
+  const userCustomPermissions = user?.permissions || [];
   
-  // Memoize permissions to avoid recalculation
+  // Memoize permissions to avoid recalculation - combine role and custom permissions
   const permissions = useMemo(() => {
     if (!userRole) return [];
-    return getUserPermissions(userRole);
-  }, [userRole]);
+    const rolePermissions = getUserPermissions(userRole);
+    const customPermissions = userCustomPermissions as Permission[];
+    // Combine and deduplicate permissions
+    return [...new Set([...rolePermissions, ...customPermissions])];
+  }, [userRole, userCustomPermissions]);
   
-  // Check if user has a specific permission
+  // Check if user has a specific permission (role-based OR custom assigned)
   const can = useMemo(() => (permission: Permission): boolean => {
     if (!userRole) return false;
-    return hasPermission(userRole, permission);
-  }, [userRole]);
+    // Check both role-based permissions and custom assigned permissions
+    const roleHasPermission = hasPermission(userRole, permission);
+    const customHasPermission = userCustomPermissions.includes(permission);
+    return roleHasPermission || customHasPermission;
+  }, [userRole, userCustomPermissions]);
   
   // Check if user has any of the specified permissions
-  const canAny = useMemo(() => (permissions: Permission[]): boolean => {
+  const canAny = useMemo(() => (requiredPermissions: Permission[]): boolean => {
     if (!userRole) return false;
-    return hasAnyPermission(userRole, permissions);
-  }, [userRole]);
+    return requiredPermissions.some(permission => can(permission));
+  }, [userRole, can]);
   
   // Check if user has all of the specified permissions
-  const canAll = useMemo(() => (permissions: Permission[]): boolean => {
+  const canAll = useMemo(() => (requiredPermissions: Permission[]): boolean => {
     if (!userRole) return false;
-    return hasAllPermissions(userRole, permissions);
-  }, [userRole]);
+    return requiredPermissions.every(permission => can(permission));
+  }, [userRole, can]);
   
   // Check if user can access a specific route
   const canAccessRoute = useMemo(() => (route: string): boolean => {
     if (!userRole) return false;
     const requiredPermissions = ROUTE_PERMISSIONS[route];
     if (!requiredPermissions) return true; // Allow access if no specific permissions required
-    return hasAnyPermission(userRole, requiredPermissions);
-  }, [userRole]);
+    return canAny(requiredPermissions);
+  }, [userRole, canAny]);
   
   // Feature-based permission checks
   const features = useMemo(() => ({
