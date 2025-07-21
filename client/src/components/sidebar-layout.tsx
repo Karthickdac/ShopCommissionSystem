@@ -51,12 +51,28 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Auto-close sidebar on route change (mobile)
+  // Auto-close sidebar on route change (mobile) and handle resize
   useEffect(() => {
+    const handleResize = () => {
+      if (window.innerWidth >= 1024) {
+        setSidebarOpen(false); // Always close sidebar on desktop
+      }
+    };
+
     if (window.innerWidth < 1024) {
       setSidebarOpen(false);
     }
+
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
   }, [location]);
+
+  // Ensure sidebar is closed on desktop by default
+  useEffect(() => {
+    if (window.innerWidth >= 1024) {
+      setSidebarOpen(false);
+    }
+  }, []);
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -350,22 +366,25 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
-      {/* Mobile backdrop when sidebar is open */}
-      {sidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40 backdrop-blur-sm"
-          onClick={() => setSidebarOpen(false)}
-          onTouchEnd={() => setSidebarOpen(false)}
-        />
-      )}
-      
       {/* Desktop Sidebar - Always visible on large screens */}
       <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">{renderSidebarContent()}</aside>
       
-      {/* Mobile Sidebar Overlay */}
-      <aside className={`${
-        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed lg:hidden w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl`}>{renderSidebarContent()}</aside>
+      {/* Mobile Sidebar Overlay - Only shown on mobile when sidebarOpen is true */}
+      {sidebarOpen && (
+        <>
+          {/* Mobile backdrop */}
+          <div 
+            className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40 backdrop-blur-sm"
+            onClick={() => setSidebarOpen(false)}
+            onTouchEnd={() => setSidebarOpen(false)}
+          />
+          
+          {/* Mobile Sidebar */}
+          <aside className="fixed lg:hidden w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl transform translate-x-0">
+            {renderSidebarContent()}
+          </aside>
+        </>
+      )}
 
 
       {/* Main Content */}
@@ -377,7 +396,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setSidebarOpen(true)}
+                onClick={() => setSidebarOpen(!sidebarOpen)}
                 className="lg:hidden p-2 h-10 w-10 hover:bg-gray-100 active:bg-gray-200"
               >
                 <Menu className="h-5 w-5" />
