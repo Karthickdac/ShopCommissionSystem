@@ -143,8 +143,14 @@ export default function CustomerHistoryPage() {
         `${p.name} - ${p.quantity} ${t('kg', 'கிலோ')} (${p.rate})`
       ).join(', ');
 
+      // Parse date safely
+      const parsedDate = new Date(date);
+      const formattedDate = isNaN(parsedDate.getTime()) ? 
+        new Date().toISOString().split('T')[0] : 
+        parsedDate.toISOString().split('T')[0];
+
       transactions.push({
-        date: new Date(date).toISOString().split('T')[0], // Ensure proper date format
+        date: formattedDate,
         type: 'sale',
         description,
         billNo,
@@ -156,8 +162,14 @@ export default function CustomerHistoryPage() {
 
     // Add collection transactions
     customerCollections.forEach(collection => {
+      // Parse date safely
+      const parsedDate = new Date(collection.collectionDate);
+      const formattedDate = isNaN(parsedDate.getTime()) ? 
+        new Date().toISOString().split('T')[0] : 
+        parsedDate.toISOString().split('T')[0];
+
       transactions.push({
-        date: new Date(collection.collectionDate).toISOString().split('T')[0], // Ensure proper date format
+        date: formattedDate,
         type: 'collection',
         description: t('Cash Collection', 'பண வசூல்'),
         amount: -parseFloat(collection.amount), // Negative because it reduces balance
