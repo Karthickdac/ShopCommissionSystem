@@ -117,7 +117,7 @@ export default function CollectionReportPage() {
   };
 
   const handleEditCollection = (collectionId: number) => {
-    setLocation(`/finance/collection?edit=${collectionId}`);
+    setLocation(`/collection?edit=${collectionId}`);
   };
 
   const handlePreview = () => {
