@@ -20,7 +20,7 @@ import {
   Printer
 } from "lucide-react";
 import { format } from "date-fns";
-import { generateTamilPDFReport } from "@/utils/tamil-pdf-client";
+import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 interface Sale {
@@ -163,25 +163,37 @@ export default function CustomerWiseSalesPage() {
   const totalAmount = customerSalesGroups.reduce((sum, group) => sum + Number(group.totalAmount || 0), 0);
 
   const generatePDF = async () => {
-    // Always generate English PDF for download as per requirement
-    const reportData = {
-      title: 'Customer wise Sales View',
-      dateRange: `${dateRange.startDate} to ${dateRange.endDate}`,
-      data: customerSalesGroups,
-      language: 'english', // Force English for PDF download
-      summary: {
-        totalCustomers,
-        totalSales,
-        totalAmount
-      }
-    };
+    try {
+      // Convert customerSalesGroups to the format expected by generateEnglishPDF
+      const reportData = customerSalesGroups.flatMap(group => 
+        group.sales.map(sale => ({
+          'Customer': group.customerName,
+          'Bill No': sale.billNo,
+          'Date': sale.saleDate,
+          'Product': sale.productName,
+          'Party': sale.partyName,
+          'Quantity': sale.quantity,
+          'Price': sale.price,
+          'Total': sale.total
+        }))
+      );
 
-    await generateTamilPDFReport(
-      'customer-wise-sales',
-      reportData,
-      'Customer wise Sales View',
-      'customer_wise_sales_report.pdf'
-    );
+      const headers = ['Customer', 'Bill No', 'Date', 'Product', 'Party', 'Quantity', 'Price', 'Total'];
+      
+      generateEnglishPDF(reportData, 'customer_wise_sales_report', headers, 'Customer wise Sales View', { dateRange });
+      
+      toast({
+        title: "Report Downloaded",
+        description: "Customer wise Sales View has been downloaded successfully in English",
+      });
+    } catch (error) {
+      console.error("Error generating PDF:", error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate PDF report", "PDF அறிக்கை உருவாக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+    }
   };
 
   const showPreviewModal = () => {

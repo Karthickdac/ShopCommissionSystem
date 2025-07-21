@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -212,197 +213,36 @@ export default function CustomerHistoryPage() {
         return;
       }
 
-      // Create HTML template for Tamil PDF generation
-      const htmlContent = `
-        <!DOCTYPE html>
-        <html>
-        <head>
-          <title>Customer History - ${selectedCustomer.name}</title>
-          <meta charset="UTF-8">
-          <style>
-            @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;700&display=swap');
-            
-            body {
-              font-family: 'Noto Sans Tamil', Arial, sans-serif;
-              margin: 20px;
-              font-size: 12px;
-              line-height: 1.4;
-            }
-            
-            .header {
-              text-align: center;
-              margin-bottom: 20px;
-              border-bottom: 2px solid #000;
-              padding-bottom: 10px;
-            }
-            
-            .company-name {
-              font-size: 18px;
-              font-weight: bold;
-              margin-bottom: 5px;
-            }
-            
-            .customer-info {
-              text-align: left;
-              margin-bottom: 15px;
-              font-weight: 600;
-              font-size: 14px;
-            }
-            
-            .date-range {
-              text-align: right;
-              margin-bottom: 15px;
-              font-weight: bold;
-            }
-            
-            .history-table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-bottom: 20px;
-            }
-            
-            .history-table th,
-            .history-table td {
-              border: 1px solid #000;
-              padding: 8px;
-              text-align: left;
-              vertical-align: top;
-            }
-            
-            .history-table th {
-              background-color: #f0f0f0;
-              font-weight: bold;
-              text-align: center;
-            }
-            
-            .amount-positive {
-              color: #000;
-            }
-            
-            .amount-negative {
-              color: #000;
-            }
-            
-            .balance-column {
-              text-align: right;
-              font-weight: bold;
-            }
-            
-            .description-cell {
-              font-size: 11px;
-              line-height: 1.3;
-            }
-            
-            .total-row {
-              background-color: #f8f8f8;
-              font-weight: bold;
-            }
-            
-            .footer {
-              margin-top: 20px;
-              text-align: center;
-              font-size: 10px;
-              border-top: 1px solid #ccc;
-              padding-top: 10px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="company-name">K.M.M. TRADERS</div>
-            <div>Customer Transaction History</div>
-          </div>
-          
-          <div class="customer-info">
-            ${t('Customer', 'வாடிக்கையாளர்')}: ${selectedCustomer.name}
-            ${selectedCustomer.englishName ? ` (${selectedCustomer.englishName})` : ''}
-          </div>
-          
-          <div class="date-range">
-            ${new Date(dateRange.startDate).toLocaleDateString('en-GB')} - ${new Date(dateRange.endDate).toLocaleDateString('en-GB')}
-          </div>
-          
-          <table class="history-table">
-            <thead>
-              <tr>
-                <th>${t('Date', 'தேதி')}</th>
-                <th>${t('Description', 'விபரம்')}</th>
-                <th>${t('Debit', 'பற்று')}</th>
-                <th>${t('Credit', 'வரவு')}</th>
-                <th>${t('Balance', 'பாக்கி')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${transactions.map(transaction => {
-                const debit = transaction.type === 'sale' ? transaction.amount.toFixed(2) : '';
-                const credit = transaction.type === 'collection' ? Math.abs(transaction.amount).toFixed(2) : '';
-                
-                return `
-                  <tr>
-                    <td>${new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}</td>
-                    <td class="description-cell">
-                      ${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}
-                    </td>
-                    <td class="amount-positive">${debit}</td>
-                    <td class="amount-negative">${credit}</td>
-                    <td class="balance-column">${transaction.balance.toFixed(2)}</td>
-                  </tr>
-                `;
-              }).join('')}
-              
-              <tr class="total-row">
-                <td colspan="2">${t('Total Outstanding', 'மொத்த பாக்கி')}</td>
-                <td>${transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0).toFixed(2)}</td>
-                <td>${transactions.filter(t => t.type === 'collection').reduce((sum, t) => sum + Math.abs(t.amount), 0).toFixed(2)}</td>
-                <td class="balance-column">${transactions[transactions.length - 1]?.balance.toFixed(2) || '0.00'}</td>
-              </tr>
-            </tbody>
-          </table>
-          
-          <div class="footer">
-            Generated on ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}
-          </div>
-        </body>
-        </html>
-      `;
+      // Prepare data for English PDF
+      const reportData = transactions.map(txn => ({
+        'Date': new Date(txn.date).toLocaleDateString('en-GB'),
+        'Type': txn.type === 'sale' ? 'Sale' : 'Payment',
+        'Description': txn.description,
+        'Bill No': txn.billNo || '-',
+        'Amount': `${txn.type === 'sale' ? '+' : '-'}₹${Math.abs(txn.amount).toFixed(2)}`,
+        'Balance': `₹${txn.balance.toFixed(2)}`
+      }));
 
-      // Send to server for PDF generation
-      const response = await fetch('/api/generate-tamil-pdf', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          reportType: 'customer-history',
-          html: htmlContent,
-          filename: `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`,
-          title: `Customer History - ${selectedCustomer.name}`
-        }),
+      const headers = ['Date', 'Type', 'Description', 'Bill No', 'Amount', 'Balance'];
+      const customerName = selectedCustomer.englishName || selectedCustomer.name;
+      
+      generateEnglishPDF(
+        reportData, 
+        `customer_history_${customerName.replace(/[^a-zA-Z0-9]/g, '_')}`, 
+        headers, 
+        `Customer Transaction History - ${customerName}`, 
+        { dateRange }
+      );
+      
+      toast({
+        title: "History Downloaded",
+        description: `Customer history for ${selectedCustomer.name} downloaded successfully in English`,
       });
-
-      if (response.ok) {
-        const blob = await response.blob();
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `customer_history_${selectedCustomer.name}_${new Date().toISOString().split('T')[0]}.pdf`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
-
-        toast({
-          title: t("Customer History Downloaded", "வாடிக்கையாளர் வரலாறு பதிவிறக்கப்பட்டது"),
-          description: t(`History report for ${selectedCustomer.name} downloaded successfully`, `${selectedCustomer.name} இன் வரலாறு அறிக்கை வெற்றிகரமாக பதிவிறக்கப்பட்டது`),
-        });
-      } else {
-        throw new Error('Failed to generate PDF');
-      }
     } catch (error) {
-      console.error("Error generating customer history PDF:", error);
+      console.error("Error generating PDF:", error);
       toast({
         title: t("Error", "பிழை"),
-        description: t("Failed to generate customer history report", "வாடிக்கையாளர் வரலாறு அறிக்கை உருவாக்க முடியவில்லை"),
+        description: t("Failed to generate customer history PDF", "வாடிக்கையாளர் வரலாறு PDF உருவாக்க முடியவில்லை"),
         variant: "destructive",
       });
     }

@@ -8,8 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Download, Eye, Handshake, ArrowLeft, Filter } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Sale, Purchase, Party } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -109,62 +108,12 @@ export default function PartyWiseReportPage() {
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     try {
-      if (!data || data.length === 0) {
-        toast({
-          title: t("No Data", "தரவு இல்லை"),
-          description: t("No data available for report generation", "அறிக்கை உருவாக்கத்திற்கு தரவு இல்லை"),
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const doc = new jsPDF();
-      doc.setFontSize(18);
-      doc.setFont("helvetica", "bold");
-      doc.text(title, 20, 20);
+      generateEnglishPDF(data, filename, headers, title, { dateRange });
       
-      doc.setFontSize(12);
-      doc.setFont("helvetica", "normal");
-      doc.text(`Date Range: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 35);
-      
-      doc.setFontSize(10);
-      doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} ${new Date().toLocaleTimeString()}`, 20, 45);
-      
-      autoTable(doc, {
-        startY: 55,
-        head: [headers],
-        body: data.map(row => headers.map(header => {
-          const value = row[header] || '';
-          return typeof value === 'string' ? value : String(value);
-        })),
-        styles: {
-          fontSize: 9,
-          cellPadding: 3,
-          font: "helvetica",
-          lineColor: [200, 200, 200],
-          lineWidth: 0.1,
-        },
-        headStyles: {
-          fillColor: [20, 184, 166],
-          textColor: 255,
-          fontSize: 10,
-          fontStyle: 'bold',
-          halign: 'center',
-        },
-        bodyStyles: {
-          fontSize: 8,
-          textColor: [50, 50, 50],
-        },
-        alternateRowStyles: {
-          fillColor: [245, 245, 245],
-        },
-        margin: { top: 55, left: 14, right: 14 },
-        theme: 'striped',
-        tableWidth: 'auto',
+      toast({
+        title: "Report Downloaded",
+        description: `${title} has been downloaded successfully in English`,
       });
-      
-      doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
-      
     } catch (error) {
       console.error("Error generating PDF:", error);
       toast({
