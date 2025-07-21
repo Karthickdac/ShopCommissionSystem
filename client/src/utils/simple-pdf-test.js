@@ -1,46 +1,64 @@
-// Simple PDF test to verify basic functionality
-import pdfMake from 'pdfmake/build/pdfmake';
-import pdfFonts from 'pdfmake/build/vfs_fonts';
-
-// Set up fonts
-pdfMake.vfs = pdfFonts;
+// Simple PDF test to verify jsPDF functionality
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 
 export const testSimplePDF = () => {
-  const docDefinition = {
-    content: [
-      { text: 'Net Balance Report Test', fontSize: 16, bold: true },
-      { text: 'Customer: Karuppayya (கருப்பையா)', fontSize: 12 },
-      { text: 'Balance: ₹1000.00', fontSize: 12 },
-      { text: 'Status: Active', fontSize: 12 }
-    ]
-  };
-  
-  pdfMake.createPdf(docDefinition).download('simple-test.pdf');
+  try {
+    console.log('Creating simple test PDF...');
+    const doc = new jsPDF();
+    
+    // Simple text
+    doc.setFontSize(16);
+    doc.text('Net Balance Test', 20, 20);
+    
+    // Simple table
+    autoTable(doc, {
+      startY: 30,
+      head: [['SNo', 'Customer', 'Balance']],
+      body: [
+        ['1', 'Test Customer', '₹1000.00'],
+        ['2', 'Another Customer', '₹2000.00']
+      ],
+    });
+    
+    doc.save('simple_test.pdf');
+    console.log('Simple PDF generated successfully');
+    return true;
+  } catch (error) {
+    console.error('Simple PDF test failed:', error);
+    return false;
+  }
 };
 
-export const generateSimpleNetBalancePDF = (data, summary) => {
-  const docDefinition = {
-    content: [
-      { text: 'Net Balance Report', fontSize: 18, bold: true, margin: [0, 0, 0, 20] },
-      { text: `Total Customers: ${summary.totalCustomers}`, fontSize: 12 },
-      { text: `Total Balance: ₹${summary.totalBalance.toFixed(2)}`, fontSize: 12, margin: [0, 0, 0, 20] },
-      {
-        table: {
-          headerRows: 1,
-          widths: ['*', '*', '*', '*'],
-          body: [
-            ['Customer Name', 'English Name', 'Place', 'Balance'],
-            ...data.slice(0, 10).map(customer => [
-              customer.name || '',
-              customer.englishName || '',
-              customer.place || '',
-              `₹${customer.currentBalance.toFixed(2)}`
-            ])
-          ]
-        }
-      }
-    ]
-  };
-  
-  pdfMake.createPdf(docDefinition).download('net-balance-simple.pdf');
+export const generateSimpleNetBalancePDF = (data) => {
+  try {
+    console.log('Generating simple net balance PDF...');
+    const doc = new jsPDF();
+    
+    // Title
+    doc.setFontSize(16);
+    doc.text('Net Balance Report', 105, 20, { align: 'center' });
+    
+    // Table
+    const tableData = data.slice(0, 50).map((customer, index) => [
+      index + 1,
+      customer.englishName || customer.name || 'Unknown',
+      `₹${customer.currentBalance.toFixed(2)}`
+    ]);
+    
+    autoTable(doc, {
+      startY: 30,
+      head: [['SNo', 'Customer Name', 'Balance']],
+      body: tableData,
+      styles: { fontSize: 10 },
+      headStyles: { fillColor: [52, 152, 219] }
+    });
+    
+    doc.save(`net_balance_simple_${new Date().toISOString().split('T')[0]}.pdf`);
+    console.log('Simple Net Balance PDF generated successfully');
+    return true;
+  } catch (error) {
+    console.error('Simple Net Balance PDF failed:', error);
+    throw error;
+  }
 };

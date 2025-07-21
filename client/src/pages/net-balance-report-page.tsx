@@ -13,6 +13,7 @@ import { Link } from "wouter";
 
 
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateSimpleNetBalancePDF, testSimplePDF } from "@/utils/simple-pdf-test";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -146,12 +147,26 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
+      console.log('Starting Net Balance PDF generation...');
+      console.log('Filtered data length:', filteredData.length);
+      
+      if (!filteredData || filteredData.length === 0) {
+        toast({
+          title: t("Error", "பிழை"),
+          description: t("No data available to generate PDF", "PDF உருவாக்க தரவு இல்லை"),
+          variant: "destructive",
+        });
+        return;
+      }
+
       // Prepare simplified data for Net Balance PDF - only essential fields
       const reportData = filteredData.map((customer, index) => ({
         'SNo': index + 1,
-        'Customer Name': customer.englishName || customer.name,
-        'Balance': `₹${customer.currentBalance.toFixed(2)}`
+        'Customer Name': customer.englishName || customer.name || 'Unknown Customer',
+        'Balance': customer.currentBalance.toFixed(2)
       }));
+
+      console.log('Report data prepared:', reportData.slice(0, 3)); // Log first 3 rows
 
       const headers = ['SNo', 'Customer Name', 'Balance'];
       
@@ -164,12 +179,20 @@ export default function NetBalanceReportPage() {
       // Calculate total balance for footer
       const totalBalance = filteredData.reduce((sum, customer) => sum + customer.currentBalance, 0);
       
-      generateEnglishPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
+      console.log('Trying simple PDF generation first...');
+      // Try simple PDF generation first
+      generateSimpleNetBalancePDF(filteredData);
+      
+      console.log('Simple PDF completed, trying enhanced version...');
+      // If simple works, try enhanced version
+      /*
+      await generateEnglishPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
         showTotal: true,
         totalLabel: 'Total Balance',
-        totalValue: `₹${totalBalance.toFixed(2)}`,
+        totalValue: totalBalance.toFixed(2),
         balanceColumns: ['Balance'] // Specify which columns to sum
       });
+      */
       
       toast({
         title: "Net Balance Report Downloaded",
@@ -177,10 +200,11 @@ export default function NetBalanceReportPage() {
       });
       
     } catch (error) {
-      console.error('PDF generation failed:', error);
+      console.error('PDF generation failed with error:', error);
+      console.error('Error details:', error.message, error.stack);
       toast({
         title: t("Error", "பிழை"),
-        description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+        description: `Failed to generate PDF: ${error.message}`,
         variant: "destructive",
       });
     }
