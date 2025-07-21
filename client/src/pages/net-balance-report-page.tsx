@@ -10,13 +10,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
 import { ArrowLeft, FileText, Filter, Download, Search, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { Link } from "wouter";
-import jsPDF from "jspdf";
-import autoTable from "jspdf-autotable";
-import { setupTamilFont, prepareTextWithFont, containsTamilText, renderTamilText } from "@/utils/tamil-font";
-import { generateNetBalanceTamilPDF } from "@/utils/tamil-pdf-client";
-import { generateNetBalanceReportFallback } from "@/utils/tamil-pdf-fallback";
-import { generateNetBalancePDFMake, testTamilPDF } from "@/utils/tamil-pdfmake";
-import { generateSimpleNetBalancePDF, testSimpleNetBalancePDF } from "@/utils/simple-net-balance-pdf";
+
+
+import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 
 export default function NetBalanceReportPage() {
@@ -150,34 +146,33 @@ export default function NetBalanceReportPage() {
 
   const exportToPDF = async () => {
     try {
-      // Use simple reliable PDF generation
-      generateSimpleNetBalancePDF(filteredData, summary);
+      // Prepare data for English PDF generation
+      const reportData = filteredData.map(customer => ({
+        'Customer': customer.englishName || customer.name,
+        'Place': customer.place,
+        'Mobile': customer.mobile,
+        'Current Balance': `₹${customer.currentBalance.toFixed(2)}`,
+        'Total Sales': `₹${customer.totalSales.toFixed(2)}`,
+        'Total Collections': `₹${customer.totalCollections.toFixed(2)}`,
+        'Status': customer.currentBalance > 0 ? 'Credit' : customer.currentBalance < 0 ? 'Debit' : 'Zero'
+      }));
+
+      const headers = ['Customer', 'Place', 'Mobile', 'Current Balance', 'Total Sales', 'Total Collections', 'Status'];
+      
+      generateEnglishPDF(reportData, 'net_balance_report', headers, 'Net Balance Report', {});
       
       toast({
-        title: t("Success", "வெற்றி"),
-        description: t("Net Balance Report exported successfully!", "நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி!"),
+        title: "Net Balance Report Downloaded",
+        description: "Net Balance Report has been downloaded successfully in English",
       });
       
     } catch (error) {
-      console.error('Simple PDF failed, trying transliteration:', error);
-      
-      try {
-        // Try transliteration approach
-        generateNetBalancePDFMake(filteredData, summary);
-        
-        toast({
-          title: t("Success", "வெற்றி"),
-          description: t("Net Balance Report with Tamil transliteration exported successfully!", "தமிழ் ஒலிப்பெயர்ப்புடன் நிகர இருப்பு அறிக்கை வெற்றிகரமாக ஏற்றுமதி!"),
-        });
-        
-      } catch (finalError) {
-        console.error('All PDF methods failed:', finalError);
-        toast({
-          title: t("Error", "பிழை"),
-          description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
-          variant: "destructive",
-        });
-      }
+      console.error('PDF generation failed:', error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to generate PDF. Please try again.", "PDF உருவாக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்."),
+        variant: "destructive",
+      });
     }
   };
 

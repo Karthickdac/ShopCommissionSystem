@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,6 +75,7 @@ interface CustomerSalesGroup {
 
 export default function CustomerWiseSalesPage() {
   const { t, language } = useLanguage();
+  const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
     startDate: format(new Date(), 'yyyy-MM-dd'),
     endDate: format(new Date(), 'yyyy-MM-dd')
@@ -167,11 +169,11 @@ export default function CustomerWiseSalesPage() {
       // Convert customerSalesGroups to the format expected by generateEnglishPDF
       const reportData = customerSalesGroups.flatMap(group => 
         group.sales.map(sale => ({
-          'Customer': group.customerName,
+          'Customer': group.customer.englishName || group.customer.name,
           'Bill No': sale.billNo,
           'Date': sale.saleDate,
-          'Product': sale.productName,
-          'Party': sale.partyName,
+          'Product': sale.product?.name || 'Unknown Product',
+          'Party': sale.party?.name || 'Unknown Party',
           'Quantity': sale.quantity,
           'Price': sale.price,
           'Total': sale.total
@@ -262,7 +264,7 @@ export default function CustomerWiseSalesPage() {
                     <SelectItem value="all">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
                     {places.map(place => (
                       <SelectItem key={place.id} value={place.id.toString()}>
-                        {language === 'tamil' ? place.tamilName : place.englishName}
+                        {language === 'ta' ? place.tamilName : place.englishName}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -278,7 +280,7 @@ export default function CustomerWiseSalesPage() {
                     <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
                     {customers.map(customer => (
                       <SelectItem key={customer.id} value={customer.id.toString()}>
-                        {language === 'tamil' ? customer.name : customer.englishName}
+                        {language === 'ta' ? customer.name : customer.englishName}
                       </SelectItem>
                     ))}
                   </SelectContent>
