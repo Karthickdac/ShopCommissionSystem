@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
@@ -50,6 +50,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [location] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // Auto-close sidebar on route change (mobile)
+  useEffect(() => {
+    if (window.innerWidth < 1024) {
+      setSidebarOpen(false);
+    }
+  }, [location]);
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -284,11 +291,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       }
     };
 
+    const handleParentMenuClick = () => {
+      // For parent menu items, just toggle - don't close sidebar
+      toggleMenu(item.key);
+    };
+
     return (
       <div key={item.key}>
         {hasChildren ? (
           <button
-            onClick={() => toggleMenu(item.key)}
+            onClick={handleParentMenuClick}
             className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
               isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
             } ${level > 0 ? 'pl-8' : ''}`}
