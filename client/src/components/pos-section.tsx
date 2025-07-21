@@ -335,7 +335,7 @@ export function POSSection() {
                   className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
                 >
                   <div className="text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
-                    {t(place.englishName, place.tamilName)}
+                    {place.tamilName}
                   </div>
                 </button>
               </div>

@@ -264,7 +264,7 @@ export default function CustomerWiseSalesPage() {
                     <SelectItem value="all">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
                     {places.map(place => (
                       <SelectItem key={place.id} value={place.id.toString()}>
-                        {language === 'ta' ? place.tamilName : place.englishName}
+                        {place.tamilName}
                       </SelectItem>
                     ))}
                   </SelectContent>
