@@ -1583,7 +1583,7 @@ Please respond with a JSON object in this format:
     }
   });
 
-  // Mark sales as billed
+  // Mark sales as billed and close related vouchers (Complete Sale Workflow)
   app.post("/api/sales/mark-billed", requireAuth, async (req: Request, res: Response) => {
     try {
       const { saleIds, billDate } = req.body;
@@ -1592,11 +1592,37 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Sale IDs array and bill date required" });
       }
 
+      // Step 1: Mark sales as billed
       await storage.markSalesAsBilled(saleIds, billDate);
-      res.json({ success: true, message: "Sales marked as billed" });
+      
+      // Step 2: Get the sales that were just billed
+      const allSales = await storage.getAllSales();
+      const billedSales = allSales.filter(sale => saleIds.includes(sale.id));
+      
+      // Step 3: Close related vouchers for each unique party
+      const uniquePartyIds = [...new Set(billedSales.map(sale => sale.partyId))];
+      
+      for (const partyId of uniquePartyIds) {
+        // Get all active vouchers for this party
+        const activeVouchers = await storage.getActivePurchaseVouchersByParty(partyId);
+        
+        // Close all vouchers for this party since we've generated a bill
+        for (const voucher of activeVouchers) {
+          await storage.closePurchaseVoucher(voucher.id);
+          console.log(`Closed voucher ${voucher.id} for party ${partyId} - Sale completed`);
+        }
+      }
+      
+      console.log(`Completed sale workflow: Marked ${saleIds.length} sales as billed and closed vouchers for parties: ${uniquePartyIds.join(', ')}`);
+      
+      res.json({ 
+        success: true, 
+        message: "Sales marked as billed and vouchers closed", 
+        closedVouchersForParties: uniquePartyIds.length 
+      });
     } catch (error) {
-      console.error("Error marking sales as billed:", error);
-      res.status(500).json({ message: "Failed to mark sales as billed" });
+      console.error("Error completing sale workflow:", error);
+      res.status(500).json({ message: "Failed to complete sale workflow" });
     }
   });
 

@@ -437,10 +437,10 @@ export default function SupplierBillPage() {
     },
     onSuccess: (results) => {
       toast({
-        title: t("Success", "வெற்றி"),
+        title: t("Sale Completed Successfully", "விற்பனை வெற்றிகரமாக முடிவடைந்தது"),
         description: isEditingBill 
-          ? t("Supplier bill updated successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது")
-          : t("Supplier bill saved successfully", "விநியோகஸ்தர் பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
+          ? t("Supplier bill updated and sales workflow completed", "விநியோகஸ்தர் பில் புதுப்பிக்கப்பட்டு விற்பனை வர்க்ஃபுளோ முடிவடைந்தது")
+          : t("Supplier bill saved, sales marked as billed, and vouchers closed", "விநியோகஸ்தர் பில் சேமிக்கப்பட்டு விற்பனைகள் பில்லிங் செய்யப்பட்டு வௌச்சர்கள் மூடப்பட்டன"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
       
@@ -1099,6 +1099,30 @@ export default function SupplierBillPage() {
             </Card>
           )}
 
+          {/* Workflow Information */}
+          {billItems.length > 0 && (
+            <div className="mb-4 p-4 bg-gradient-to-r from-green-50 to-blue-50 rounded-lg border border-green-200">
+              <div className="flex items-start space-x-3">
+                <div className="bg-green-100 p-2 rounded-full">
+                  <Calculator className="h-5 w-5 text-green-600" />
+                </div>
+                <div>
+                  <h3 className="font-semibold text-green-800 mb-2">
+                    {t("Complete Sale Workflow", "முழு விற்பனை வர்க்ஃபுளோ")}
+                  </h3>
+                  <p className="text-sm text-green-700 mb-2">
+                    {t("This will complete the entire sale process:", "இது முழு விற்பனை செயல்முறையை முடிக்கும்:")}
+                  </p>
+                  <ol className="text-xs text-green-600 space-y-1 list-decimal list-inside">
+                    <li>{t("Generate supplier purchase bill", "சப்ளையர் கொள்முதல் பில் உருவாக்கு")}</li>
+                    <li>{t("Mark sales as billed to prevent duplication", "நகல் ஏற்படுவதை தடுக்க விற்பனைகளை பில் செய்யப்பட்டதாக குறிக்கவும்")}</li>
+                    <li>{t("Close all related purchase vouchers", "தொடர்புடைய அனைத்து கொள்முதல் வௌச்சர்களையும் மூடு")}</li>
+                  </ol>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Action Buttons */}
           <div className="flex justify-between pt-6">
             <Button variant="outline" onClick={clearAll}>
@@ -1124,14 +1148,14 @@ export default function SupplierBillPage() {
               <Button 
                 onClick={generateBill}
                 disabled={savePurchaseBillMutation.isPending || billItems.length === 0}
-                className="bg-green-600 hover:bg-green-700"
+                className="bg-green-600 hover:bg-green-700 font-semibold px-6"
               >
                 <Save className="h-4 w-4 mr-2" />
                 {savePurchaseBillMutation.isPending 
-                  ? t("Saving...", "சேமிக்கப்படுகிறது...") 
+                  ? t("Completing Sale...", "விற்பனை முடிக்கப்படுகிறது...") 
                   : isEditingBill 
-                    ? t("Update Bill", "பில் புதுப்பிக்கவும்")
-                    : t("Generate Bill", "பில் உருவாக்கு")
+                    ? t("Update & Close Sale", "புதுப்பித்து விற்பனையை மூடு")
+                    : t("Complete Sale & Close Vouchers", "விற்பனை முடித்து வௌச்சர்களை மூடு")
                 }
               </Button>
             </div>

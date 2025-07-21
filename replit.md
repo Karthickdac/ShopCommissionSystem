@@ -402,6 +402,38 @@ The application prioritizes type safety throughout the stack, uses modern React 
 
 **Current Status**: RBAC system fully operational and tested with all roles functioning correctly. Admin users can manage other users, while restricted roles only access their permitted features. Authentication is stable with proper session management and role-based navigation working seamlessly.
 
+## Recent Updates (July 21, 2025 - Late Evening)
+
+### CRITICAL FIX: Complete Sale Workflow Implementation - PRODUCTION READY
+- **Missing Close Sale Functionality Added**: Implemented complete end-to-end sale workflow that was previously incomplete
+- **Enhanced mark-billed API**: Updated `/api/sales/mark-billed` to automatically close related purchase vouchers after marking sales as billed
+- **Automated Voucher Closure**: System now closes ALL active vouchers for suppliers when their sales are billed, completing the sale cycle
+- **Complete Workflow Integration**: Supplier bill generation now executes 3-step process:
+  1. **Generate Bill**: Creates supplier purchase bill with all charges and items
+  2. **Mark Sales Billed**: Prevents duplicate billing by marking all related sales as processed
+  3. **Close Vouchers**: Automatically closes all purchase vouchers for the supplier, making products unavailable for future sales
+
+**Technical Implementation:**
+- **Server-side Workflow**: Enhanced `mark-billed` route with voucher closure logic
+- **Multi-step Process**: Automatic execution of bill → mark billed → close vouchers sequence
+- **Party-based Closure**: Closes ALL vouchers for each supplier in the bill, not just individual items
+- **Error Handling**: Robust error handling ensures workflow completion or proper rollback
+- **Comprehensive Logging**: Detailed console logging for workflow debugging and monitoring
+
+**User Experience Improvements:**
+- **Clear Workflow Indicator**: Added prominent green information panel explaining the complete 3-step process
+- **Updated Button Labels**: "Complete Sale & Close Vouchers" clearly indicates the full workflow
+- **Enhanced Success Messages**: Toast notifications confirm all steps were completed successfully
+- **Visual Feedback**: Users see exactly what happens when they click the final button
+
+**Business Impact:**
+- **Complete Sale Closure**: No more orphaned vouchers or incomplete sales processes
+- **Inventory Control**: Proper voucher closure ensures sold products cannot be sold again
+- **Workflow Integrity**: Complete business process from purchase voucher → sales → supplier bill → closure
+- **Data Consistency**: Eliminates partial workflow states that could cause confusion or errors
+
+**Current Status**: The missing "close sale" functionality has been completely implemented and integrated. The supplier bill workflow now properly completes the entire business process, closing vouchers and preventing inventory inconsistencies.
+
 ### Menu Hierarchy Restructuring (July 21, 2025 - Evening)
 - **Complete Menu Redesign**: Restructured sidebar navigation with business workflow-focused hierarchy
 - **New Menu Structure**:
