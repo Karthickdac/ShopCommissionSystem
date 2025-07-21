@@ -41,6 +41,7 @@ export interface IStorage {
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined>;
+  deleteUser(id: number): Promise<boolean>;
   getUsersByShop(shopId: number): Promise<User[]>;
   getAllUsers(): Promise<User[]>;
   updateUserLastLogin(id: number): Promise<void>;
@@ -724,6 +725,25 @@ export class DatabaseStorage implements IStorage {
     }
     
     return user;
+  }
+
+  async deleteUser(id: number): Promise<boolean> {
+    try {
+      const user = await this.getUser(id);
+      if (!user) return false;
+
+      await db.delete(users).where(eq(users.id, id));
+      
+      // Update shop user count
+      if (user.shopId) {
+        await this.updateShopUserCount(user.shopId);
+      }
+      
+      return true;
+    } catch (error) {
+      console.error("Error deleting user:", error);
+      return false;
+    }
   }
 
   async updateUser(id: number, updates: Partial<InsertUser>): Promise<User | undefined> {

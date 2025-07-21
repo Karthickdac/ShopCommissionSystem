@@ -50,11 +50,16 @@ export default function UserManagementPage() {
 
   // Create user mutation
   const createUserMutation = useMutation({
-    mutationFn: (userData: CreateUserData) => 
-      apiRequest('/api/users', { 
-        method: 'POST', 
-        body: userData 
-      }),
+    mutationFn: async (userData: CreateUserData) => {
+      const response = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to create user');
+      return response.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/users'] });
       setIsCreateDialogOpen(false);
@@ -75,8 +80,14 @@ export default function UserManagementPage() {
 
   // Delete user mutation
   const deleteUserMutation = useMutation({
-    mutationFn: (userId: number) => 
-      apiRequest(`/api/users/${userId}`, { method: 'DELETE' }),
+    mutationFn: async (userId: number) => {
+      const response = await fetch(`/api/users/${userId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to delete user');
+      return response.json();
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/users'] });
       toast({
