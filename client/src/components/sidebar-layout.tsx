@@ -214,31 +214,31 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   const renderSidebarContent = () => (
     <>
-      {/* Header */}
-      <div className="p-4 border-b">
-        <div className="flex items-center justify-between mb-3">
-          <div>
-            <div className="text-xl font-bold text-blue-600">
+      {/* Mobile App Header */}
+      <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white">
+        <div className="flex items-center justify-between">
+          <div className="flex-1">
+            <div className="text-lg font-bold">
               {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
             </div>
-            <div className="text-sm text-gray-600 mt-1">
-              {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
+            <div className="text-sm text-blue-100 mt-0.5">
+              {t("Fish Trading POS", "மீன் வியாபார POS")}
             </div>
           </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => setSidebarOpen(false)}
-            className="lg:hidden"
+            className="lg:hidden text-white hover:bg-white/20 h-10 w-10 p-0"
           >
-            <X className="h-5 w-5" />
+            <X className="h-6 w-6" />
           </Button>
         </div>
       </div>
 
       {/* Navigation Menu */}
       <nav className="flex-1 overflow-y-auto">
-        <div className="py-4">
+        <div className="p-4 space-y-1">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
       </nav>
@@ -319,43 +319,50 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="h-screen bg-gray-50 flex overflow-hidden">
       {/* Mobile backdrop when sidebar is open */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-20"
+          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40"
           onClick={() => setSidebarOpen(false)}
         />
       )}
       
       {/* Desktop Sidebar - Always visible on large screens */}
-      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-screen">{renderSidebarContent()}</aside>
+      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">{renderSidebarContent()}</aside>
       
       {/* Mobile Sidebar Overlay */}
       <aside className={`${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed lg:hidden w-64 bg-white shadow-lg border-r flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>{renderSidebarContent()}</aside>
+      } fixed lg:hidden w-80 bg-white shadow-2xl border-r flex flex-col h-full z-50 transition-transform duration-300 ease-out`}>{renderSidebarContent()}</aside>
 
 
       {/* Main Content */}
-      <main className={`flex-1 overflow-auto transition-all duration-300 ${sidebarOpen ? 'lg:ml-0' : ''}`}>
-        {/* Top Bar */}
-        <header className="bg-card shadow-sm border-b px-4 md:px-6 py-4 no-print sticky top-0 z-10">
+      <main className="flex-1 flex flex-col overflow-hidden">
+        {/* Mobile App Header */}
+        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-2 md:space-x-4">
+            <div className="flex items-center space-x-3">
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="lg:hidden p-2"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden p-2 h-10 w-10 hover:bg-gray-100 active:bg-gray-200"
               >
                 <Menu className="h-5 w-5" />
               </Button>
-              <h1 className="text-lg md:text-2xl font-bold text-foreground truncate">
-                {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
-              </h1>
+              <div>
+                <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
+                  {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
+                </h1>
+                <div className="text-xs text-gray-500 lg:hidden">
+                  {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
+                </div>
+              </div>
             </div>
-            <div className="flex items-center space-x-4">
+
+            {/* Desktop Header Controls */}
+            <div className="hidden lg:flex items-center space-x-4">
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
@@ -373,13 +380,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 </div>
               </div>
 
-              {/* Theme Selector */}
               <ThemeSelector />
-              
-              {/* Language Toggle */}
               <LanguageToggle />
               
-              {/* Header Logout Button */}
               <Button
                 variant="outline"
                 size="sm"
@@ -390,12 +393,29 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 {t("Logout", "வெளியேறு")}
               </Button>
             </div>
+
+            {/* Mobile Header Controls */}
+            <div className="flex lg:hidden items-center space-x-2">
+              <div className="flex items-center space-x-1 text-xs text-gray-600">
+                <User className="h-3 w-3" />
+                <span className="max-w-16 truncate">{user?.username}</span>
+              </div>
+              <ThemeSelector />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => logoutMutation.mutate()}
+                className="text-red-600 hover:text-red-700 p-2 h-8 w-8"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </header>
 
         {/* Page Content */}
-        <div className="p-4 md:p-6 overflow-x-auto">
-          <div className="min-w-0">
+        <div className="flex-1 overflow-auto p-3 lg:p-6 safe-bottom">
+          <div className="min-w-0 h-full">
             {children}
           </div>
         </div>
