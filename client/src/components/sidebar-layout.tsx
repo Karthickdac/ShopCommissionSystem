@@ -49,7 +49,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const { t, language } = useLanguage();
   const [location] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -338,19 +338,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
 
       {/* Main Content */}
-      <main className={`flex-1 overflow-auto transition-all duration-300`}>
+      <main className={`flex-1 overflow-auto transition-all duration-300 ${sidebarOpen ? 'lg:ml-0' : ''}`}>
         {/* Top Bar */}
-        <header className="bg-white shadow-sm border-b px-6 py-4 no-print">
+        <header className="bg-card shadow-sm border-b px-4 md:px-6 py-4 no-print sticky top-0 z-10">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center space-x-2 md:space-x-4">
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setSidebarOpen(!sidebarOpen)}
+                className="lg:hidden p-2"
               >
                 <Menu className="h-5 w-5" />
               </Button>
-              <h1 className="text-2xl font-bold text-gray-900">
+              <h1 className="text-lg md:text-2xl font-bold text-foreground truncate">
                 {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
               </h1>
             </div>
@@ -393,8 +394,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </header>
 
         {/* Page Content */}
-        <div className="p-6">
-          {children}
+        <div className="p-4 md:p-6 overflow-x-auto">
+          <div className="min-w-0">
+            {children}
+          </div>
         </div>
       </main>
     </div>

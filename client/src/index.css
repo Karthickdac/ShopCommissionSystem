@@ -181,13 +181,91 @@
     font-family: 'Roboto', sans-serif;
   }
 
-  .tamil-text {
-    font-family: 'Noto Sans Tamil', sans-serif;
+  /* Mobile-first responsive design */
+  @media (max-width: 640px) {
+    html {
+      font-size: 14px;
+    }
+    
+    .container {
+      padding-left: 1rem;
+      padding-right: 1rem;
+    }
   }
 
-  .english-text {
-    font-family: 'Roboto', sans-serif;
+  @media (min-width: 641px) and (max-width: 1024px) {
+    html {
+      font-size: 15px;
+    }
   }
+
+  /* Scrollbar styling for mobile */
+  ::-webkit-scrollbar {
+    width: 4px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 2px;
+  }
+
+  /* Touch-friendly sizing */
+  @media (max-width: 1024px) {
+    button, .btn, input, select, textarea {
+      min-height: 44px;
+      touch-action: manipulation;
+    }
+
+    .card {
+      margin: 0.5rem;
+    }
+
+    /* Mobile table responsiveness */
+    .table-responsive {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .table-mobile {
+      min-width: 600px;
+    }
+
+    /* Mobile form spacing */
+    .form-mobile {
+      padding: 0.75rem;
+    }
+
+    .form-mobile .form-group {
+      margin-bottom: 1rem;
+    }
+
+    /* Mobile buttons */
+    .btn-mobile {
+      padding: 0.75rem 1rem;
+      font-size: 1rem;
+      min-width: 44px;
+      min-height: 44px;
+    }
+
+    /* Mobile modal adjustments */
+    .modal-mobile {
+      margin: 0.5rem;
+      max-height: calc(100vh - 1rem);
+      overflow-y: auto;
+    }
+  }
+}
+
+.tamil-text {
+  font-family: 'Noto Sans Tamil', sans-serif;
+}
+
+.english-text {
+  font-family: 'Roboto', sans-serif;
 }
 
 @layer components {

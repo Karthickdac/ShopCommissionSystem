@@ -6,9 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LanguageToggle } from "@/components/language-toggle";
-import { Fish, Users, BarChart3 } from "lucide-react";
+import { ThemeSelector } from "@/components/theme-selector";
+import { Fish } from "lucide-react";
 
 export default function AuthPage() {
   const { user, loginMutation } = useAuth();
@@ -26,101 +26,91 @@ export default function AuthPage() {
   };
 
   return (
-    <div className="min-h-screen flex">
-      {/* Left side - Auth forms */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-white">
-        <div className="w-full max-w-md space-y-6">
-          <div className="flex justify-center">
-            <LanguageToggle />
-          </div>
-          
-          <div className="text-center">
-            <h1 className="text-3xl font-bold text-gray-900">
-              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
-            </h1>
-            <p className="mt-2 text-gray-600">
-              {t("Fish Trading Management System", "மீன் வியாபார மேலாண்மை அமைப்பு")}
-            </p>
-          </div>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{t("Login", "உள்நுழைவு")}</CardTitle>
-              <CardDescription>
-                {t("Enter your credentials to access the system", "கணினியில் நுழைய உங்கள் விவரங்களை உள்ளிடுங்கள்")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleLogin} className="space-y-4">
-                <div>
-                  <Label htmlFor="username">
-                    {t("Username", "பயனர் பெயர்")}
-                  </Label>
-                  <Input
-                    id="username"
-                    type="text"
-                    value={loginForm.username}
-                    onChange={(e) => setLoginForm(prev => ({ ...prev, username: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="password">
-                    {t("Password", "கடவுச்சொல்")}
-                  </Label>
-                  <Input
-                    id="password"
-                    type="password"
-                    value={loginForm.password}
-                    onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
-                    required
-                  />
-                </div>
-                <Button 
-                  type="submit" 
-                  className="w-full"
-                  disabled={loginMutation.isPending}
-                >
-                  {loginMutation.isPending 
-                    ? t("Logging in...", "உள்நுழைகிறது...") 
-                    : t("Login", "உள்நுழைவு")
-                  }
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </div>
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-green-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 flex items-center justify-center px-4">
+      {/* Header with controls */}
+      <div className="absolute top-4 right-4 flex items-center space-x-3">
+        <ThemeSelector />
+        <LanguageToggle />
       </div>
 
-      {/* Right side - Hero section */}
-      <div className="flex-1 bg-blue-600 text-white p-8 flex items-center justify-center">
-        <div className="max-w-md text-center">
-          <Fish className="h-16 w-16 mx-auto mb-6" />
-          <h2 className="text-3xl font-bold mb-4">
-            {t("Fish Trading POS System", "மீன் வியாபார POS கணினி")}
-          </h2>
-          <p className="text-blue-100 mb-6">
-            {t(
-              "Complete solution for fish trading with inventory management, union collections, and Tamil language support",
-              "சரக்கு மேலாண்மை, சங்க வசூல், மற்றும் தமிழ் மொழி ஆதரவுடன் மீன் வியாபாரத்திற்கான முழுமையான தீர்வு"
-            )}
-          </p>
-          
-          <div className="space-y-4">
-            <div className="flex items-center space-x-3">
-              <Users className="h-5 w-5" />
-              <span>{t("Customer & Party Management", "வாடிக்கையாளர் & கட்சி மேலாண்மை")}</span>
-            </div>
-            <div className="flex items-center space-x-3">
-              <Fish className="h-5 w-5" />
-              <span>{t("POS Billing & Inventory", "POS பில்லிங் & சரக்கு")}</span>
-            </div>
-            <div className="flex items-center space-x-3">
-              <BarChart3 className="h-5 w-5" />
-              <span>{t("Reports & Analytics", "அறிக்கைகள் & பகுப்பாய்வு")}</span>
+      {/* Centered Login Content */}
+      <div className="w-full max-w-md mx-auto">
+        {/* Brand header */}
+        <div className="text-center mb-8">
+          <div className="flex justify-center mb-6">
+            <div className="bg-gradient-to-r from-primary to-green-600 p-4 rounded-full shadow-lg">
+              <Fish className="h-12 w-12 text-white" />
             </div>
           </div>
+          <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-green-600 bg-clip-text text-transparent mb-2">
+            {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+          </h1>
         </div>
+
+        {/* Login Card */}
+        <Card className="shadow-xl border-0 bg-card/90 backdrop-blur-sm">
+          <CardHeader className="text-center pb-4">
+            <CardTitle className="text-xl">
+              {t("Welcome Back", "மீண்டும் வரவேற்கிறோம்")}
+            </CardTitle>
+            <CardDescription>
+              {t("Sign in to access your dashboard", "உங்கள் டாஷ்போர்டிற்கு நுழையுங்கள்")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username" className="text-sm font-medium">
+                  {t("Username", "பயனர் பெயர்")}
+                </Label>
+                <Input
+                  id="username"
+                  type="text"
+                  value={loginForm.username}
+                  onChange={(e) => setLoginForm(prev => ({ ...prev, username: e.target.value }))}
+                  required
+                  className="h-12"
+                  placeholder={t("Enter username", "பயனர் பெயரை உள்ளிடவும்")}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password" className="text-sm font-medium">
+                  {t("Password", "கடவுச்சொல்")}
+                </Label>
+                <Input
+                  id="password"
+                  type="password"
+                  value={loginForm.password}
+                  onChange={(e) => setLoginForm(prev => ({ ...prev, password: e.target.value }))}
+                  required
+                  className="h-12"
+                  placeholder={t("Enter password", "கடவுச்சொல்லை உள்ளிடவும்")}
+                />
+              </div>
+              <Button
+                type="submit"
+                className="w-full h-12 text-base font-medium bg-gradient-to-r from-primary to-green-600 hover:from-primary/90 hover:to-green-700"
+                disabled={loginMutation.isPending}
+              >
+                {loginMutation.isPending 
+                  ? t("Signing in...", "உள் நுழைகிறது...") 
+                  : t("Sign In", "உள் நுழை")
+                }
+              </Button>
+            </form>
+
+            <div className="text-center">
+              <div className="bg-muted/50 rounded-lg p-3">
+                <p className="text-sm text-muted-foreground mb-1">
+                  {t("Demo Credentials", "டெமோ விவரங்கள்")}
+                </p>
+                <p className="text-sm font-mono">
+                  <span className="font-semibold">admin</span> / <span className="font-semibold">password123</span>
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );
