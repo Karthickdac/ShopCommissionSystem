@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X } from "lucide-react";
+import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
@@ -269,6 +269,132 @@ export default function CustomerHistoryPage() {
     }
 
     setShowPreview(true);
+  };
+
+  const handlePrint = () => {
+    if (!selectedCustomer) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Unable to open print window", "அச்சு சாளரம் திறக்க முடியவில்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const transactions = getCustomerTransactions();
+    const totalSales = transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0);
+    const totalCollections = transactions.filter(t => t.type === 'collection').reduce((sum, t) => sum + Math.abs(t.amount), 0);
+    const finalBalance = totalSales - totalCollections;
+    
+    const customerPlace = places.find(p => p.id === selectedCustomer.placeId);
+    const placeName = customerPlace ? `${customerPlace.tamilName} (${customerPlace.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை");
+
+    const printContent = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="UTF-8">
+        <title>Customer History - ${selectedCustomer.name}</title>
+        <style>
+          @page { size: A4; margin: 1cm; }
+          body { font-family: Arial, sans-serif; margin: 0; padding: 0; font-size: 12px; line-height: 1.4; }
+          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #1e40af; padding-bottom: 10px; }
+          .company-name { color: #1e40af; font-size: 18px; font-weight: bold; margin: 0 0 5px 0; }
+          .report-subtitle { font-size: 12px; color: #6b7280; margin: 0; }
+          .info-section { margin-bottom: 20px; padding: 10px; background-color: #f3f4f6; border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 11px; }
+          .info-item { margin: 2px 0; }
+          .info-item strong { color: #1e40af; }
+          table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+          th, td { border: 1px solid #d1d5db; padding: 6px; text-align: left; font-size: 10px; }
+          th { background-color: #e5e7eb; font-weight: bold; text-align: center; font-size: 11px; }
+          .text-right { text-align: right; }
+          .debit { color: #dc2626; }
+          .credit { color: #059669; }
+          .balance { color: #1e40af; font-weight: bold; }
+          .summary-section { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-top: 20px; padding: 10px; background-color: #f3f4f6; border-radius: 6px; }
+          .summary-item { text-align: center; padding: 8px; background: white; border-radius: 4px; }
+          .summary-label { font-size: 10px; color: #6b7280; margin-bottom: 4px; }
+          .summary-value { font-size: 14px; font-weight: bold; }
+          .summary-sales { color: #059669; }
+          .summary-collections { color: #2563eb; }
+          .summary-balance { color: #dc2626; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h2 class="company-name">K.M.M. TRADERS</h2>
+          <p class="report-subtitle">Fish Trading Business - Customer History Report</p>
+        </div>
+        
+        <div class="info-section">
+          <div class="info-item"><strong>Customer:</strong> ${selectedCustomer.name}</div>
+          <div class="info-item"><strong>Report Period:</strong> ${new Date(dateRange.startDate + 'T00:00:00').toLocaleDateString('en-GB')} - ${new Date(dateRange.endDate + 'T00:00:00').toLocaleDateString('en-GB')}</div>
+          <div class="info-item"><strong>Place:</strong> ${placeName}</div>
+          <div class="info-item"><strong>Generated On:</strong> ${new Date().toLocaleDateString('en-GB')}</div>
+        </div>
+
+        <table>
+          <thead>
+            <tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr>
+          </thead>
+          <tbody>
+            ${transactions.map((transaction, index) => {
+              const debit = transaction.type === 'sale' ? transaction.amount.toFixed(2) : '';
+              const credit = transaction.type === 'collection' ? Math.abs(transaction.amount).toFixed(2) : '';
+              
+              return `
+                <tr style="background-color: ${index % 2 === 0 ? '#ffffff' : '#f9fafb'}">
+                  <td>${new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}</td>
+                  <td>${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}</td>
+                  <td class="text-right debit">${debit ? `₹${debit}` : ''}</td>
+                  <td class="text-right credit">${credit ? `₹${credit}` : ''}</td>
+                  <td class="text-right balance">₹${transaction.balance.toFixed(2)}</td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+
+        <div class="summary-section">
+          <div class="summary-item">
+            <div class="summary-label">Total Sales</div>
+            <div class="summary-value summary-sales">₹${totalSales.toFixed(2)}</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-label">Total Collections</div>
+            <div class="summary-value summary-collections">₹${totalCollections.toFixed(2)}</div>
+          </div>
+          <div class="summary-item">
+            <div class="summary-label">Final Balance</div>
+            <div class="summary-value summary-balance">₹${finalBalance.toFixed(2)}</div>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+    
+    setTimeout(() => {
+      printWindow.print();
+      printWindow.close();
+    }, 500);
+
+    toast({
+      title: t("Print Initiated", "அச்சிடுதல் தொடங்கப்பட்டது"),
+      description: t("Customer history report is being printed", "வாடிக்கையாளர் வரலாறு அறிக்கை அச்சிடப்படுகிறது"),
+    });
   };
 
   const clearFilters = () => {
@@ -579,13 +705,24 @@ export default function CustomerHistoryPage() {
             <DialogHeader>
               <DialogTitle className="flex items-center justify-between">
                 <span>{t("Customer History Preview", "வாடிக்கையாளர் வரலாறு முன்னோட்டம்")}</span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setShowPreview(false)}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
+                <div className="flex items-center space-x-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handlePrint}
+                    className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
+                  >
+                    <Printer className="h-4 w-4 mr-1" />
+                    {t("Print", "அச்சு")}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowPreview(false)}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
               </DialogTitle>
             </DialogHeader>
             <div className="overflow-y-auto max-h-[calc(90vh-120px)]" id="preview-content">
