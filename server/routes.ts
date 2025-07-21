@@ -97,12 +97,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const users = await storage.getAllUsers();
-      // Remove password from response
+      // Remove password from response and include permissions
       const safeUsers = users.map(user => ({
         id: user.id,
         username: user.username,
         role: user.role,
         isActive: user.isActive,
+        permissions: user.permissions || [],
         lastLoginAt: user.lastLoginAt,
         createdAt: user.createdAt
       }));
@@ -136,7 +137,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         username,
         password,
         role,
-        shopId: req.user?.shopId || 1
+        shopId: req.user?.shopId || 1,
+        permissions: [],
+        isActive: true
       });
 
       // Remove password from response
@@ -145,6 +148,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         username: newUser.username,
         role: newUser.role,
         isActive: newUser.isActive,
+        permissions: newUser.permissions || [],
         createdAt: newUser.createdAt
       };
 
@@ -182,64 +186,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/users", requireAuth, requirePermission('users.create'), async (req, res) => {
+  // Update user (role, permissions, status)
+  app.patch("/api/users/:id", requireAuth, async (req, res) => {
     try {
-      const userData = req.body;
-      const newUser = await storage.createUser(userData);
-      res.status(201).json(newUser);
-    } catch (error) {
-      console.error("Error creating user:", error);
-      res.status(500).json({ message: "Failed to create user" });
-    }
-  });
+      // Check if user has admin role
+      if (req.user?.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
 
-  app.patch("/api/users/:id", requireAuth, requirePermission('users.edit'), async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      const userData = req.body;
-      const updatedUser = await storage.updateUser(id, userData);
+      const userId = parseInt(req.params.id);
+      const { role, isActive, permissions } = req.body;
+      
+      // Validate role if provided
+      if (role) {
+        const validRoles = ['admin', 'accountant', 'cashier', 'salesman'];
+        if (!validRoles.includes(role)) {
+          return res.status(400).json({ message: "Invalid role" });
+        }
+      }
+
+      const updates: any = {};
+      if (role !== undefined) updates.role = role;
+      if (isActive !== undefined) updates.isActive = isActive;
+      if (permissions !== undefined) updates.permissions = permissions;
+      
+      const updatedUser = await storage.updateUser(userId, updates);
+      
       if (!updatedUser) {
         return res.status(404).json({ message: "User not found" });
       }
-      res.json(updatedUser);
+
+      // Remove password from response
+      const safeUser = {
+        id: updatedUser.id,
+        username: updatedUser.username,
+        role: updatedUser.role,
+        isActive: updatedUser.isActive,
+        permissions: updatedUser.permissions || [],
+        lastLoginAt: updatedUser.lastLoginAt,
+        createdAt: updatedUser.createdAt
+      };
+
+      res.json(safeUser);
     } catch (error) {
       console.error("Error updating user:", error);
       res.status(500).json({ message: "Failed to update user" });
     }
   });
 
-  app.delete("/api/users/:id", requireAuth, requirePermission('users.delete'), async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      // Prevent users from deleting themselves
-      if (id === req.user!.id) {
-        return res.status(400).json({ message: "Cannot delete your own account" });
-      }
-      
-      const user = await storage.getUser(id);
-      if (!user) {
-        return res.status(404).json({ message: "User not found" });
-      }
-      
-      await storage.updateUser(id, { isActive: false });
-      res.json({ message: "User deactivated successfully" });
-    } catch (error) {
-      console.error("Error deleting user:", error);
-      res.status(500).json({ message: "Failed to delete user" });
-    }
-  });
 
-  // User management routes
-  app.get("/api/users", requireRole(["admin", "manager"]), async (req, res) => {
-    try {
-      const shopId = req.user!.role === "admin" ? undefined : req.user!.shopId;
-      const users = shopId ? await storage.getUsersByShop(shopId) : await storage.getUsersByShop(req.user!.shopId!);
-      res.json(users.map(user => ({ ...user, password: undefined })));
-    } catch (error) {
-      console.error("Error fetching users:", error);
-      res.status(500).json({ message: "Failed to fetch users" });
-    }
-  });
 
   // Places routes
   app.get("/api/places", async (req, res) => {

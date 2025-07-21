@@ -9,19 +9,24 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Plus, Edit, Trash2, Users, Shield, UserPlus } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { Plus, Edit, Trash2, Users, Shield, UserPlus, Settings, Key, UserCheck, UserX, Lock, Unlock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import type { UserRole } from "@shared/rbac";
-import { ROLE_INFO } from "@shared/rbac";
+import type { UserRole, Permission } from "@shared/rbac";
+import { ROLE_INFO, ROLE_PERMISSIONS } from "@shared/rbac";
 
 interface User {
   id: number;
   username: string;
   role: UserRole;
   isActive: boolean;
+  permissions: Permission[];
   lastLoginAt: string | null;
   createdAt: string;
 }
@@ -32,15 +37,28 @@ interface CreateUserData {
   role: UserRole;
 }
 
+interface EditUserData {
+  role: UserRole;
+  isActive: boolean;
+  permissions: Permission[];
+}
+
 export default function UserManagementPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [createForm, setCreateForm] = useState<CreateUserData>({
     username: "",
     password: "",
     role: "cashier"
+  });
+  const [editForm, setEditForm] = useState<EditUserData>({
+    role: "cashier",
+    isActive: true,
+    permissions: []
   });
 
   // Fetch users
@@ -78,6 +96,29 @@ export default function UserManagementPage() {
     }
   });
 
+  // Edit user mutation
+  const editUserMutation = useMutation({
+    mutationFn: async ({ userId, userData }: { userId: number, userData: EditUserData }) => {
+      const response = await fetch(`/api/users/${userId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(userData),
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to update user');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/users'] });
+      setIsEditDialogOpen(false);
+      setEditingUser(null);
+      toast({
+        title: t("Success", "வெற்றி"),
+        description: t("User updated successfully", "பயனர் வெற்றிகரமாக புதுப்பிக்கப்பட்டார்")
+      });
+    }
+  });
+
   // Delete user mutation
   const deleteUserMutation = useMutation({
     mutationFn: async (userId: number) => {
@@ -91,7 +132,7 @@ export default function UserManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/users'] });
       toast({
-        title: t("Success", "வெற்றி"),
+        title: t("Success", "வெற்றি"),
         description: t("User deleted successfully", "பயனர் வெற்றிகரமாக நீக்கப்பட்டார்")
       });
     }
@@ -110,8 +151,62 @@ export default function UserManagementPage() {
     createUserMutation.mutate(createForm);
   };
 
+  const handleEditUser = (user: User) => {
+    setEditingUser(user);
+    setEditForm({
+      role: user.role,
+      isActive: user.isActive,
+      permissions: user.permissions || []
+    });
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    editUserMutation.mutate({
+      userId: editingUser.id,
+      userData: editForm
+    });
+  };
+
+  const togglePermission = (permission: Permission) => {
+    setEditForm(prev => ({
+      ...prev,
+      permissions: prev.permissions.includes(permission)
+        ? prev.permissions.filter(p => p !== permission)
+        : [...prev.permissions, permission]
+    }));
+  };
+
+  const selectAllPermissions = () => {
+    setEditForm(prev => ({
+      ...prev,
+      permissions: ROLE_PERMISSIONS[prev.role]
+    }));
+  };
+
+  const clearAllPermissions = () => {
+    setEditForm(prev => ({
+      ...prev,
+      permissions: []
+    }));
+  };
+
   const getRoleBadgeColor = (role: UserRole) => {
     return ROLE_INFO[role]?.color || 'bg-gray-100 text-gray-800';
+  };
+
+  const getPermissionCategories = () => {
+    const categories: Record<string, Permission[]> = {
+      'Sales': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('sales.')),
+      'Inventory': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('inventory.')),
+      'Finance': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('finance.')),
+      'Administration': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('admin.')),
+      'Masters': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('masters.')),
+      'Reports': ROLE_PERMISSIONS.admin.filter(p => p.startsWith('reports.'))
+    };
+    return categories;
   };
 
   return (
@@ -256,17 +351,44 @@ export default function UserManagementPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-2">
-                          <Button variant="outline" size="sm">
+                          <Button 
+                            variant="outline" 
+                            size="sm"
+                            onClick={() => handleEditUser(user)}
+                          >
                             <Edit className="h-4 w-4" />
                           </Button>
-                          <Button 
-                            variant="destructive" 
-                            size="sm"
-                            onClick={() => deleteUserMutation.mutate(user.id)}
-                            disabled={deleteUserMutation.isPending}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button 
+                                variant="destructive" 
+                                size="sm"
+                                disabled={deleteUserMutation.isPending}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>
+                                  {t("Delete User", "பயனர் நீக்கு")}
+                                </AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  {t("Are you sure you want to delete this user? This action cannot be undone.", 
+                                     "இந்த பயனரை நீக்க விரும்புகிறீர்களா? இந்த செயலை மாற்ற முடியாது.")}
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>{t("Cancel", "ரத்து")}</AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={() => deleteUserMutation.mutate(user.id)}
+                                  className="bg-red-600 hover:bg-red-700"
+                                >
+                                  {t("Delete", "நீக்கு")}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </div>
                       </TableCell>
                     </TableRow>
@@ -276,6 +398,161 @@ export default function UserManagementPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Edit User Dialog */}
+        <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Settings className="h-5 w-5" />
+                {t("Edit User", "பயனர் திருத்து")}: {editingUser?.username}
+              </DialogTitle>
+              <DialogDescription>
+                {t("Modify user role, status, and permissions", "பயனர் பதவி, நிலை மற்றும் அனுமதிகளை மாற்றவும்")}
+              </DialogDescription>
+            </DialogHeader>
+            
+            <form onSubmit={handleUpdateUser} className="space-y-6">
+              <Tabs defaultValue="basic" className="w-full">
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="basic">{t("Basic Settings", "அடிப்படை அமைப்புகள்")}</TabsTrigger>
+                  <TabsTrigger value="permissions">{t("Permissions", "அனுமதிகள்")}</TabsTrigger>
+                </TabsList>
+                
+                <TabsContent value="basic" className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor="edit-role">{t("Role", "பதவி")}</Label>
+                      <Select 
+                        value={editForm.role} 
+                        onValueChange={(value: UserRole) => setEditForm(prev => ({ ...prev, role: value }))}
+                      >
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="cashier">{t("Cashier", "காசாளர்")}</SelectItem>
+                          <SelectItem value="salesman">{t("Salesman", "விற்பனையாளர்")}</SelectItem>
+                          <SelectItem value="accountant">{t("Accountant", "கணக்காளர்")}</SelectItem>
+                          <SelectItem value="admin">{t("Administrator", "நிர்வாகி")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    
+                    <div className="flex items-center space-x-3">
+                      <Switch
+                        id="edit-active"
+                        checked={editForm.isActive}
+                        onCheckedChange={(checked) => setEditForm(prev => ({ ...prev, isActive: checked }))}
+                      />
+                      <Label htmlFor="edit-active" className="flex items-center gap-2">
+                        {editForm.isActive ? (
+                          <>
+                            <UserCheck className="h-4 w-4 text-green-600" />
+                            {t("Active", "செயலில்")}
+                          </>
+                        ) : (
+                          <>
+                            <UserX className="h-4 w-4 text-gray-400" />
+                            {t("Inactive", "செயலில் இல்லை")}
+                          </>
+                        )}
+                      </Label>
+                    </div>
+                  </div>
+                  
+                  <div className="bg-blue-50 p-4 rounded-lg">
+                    <h4 className="font-medium text-blue-900 mb-2">{t("Role Information", "பதவி தகவல்")}</h4>
+                    <p className="text-blue-700 text-sm">
+                      {editForm.role && t(ROLE_INFO[editForm.role]?.description, ROLE_INFO[editForm.role]?.descriptionTamil)}
+                    </p>
+                  </div>
+                </TabsContent>
+                
+                <TabsContent value="permissions" className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h4 className="font-medium">{t("Permission Management", "அனுமதி மேலாண்மை")}</h4>
+                    <div className="flex gap-2">
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        size="sm"
+                        onClick={selectAllPermissions}
+                      >
+                        <Key className="h-4 w-4 mr-1" />
+                        {t("Select Role Defaults", "பதவி இயல்புநிலைகளை தேர்ந்தெடு")}
+                      </Button>
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        size="sm"
+                        onClick={clearAllPermissions}
+                      >
+                        {t("Clear All", "எல்லாம் அழிக்க")}
+                      </Button>
+                    </div>
+                  </div>
+                  
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {Object.entries(getPermissionCategories()).map(([category, permissions]) => (
+                      <Card key={category}>
+                        <CardHeader className="pb-3">
+                          <CardTitle className="text-sm">{t(category, category)}</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                          {permissions.map((permission) => (
+                            <div key={permission} className="flex items-center space-x-2">
+                              <Checkbox
+                                id={permission}
+                                checked={editForm.permissions.includes(permission)}
+                                onCheckedChange={() => togglePermission(permission)}
+                              />
+                              <Label 
+                                htmlFor={permission}
+                                className="text-xs cursor-pointer flex-1"
+                              >
+                                {permission.split('.').pop()?.replace('_', ' ')}
+                              </Label>
+                            </div>
+                          ))}
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </div>
+                  
+                  <div className="bg-amber-50 p-4 rounded-lg">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Shield className="h-4 w-4 text-amber-600" />
+                      <span className="font-medium text-amber-900">
+                        {t("Permission Summary", "அனுமதி சுருக்கம்")}
+                      </span>
+                    </div>
+                    <p className="text-amber-700 text-sm">
+                      {t(`Selected ${editForm.permissions.length} permissions for this user`, 
+                         `இந்த பயனருக்கு ${editForm.permissions.length} அனுமதிகள் தேர்ந்தெடுக்கப்பட்டுள்ளன`)}
+                    </p>
+                  </div>
+                </TabsContent>
+              </Tabs>
+              
+              <div className="flex gap-2 pt-4 border-t">
+                <Button type="submit" disabled={editUserMutation.isPending}>
+                  {editUserMutation.isPending 
+                    ? t("Updating...", "புதுப்பிக்கிறது...") 
+                    : t("Update User", "பயனர் புதுப்பி")
+                  }
+                </Button>
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={() => setIsEditDialogOpen(false)}
+                >
+                  {t("Cancel", "ரத்து")}
+                </Button>
+              </div>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
     </ProtectedRoute>
   );
