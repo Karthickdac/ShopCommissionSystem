@@ -90,17 +90,38 @@ export default function SalesReportPage() {
         const customer = customers.find(c => c.id === sale.customerId);
         const product = products.find(p => p.id === sale.productId);
         
+        // Debug: Check what we're getting for dates
+        console.log('Sale date debug:', sale.saleDate, typeof sale.saleDate);
+        
         // Fix date formatting - handle both string and Date objects
         let formattedDate = '';
         try {
-          const dateObj = typeof sale.saleDate === 'string' ? new Date(sale.saleDate) : sale.saleDate;
+          // Handle various date formats
+          let dateObj;
+          if (typeof sale.saleDate === 'string') {
+            // Try parsing the date string directly
+            dateObj = new Date(sale.saleDate);
+          } else if (sale.saleDate instanceof Date) {
+            dateObj = sale.saleDate;
+          } else {
+            // Last resort: try to convert to string then parse
+            dateObj = new Date(String(sale.saleDate));
+          }
+          
           if (dateObj && !isNaN(dateObj.getTime())) {
             formattedDate = dateObj.toLocaleDateString('en-GB');
           } else {
-            formattedDate = 'Invalid Date';
+            // If still invalid, try ISO string format
+            const isoDate = new Date(sale.saleDate + 'T00:00:00Z');
+            if (isoDate && !isNaN(isoDate.getTime())) {
+              formattedDate = isoDate.toLocaleDateString('en-GB');
+            } else {
+              formattedDate = String(sale.saleDate); // Show raw value for debugging
+            }
           }
         } catch (error) {
-          formattedDate = 'Invalid Date';
+          console.error('Date parsing error:', error, sale.saleDate);
+          formattedDate = String(sale.saleDate); // Show raw value for debugging
         }
         
         return {
@@ -156,14 +177,32 @@ export default function SalesReportPage() {
         // Fix date formatting for PDF generation too
         let formattedDate = '';
         try {
-          const dateObj = typeof sale.saleDate === 'string' ? new Date(sale.saleDate) : sale.saleDate;
+          // Handle various date formats
+          let dateObj;
+          if (typeof sale.saleDate === 'string') {
+            // Try parsing the date string directly
+            dateObj = new Date(sale.saleDate);
+          } else if (sale.saleDate instanceof Date) {
+            dateObj = sale.saleDate;
+          } else {
+            // Last resort: try to convert to string then parse
+            dateObj = new Date(String(sale.saleDate));
+          }
+          
           if (dateObj && !isNaN(dateObj.getTime())) {
             formattedDate = dateObj.toLocaleDateString('en-GB');
           } else {
-            formattedDate = 'Invalid Date';
+            // If still invalid, try ISO string format
+            const isoDate = new Date(sale.saleDate + 'T00:00:00Z');
+            if (isoDate && !isNaN(isoDate.getTime())) {
+              formattedDate = isoDate.toLocaleDateString('en-GB');
+            } else {
+              formattedDate = String(sale.saleDate); // Show raw value for debugging
+            }
           }
         } catch (error) {
-          formattedDate = 'Invalid Date';
+          console.error('Date parsing error:', error, sale.saleDate);
+          formattedDate = String(sale.saleDate); // Show raw value for debugging
         }
         
         return {
