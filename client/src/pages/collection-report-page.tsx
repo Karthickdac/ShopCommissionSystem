@@ -133,13 +133,6 @@ export default function CollectionReportPage() {
         const customer = customers.find(c => c.id === collection.customerId);
         const place = places.find(p => p.id === customer?.placeId);
         
-        // Debug the actual data format
-        console.log('Collection date debug:', {
-          original: collection.collectionDate,
-          type: typeof collection.collectionDate,
-          formatted: formatCollectionDate(collection.collectionDate)
-        });
-        
         return {
           date: formatCollectionDate(collection.collectionDate),
           customer: customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),

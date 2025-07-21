@@ -85,7 +85,8 @@ export function CollectionSection() {
 
   // Populate form when editing
   useEffect(() => {
-    if (isEditing && editingCollection) {
+    if (isEditing && editingCollection && customers.length > 0) {
+      console.log('Editing collection data:', editingCollection);
       const customer = customers.find(c => c.id === editingCollection.customerId);
       if (customer) {
         setSelectedCustomerId(customer.id);
@@ -95,6 +96,13 @@ export function CollectionSection() {
       // Format date for form input
       const collectionDate = new Date(editingCollection.collectionDate);
       const formattedDate = collectionDate.toISOString().split('T')[0];
+      
+      console.log('Form reset data:', {
+        customerId: editingCollection.customerId,
+        amount: editingCollection.amount,
+        collectionDate: formattedDate,
+        notes: editingCollection.notes || "",
+      });
       
       form.reset({
         customerId: editingCollection.customerId,
