@@ -179,20 +179,14 @@ export default function NetBalanceReportPage() {
       // Calculate total balance for footer
       const totalBalance = filteredData.reduce((sum, customer) => sum + customer.currentBalance, 0);
       
-      console.log('Trying simple PDF generation first...');
-      // Try simple PDF generation first
-      generateSimpleNetBalancePDF(filteredData);
+      console.log('Using enhanced English PDF generator with proper number formatting...');
       
-      console.log('Simple PDF completed, trying enhanced version...');
-      // If simple works, try enhanced version
-      /*
+      // Use the enhanced English PDF generator with fixed number formatting
       await generateEnglishPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
         showTotal: true,
         totalLabel: 'Total Balance',
-        totalValue: totalBalance.toFixed(2),
-        balanceColumns: ['Balance'] // Specify which columns to sum
+        totalValue: `₹${totalBalance.toFixed(2)}`
       });
-      */
       
       toast({
         title: "Net Balance Report Downloaded",

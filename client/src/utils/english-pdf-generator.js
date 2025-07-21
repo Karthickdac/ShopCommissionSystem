@@ -56,22 +56,48 @@ export const generateEnglishPDF = (data, filename, headers, title, options = {})
     const transliterateData = data.map(row => {
       const newRow = {};
       headers.forEach(header => {
-        let value = row[header] || '';
+        let value = row[header];
         
-        // Convert Tamil names to English transliteration
-        if (typeof value === 'string') {
-          value = tamilToEnglish(value);
+        // Handle null/undefined values first
+        if (value === null || value === undefined || value === '') {
+          newRow[header] = '';
+          return;
         }
         
-        // Format numbers properly
-        if (header.toLowerCase().includes('amount') || 
-            header.toLowerCase().includes('price') || 
-            header.toLowerCase().includes('total') ||
-            header.toLowerCase().includes('balance')) {
-          if (typeof value === 'number') {
-            value = `₹${value.toFixed(2)}`;
-          } else if (typeof value === 'string' && !isNaN(parseFloat(value))) {
-            value = `₹${parseFloat(value).toFixed(2)}`;
+        // Format numbers properly - check for numeric columns
+        const headerLower = header.toLowerCase();
+        if (headerLower.includes('amount') || 
+            headerLower.includes('price') || 
+            headerLower.includes('total') ||
+            headerLower.includes('balance') ||
+            headerLower.includes('quantity')) {
+          
+          // Handle numeric string values from database
+          let numericValue;
+          if (typeof value === 'string') {
+            // Database numeric fields come as strings, parse them directly
+            numericValue = parseFloat(value);
+          } else if (typeof value === 'number') {
+            numericValue = value;
+          } else {
+            numericValue = 0; // Default for null/undefined
+          }
+          
+          if (!isNaN(numericValue)) {
+            if (headerLower.includes('quantity')) {
+              // Quantities don't need currency symbol
+              value = numericValue.toFixed(3);
+            } else {
+              // Amounts, prices, totals, balances need currency symbol
+              value = `₹${numericValue.toFixed(2)}`;
+            }
+          } else {
+            value = headerLower.includes('quantity') ? '0.000' : '₹0.00';
+          }
+        } else {
+          // Convert Tamil names to English transliteration for text fields
+          if (typeof value === 'string') {
+            value = tamilToEnglish(value);
           }
         }
         
