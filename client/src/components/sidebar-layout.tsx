@@ -245,11 +245,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Additional Links */}
       <div className="border-t p-4 space-y-2">
-        <Link href="/print-bills" className={`flex items-center space-x-3 px-4 py-2 rounded-lg transition-colors ${
-          location === "/print-bills" ? 'bg-blue-100 text-blue-600' : 'text-gray-600 hover:bg-gray-50'
-        }`}>
-          <Printer className="h-4 w-4" />
-          <span className="text-sm">{t("Print Bills", "பில் அச்சிடு")}</span>
+        <Link href="/print-bills">
+          <button 
+            onClick={() => {
+              if (window.innerWidth < 1024) {
+                setSidebarOpen(false);
+              }
+            }}
+            className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-colors ${
+              location === "/print-bills" ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            <Printer className="h-4 w-4" />
+            <span className="text-sm font-medium">{t("Print Bills", "பில் அச்சிடு")}</span>
+          </button>
         </Link>
       </div>
 
@@ -268,47 +277,56 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     const hasChildren = item.children && item.children.length > 0;
     const isActive = location === `/${item.key}` || currentPage === item.key;
 
+    const handleMenuItemClick = () => {
+      // Close sidebar on mobile when navigating
+      if (window.innerWidth < 1024) {
+        setSidebarOpen(false);
+      }
+    };
+
     return (
       <div key={item.key}>
         {hasChildren ? (
           <button
             onClick={() => toggleMenu(item.key)}
-            className={`w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
-              isActive ? 'bg-blue-50 text-blue-600 border-r-2 border-blue-600' : 'text-gray-700'
+            className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
+              isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
             } ${level > 0 ? 'pl-8' : ''}`}
           >
             <div className="flex items-center space-x-3">
               <Icon className="h-5 w-5" />
-              <span className="font-medium">{item.label}</span>
+              <span className="font-medium text-base">{item.label}</span>
             </div>
-            {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {isOpen ? <ChevronDown className="h-5 w-5 text-gray-400" /> : <ChevronRight className="h-5 w-5 text-gray-400" />}
           </button>
         ) : (
           <Link href={`/${item.key}`}>
             <button
-              className={`w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 transition-colors ${
-                isActive ? 'bg-blue-50 text-blue-600 border-r-2 border-blue-600' : 'text-gray-700'
+              onClick={handleMenuItemClick}
+              className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
+                isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
               } ${level > 0 ? 'pl-8' : ''}`}
             >
               <div className="flex items-center space-x-3">
                 <Icon className="h-5 w-5" />
-                <span className="font-medium">{item.label}</span>
+                <span className="font-medium text-base">{item.label}</span>
               </div>
             </button>
           </Link>
         )}
         
         {hasChildren && isOpen && (
-          <div className="bg-gray-50">
+          <div className="bg-gray-50/50 rounded-lg mt-2 ml-4">
             {item.children?.map((child) => (
               <Link key={child.key} href={`/${child.key}`}>
                 <button
-                  className={`w-full flex items-center space-x-3 px-12 py-2 text-left hover:bg-gray-100 transition-colors ${
-                    location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600' : 'text-gray-600'
+                  onClick={handleMenuItemClick}
+                  className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
+                    location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600'
                   }`}
                 >
                   <child.icon className="h-4 w-4" />
-                  <span>{child.label}</span>
+                  <span className="text-sm font-medium">{child.label}</span>
                 </button>
               </Link>
             ))}
@@ -323,8 +341,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile backdrop when sidebar is open */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40"
+          className="fixed inset-0 bg-black bg-opacity-50 lg:hidden z-40 backdrop-blur-sm"
           onClick={() => setSidebarOpen(false)}
+          onTouchEnd={() => setSidebarOpen(false)}
         />
       )}
       
