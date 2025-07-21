@@ -136,7 +136,7 @@ export default function CollectionReportPage() {
         const place = places.find(p => p.id === customer?.placeId);
         
         return {
-          collectionDate: formatCollectionDate(collection.collectionDate),
+          date: formatCollectionDate(collection.collectionDate),
           customer: customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),
           place: place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை"),
           amount: parseFloat(collection.amount),
@@ -148,7 +148,7 @@ export default function CollectionReportPage() {
       setPreviewData(data);
       setPreviewTitle(t('Collection Report', 'வசூல் அறிக்கை'));
       setPreviewColumns([
-        { key: 'collectionDate', label: 'Date', labelTamil: 'தேதி' },
+        { key: 'date', label: 'Date', labelTamil: 'தேதி' },
         { key: 'customer', label: 'Customer', labelTamil: 'வாடிக்கையாளர்' },
         { key: 'place', label: 'Place', labelTamil: 'இடம்' },
         { key: 'amount', label: 'Amount', labelTamil: 'தொகை' },
