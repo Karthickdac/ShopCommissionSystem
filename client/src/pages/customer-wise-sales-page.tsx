@@ -30,9 +30,9 @@ interface Sale {
   customerId: number;
   partyId: number;
   productId: number;
-  quantity: number;
-  rate: number;
-  amount: number;
+  quantity: string;
+  price: string;
+  total: string;
   saleDate: string;
   notes?: string;
   createdAt: string;
@@ -144,7 +144,7 @@ export default function CustomerWiseSalesPage() {
       product: products.find(p => p.id === sale.productId) || { id: 0, tamilName: "Unknown Product", englishName: "Unknown Product", rate: 0 }
     }));
 
-    const totalAmount = enrichedSales.reduce((sum, sale) => sum + Number(sale.amount || 0), 0);
+    const totalAmount = enrichedSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
 
     customerSalesGroups.push({
       customer,
@@ -371,7 +371,7 @@ export default function CustomerWiseSalesPage() {
                               {sale.product.tamilName}
                             </div>
                             <div className="text-sm text-gray-600">
-                              ₹{Number(sale.rate || 0).toFixed(2)}
+                              ₹{Number(sale.price || 0).toFixed(2)}
                             </div>
                           </td>
                           <td className="border border-gray-300 p-3">
@@ -381,7 +381,7 @@ export default function CustomerWiseSalesPage() {
                             {Number(sale.quantity || 0).toFixed(2)}
                           </td>
                           <td className="border border-gray-300 p-3 text-right font-bold">
-                            ₹{Number(sale.amount || 0).toFixed(2)}
+                            ₹{Number(sale.total || 0).toFixed(2)}
                           </td>
                         </tr>
                       ))}
