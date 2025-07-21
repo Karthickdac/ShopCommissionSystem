@@ -11,14 +11,9 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { Fish, Users, BarChart3 } from "lucide-react";
 
 export default function AuthPage() {
-  const { user, loginMutation, registerMutation } = useAuth();
+  const { user, loginMutation } = useAuth();
   const { t } = useLanguage();
   const [loginForm, setLoginForm] = useState({ username: "", password: "" });
-  const [registerForm, setRegisterForm] = useState({ 
-    username: "", 
-    password: "", 
-    role: "cashier" 
-  });
 
   // Redirect if already logged in
   if (user) {
@@ -28,11 +23,6 @@ export default function AuthPage() {
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
     loginMutation.mutate(loginForm);
-  };
-
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault();
-    registerMutation.mutate(registerForm);
   };
 
   return (
