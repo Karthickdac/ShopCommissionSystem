@@ -225,7 +225,16 @@ The application prioritizes type safety throughout the stack, uses modern React 
 - **Professional Quality**: Business-ready PDF exports with proper formatting
 - **User Experience**: Seamless PDF generation with appropriate success/error feedback
 
-**Current Status**: GUPSHUP WHATSAPP-ONLY MESSAGING SYSTEM - TECHNICAL INTEGRATION COMPLETE (July 20, 2025):
+**Current Status**: COMPLETE ENGLISH PDF SYSTEM - ALL REPORTS FIXED (July 21, 2025):
+- **Universal English PDF Generation**: All reports now generate PDFs exclusively in English format regardless of preview language
+- **Fixed Customer Name Mapping**: Customer-wise Sales PDF now properly displays English customer names instead of garbled characters
+- **Fixed Net Balance Report**: Converted from Tamil PDF generation to English PDF generator for consistent formatting
+- **Corrected Database Field Mapping**: Fixed product/party name references using joined object properties (sale.product.name, sale.party.name)
+- **Centralized PDF Utility**: All report pages now use the unified English PDF generator for consistent output
+- **Comprehensive Error Handling**: Added proper toast notifications and removed obsolete function references
+- **Technical Completeness**: Customer-wise Sales, Net Balance, Sales Report, Purchase Report, Item-wise, Party-wise, and Customer History reports all generate clean English PDFs
+
+**Previous Achievement**: GUPSHUP WHATSAPP-ONLY MESSAGING SYSTEM - TECHNICAL INTEGRATION COMPLETE (July 20, 2025):
 - **Gupshup WhatsApp Platform**: Migrated from multiple providers to single Gupshup provider for WhatsApp-only notifications
 - **WhatsApp-Only Delivery**: All notifications sent exclusively via WhatsApp for focused messaging approach
 - **Complete API Integration**: Configured with phone number (917010923391), app ID (97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515), and API key

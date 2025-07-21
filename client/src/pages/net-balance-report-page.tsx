@@ -69,8 +69,8 @@ export default function NetBalanceReportPage() {
         collectionsCount: customerCollections.length,
         creditLimit: parseFloat(customer.creditLimit || "0"),
         isOverLimit: netBalance > parseFloat(customer.creditLimit || "0"),
-        lastSaleDate: customerSales.length > 0 ? new Date(Math.max(...customerSales.map(s => new Date(s.date).getTime()))) : null,
-        lastCollectionDate: customerCollections.length > 0 ? new Date(Math.max(...customerCollections.map(c => new Date(c.date).getTime()))) : null
+        lastSaleDate: customerSales.length > 0 ? new Date(Math.max(...customerSales.map(s => new Date(s.saleDate).getTime()))) : null,
+        lastCollectionDate: customerCollections.length > 0 ? new Date(Math.max(...customerCollections.map(c => new Date(c.collectionDate).getTime()))) : null
       };
     });
   }, [customers, sales, collections, places]);
@@ -366,10 +366,7 @@ export default function NetBalanceReportPage() {
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
             </Button>
-            <Button onClick={testSimpleNetBalancePDF} variant="outline" className="bg-green-50 hover:bg-green-100 border-green-300">
-              <FileText className="h-4 w-4 mr-2" />
-              {t("Test Net Balance", "நிகர இருப்பு சோதனை")}
-            </Button>
+
           </div>
         </div>
 
