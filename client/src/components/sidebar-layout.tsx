@@ -253,15 +253,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-between">
+        <div className="space-y-3">
           <LanguageToggle />
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => logoutMutation.mutate()}
-            className="text-red-600 hover:text-red-700"
+            className="w-full text-red-600 hover:text-red-700 border-red-300 hover:border-red-400"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 mr-2" />
+            {t("Logout", "வெளியேறு")}
           </Button>
         </div>
       </div>
@@ -362,8 +363,18 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
             <div className="flex items-center space-x-4">
               <div className="text-sm text-gray-600">
-                {new Date().toLocaleDateString(language === "tamil" ? "ta-IN" : "en-US")}
+                {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
+              {/* Header Logout Button */}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => logoutMutation.mutate()}
+                className="text-red-600 hover:text-red-700 border-red-300 hover:border-red-400"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                {t("Logout", "வெளியேறு")}
+              </Button>
             </div>
           </div>
         </header>
