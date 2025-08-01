@@ -875,8 +875,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate total bill amount for the day
       const totalBillAmount = customerDaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       
-      // Get customer's previous balance (before this bill)
-      const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
+      // Get today's collections for this customer
+      const todayCollections = await storage.getCollectionsByCustomerAndDate(parseInt(customerId), date);
+      const todayCollectionsAmount = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
+      
+      // Calculate previous balance (customer balance before today's sales and collections)
+      const currentBalance = parseFloat(customer.currentBalance);
+      const previousBalance = currentBalance + todayCollectionsAmount - totalBillAmount;
 
       // Generate consolidated bill number from first sale
       const baseBillNo = customerDaySales[0].billNo.includes('-') 
@@ -891,7 +896,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         billNo: baseBillNo,
         date: new Date(date).toLocaleDateString(),
         previousBalance,
-        currentBalance: previousBalance + totalBillAmount
+        currentBalance: currentBalance,
+        todayCollections: todayCollectionsAmount
       };
       
       const billImageUrl = await billImageService.generateBillImage(billImageData);

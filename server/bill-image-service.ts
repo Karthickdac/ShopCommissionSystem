@@ -9,6 +9,7 @@ export interface BillImageData {
   date: string;
   previousBalance?: number;
   currentBalance?: number;
+  todayCollections?: number;
 }
 
 export class BillImageService {
@@ -230,7 +231,7 @@ export class BillImageService {
       console.log(`✓ Text-based bill image generated: ${billImageBuffer.length} bytes`);
       
       // Upload to object storage
-      const imageUrl = await objectStorageService.uploadBillImage(billImageBuffer, billNo);
+      const imageUrl = await objectStorageService.uploadBillImage(billImageBuffer, data.billNo);
       
       console.log(`✓ Bill image uploaded successfully: ${imageUrl}`);
       console.log(`=== Bill image generation complete for ${data.billNo} ===`);
@@ -248,7 +249,7 @@ export class BillImageService {
 
   // Generate simple readable bill visual with text overlay 
   private async generateSimpleBillVisual(data: BillImageData): Promise<string> {
-    const { customer, billItems, total, billNo, date } = data;
+    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0, todayCollections = 0 } = data;
     const width = 400;
     const height = 500;
     
@@ -260,39 +261,47 @@ export class BillImageService {
         
         <!-- Header -->
         <rect x="10" y="10" width="${width-20}" height="60" fill="#2563eb" rx="8"/>
-        <text x="${width/2}" y="35" text-anchor="middle" fill="white" font-family="Arial" font-size="18" font-weight="bold">KMM FISH TRADERS</text>
-        <text x="${width/2}" y="55" text-anchor="middle" fill="white" font-family="Arial" font-size="11">Sales Bill</text>
+        <text x="${width/2}" y="35" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="18" font-weight="bold">KMM FISH TRADERS</text>
+        <text x="${width/2}" y="55" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="11">Sales Bill</text>
         
         <!-- Bill Info -->
         <rect x="10" y="80" width="${width-20}" height="50" fill="#f8fafc" rx="4"/>
-        <text x="20" y="100" fill="#1f2937" font-family="Arial" font-size="12" font-weight="bold">Bill: ${billNo}</text>
-        <text x="20" y="118" fill="#1f2937" font-family="Arial" font-size="12">Date: ${new Date(date).toLocaleDateString()}</text>
+        <text x="20" y="100" fill="#1f2937" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Bill: ${billNo}</text>
+        <text x="20" y="118" fill="#1f2937" font-family="Arial, sans-serif" font-size="12">Date: ${new Date(date).toLocaleDateString()}</text>
         
         <!-- Customer -->
         <rect x="10" y="140" width="${width-20}" height="30" fill="#fef3c7" rx="4"/>
-        <text x="20" y="158" fill="#92400e" font-family="Arial" font-size="12" font-weight="bold">Customer: ${customer.name}</text>
+        <text x="20" y="158" fill="#92400e" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Customer: ${customer.name}</text>
         
         <!-- Items Header -->
-        <text x="20" y="190" fill="#1f2937" font-family="Arial" font-size="12" font-weight="bold">Items:</text>
+        <text x="20" y="190" fill="#1f2937" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Items:</text>
         
         ${billItems.slice(0, 6).map((item, index) => {
           const y = 210 + (index * 20);
-          const itemName = (item.product?.tamilName || item.product?.englishName || 'Item').substring(0, 15);
+          // Use English name for display as Tamil fonts may not render properly in SVG
+          const itemName = (item.product?.englishName || item.product?.tamilName || 'Item').substring(0, 15);
           return `
-            <text x="20" y="${y}" fill="#374151" font-family="Arial" font-size="10">${itemName}</text>
-            <text x="180" y="${y}" fill="#374151" font-family="Arial" font-size="10">${item.quantity}kg</text>
-            <text x="240" y="${y}" fill="#374151" font-family="Arial" font-size="10">₹${item.price.toFixed(0)}</text>
-            <text x="300" y="${y}" fill="#059669" font-family="Arial" font-size="10" font-weight="bold">₹${item.total.toFixed(0)}</text>
+            <text x="20" y="${y}" fill="#374151" font-family="Arial, sans-serif" font-size="10">${itemName}</text>
+            <text x="180" y="${y}" fill="#374151" font-family="Arial, sans-serif" font-size="10">${item.quantity}kg</text>
+            <text x="240" y="${y}" fill="#374151" font-family="Arial, sans-serif" font-size="10">₹${item.price.toFixed(0)}</text>
+            <text x="300" y="${y}" fill="#059669" font-family="Arial, sans-serif" font-size="10" font-weight="bold">₹${item.total.toFixed(0)}</text>
           `;
         }).join('')}
         
         <!-- Total Section -->
-        <rect x="10" y="${320 + Math.min(billItems.length, 6) * 20}" width="${width-20}" height="50" fill="#f0fdf4" rx="4"/>
-        <text x="20" y="${345 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial" font-size="16" font-weight="bold">Total: ₹${total.toFixed(2)}</text>
+        <rect x="10" y="${320 + Math.min(billItems.length, 6) * 20}" width="${width-20}" height="100" fill="#f0fdf4" rx="4"/>
+        ${previousBalance > 0 ? `
+        <text x="20" y="${340 + Math.min(billItems.length, 6) * 20}" fill="#dc2626" font-family="Arial, sans-serif" font-size="12">Previous Balance: ₹${previousBalance.toFixed(2)}</text>
+        ` : ''}
+        <text x="20" y="${360 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Bill Amount: ₹${total.toFixed(2)}</text>
+        ${todayCollections > 0 ? `
+        <text x="20" y="${380 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="12">Today Collections: -₹${todayCollections.toFixed(2)}</text>
+        ` : ''}
+        <text x="20" y="${400 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="16" font-weight="bold">Current Balance: ₹${currentBalance.toFixed(2)}</text>
         
         <!-- Footer -->
         <rect x="10" y="${height-50}" width="${width-20}" height="40" fill="#1f2937" rx="4"/>
-        <text x="${width/2}" y="${height-25}" text-anchor="middle" fill="white" font-family="Arial" font-size="10">Thank You! Contact: 7010923391</text>
+        <text x="${width/2}" y="${height-25}" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="10">Thank You! Contact: 7010923391</text>
       </svg>
     `;
     
