@@ -46,6 +46,13 @@ export default function IndividualSaleEntryPage() {
   // Print preview state
   const [showPreview, setShowPreview] = useState(false);
   const [lastSavedBill, setLastSavedBill] = useState<string>("");
+  
+  // Store data for preview (before form reset)
+  const [previewData, setPreviewData] = useState<{
+    customer: string;
+    items: SaleItem[];
+    billNo: string;
+  } | null>(null);
 
   // Fetch data
   const { data: places = [] } = useQuery<Place[]>({
@@ -253,10 +260,19 @@ export default function IndividualSaleEntryPage() {
         description: t(`${saleItems.length} items saved with bill number: ${billNumber}`, `${saleItems.length} பொருட்கள் பில் எண்ணுடன் சேமிக்கப்பட்டன: ${billNumber}`),
       });
 
+      // Store preview data before resetting form
+      setPreviewData({
+        customer: selectedCustomer,
+        items: [...saleItems],
+        billNo: billNumber
+      });
+      
       // Set last saved bill for print preview
       setLastSavedBill(billNumber);
+      
+      // Show preview
       setShowPreview(true);
-
+      
       // Reset form
       resetForm();
 
@@ -282,39 +298,29 @@ export default function IndividualSaleEntryPage() {
     setCustomerSearchValue("");
   };
 
-  // Get sales data for print preview
-  const getPreviewSalesData = () => {
-    if (!lastSavedBill || !selectedCustomer) return [];
+  // Get bill items for print preview
+  const getPreviewBillItems = () => {
+    if (!previewData) return [];
     
-    const customer = customers.find(c => c.id.toString() === selectedCustomer);
-    if (!customer) return [];
-
-    return saleItems.map((item, index) => ({
-      id: index + 1,
-      shopId: 1,
-      billNo: `${lastSavedBill}-${String(index + 1).padStart(2, '0')}`,
-      customer: customer,
-      party: parties.find(p => {
-        const voucher = purchaseVouchers.find(v => v.id === parseInt(item.voucherId));
-        return p.id === voucher?.partyId;
-      }) || parties[0],
-      product: products.find(p => p.id === parseInt(item.productId)) || products[0],
-      quantity: item.quantity,
-      price: item.price,
-      total: item.total.toString(),
-      saleDate: new Date(saleDate),
-      customerId: parseInt(selectedCustomer),
-      partyId: parties.find(p => {
-        const voucher = purchaseVouchers.find(v => v.id === parseInt(item.voucherId));
-        return p.id === voucher?.partyId;
-      })?.id || 4,
+    return previewData.items.map(item => ({
       productId: parseInt(item.productId),
-      voucherId: parseInt(item.voucherId),
-      createdAt: new Date(),
-      isPrinted: false,
-      isIncludedInSupplierBill: false,
-      supplierBillDate: null,
+      product: products.find(p => p.id === parseInt(item.productId)) || products[0],
+      quantity: parseFloat(item.quantity),
+      price: parseFloat(item.price),
+      total: item.total
     }));
+  };
+
+  // Get customer for preview
+  const getPreviewCustomer = () => {
+    if (!previewData) return null;
+    return customers.find(c => c.id.toString() === previewData.customer) || null;
+  };
+
+  // Get total for preview
+  const getPreviewTotal = () => {
+    if (!previewData) return 0;
+    return previewData.items.reduce((total, item) => total + item.total, 0);
   };
 
   return (
@@ -558,7 +564,7 @@ export default function IndividualSaleEntryPage() {
               {t("Reset", "மீட்டமை")}
             </Button>
             
-            {lastSavedBill && (
+            {previewData && (
               <Dialog open={showPreview} onOpenChange={setShowPreview}>
                 <DialogTrigger asChild>
                   <Button type="button" variant="outline">
@@ -573,17 +579,14 @@ export default function IndividualSaleEntryPage() {
                   <div className="space-y-4">
                     <BillTemplate 
                       isOpen={true}
-                      onClose={() => setShowPreview(false)}
-                      billItems={saleItems.map(item => ({
-                        productId: parseInt(item.productId),
-                        product: products.find(p => p.id === parseInt(item.productId)) || products[0],
-                        quantity: parseFloat(item.quantity),
-                        price: parseFloat(item.price),
-                        total: item.total
-                      }))}
-                      customer={customers.find(c => c.id.toString() === selectedCustomer) || null}
-                      total={parseFloat(calculateGrandTotal())}
-                      billNo={lastSavedBill}
+                      onClose={() => {
+                        setShowPreview(false);
+                        setPreviewData(null); // Clear preview data when closing
+                      }}
+                      billItems={getPreviewBillItems()}
+                      customer={getPreviewCustomer()}
+                      total={getPreviewTotal()}
+                      billNo={previewData?.billNo || lastSavedBill}
                     />
                   </div>
                 </DialogContent>
