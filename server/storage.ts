@@ -4,14 +4,15 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql, and, gte, lt } from "drizzle-orm";
 import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters
+  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters, bankStatementTransactions
 } from "@shared/schema";
 import {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
   Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher,
-  SupplierPayment, InsertSupplierPayment, BillCounter, InsertBillCounter
+  SupplierPayment, InsertSupplierPayment, BillCounter, InsertBillCounter,
+  BankStatementTransaction, InsertBankStatementTransaction
 } from "@shared/schema";
 
 const MemoryStore = createMemoryStore(session);

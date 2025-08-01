@@ -11,8 +11,11 @@ import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuper
 import { 
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
-  insertCollectionSchema, insertSupplierPaymentSchema
+  insertCollectionSchema, insertSupplierPaymentSchema,
+  bankStatementTransactions
 } from "@shared/schema";
+import { db } from "./db";
+import { eq, and, sql } from "drizzle-orm";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
@@ -2075,6 +2078,160 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Test WhatsApp error:", error);
       res.status(500).json({ error: "Failed to test WhatsApp service" });
+    }
+  });
+
+  // Bank Statement Transaction routes
+  app.get("/api/bank-statement-transactions", requireAuth, async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      if (!shopId) {
+        return res.status(400).json({ error: "Shop ID required" });
+      }
+      
+      const transactions = await db.select()
+        .from(bankStatementTransactions)
+        .where(eq(bankStatementTransactions.shopId, shopId))
+        .orderBy(sql`${bankStatementTransactions.createdAt} DESC`);
+      
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching bank statement transactions:", error);
+      res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+  });
+
+  app.post("/api/bank-statement-transactions/upload", requireAuth, async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      if (!shopId) {
+        return res.status(400).json({ error: "Shop ID required" });
+      }
+
+      // For now, simulate parsing a bank statement
+      // In production, you would parse CSV/Excel files here
+      const sampleTransactions = [
+        {
+          transactionDate: "2025-08-01",
+          transactionTime: "10:30:00",
+          amount: "5000.00",
+          transactionNote: "155-Auto Arul",
+          bankReference: "UPI/123456789/Auto Arul",
+          paymentMode: "upi"
+        },
+        {
+          transactionDate: "2025-08-01", 
+          transactionTime: "11:45:00",
+          amount: "2500.00",
+          transactionNote: "181-Kambili",
+          bankReference: "UPI/987654321/Kambili",
+          paymentMode: "upi"
+        }
+      ];
+
+      const createdTransactions = [];
+      
+      for (const transaction of sampleTransactions) {
+        // Extract customer ID and name from transaction note
+        const match = transaction.transactionNote.match(/^(\d+)-(.+)$/);
+        let extractedCustomerId = null;
+        let extractedCustomerName = null;
+        
+        if (match) {
+          extractedCustomerId = parseInt(match[1]);
+          extractedCustomerName = match[2];
+          
+          // Verify customer exists
+          const customer = await storage.getCustomer(extractedCustomerId);
+          if (!customer) {
+            extractedCustomerId = null;
+            extractedCustomerName = null;
+          }
+        }
+
+        const [newTransaction] = await db.insert(bankStatementTransactions).values({
+          shopId,
+          transactionDate: transaction.transactionDate,
+          transactionTime: transaction.transactionTime,
+          amount: transaction.amount,
+          transactionNote: transaction.transactionNote,
+          extractedCustomerId,
+          extractedCustomerName,
+          bankReference: transaction.bankReference,
+          paymentMode: transaction.paymentMode
+        }).returning();
+        
+        createdTransactions.push(newTransaction);
+      }
+      
+      res.json({ 
+        success: true,
+        message: "Bank statement processed successfully",
+        transactions: createdTransactions 
+      });
+    } catch (error) {
+      console.error("Error processing bank statement:", error);
+      res.status(500).json({ error: "Failed to process bank statement" });
+    }
+  });
+
+  app.post("/api/bank-statement-transactions/:id/process", requireAuth, async (req, res) => {
+    try {
+      const transactionId = parseInt(req.params.id);
+      const shopId = req.user?.shopId;
+      
+      // Get the transaction
+      const [transaction] = await db.select()
+        .from(bankStatementTransactions)
+        .where(and(
+          eq(bankStatementTransactions.id, transactionId),
+          eq(bankStatementTransactions.shopId, shopId!)
+        ));
+      
+      if (!transaction) {
+        return res.status(404).json({ error: "Transaction not found" });
+      }
+      
+      if (transaction.isProcessed) {
+        return res.status(400).json({ error: "Transaction already processed" });
+      }
+      
+      if (!transaction.extractedCustomerId) {
+        return res.status(400).json({ error: "No customer identified for this transaction" });
+      }
+      
+      // Create collection entry
+      const collection = await storage.createCollection({
+        shopId: shopId!,
+        customerId: transaction.extractedCustomerId,
+        amount: transaction.amount.toString(),
+        paymentType: transaction.paymentMode,
+        collectionDate: new Date(transaction.transactionDate),
+        notes: `Bank statement transaction: ${transaction.transactionNote}`
+      });
+      
+      // Update customer balance
+      await storage.updateCustomerBalance(
+        transaction.extractedCustomerId, 
+        -parseFloat(transaction.amount.toString())
+      );
+      
+      // Mark transaction as processed
+      await db.update(bankStatementTransactions)
+        .set({ 
+          isProcessed: true,
+          collectionId: collection.id 
+        })
+        .where(eq(bankStatementTransactions.id, transactionId));
+      
+      res.json({ 
+        success: true,
+        message: "Transaction processed successfully",
+        collection 
+      });
+    } catch (error) {
+      console.error("Error processing transaction:", error);
+      res.status(500).json({ error: "Failed to process transaction" });
     }
   });
 

@@ -1,0 +1,332 @@
+import { useState, useRef } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Upload, FileSpreadsheet, CheckCircle, Clock, AlertCircle, Eye } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { useLanguage } from "@/lib/language-context";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { BankStatementTransaction } from "@shared/schema";
+import { format } from "date-fns";
+// Layout component import temporarily removed for implementation
+
+interface ParsedTransaction {
+  date: string;
+  time?: string;
+  amount: number;
+  note: string;
+  customerId?: number;
+  customerName?: string;
+  reference?: string;
+}
+
+export default function OnlinePaymentCollectionPage() {
+  const { user } = useAuth();
+  const { t } = useLanguage();
+  const { toast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [parsedTransactions, setParsedTransactions] = useState<ParsedTransaction[]>([]);
+  const [selectedTransaction, setSelectedTransaction] = useState<BankStatementTransaction | null>(null);
+  const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+
+  // Fetch existing bank statement transactions
+  const { data: transactions = [], isLoading: transactionsLoading, refetch: refetchTransactions } = useQuery<BankStatementTransaction[]>({
+    queryKey: ['/api/bank-statement-transactions'],
+    enabled: !!user?.shopId,
+  });
+
+  // Fetch customers for validation
+  const { data: customers = [] } = useQuery({
+    queryKey: ['/api/customers'],
+    enabled: !!user?.shopId,
+  });
+
+  // Upload and parse bank statement
+  const uploadMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const formData = new FormData();
+      formData.append('bankStatement', file);
+      
+      const response = await fetch('/api/bank-statement-transactions/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      
+      if (!response.ok) {
+        throw new Error('Failed to upload bank statement');
+      }
+      
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setParsedTransactions(data.transactions || []);
+      refetchTransactions();
+      toast({
+        title: "Bank Statement Uploaded",
+        description: `Successfully parsed ${data.transactions?.length || 0} transactions`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        variant: "destructive",
+        title: "Upload Failed",
+        description: error.message || "Failed to upload bank statement",
+      });
+    }
+  });
+
+  // Process individual transaction
+  const processMutation = useMutation({
+    mutationFn: async (transactionId: number) => {
+      return apiRequest(`/api/bank-statement-transactions/${transactionId}/process`, 'POST');
+    },
+    onSuccess: () => {
+      refetchTransactions();
+      setShowConfirmDialog(false);
+      toast({
+        title: "Transaction Processed",
+        description: "Collection entry created successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        variant: "destructive",
+        title: "Processing Failed",
+        description: error.message || "Failed to process transaction",
+      });
+    }
+  });
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) {
+      setUploadedFile(file);
+      uploadMutation.mutate(file);
+    }
+  };
+
+  const handleProcessTransaction = (transaction: BankStatementTransaction) => {
+    setSelectedTransaction(transaction);
+    setShowConfirmDialog(true);
+  };
+
+  const confirmProcessTransaction = () => {
+    if (selectedTransaction) {
+      processMutation.mutate(selectedTransaction.id);
+    }
+  };
+
+  const getStatusBadge = (transaction: BankStatementTransaction) => {
+    if (transaction.isProcessed) {
+      return <Badge variant="default" className="bg-green-100 text-green-800"><CheckCircle className="w-3 h-3 mr-1" />Processed</Badge>;
+    }
+    if (transaction.extractedCustomerId) {
+      return <Badge variant="secondary"><Clock className="w-3 h-3 mr-1" />Ready</Badge>;
+    }
+    return <Badge variant="destructive"><AlertCircle className="w-3 h-3 mr-1" />No Customer</Badge>;
+  };
+
+  const formatAmount = (amount: string | number) => {
+    const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+    return `₹${num.toFixed(2)}`;
+  };
+
+  return (
+    <div className="container mx-auto p-6">
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold tracking-tight">Online Payment Collection</h1>
+            <p className="text-muted-foreground">
+              Upload bank statements and process UPI/online payments automatically
+            </p>
+          </div>
+        </div>
+
+        {/* Upload Section */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Upload className="h-5 w-5" />
+              Upload Bank Statement
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div>
+                <Label htmlFor="bank-statement">Select Bank Statement File</Label>
+                <Input
+                  id="bank-statement"
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileUpload}
+                  accept=".csv,.xlsx,.xls,.txt"
+                  className="mt-1"
+                />
+                <p className="text-sm text-muted-foreground mt-1">
+                  Supported formats: CSV, Excel, Text files with transaction data
+                </p>
+              </div>
+              
+              {uploadMutation.isPending && (
+                <Alert>
+                  <FileSpreadsheet className="h-4 w-4" />
+                  <AlertDescription>
+                    Processing bank statement... Please wait.
+                  </AlertDescription>
+                </Alert>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Transactions Grid */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Bank Statement Transactions</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Transactions extracted from bank statements with customer matching
+            </p>
+          </CardHeader>
+          <CardContent>
+            {transactionsLoading ? (
+              <div className="text-center py-8">Loading transactions...</div>
+            ) : transactions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No transactions found. Upload a bank statement to get started.
+              </div>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Transaction Note</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {transactions.map((transaction) => (
+                    <TableRow key={transaction.id}>
+                      <TableCell>
+                        <div>
+                          <div className="font-medium">{transaction.transactionDate}</div>
+                          {transaction.transactionTime && (
+                            <div className="text-sm text-muted-foreground">{transaction.transactionTime}</div>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-medium">{formatAmount(transaction.amount)}</TableCell>
+                      <TableCell>
+                        <div className="max-w-xs">
+                          <div className="font-mono text-sm bg-gray-50 p-1 rounded">
+                            {transaction.transactionNote}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {transaction.extractedCustomerId ? (
+                          <div>
+                            <div className="font-medium">{transaction.extractedCustomerName}</div>
+                            <div className="text-sm text-muted-foreground">ID: {transaction.extractedCustomerId}</div>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">No customer found</span>
+                        )}
+                      </TableCell>
+                      <TableCell>{getStatusBadge(transaction)}</TableCell>
+                      <TableCell>
+                        <div className="flex gap-2">
+                          {!transaction.isProcessed && transaction.extractedCustomerId && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleProcessTransaction(transaction)}
+                              disabled={processMutation.isPending}
+                            >
+                              <CheckCircle className="w-4 h-4 mr-1" />
+                              Confirm
+                            </Button>
+                          )}
+                          <Button size="sm" variant="outline">
+                            <Eye className="w-4 h-4 mr-1" />
+                            View
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Confirmation Dialog */}
+        <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Confirm Collection Entry</DialogTitle>
+            </DialogHeader>
+            {selectedTransaction && (
+              <div className="space-y-4">
+                <Alert>
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>
+                    This will create a collection entry for the selected transaction.
+                  </AlertDescription>
+                </Alert>
+                
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Date</Label>
+                    <p className="font-medium">{selectedTransaction.transactionDate}</p>
+                  </div>
+                  <div>
+                    <Label>Amount</Label>
+                    <p className="font-medium">{formatAmount(selectedTransaction.amount)}</p>
+                  </div>
+                  <div>
+                    <Label>Customer</Label>
+                    <p className="font-medium">{selectedTransaction.extractedCustomerName}</p>
+                  </div>
+                  <div>
+                    <Label>Payment Mode</Label>
+                    <p className="font-medium capitalize">{selectedTransaction.paymentMode}</p>
+                  </div>
+                </div>
+                
+                <div>
+                  <Label>Transaction Note</Label>
+                  <p className="font-mono text-sm bg-gray-50 p-2 rounded mt-1">
+                    {selectedTransaction.transactionNote}
+                  </p>
+                </div>
+                
+                <div className="flex justify-end gap-2">
+                  <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={confirmProcessTransaction} disabled={processMutation.isPending}>
+                    {processMutation.isPending ? "Processing..." : "Confirm & Create Collection"}
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}

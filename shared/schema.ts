@@ -173,6 +173,23 @@ export const billCounters = pgTable("bill_counters", {
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+// Bank statement transactions for online payment processing
+export const bankStatementTransactions = pgTable("bank_statement_transactions", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  transactionDate: text("transaction_date").notNull(),
+  transactionTime: text("transaction_time"),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  transactionNote: text("transaction_note").notNull(),
+  extractedCustomerId: integer("extracted_customer_id"),
+  extractedCustomerName: text("extracted_customer_name"),
+  isProcessed: boolean("is_processed").default(false).notNull(),
+  collectionId: integer("collection_id").references(() => collections.id),
+  bankReference: text("bank_reference"),
+  paymentMode: text("payment_mode").default("upi").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertShopSchema = createInsertSchema(shops).omit({
   id: true,
@@ -258,6 +275,11 @@ export const insertBillCounterSchema = createInsertSchema(billCounters).omit({
   updatedAt: true,
 });
 
+export const insertBankStatementTransactionSchema = createInsertSchema(bankStatementTransactions).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Shop = typeof shops.$inferSelect;
 export type InsertShop = z.infer<typeof insertShopSchema>;
@@ -294,3 +316,6 @@ export type InsertSupplierPayment = z.infer<typeof insertSupplierPaymentSchema>;
 
 export type BillCounter = typeof billCounters.$inferSelect;
 export type InsertBillCounter = z.infer<typeof insertBillCounterSchema>;
+
+export type BankStatementTransaction = typeof bankStatementTransactions.$inferSelect;
+export type InsertBankStatementTransaction = z.infer<typeof insertBankStatementTransactionSchema>;
