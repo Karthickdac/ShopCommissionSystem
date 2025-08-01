@@ -224,82 +224,83 @@ export class BillImageService {
     console.log(`=== Starting bill image generation for ${data.billNo} ===`);
     
     try {
-      // Use WhatsApp-friendly dimensions
-      const width = 512;
-      const height = 512;
+      // Use smaller, WhatsApp-friendly dimensions
+      const width = 400;
+      const height = 400;
       
       console.log(`Creating WhatsApp-compatible bill image: ${width}x${height}`);
       
-      // Create a simple gradient background that clearly indicates a bill document
+      // Create a clean, simple bill layout
       const billImage = await sharp({
         create: {
           width,
           height,
-          channels: 4, // RGBA for better compatibility
-          background: { r: 255, g: 255, b: 255, alpha: 1 }
+          channels: 3, // RGB only for better compatibility
+          background: { r: 255, g: 255, b: 255 }
         }
       })
       .composite([
-        // Header stripe (company colors)
+        // Header section - Company name area
         {
           input: await sharp({
             create: {
-              width: width - 40,
-              height: 80,
-              channels: 3,
-              background: { r: 0, g: 102, b: 204 }
-            }
-          }).png().toBuffer(),
-          top: 20,
-          left: 20
-        },
-        // Bill info section
-        {
-          input: await sharp({
-            create: {
-              width: width - 40,
+              width: width - 20,
               height: 60,
               channels: 3,
-              background: { r: 245, g: 247, b: 250 }
+              background: { r: 37, g: 99, b: 235 } // Blue header
             }
           }).png().toBuffer(),
-          top: 120,
-          left: 20
+          top: 10,
+          left: 10
         },
-        // Items section with line patterns
+        // Customer info section
         {
           input: await sharp({
             create: {
-              width: width - 40,
+              width: width - 20,
+              height: 40,
+              channels: 3,
+              background: { r: 243, g: 244, b: 246 } // Light gray
+            }
+          }).png().toBuffer(),
+          top: 80,
+          left: 10
+        },
+        // Bill items section
+        {
+          input: await sharp({
+            create: {
+              width: width - 20,
               height: 180,
               channels: 3,
-              background: { r: 248, g: 250, b: 252 }
+              background: { r: 249, g: 250, b: 251 } // Very light gray
             }
           }).png().toBuffer(),
-          top: 200,
-          left: 20
+          top: 130,
+          left: 10
         },
-        // Total amount section (highlight)
+        // Total amount section (green highlight)
         {
           input: await sharp({
             create: {
-              width: width - 40,
-              height: 60,
+              width: width - 20,
+              height: 50,
               channels: 3,
-              background: { r: 34, g: 197, b: 94 }
+              background: { r: 34, g: 197, b: 94 } // Green total
             }
           }).png().toBuffer(),
-          top: 400,
-          left: 20
+          top: 320,
+          left: 10
         }
       ])
       .jpeg({
-        quality: 85,
-        progressive: true
+        quality: 95,
+        progressive: false,
+        mozjpeg: true
       })
       .toBuffer();
 
-      console.log(`✓ Bill indicator image created: ${billImage.length} bytes`);
+      console.log(`✓ Bill visual created: ${billImage.length} bytes`);
       
       // Upload to object storage
       const imageUrl = await objectStorageService.uploadBillImage(billImage, data.billNo);

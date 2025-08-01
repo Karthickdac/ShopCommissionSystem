@@ -75,7 +75,7 @@ export class ObjectStorageService {
   async uploadBillImage(imageBuffer: Buffer, billNo: string): Promise<string> {
     const privateObjectDir = this.getPrivateObjectDir();
     const objectId = `bill-${billNo}-${Date.now()}`;
-    const fullPath = `${privateObjectDir}/bills/${objectId}.png`;
+    const fullPath = `${privateObjectDir}/bills/${objectId}.jpg`;
     
     const { bucketName, objectName } = parseObjectPath(fullPath);
     const bucket = objectStorageClient.bucket(bucketName);
@@ -84,7 +84,7 @@ export class ObjectStorageService {
     try {
       await file.save(imageBuffer, {
         metadata: {
-          contentType: 'image/png',
+          contentType: 'image/jpeg',
         },
       });
 
