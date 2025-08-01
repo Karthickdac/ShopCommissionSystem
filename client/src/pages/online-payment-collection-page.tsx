@@ -90,9 +90,29 @@ export default function OnlinePaymentCollectionPage() {
   // Parse bank statement file locally and send transactions
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      // Parse the file locally first
-      const text = await file.text();
-      const transactions = parseCSVTransactions(text);
+      let transactions: ParsedTransaction[] = [];
+      
+      if (file.type === 'application/pdf') {
+        // For PDF files, send to backend for processing
+        const formData = new FormData();
+        formData.append('file', file);
+        
+        const response = await fetch('/api/bank-statement-transactions/parse-pdf', {
+          method: 'POST',
+          body: formData,
+        });
+        
+        if (!response.ok) {
+          throw new Error('Failed to parse PDF file');
+        }
+        
+        const result = await response.json();
+        transactions = result.transactions || [];
+      } else {
+        // Parse CSV/text files locally
+        const text = await file.text();
+        transactions = parseCSVTransactions(text);
+      }
       
       // Send parsed transactions to backend
       return apiRequest('/api/bank-statement-transactions/upload', {
@@ -202,11 +222,11 @@ export default function OnlinePaymentCollectionPage() {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileUpload}
-                  accept=".csv,.xlsx,.xls,.txt"
+                  accept=".csv,.xlsx,.xls,.txt,.pdf"
                   className="mt-1"
                 />
                 <p className="text-sm text-muted-foreground mt-1">
-                  Supported formats: CSV, Excel, Text files with transaction data
+                  Supported formats: CSV, Excel, Text, PDF files with transaction data
                 </p>
               </div>
               
@@ -238,7 +258,29 @@ export default function OnlinePaymentCollectionPage() {
                   className="w-fit"
                 >
                   <FileSpreadsheet className="w-4 h-4 mr-2" />
-                  Test with Sample Data
+                  Test with Sample CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    // Create sample PDF-like text for testing
+                    const samplePDFContent = `Bank Statement Extract
+Date: 01/08/2025
+Transactions:
+01/08/2025 10:30 AM Credit 5000.00 155-Auto Arul UPI/123456789
+01/08/2025 11:45 AM Credit 2500.00 181-Kambili UPI/987654321
+01/08/2025 02:20 PM Credit 3000.00 192-Rajan UPI/555666777`;
+                    
+                    const blob = new Blob([samplePDFContent], { type: 'application/pdf' });
+                    const file = new File([blob], 'sample-bank-statement.pdf', { type: 'application/pdf' });
+                    
+                    setUploadedFile(file);
+                    uploadMutation.mutate(file);
+                  }}
+                  className="w-fit"
+                >
+                  <FileSpreadsheet className="w-4 h-4 mr-2" />
+                  Test with Sample PDF
                 </Button>
               </div>
             </div>

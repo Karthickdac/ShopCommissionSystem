@@ -16,9 +16,68 @@ import {
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, sql } from "drizzle-orm";
+import multer from 'multer';
+
+// Function to extract transactions from PDF text
+function extractTransactionsFromPDFText(text: string) {
+  const transactions = [];
+  const lines = text.split('\n');
+  
+  for (const line of lines) {
+    // Look for patterns that match UPI transactions with customer format
+    // Common patterns: date amount description
+    const upiMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})\s+.*?(\d+(?:\.\d{2})?)\s+.*?(\d+-[A-Za-z\s]+)/);
+    
+    if (upiMatch) {
+      const [, date, amount, description] = upiMatch;
+      
+      // Clean and format the data
+      const cleanAmount = amount.replace(/[^\d.-]/g, '');
+      const cleanDescription = description.trim();
+      
+      if (cleanAmount && cleanDescription) {
+        transactions.push({
+          transactionDate: date,
+          transactionTime: '',
+          amount: cleanAmount,
+          transactionNote: cleanDescription,
+          bankReference: `PDF/${Date.now()}/${cleanDescription}`,
+          paymentMode: 'upi'
+        });
+      }
+    }
+    
+    // Alternative pattern for different PDF formats
+    const altMatch = line.match(/(\d+-[A-Za-z\s]+).*?(\d+(?:\.\d{2})?)/);
+    if (altMatch && !upiMatch) {
+      const [, description, amount] = altMatch;
+      const cleanAmount = amount.replace(/[^\d.-]/g, '');
+      const cleanDescription = description.trim();
+      
+      if (cleanAmount && cleanDescription) {
+        transactions.push({
+          transactionDate: new Date().toISOString().split('T')[0], // Use current date if not found
+          transactionTime: '',
+          amount: cleanAmount,
+          transactionNote: cleanDescription,
+          bankReference: `PDF/${Date.now()}/${cleanDescription}`,
+          paymentMode: 'upi'
+        });
+      }
+    }
+  }
+  
+  return transactions;
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   setupAuth(app);
+
+  // Configure multer for file uploads
+  const upload = multer({ 
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
+  });
 
   // Shop routes with multi-shop support
   app.get("/api/shops", requireAuth, requirePermission('shop.view'), async (req, res) => {
@@ -2078,6 +2137,38 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Test WhatsApp error:", error);
       res.status(500).json({ error: "Failed to test WhatsApp service" });
+    }
+  });
+
+  // PDF parsing endpoint for bank statements
+  app.post("/api/bank-statement-transactions/parse-pdf", requireAuth, upload.single('file'), async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: "No file uploaded" });
+      }
+
+      const shopId = req.user?.shopId;
+      if (!shopId) {
+        return res.status(400).json({ error: "Shop ID required" });
+      }
+
+      // Parse PDF content using dynamic import
+      const pdfParse = await import('pdf-parse');
+      const pdf = pdfParse.default;
+      const pdfData = await pdf(req.file.buffer);
+      const text = pdfData.text;
+
+      // Extract transaction data from PDF text
+      const transactions = extractTransactionsFromPDFText(text);
+
+      res.json({ 
+        success: true,
+        message: "PDF parsed successfully",
+        transactions 
+      });
+    } catch (error) {
+      console.error("Error parsing PDF:", error);
+      res.status(500).json({ error: "Failed to parse PDF file" });
     }
   });
 
