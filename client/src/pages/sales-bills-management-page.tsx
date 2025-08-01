@@ -298,9 +298,9 @@ export default function SalesBillsManagementPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="h-full flex flex-col space-y-6 overflow-hidden">
       {/* Header */}
-      <Card>
+      <Card className="flex-shrink-0">
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Receipt className="h-5 w-5" />
@@ -350,7 +350,7 @@ export default function SalesBillsManagementPage() {
       </Card>
 
       {/* Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-shrink-0">
         <Card>
           <CardContent className="p-4">
             <div className="text-sm text-gray-600">{t("Total Bills", "மொத்த பில்கள்")}</div>
@@ -383,13 +383,13 @@ export default function SalesBillsManagementPage() {
         </Card>
       </div>
 
-      {/* Bills Table */}
-      <Card>
-        <CardHeader>
+      {/* Bills Table - Scrollable */}
+      <Card className="flex-1 flex flex-col overflow-hidden">
+        <CardHeader className="flex-shrink-0">
           <CardTitle>{t("Sales Bills", "விற்பனை பில்கள்")}</CardTitle>
         </CardHeader>
-        <CardContent>
-          <div className="overflow-x-auto">
+        <CardContent className="flex-1 overflow-hidden p-6">
+          <div className="h-full overflow-auto -mx-6 px-6 table-responsive">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -467,7 +467,7 @@ export default function SalesBillsManagementPage() {
           </div>
 
           {filteredBills.length === 0 && (
-            <div className="text-center py-8">
+            <div className="text-center py-8 px-6">
               <p className="text-gray-500">
                 {t("No bills found", "பில்கள் எதுவும் கிடைக்கவில்லை")}
               </p>

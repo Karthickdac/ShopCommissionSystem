@@ -277,8 +277,11 @@
     /* Mobile table responsiveness */
     .table-responsive {
       overflow-x: auto;
+      overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       border-radius: 8px;
+      max-height: calc(100vh - 300px);
+      scroll-behavior: smooth;
     }
 
     .table-mobile {
