@@ -29,7 +29,7 @@ class TemplateStorage {
 
 🙏 Thank you for your business!
 
-📞 *Contact:* 7010923391
+📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
       tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 🧾 *பில் உறுதிப்படுத்தல்*
@@ -48,7 +48,7 @@ class TemplateStorage {
 
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
-📞 *தொடர்பு:* 7010923391
+📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
     });
 
