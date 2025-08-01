@@ -176,65 +176,20 @@ export class MtechWhatsAppService {
       return `• ${productName}\n  ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`;
     }).join('\n\n');
 
-    // Create comprehensive bill message based on language
-    const whatsappMessage = language === 'tamil' ? 
-      `🐟 *கே.எம்.எம் மீன் வியாபாரிகள்* 🐟
-📋 *பில் உறுதிப்படுத்தல்*
-
-👤 *வாடிக்கையாளர்:* ${customer.name}
-📋 *பில் எண்:* ${billNo}
-📅 *தேதி:* ${todayDate}
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-📦 *வாங்கிய பொருட்கள்*
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-${itemsList}
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *பணம் விவரம்*
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-💵 முந்தைய இருப்பு: ₹${previousBalance.toFixed(2)}
-🛒 இன்றைய வாங்கல்: ₹${total.toFixed(2)}
-💰 மொத்த நிலுவை: ₹${balanceAfterPurchase.toFixed(2)}
-${todayCollections > 0 ? `💳 இன்றைய வசூல்: ₹${todayCollections.toFixed(2)}\n` : ''}💰 *மீதி நிலுவை: ₹${finalOutstandingBalance.toFixed(2)}*
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-🙏 உங்கள் வியாபாரத்திற்கு நன்றி!
-
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *கே.எம்.எம் மீன் வியாபாரிகள்*`
-    :
-      `🐟 *KMM FISH TRADERS* 🐟
-📋 *BILL CONFIRMATION*
-
-👤 *Customer:* ${customer.name}
-📋 *Bill No:* ${billNo}
-📅 *Date:* ${todayDate}
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-📦 *ITEMS PURCHASED*
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-${itemsList}
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-💰 *PAYMENT SUMMARY*
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-💵 Previous Balance: ₹${previousBalance.toFixed(2)}
-🛒 Today's Purchase: ₹${total.toFixed(2)}
-💰 Total Due: ₹${balanceAfterPurchase.toFixed(2)}
-${todayCollections > 0 ? `💳 Today's Collection: ₹${todayCollections.toFixed(2)}\n` : ''}💰 *Outstanding Balance: ₹${finalOutstandingBalance.toFixed(2)}*
-
-━━━━━━━━━━━━━━━━━━━━━━━━
-
-🙏 Thank you for your business!
-
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`;
+    // Get template from storage and process variables
+    const template = templateStorage.getTemplate('bill_confirmation', language);
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: customer.name,
+      bill_no: billNo,
+      date: todayDate,
+      items_list: itemsList,
+      total_amount: total.toFixed(2),
+      previous_balance: previousBalance.toFixed(2),
+      current_balance: finalOutstandingBalance.toFixed(2),
+      balance_after_purchase: balanceAfterPurchase.toFixed(2),
+      today_collections: todayCollections.toFixed(2),
+      final_outstanding_balance: finalOutstandingBalance.toFixed(2)
+    });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }
