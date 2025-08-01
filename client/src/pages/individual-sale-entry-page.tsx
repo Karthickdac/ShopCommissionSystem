@@ -8,9 +8,11 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Place, type Customer, type Party, type Product, type PurchaseVoucher, type InsertSale } from "@shared/schema";
-import { ShoppingCart, Plus, Trash2 } from "lucide-react";
+import { ShoppingCart, Plus, Trash2, Printer, Eye } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { BillTemplate } from "@/components/bill-template";
 
 interface SaleItem {
   id: string;
@@ -40,6 +42,10 @@ export default function IndividualSaleEntryPage() {
   
   // Multiple items state
   const [saleItems, setSaleItems] = useState<SaleItem[]>([]);
+
+  // Print preview state
+  const [showPreview, setShowPreview] = useState(false);
+  const [lastSavedBill, setLastSavedBill] = useState<string>("");
 
   // Fetch data
   const { data: places = [] } = useQuery<Place[]>({
@@ -221,16 +227,22 @@ export default function IndividualSaleEntryPage() {
       // Generate bill number
       const billNumber = await generateBillMutation.mutateAsync();
 
+      // Get party ID from the first item's voucher
+      const firstVoucher = purchaseVouchers.find(v => v.id === parseInt(saleItems[0].voucherId));
+      const partyId = firstVoucher?.partyId || 4; // Fallback to default party
+
       // Create sales data for each item
       const salesData: InsertSale[] = saleItems.map((item, index) => ({
         shopId: 1,
         billNo: `${billNumber}-${String(index + 1).padStart(2, '0')}`, // Unique bill number for each item
         customerId: parseInt(selectedCustomer),
         productId: parseInt(item.productId),
+        partyId: partyId,
         quantity: item.quantity,
-        pricePerKg: item.price,
-        totalAmount: item.total.toString(),
+        price: item.price,
+        total: item.total.toString(),
         saleDate: new Date(saleDate),
+        voucherId: parseInt(item.voucherId),
       }));
 
       await createSaleMutation.mutateAsync(salesData);
@@ -239,6 +251,10 @@ export default function IndividualSaleEntryPage() {
         title: t("Sales Created", "விற்பனைகள் உருவாக்கப்பட்டன"),
         description: t(`${saleItems.length} items saved with bill number: ${billNumber}`, `${saleItems.length} பொருட்கள் பில் எண்ணுடன் சேமிக்கப்பட்டன: ${billNumber}`),
       });
+
+      // Set last saved bill for print preview
+      setLastSavedBill(billNumber);
+      setShowPreview(true);
 
       // Reset form
       resetForm();
@@ -263,6 +279,41 @@ export default function IndividualSaleEntryPage() {
     setSaleDate(new Date().toISOString().split('T')[0]);
     setSaleItems([]);
     setCustomerSearchValue("");
+  };
+
+  // Get sales data for print preview
+  const getPreviewSalesData = () => {
+    if (!lastSavedBill || !selectedCustomer) return [];
+    
+    const customer = customers.find(c => c.id.toString() === selectedCustomer);
+    if (!customer) return [];
+
+    return saleItems.map((item, index) => ({
+      id: index + 1,
+      shopId: 1,
+      billNo: `${lastSavedBill}-${String(index + 1).padStart(2, '0')}`,
+      customer: customer,
+      party: parties.find(p => {
+        const voucher = purchaseVouchers.find(v => v.id === parseInt(item.voucherId));
+        return p.id === voucher?.partyId;
+      }) || parties[0],
+      product: products.find(p => p.id === parseInt(item.productId)) || products[0],
+      quantity: item.quantity,
+      price: item.price,
+      total: item.total.toString(),
+      saleDate: new Date(saleDate),
+      customerId: parseInt(selectedCustomer),
+      partyId: parties.find(p => {
+        const voucher = purchaseVouchers.find(v => v.id === parseInt(item.voucherId));
+        return p.id === voucher?.partyId;
+      })?.id || 4,
+      productId: parseInt(item.productId),
+      voucherId: parseInt(item.voucherId),
+      createdAt: new Date(),
+      isPrinted: false,
+      isIncludedInSupplierBill: false,
+      supplierBillDate: null,
+    }));
   };
 
   return (
@@ -331,9 +382,9 @@ export default function IndividualSaleEntryPage() {
                       {filteredCustomers.map((customer) => (
                         <CommandItem
                           key={customer.id}
-                          value={customer.id.toString()}
-                          onSelect={(currentValue) => {
-                            setSelectedCustomer(currentValue);
+                          value={`${customer.name} ${customer.englishName || ''}`}
+                          onSelect={() => {
+                            setSelectedCustomer(customer.id.toString());
                             setCustomerSearchOpen(false);
                             setCustomerSearchValue("");
                           }}
@@ -505,6 +556,29 @@ export default function IndividualSaleEntryPage() {
             >
               {t("Reset", "மீட்டமை")}
             </Button>
+            
+            {lastSavedBill && (
+              <Dialog open={showPreview} onOpenChange={setShowPreview}>
+                <DialogTrigger asChild>
+                  <Button type="button" variant="outline">
+                    <Eye className="h-4 w-4 mr-2" />
+                    {t("Preview", "முன்னோட்டம்")}
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-4xl max-h-[90vh] overflow-auto">
+                  <DialogHeader>
+                    <DialogTitle>{t("Bill Preview", "பில் முன்னோட்டம்")}</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <BillTemplate 
+                      sales={getPreviewSalesData()}
+                      showPrintButton={true}
+                    />
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
+            
             <Button
               type="submit"
               disabled={createSaleMutation.isPending || generateBillMutation.isPending || saleItems.length === 0}
