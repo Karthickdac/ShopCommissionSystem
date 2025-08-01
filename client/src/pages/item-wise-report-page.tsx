@@ -19,6 +19,7 @@ export default function ItemWiseReportPage() {
     startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0]
   });
+  const [itemNameFilter, setItemNameFilter] = useState("");
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewColumns, setPreviewColumns] = useState<any[]>([]);
@@ -93,12 +94,23 @@ export default function ItemWiseReportPage() {
       }
     });
 
-    return Array.from(productStats.values()).map(stats => ({
+    let filteredStats = Array.from(productStats.values()).map(stats => ({
       ...stats,
       profitLoss: stats.totalSalesValue - stats.totalPurchaseValue,
       avgSalePrice: stats.totalSalesQty > 0 ? stats.totalSalesValue / stats.totalSalesQty : 0,
       avgPurchasePrice: stats.totalPurchaseQty > 0 ? stats.totalPurchaseValue / stats.totalPurchaseQty : 0
     }));
+
+    // Apply item name filter
+    if (itemNameFilter.trim()) {
+      const filterText = itemNameFilter.toLowerCase().trim();
+      filteredStats = filteredStats.filter(stats => 
+        stats.productTamil.toLowerCase().includes(filterText) || 
+        stats.productEnglish.toLowerCase().includes(filterText)
+      );
+    }
+
+    return filteredStats;
   };
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
@@ -205,6 +217,7 @@ export default function ItemWiseReportPage() {
       startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
       endDate: new Date().toISOString().split('T')[0]
     });
+    setItemNameFilter("");
   };
 
   const data = getFilteredData();
@@ -242,7 +255,7 @@ export default function ItemWiseReportPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
                   {t("Start Date", "தொடக்க தேதி")}
@@ -261,6 +274,17 @@ export default function ItemWiseReportPage() {
                   type="date"
                   value={dateRange.endDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
+                />
+              </div>
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("Item Name", "பொருள் பெயர்")}
+                </Label>
+                <Input
+                  type="text"
+                  placeholder={t("Search by item name...", "பொருளின் பெயரைத் தேடுங்கள்...")}
+                  value={itemNameFilter}
+                  onChange={(e) => setItemNameFilter(e.target.value)}
                 />
               </div>
               <div className="flex items-end space-x-2">
