@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { Customer } from '@shared/schema';
 
-const MTECH_INSTANCE_ID = process.env.MTECH_INSTANCE_ID || '609ACF283XXXX';
+const MTECH_INSTANCE_ID = process.env.MTECH_INSTANCE_ID || '688C69DADB1E2';
 const MTECH_ACCESS_TOKEN = process.env.MTECH_ACCESS_TOKEN || '688c6784c9183';
 const MTECH_API_URL = 'https://wa.mtechlivedemo.com/api/send';
 
