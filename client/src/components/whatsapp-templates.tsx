@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/hooks/use-auth';
@@ -173,9 +174,9 @@ export function WhatsAppTemplates() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   
-  const [selectedTemplate, setSelectedTemplate] = useState<WhatsAppTemplate>(defaultTemplates[0]);
+  const [selectedTemplate, setSelectedTemplate] = useState<WhatsAppTemplate | null>(null);
   const [activeLanguage, setActiveLanguage] = useState<'english' | 'tamil'>('english');
-  const [editedTemplate, setEditedTemplate] = useState(selectedTemplate.englishTemplate);
+  const [editedTemplate, setEditedTemplate] = useState('');
   const [previewData, setPreviewData] = useState({
     customer_name: 'செல்வராஜ்',
     bill_no: 'BILL-001234',
@@ -195,12 +196,17 @@ export function WhatsAppTemplates() {
     total_outstanding: '12300.00'
   });
 
-  // Fetch templates (for now using default templates)
-  const { data: templates = defaultTemplates } = useQuery<WhatsAppTemplate[]>({
+  // Fetch templates from API
+  const { data: templates = defaultTemplates, isLoading: templatesLoading } = useQuery<WhatsAppTemplate[]>({
     queryKey: ['/api/whatsapp-templates'],
     queryFn: async () => {
-      // For now return default templates, but this could fetch from API
-      return defaultTemplates;
+      const response = await fetch('/api/whatsapp-templates', {
+        credentials: 'include'
+      });
+      if (!response.ok) {
+        throw new Error('Failed to fetch templates');
+      }
+      return response.json();
     }
   });
 
@@ -219,7 +225,18 @@ export function WhatsAppTemplates() {
         title: t('Template Saved', 'டெம்ப்ளேட் சேமிக்கப்பட்டது'),
         description: t('WhatsApp template updated successfully', 'WhatsApp டெம்ப்ளேட் வெற்றிகரமாக புதுப்பிக்கப்பட்டது'),
       });
+      
+      // Invalidate and refetch templates
       queryClient.invalidateQueries({ queryKey: ['/api/whatsapp-templates'] });
+      
+      // Manually update the local state to reflect changes immediately
+      const updatedTemplate = { ...selectedTemplate };
+      if (activeLanguage === 'english') {
+        updatedTemplate.englishTemplate = editedTemplate;
+      } else {
+        updatedTemplate.tamilTemplate = editedTemplate;
+      }
+      setSelectedTemplate(updatedTemplate);
     },
     onError: (error: Error) => {
       toast({
@@ -280,12 +297,40 @@ export function WhatsAppTemplates() {
     setEditedTemplate(activeLanguage === 'english' ? template.englishTemplate : template.tamilTemplate);
   };
 
+  // Initialize selected template when templates are loaded
+  React.useEffect(() => {
+    if (templates && templates.length > 0 && !selectedTemplate) {
+      setSelectedTemplate(templates[0]);
+    }
+  }, [templates, selectedTemplate]);
+
+  // Update edited template when selected template or language changes
+  React.useEffect(() => {
+    if (selectedTemplate) {
+      setEditedTemplate(activeLanguage === 'english' ? selectedTemplate.englishTemplate : selectedTemplate.tamilTemplate);
+    }
+  }, [selectedTemplate, activeLanguage]);
+
+  // Update template content after successful save
+  React.useEffect(() => {
+    if (templates && selectedTemplate) {
+      const updatedTemplate = templates.find(t => t.id === selectedTemplate.id);
+      if (updatedTemplate) {
+        setSelectedTemplate(updatedTemplate);
+      }
+    }
+  }, [templates]);
+
   const handleLanguageChange = (language: 'english' | 'tamil') => {
     setActiveLanguage(language);
-    setEditedTemplate(language === 'english' ? selectedTemplate.englishTemplate : selectedTemplate.tamilTemplate);
+    if (selectedTemplate) {
+      setEditedTemplate(language === 'english' ? selectedTemplate.englishTemplate : selectedTemplate.tamilTemplate);
+    }
   };
 
   const handleSave = () => {
+    if (!selectedTemplate) return;
+    
     saveTemplateMutation.mutate({
       templateId: selectedTemplate.id,
       language: activeLanguage,
@@ -314,6 +359,14 @@ export function WhatsAppTemplates() {
     }
   };
 
+  if (!user) {
+    return <div>Please log in to access WhatsApp templates.</div>;
+  }
+
+  if (templatesLoading || !selectedTemplate) {
+    return <div className="p-6 text-center">Loading templates...</div>;
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center space-x-2">
@@ -336,7 +389,7 @@ export function WhatsAppTemplates() {
               <div
                 key={template.id}
                 className={`p-3 rounded-lg border cursor-pointer transition-colors ${
-                  selectedTemplate.id === template.id
+                  selectedTemplate?.id === template.id
                     ? 'bg-blue-50 border-blue-200'
                     : 'hover:bg-gray-50'
                 }`}
