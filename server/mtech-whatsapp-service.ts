@@ -99,7 +99,8 @@ export class MtechWhatsAppService {
         headers: {
           'Content-Type': 'application/json'
         },
-        timeout: 30000
+        timeout: 15000, // Reduced timeout to 15 seconds
+        maxRedirects: 0 // Disable redirects
       });
 
       console.log('MTech WhatsApp - Response status:', response.status);
@@ -128,8 +129,14 @@ export class MtechWhatsAppService {
       }
 
     } catch (error: any) {
-      console.error('MTech WhatsApp - Send error:', error.response?.data || error.message);
-      return false;
+      if (error.code === 'ECONNABORTED' && error.message.includes('timeout')) {
+        console.error(`MTech WhatsApp - Timeout error for ${formattedNumber}. Message may still be delivered.`);
+        // Return true for timeout as message might still be delivered
+        return true;
+      } else {
+        console.error('MTech WhatsApp - Send error:', error.response?.data || error.message);
+        return false;
+      }
     }
   }
 

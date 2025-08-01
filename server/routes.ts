@@ -1991,7 +1991,28 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Test WhatsApp service endpoint
+  app.post("/api/test-whatsapp", requireAuth, async (req, res) => {
+    try {
+      const { mobile, message } = req.body;
+      
+      if (!mobile) {
+        return res.status(400).json({ error: "Mobile number is required" });
+      }
 
+      const testMessage = message || "🐟 *KMM FISH TRADERS* 🐟\n\nTest message - WhatsApp service is working!\n\n📞 Contact: 7010923391\n🏪 KMM FISH TRADERS";
+      const success = await mtechWhatsAppService.sendTest(mobile, testMessage);
+
+      res.json({ 
+        success, 
+        message: success ? "Test WhatsApp message sent successfully" : "Failed to send test WhatsApp message",
+        mobile: mobile
+      });
+    } catch (error) {
+      console.error("Test WhatsApp error:", error);
+      res.status(500).json({ error: "Failed to test WhatsApp service" });
+    }
+  });
 
   const httpServer = createServer(app);
   return httpServer;
