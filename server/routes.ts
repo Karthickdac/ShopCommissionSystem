@@ -4,6 +4,7 @@ import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { mtechWhatsAppService } from "./mtech-whatsapp-service";
 import { templateStorage } from "./template-storage";
+import { billImageService } from "./bill-image-service";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -798,14 +799,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get customer's previous balance (before this bill)
       const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
 
-      // Send bill confirmation via MTech WhatsApp
-      const result = await mtechWhatsAppService.sendBillConfirmation(
+      // Generate bill image and send via MTech WhatsApp
+      const billImageData = {
+        customer,
+        billItems,
+        total: totalBillAmount,
+        billNo,
+        date: new Date().toLocaleDateString(),
+        previousBalance,
+        currentBalance: previousBalance + totalBillAmount
+      };
+      
+      const billImageUrl = await billImageService.generateBillImage(billImageData);
+      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
         customer, 
-        billItems, 
-        totalBillAmount, 
+        billImageUrl,
         billNo, 
-        language, 
-        previousBalance
+        totalBillAmount,
+        language
       );
 
       if (result) {
@@ -872,14 +883,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? customerDaySales[0].billNo.split('-').slice(0, 2).join('-') 
         : customerDaySales[0].billNo;
 
-      // Send consolidated bill confirmation via MTech WhatsApp
-      const result = await mtechWhatsAppService.sendBillConfirmation(
+      // Generate consolidated bill image and send via MTech WhatsApp
+      const billImageData = {
+        customer,
+        billItems,
+        total: totalBillAmount,
+        billNo: baseBillNo,
+        date: new Date(date).toLocaleDateString(),
+        previousBalance,
+        currentBalance: previousBalance + totalBillAmount
+      };
+      
+      const billImageUrl = await billImageService.generateBillImage(billImageData);
+      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
         customer, 
-        billItems, 
-        totalBillAmount, 
+        billImageUrl,
         baseBillNo, 
-        language, 
-        previousBalance
+        totalBillAmount,
+        language
       );
 
       if (result) {
@@ -905,11 +926,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      const success = await whatsappService.sendBillConfirmation(
+      // Generate bill image and send via MTech WhatsApp (legacy endpoint)
+      const billImageData = {
         customer,
         billItems,
         total,
         billNo,
+        date: new Date().toLocaleDateString(),
+        previousBalance: 0,
+        currentBalance: total
+      };
+      
+      const billImageUrl = await billImageService.generateBillImage(billImageData);
+      const success = await mtechWhatsAppService.sendBillConfirmationWithImage(
+        customer,
+        billImageUrl,
+        billNo,
+        total,
         language || 'english'
       );
 
@@ -1017,6 +1050,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error deleting collection:", error);
       res.status(500).json({ message: "Failed to delete collection" });
+    }
+  });
+
+  // Test image-based WhatsApp notification endpoint
+  app.post("/api/test/whatsapp-image", async (req, res) => {
+    try {
+      const testBillData = {
+        customer: {
+          id: 1,
+          name: "Test Customer",
+          mobile: "917010923391"
+        } as any,
+        billItems: [
+          {
+            product: { tamilName: "சங்கரா", englishName: "Sankara" },
+            quantity: 2.5,
+            price: 150.00,
+            total: 375.00
+          }
+        ],
+        total: 375.00,
+        billNo: "TEST-001",
+        date: new Date().toLocaleDateString(),
+        previousBalance: 500.00,
+        currentBalance: 875.00
+      };
+
+      const imageUrl = await billImageService.generateBillImage(testBillData);
+      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
+        testBillData.customer,
+        imageUrl,
+        testBillData.billNo,
+        testBillData.total,
+        'english'
+      );
+
+      res.json({ 
+        success: result, 
+        imageUrl,
+        message: result ? "Image-based WhatsApp notification sent successfully" : "Failed to send notification"
+      });
+    } catch (error) {
+      console.error("Test WhatsApp image error:", error);
+      res.status(500).json({ 
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 

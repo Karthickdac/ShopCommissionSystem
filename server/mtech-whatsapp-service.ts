@@ -68,7 +68,7 @@ export class MtechWhatsAppService {
     lastMessageTime.set(phoneNumber, Date.now());
   }
 
-  private async sendWhatsApp(to: string, message: string): Promise<boolean> {
+  private async sendWhatsApp(to: string, message: string, mediaUrl?: string): Promise<boolean> {
     if (!this.isConfigured()) {
       console.log('MTech WhatsApp not configured. Would send message to', to);
       return false;
@@ -82,7 +82,14 @@ export class MtechWhatsAppService {
       console.log(`MTech WhatsApp - Sending message to ${formattedNumber}`);
       console.log(`MTech WhatsApp - Message preview: ${message.substring(0, 100)}...`);
 
-      const payload = {
+      const payload = mediaUrl ? {
+        number: formattedNumber,
+        type: "media",
+        message: message,
+        media_url: mediaUrl,
+        instance_id: MTECH_INSTANCE_ID,
+        access_token: MTECH_ACCESS_TOKEN
+      } : {
         number: formattedNumber,
         type: "text",
         message: message,
@@ -173,6 +180,26 @@ export class MtechWhatsAppService {
     });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
+  }
+
+  async sendBillConfirmationWithImage(
+    customer: Customer,
+    billImageUrl: string,
+    billNo: string,
+    total: number,
+    language: 'english' | 'tamil' = 'english'
+  ): Promise<boolean> {
+    if (!customer.mobile) {
+      console.log('Customer has no mobile number for MTech WhatsApp bill confirmation with image');
+      return false;
+    }
+
+    console.log(`Sending bill confirmation with image to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
+
+    // Create a simple message for the media
+    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟\n🧾 *Bill Confirmation*\n\n👤 Dear *${customer.name}*,\n\n📋 *Bill No:* ${billNo}\n📅 *Date:* ${new Date().toLocaleDateString()}\n💰 *Total Amount:* ₹${total.toFixed(2)}\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 7010923391\n🏪 *KMM FISH TRADERS*`;
+
+    return await this.sendWhatsApp(customer.mobile, whatsappMessage, billImageUrl);
   }
 
   async sendCollectionConfirmation(

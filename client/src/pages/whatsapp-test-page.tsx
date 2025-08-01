@@ -11,6 +11,7 @@ import { Loader2, MessageCircle, Phone, CheckCircle, XCircle } from 'lucide-reac
 export default function WhatsAppTestPage() {
   const [mobile, setMobile] = useState('');
   const [message, setMessage] = useState('🐟 *KMM FISH TRADERS* 🐟\n\nTest message from Fish Trading System!\n\n📞 Contact: 7010923391\n🏪 KMM FISH TRADERS');
+  const [isImageTestLoading, setIsImageTestLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [testResults, setTestResults] = useState<Array<{
     mobile: string;
@@ -86,6 +87,59 @@ export default function WhatsAppTestPage() {
     }
   };
 
+  const sendImageTestMessage = async () => {
+    setIsImageTestLoading(true);
+    try {
+      const response = await fetch('/api/test/whatsapp-image', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+
+      const result = await response.json();
+
+      const newResult = {
+        mobile: "917010923391",
+        success: result.success,
+        timestamp: new Date().toLocaleString(),
+        error: result.success ? undefined : result.error
+      };
+
+      setTestResults(prev => [newResult, ...prev]);
+
+      if (result.success) {
+        toast({
+          title: "Success",
+          description: "Image-based WhatsApp bill notification sent!",
+        });
+      } else {
+        toast({
+          title: "Failed",
+          description: result.error || "Failed to send image notification",
+          variant: "destructive",
+        });
+      }
+    } catch (error: any) {
+      const errorResult = {
+        mobile: "917010923391",
+        success: false,
+        timestamp: new Date().toLocaleString(),
+        error: error.message || 'Network error'
+      };
+      
+      setTestResults(prev => [errorResult, ...prev]);
+      
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send image notification",
+        variant: "destructive",
+      });
+    } finally {
+      setIsImageTestLoading(false);
+    }
+  };
+
   const clearResults = () => {
     setTestResults([]);
   };
@@ -142,23 +196,43 @@ export default function WhatsAppTestPage() {
               />
             </div>
 
-            <Button 
-              onClick={sendTestMessage} 
-              disabled={isLoading}
-              className="w-full"
-            >
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  Sending...
-                </>
-              ) : (
-                <>
-                  <MessageCircle className="mr-2 h-4 w-4" />
-                  Send Test Message
-                </>
-              )}
-            </Button>
+            <div className="space-y-3">
+              <Button 
+                onClick={sendTestMessage} 
+                disabled={isLoading}
+                className="w-full"
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <MessageCircle className="mr-2 h-4 w-4" />
+                    Send Text Message
+                  </>
+                )}
+              </Button>
+
+              <Button 
+                onClick={sendImageTestMessage} 
+                disabled={isImageTestLoading}
+                className="w-full bg-green-600 hover:bg-green-700"
+                variant="secondary"
+              >
+                {isImageTestLoading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Generating Image...
+                  </>
+                ) : (
+                  <>
+                    📱 Send Bill Image Test
+                  </>
+                )}
+              </Button>
+            </div>
           </CardContent>
         </Card>
 
