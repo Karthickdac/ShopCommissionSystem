@@ -318,25 +318,44 @@ export default function ItemWiseReportPage() {
                       <CommandGroup>
                         <CommandList>
                           {filteredProducts.map(product => (
-                            <CommandItem
-                              key={product.id}
-                              value={product.tamilName}
-                              onSelect={(currentValue) => {
-                                setItemNameFilter(currentValue === itemNameFilter ? "" : currentValue);
-                                setItemDropdownOpen(false);
-                              }}
-                            >
-                              <Check
-                                className={cn(
-                                  "mr-2 h-4 w-4",
-                                  itemNameFilter === product.tamilName ? "opacity-100" : "opacity-0"
-                                )}
-                              />
-                              <div className="flex flex-col">
-                                <span className="font-medium">{product.tamilName}</span>
-                                <span className="text-sm text-gray-500">{product.englishName}</span>
-                              </div>
-                            </CommandItem>
+                            <div key={product.id}>
+                              <CommandItem
+                                value={product.tamilName}
+                                onSelect={(currentValue) => {
+                                  setItemNameFilter(currentValue === itemNameFilter ? "" : currentValue);
+                                  setItemDropdownOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    itemNameFilter === product.tamilName ? "opacity-100" : "opacity-0"
+                                  )}
+                                />
+                                <div className="flex flex-col">
+                                  <span className="font-medium">{product.tamilName}</span>
+                                  <span className="text-sm text-gray-500">{product.englishName}</span>
+                                </div>
+                              </CommandItem>
+                              <CommandItem
+                                value={product.englishName}
+                                onSelect={(currentValue) => {
+                                  setItemNameFilter(currentValue === itemNameFilter ? "" : currentValue);
+                                  setItemDropdownOpen(false);
+                                }}
+                              >
+                                <Check
+                                  className={cn(
+                                    "mr-2 h-4 w-4",
+                                    itemNameFilter === product.englishName ? "opacity-100" : "opacity-0"
+                                  )}
+                                />
+                                <div className="flex flex-col">
+                                  <span className="font-medium">{product.englishName}</span>
+                                  <span className="text-sm text-gray-500">{product.tamilName}</span>
+                                </div>
+                              </CommandItem>
+                            </div>
                           ))}
                         </CommandList>
                       </CommandGroup>
