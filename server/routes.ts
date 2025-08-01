@@ -937,6 +937,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customerId: parseInt(req.body.customerId),
         placeId: req.body.placeId ? parseInt(req.body.placeId) : null,
         amount: req.body.amount.toString(),
+        paymentType: req.body.paymentType || "cash",
         collectionDate: new Date(req.body.collectionDate),
         notes: req.body.notes || null,
       };
@@ -954,7 +955,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
           
           // Send payment receipt via MTech WhatsApp
-          mtechWhatsAppService.sendCollectionConfirmation(customer, collectionAmount, Math.max(0, remainingBalance), 'Cash', receiptNo, 'english')
+          mtechWhatsAppService.sendCollectionConfirmation(customer, collectionAmount, Math.max(0, remainingBalance), newCollection.paymentType || 'Cash', receiptNo, 'english')
             .then(result => {
               const channels = [];
               if (result) channels.push('WhatsApp');

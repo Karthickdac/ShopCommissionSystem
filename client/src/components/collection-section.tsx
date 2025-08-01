@@ -56,6 +56,7 @@ export function CollectionSection() {
       placeId: undefined,
       customerId: 0,
       amount: "",
+      paymentType: "cash",
       collectionDate: new Date().toISOString().split('T')[0],
       notes: "",
     },
@@ -117,6 +118,7 @@ export function CollectionSection() {
         placeId: editingCollection.placeId || customer?.placeId,
         customerId: editingCollection.customerId,
         amount: editingCollection.amount,
+        paymentType: editingCollection.paymentType || "cash",
         collectionDate: formattedDate,
         notes: editingCollection.notes || ''
       });
@@ -461,6 +463,28 @@ export function CollectionSection() {
 
                 <FormField
                   control={form.control}
+                  name="paymentType"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Payment Type", "பணம் செலுத்தும் முறை")}</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={t("Select payment type", "பணம் செலுத்தும் முறையைத் தேர்ந்தெடுக்கவும்")} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="cash">{t("Cash", "ரொக்கம்")}</SelectItem>
+                          <SelectItem value="gpay">{t("GPay", "ஜிபே")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="collectionDate"
                   render={({ field }) => (
                     <FormItem>
@@ -509,6 +533,7 @@ export function CollectionSection() {
                         customerId: parseInt(formData.customerId.toString()),
                         placeId: formData.placeId ? parseInt(formData.placeId.toString()) : undefined,
                         amount: formData.amount,
+                        paymentType: formData.paymentType || "cash",
                         collectionDate: formData.collectionDate,
                         notes: formData.notes || "",
                         shopId: user?.shopId || 1,
@@ -592,6 +617,13 @@ export function CollectionSection() {
                             <Calendar className="h-3 w-3 mr-1" />
                             {formatDate(collection.collectionDate)}
                           </div>
+                          {collection.paymentType && (
+                            <div className={`text-xs px-2 py-1 rounded mt-1 ${
+                              collection.paymentType === 'gpay' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'
+                            }`}>
+                              {collection.paymentType === 'gpay' ? t("GPay", "ஜிபே") : t("Cash", "ரொக்கம்")}
+                            </div>
+                          )}
                         </div>
                       </div>
                     </div>
