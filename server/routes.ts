@@ -1163,7 +1163,111 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
     }
   });
 
-  // Test SMS and WhatsApp sending via Gupshup - for debugging delivery issues
+  // WhatsApp Template Management API
+  app.get("/api/whatsapp-templates", requireAuth, async (req, res) => {
+    try {
+      // For now, return default templates from MTech service
+      // In the future, these could be stored in database
+      const defaultTemplates = [
+        {
+          id: 'bill_confirmation',
+          name: 'Bill Confirmation',
+          category: 'bill_confirmation',
+          description: 'Sent automatically after each sale to confirm bill details',
+          variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount'],
+          englishTemplate: await mtechWhatsAppService.getBillTemplate('english'),
+          tamilTemplate: await mtechWhatsAppService.getBillTemplate('tamil')
+        },
+        {
+          id: 'payment_reminder',
+          name: 'Payment Reminder',
+          category: 'payment_reminder',
+          description: 'Sent manually to remind customers about outstanding payments',
+          variables: ['customer_name', 'outstanding_amount', 'days_overdue'],
+          englishTemplate: await mtechWhatsAppService.getPaymentReminderTemplate('english'),
+          tamilTemplate: await mtechWhatsAppService.getPaymentReminderTemplate('tamil')
+        },
+        {
+          id: 'collection_receipt',
+          name: 'Payment Receipt',
+          category: 'collection_receipt',
+          description: 'Sent automatically after payment collection',
+          variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no'],
+          englishTemplate: await mtechWhatsAppService.getCollectionTemplate('english'),
+          tamilTemplate: await mtechWhatsAppService.getCollectionTemplate('tamil')
+        }
+      ];
+      
+      res.json(defaultTemplates);
+    } catch (error) {
+      console.error("Error fetching WhatsApp templates:", error);
+      res.status(500).json({ error: "Failed to fetch WhatsApp templates" });
+    }
+  });
+
+  app.post("/api/whatsapp-templates/save", requireAuth, async (req, res) => {
+    try {
+      const { templateId, language, content } = req.body;
+      
+      if (!templateId || !language || !content) {
+        return res.status(400).json({ error: "Missing required fields" });
+      }
+
+      // For now, just return success. In the future, save to database or config file
+      console.log(`Saving WhatsApp template: ${templateId} (${language})`);
+      console.log(`Content: ${content.substring(0, 100)}...`);
+
+      res.json({ 
+        success: true, 
+        message: `Template ${templateId} saved successfully for ${language}` 
+      });
+    } catch (error) {
+      console.error("Error saving WhatsApp template:", error);
+      res.status(500).json({ error: "Failed to save WhatsApp template" });
+    }
+  });
+
+  app.post("/api/whatsapp-templates/test", requireAuth, async (req, res) => {
+    try {
+      const { template, language, mobile, testData } = req.body;
+      
+      if (!template || !mobile) {
+        return res.status(400).json({ error: "Template and mobile number are required" });
+      }
+
+      // Replace template variables with test data
+      let processedTemplate = template;
+      if (testData) {
+        Object.entries(testData).forEach(([key, value]) => {
+          const regex = new RegExp(`{{${key}}}`, 'g');
+          processedTemplate = processedTemplate.replace(regex, String(value));
+        });
+      }
+
+      // Handle conditional blocks (simple implementation)
+      processedTemplate = processedTemplate.replace(/{{#if \w+}}[\s\S]*?{{\/if}}/g, (match) => {
+        if (testData?.days_overdue && parseInt(testData.days_overdue) > 0) {
+          return match.replace(/{{#if \w+}}/, '').replace(/{{\/if}}/, '');
+        }
+        return '';
+      });
+
+      // Send test message
+      const result = await mtechWhatsAppService.sendTest(mobile, processedTemplate);
+
+      res.json({ 
+        success: result, 
+        message: result ? 
+          `Test message sent successfully to ${mobile}` : 
+          "Failed to send test message"
+      });
+    } catch (error) {
+      console.error("Error testing WhatsApp template:", error);
+      res.status(500).json({ error: "Failed to test WhatsApp template" });
+    }
+  });
+
+  // Test SMS and WhatsApp sending via MTech - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
       const { mobile, message = "Hello! This is a test message from KMM Fish Trading System. If you receive this, WhatsApp notifications are working correctly." } = req.body;

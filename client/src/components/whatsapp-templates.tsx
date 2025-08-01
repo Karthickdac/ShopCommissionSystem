@@ -1,0 +1,512 @@
+import { useState } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useLanguage } from '@/lib/language-context';
+import { useAuth } from '@/hooks/use-auth';
+import { apiRequest } from '@/lib/queryClient';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
+import { toast } from '@/hooks/use-toast';
+import { MessageSquare, Save, Eye, Send, FileText, DollarSign, Bell, Calendar } from 'lucide-react';
+
+interface WhatsAppTemplate {
+  id: string;
+  name: string;
+  category: 'bill_confirmation' | 'payment_reminder' | 'collection_receipt' | 'daily_report';
+  englishTemplate: string;
+  tamilTemplate: string;
+  variables: string[];
+  description: string;
+}
+
+const defaultTemplates: WhatsAppTemplate[] = [
+  {
+    id: 'bill_confirmation',
+    name: 'Bill Confirmation',
+    category: 'bill_confirmation',
+    description: 'Sent automatically after each sale to confirm bill details',
+    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount'],
+    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+🧾 *Bill Confirmation*
+
+👤 Dear *{{customer_name}}*,
+
+📋 *Bill No:* {{bill_no}}
+📅 *Date:* {{date}}
+
+🛒 *Items Purchased:*
+{{items_list}}
+
+💰 *Total Amount:* ₹{{total_amount}}
+
+🙏 Thank you for your business!
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`,
+    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+🧾 *பில் உறுதிப்படுத்தல்*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+📋 *பில் எண்:* {{bill_no}}
+📅 *தேதி:* {{date}}
+
+🛒 *வாங்கிய பொருட்கள்:*
+{{items_list}}
+
+💰 *மொத்த தொகை:* ₹{{total_amount}}
+
+🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*`
+  },
+  {
+    id: 'payment_reminder',
+    name: 'Payment Reminder',
+    category: 'payment_reminder',
+    description: 'Sent manually to remind customers about outstanding payments',
+    variables: ['customer_name', 'outstanding_amount', 'days_overdue'],
+    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+⏰ *Payment Reminder*
+
+👤 Dear *{{customer_name}}*,
+
+💰 *Outstanding Amount:* ₹{{outstanding_amount}}
+{{#if days_overdue}}
+📅 *Days Overdue:* {{days_overdue}} days
+{{/if}}
+
+Kindly settle your payment at the earliest. Thank you for your cooperation.
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`,
+    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+💰 *நிலுவைத் தொகை:* ₹{{outstanding_amount}}
+{{#if days_overdue}}
+📅 *தாமதமான நாட்கள்:* {{days_overdue}} நாட்கள்
+{{/if}}
+
+தயவுசெய்து உங்கள் பணத்தை விரைவில் செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*`
+  },
+  {
+    id: 'collection_receipt',
+    name: 'Payment Receipt',
+    category: 'collection_receipt',
+    description: 'Sent automatically after payment collection',
+    variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no'],
+    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+🧾 *Payment Receipt*
+
+👤 Dear *{{customer_name}}*,
+
+💰 *Amount Received:* ₹{{amount_received}}
+💳 *Payment Method:* {{payment_method}}
+🧾 *Receipt No:* {{receipt_no}}
+💸 *Remaining Balance:* ₹{{remaining_balance}}
+
+✅ Payment received successfully. Thank you!
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`,
+    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+🧾 *பணம் செலுத்துதல் ரசீது*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+💰 *பெறப்பட்ட தொகை:* ₹{{amount_received}}
+💳 *பணம் செலுத்தும் முறை:* {{payment_method}}
+🧾 *ரசீது எண்:* {{receipt_no}}
+💸 *மீதமுள்ள இருப்பு:* ₹{{remaining_balance}}
+
+✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*`
+  },
+  {
+    id: 'daily_report',
+    name: 'Daily Sales Report',
+    category: 'daily_report',
+    description: 'Sent daily to admin with sales summary',
+    variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding'],
+    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📊 *Daily Sales Report*
+
+📅 *Date:* {{date}}
+
+📈 *Today's Performance:*
+• Sales: {{sales_count}} bills (₹{{total_sales}})
+• Collections: {{collections_count}} payments (₹{{total_collections}})
+• Outstanding: ₹{{total_outstanding}}
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`,
+    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📊 *தினசரி விற்பனை அறிக்கை*
+
+📅 *தேதி:* {{date}}
+
+📈 *இன்றைய செயல்திறன்:*
+• விற்பனை: {{sales_count}} பில்கள் (₹{{total_sales}})
+• வசூல்: {{collections_count}} பணம் செலுத்துதல் (₹{{total_collections}})
+• நிலுவை: ₹{{total_outstanding}}
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*`
+  }
+];
+
+export function WhatsAppTemplates() {
+  const { t } = useLanguage();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  
+  const [selectedTemplate, setSelectedTemplate] = useState<WhatsAppTemplate>(defaultTemplates[0]);
+  const [activeLanguage, setActiveLanguage] = useState<'english' | 'tamil'>('english');
+  const [editedTemplate, setEditedTemplate] = useState(selectedTemplate.englishTemplate);
+  const [previewData, setPreviewData] = useState({
+    customer_name: 'செல்வராஜ்',
+    bill_no: 'BILL-001234',
+    date: new Date().toLocaleDateString(),
+    items_list: '• பெரிய காரல் - 2kg @ ₹150.00 = ₹300.00\n• சிறிய மீன் - 1kg @ ₹120.00 = ₹120.00',
+    total_amount: '420.00',
+    outstanding_amount: '1500.00',
+    days_overdue: '3',
+    amount_received: '500.00',
+    remaining_balance: '1000.00',
+    payment_method: 'Cash',
+    receipt_no: 'RCP-000456',
+    sales_count: '15',
+    total_sales: '8500.00',
+    collections_count: '8',
+    total_collections: '6200.00',
+    total_outstanding: '12300.00'
+  });
+
+  // Fetch templates (for now using default templates)
+  const { data: templates = defaultTemplates } = useQuery<WhatsAppTemplate[]>({
+    queryKey: ['/api/whatsapp-templates'],
+    queryFn: async () => {
+      // For now return default templates, but this could fetch from API
+      return defaultTemplates;
+    }
+  });
+
+  // Save template mutation
+  const saveTemplateMutation = useMutation({
+    mutationFn: async ({ templateId, language, content }: { templateId: string, language: 'english' | 'tamil', content: string }) => {
+      const response = await apiRequest('POST', '/api/whatsapp-templates/save', {
+        templateId,
+        language,
+        content
+      });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: t('Template Saved', 'டெம்ப்ளேட் சேமிக்கப்பட்டது'),
+        description: t('WhatsApp template updated successfully', 'WhatsApp டெம்ப்ளேட் வெற்றிகரமாக புதுப்பிக்கப்பட்டது'),
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/whatsapp-templates'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t('Save Failed', 'சேமிப்பு தோல்வி'),
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Test template mutation
+  const testTemplateMutation = useMutation({
+    mutationFn: async ({ template, language, mobile }: { template: string, language: 'english' | 'tamil', mobile: string }) => {
+      const response = await apiRequest('POST', '/api/whatsapp-templates/test', {
+        template,
+        language,
+        mobile,
+        testData: previewData
+      });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: t('Test Message Sent', 'சோதனை செய்தி அனுப்பப்பட்டது'),
+        description: data.message,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: t('Test Failed', 'சோதனை தோல்வி'),
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Replace template variables with preview data
+  const renderPreview = (template: string) => {
+    let preview = template;
+    Object.entries(previewData).forEach(([key, value]) => {
+      const regex = new RegExp(`{{${key}}}`, 'g');
+      preview = preview.replace(regex, value);
+    });
+    
+    // Handle conditional blocks (simple implementation)
+    preview = preview.replace(/{{#if days_overdue}}[\s\S]*?{{\/if}}/g, (match) => {
+      if (previewData.days_overdue && parseInt(previewData.days_overdue) > 0) {
+        return match.replace(/{{#if days_overdue}}/, '').replace(/{{\/if}}/, '');
+      }
+      return '';
+    });
+    
+    return preview;
+  };
+
+  const handleTemplateChange = (template: WhatsAppTemplate) => {
+    setSelectedTemplate(template);
+    setEditedTemplate(activeLanguage === 'english' ? template.englishTemplate : template.tamilTemplate);
+  };
+
+  const handleLanguageChange = (language: 'english' | 'tamil') => {
+    setActiveLanguage(language);
+    setEditedTemplate(language === 'english' ? selectedTemplate.englishTemplate : selectedTemplate.tamilTemplate);
+  };
+
+  const handleSave = () => {
+    saveTemplateMutation.mutate({
+      templateId: selectedTemplate.id,
+      language: activeLanguage,
+      content: editedTemplate
+    });
+  };
+
+  const handleTest = () => {
+    const mobile = prompt(t('Enter mobile number for test:', 'சோதனைக்கான மொபைல் எண்ணை உள்ளிடவும்:'));
+    if (mobile) {
+      testTemplateMutation.mutate({
+        template: editedTemplate,
+        language: activeLanguage,
+        mobile
+      });
+    }
+  };
+
+  const getCategoryIcon = (category: string) => {
+    switch (category) {
+      case 'bill_confirmation': return <FileText className="h-4 w-4" />;
+      case 'payment_reminder': return <Bell className="h-4 w-4" />;
+      case 'collection_receipt': return <DollarSign className="h-4 w-4" />;
+      case 'daily_report': return <Calendar className="h-4 w-4" />;
+      default: return <MessageSquare className="h-4 w-4" />;
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center space-x-2">
+        <MessageSquare className="h-6 w-6 text-blue-600" />
+        <h2 className="text-2xl font-bold text-gray-800">
+          {t('WhatsApp Message Templates', 'WhatsApp செய்தி டெம்ப்ளேட்கள்')}
+        </h2>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Template List */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">
+              {t('Template Categories', 'டெம்ப்ளேட் வகைகள்')}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {templates.map((template) => (
+              <div
+                key={template.id}
+                className={`p-3 rounded-lg border cursor-pointer transition-colors ${
+                  selectedTemplate.id === template.id
+                    ? 'bg-blue-50 border-blue-200'
+                    : 'hover:bg-gray-50'
+                }`}
+                onClick={() => handleTemplateChange(template)}
+              >
+                <div className="flex items-center space-x-2 mb-1">
+                  {getCategoryIcon(template.category)}
+                  <span className="font-medium text-sm">{template.name}</span>
+                </div>
+                <div className="text-xs text-gray-600 mb-2">
+                  {template.description}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {template.variables.map((variable) => (
+                    <Badge key={variable} variant="secondary" className="text-xs">
+                      {variable}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+
+        {/* Template Editor */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <div className="flex justify-between items-center">
+              <CardTitle className="text-lg">
+                {t('Edit Template:', 'டெம்ப்ளேட் திருத்தவும்:')} {selectedTemplate.name}
+              </CardTitle>
+              <div className="flex space-x-2">
+                <Select value={activeLanguage} onValueChange={handleLanguageChange}>
+                  <SelectTrigger className="w-32">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="english">English</SelectItem>
+                    <SelectItem value="tamil">தமிழ்</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <Tabs defaultValue="edit" className="w-full">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="edit" className="flex items-center space-x-2">
+                  <MessageSquare className="h-4 w-4" />
+                  <span>{t('Edit', 'திருத்தவும்')}</span>
+                </TabsTrigger>
+                <TabsTrigger value="preview" className="flex items-center space-x-2">
+                  <Eye className="h-4 w-4" />
+                  <span>{t('Preview', 'முன்னோட்டம்')}</span>
+                </TabsTrigger>
+              </TabsList>
+              
+              <TabsContent value="edit" className="space-y-4">
+                <div className="space-y-2">
+                  <Label>{t('Template Content', 'டெம்ப்ளேட் உள்ளடக்கம்')}</Label>
+                  <Textarea
+                    value={editedTemplate}
+                    onChange={(e) => setEditedTemplate(e.target.value)}
+                    rows={12}
+                    className="font-mono text-sm"
+                    placeholder={t('Enter your template content...', 'உங்கள் டெம்ப்ளேட் உள்ளடக்கத்தை உள்ளிடவும்...')}
+                  />
+                </div>
+                
+                <div className="bg-blue-50 p-3 rounded-lg">
+                  <div className="text-sm font-medium text-blue-800 mb-2">
+                    {t('Available Variables:', 'கிடைக்கும் மாறிகள்:')}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedTemplate.variables.map((variable) => (
+                      <Badge key={variable} variant="outline" className="text-xs">
+                        {`{{${variable}}}`}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+                
+                <div className="flex space-x-2">
+                  <Button
+                    onClick={handleSave}
+                    disabled={saveTemplateMutation.isPending}
+                    className="flex-1"
+                  >
+                    <Save className="h-4 w-4 mr-2" />
+                    {t('Save Template', 'டெம்ப்ளேட் சேமிக்கவும்')}
+                  </Button>
+                  <Button
+                    onClick={handleTest}
+                    disabled={testTemplateMutation.isPending}
+                    variant="outline"
+                  >
+                    <Send className="h-4 w-4 mr-2" />
+                    {t('Test', 'சோதனை')}
+                  </Button>
+                </div>
+              </TabsContent>
+              
+              <TabsContent value="preview" className="space-y-4">
+                <div className="space-y-2">
+                  <Label>{t('Preview with Sample Data', 'மாதிரி தரவுகளுடன் முன்னோட்டம்')}</Label>
+                  <div className="bg-gray-50 p-4 rounded-lg border min-h-[300px]">
+                    <div className="bg-white p-3 rounded-lg shadow-sm border">
+                      <div className="whitespace-pre-wrap text-sm font-mono">
+                        {renderPreview(editedTemplate)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </TabsContent>
+            </Tabs>
+          </CardContent>
+        </Card>
+      </div>
+      
+      {/* Template Usage Info */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">
+            {t('Template Usage Information', 'டெம்ப்ளேட் பயன்பாட்டு தகவல்')}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="text-center p-4 bg-green-50 rounded-lg">
+              <FileText className="h-8 w-8 text-green-600 mx-auto mb-2" />
+              <div className="font-medium text-green-800">
+                {t('Bill Confirmation', 'பில் உறுதிப்படுத்தல்')}
+              </div>
+              <div className="text-sm text-green-600 mt-1">
+                {t('Auto-sent after sales', 'விற்பனைக்குப் பிறகு தானாக அனுப்பப்படும்')}
+              </div>
+            </div>
+            
+            <div className="text-center p-4 bg-orange-50 rounded-lg">
+              <Bell className="h-8 w-8 text-orange-600 mx-auto mb-2" />
+              <div className="font-medium text-orange-800">
+                {t('Payment Reminder', 'பணம் செலுத்துதல் நினைவூட்டல்')}
+              </div>
+              <div className="text-sm text-orange-600 mt-1">
+                {t('Manual send to customers', 'வாடிக்கையாளர்களுக்கு கைமுறையாக அனுப்பவும்')}
+              </div>
+            </div>
+            
+            <div className="text-center p-4 bg-blue-50 rounded-lg">
+              <DollarSign className="h-8 w-8 text-blue-600 mx-auto mb-2" />
+              <div className="font-medium text-blue-800">
+                {t('Payment Receipt', 'பணம் செலுத்துதல் ரசீது')}
+              </div>
+              <div className="text-sm text-blue-600 mt-1">
+                {t('Auto-sent after collection', 'வசூலுக்குப் பிறகு தானாக அனுப்பப்படும்')}
+              </div>
+            </div>
+            
+            <div className="text-center p-4 bg-purple-50 rounded-lg">
+              <Calendar className="h-8 w-8 text-purple-600 mx-auto mb-2" />
+              <div className="font-medium text-purple-800">
+                {t('Daily Report', 'தினசரி அறிக்கை')}
+              </div>
+              <div className="text-sm text-purple-600 mt-1">
+                {t('Sent to admin daily', 'தினமும் நிர்வாகிக்கு அனுப்பப்படும்')}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

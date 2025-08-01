@@ -274,6 +274,112 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
     console.log(`MTech WhatsApp - Sending test message to ${mobile}`);
     return await this.sendWhatsApp(mobile, message);
   }
+
+  // Template getter methods for API
+  async getBillTemplate(language: 'english' | 'tamil'): Promise<string> {
+    return language === 'tamil' ? 
+      `🐟 *KMM FISH TRADERS* 🐟
+🧾 *பில் உறுதிப்படுத்தல்*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+📋 *பில் எண்:* {{bill_no}}
+📅 *தேதி:* {{date}}
+
+🛒 *வாங்கிய பொருட்கள்:*
+{{items_list}}
+
+💰 *மொத்த தொகை:* ₹{{total_amount}}
+
+🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*` :
+
+      `🐟 *KMM FISH TRADERS* 🐟
+🧾 *Bill Confirmation*
+
+👤 Dear *{{customer_name}}*,
+
+📋 *Bill No:* {{bill_no}}
+📅 *Date:* {{date}}
+
+🛒 *Items Purchased:*
+{{items_list}}
+
+💰 *Total Amount:* ₹{{total_amount}}
+
+🙏 Thank you for your business!
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`;
+  }
+
+  async getPaymentReminderTemplate(language: 'english' | 'tamil'): Promise<string> {
+    return language === 'tamil' ? 
+      `🐟 *KMM FISH TRADERS* 🐟
+⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+💰 *நிலுவைத் தொகை:* ₹{{outstanding_amount}}
+{{#if days_overdue}}
+📅 *தாமதமான நாட்கள்:* {{days_overdue}} நாட்கள்
+{{/if}}
+
+தயவுசெய்து உங்கள் பணத்தை விரைவில் செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*` :
+
+      `🐟 *KMM FISH TRADERS* 🐟
+⏰ *Payment Reminder*
+
+👤 Dear *{{customer_name}}*,
+
+💰 *Outstanding Amount:* ₹{{outstanding_amount}}
+{{#if days_overdue}}
+📅 *Days Overdue:* {{days_overdue}} days
+{{/if}}
+
+Kindly settle your payment at the earliest. Thank you for your cooperation.
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`;
+  }
+
+  async getCollectionTemplate(language: 'english' | 'tamil'): Promise<string> {
+    return language === 'tamil' ? 
+      `🐟 *KMM FISH TRADERS* 🐟
+🧾 *பணம் செலுத்துதல் ரசீது*
+
+👤 அன்புள்ள *{{customer_name}}*,
+
+💰 *பெறப்பட்ட தொகை:* ₹{{amount_received}}
+💳 *பணம் செலுத்தும் முறை:* {{payment_method}}
+🧾 *ரசீது எண்:* {{receipt_no}}
+💸 *மீதமுள்ள இருப்பு:* ₹{{remaining_balance}}
+
+✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
+
+📞 *தொடர்பு:* 7010923391
+🏪 *KMM FISH TRADERS*` :
+
+      `🐟 *KMM FISH TRADERS* 🐟
+🧾 *Payment Receipt*
+
+👤 Dear *{{customer_name}}*,
+
+💰 *Amount Received:* ₹{{amount_received}}
+💳 *Payment Method:* {{payment_method}}
+🧾 *Receipt No:* {{receipt_no}}
+💸 *Remaining Balance:* ₹{{remaining_balance}}
+
+✅ Payment received successfully. Thank you!
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`;
+  }
 }
 
 export const mtechWhatsAppService = new MtechWhatsAppService();

@@ -38,6 +38,7 @@ import UserManagementPage from "@/pages/user-management-page";
 import TemplatesPage from "@/pages/templates-page";
 import TemplateEditorPage from "@/pages/template-editor-page";
 import SMSNotificationsPage from "@/pages/sms-notifications-page";
+import WhatsAppTemplatesPage from "@/pages/whatsapp-templates-page";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ThemeProvider } from "./lib/theme-context";
@@ -64,6 +65,7 @@ function Router() {
       <ProtectedRoute path="/reports/net-balance" component={NetBalanceReportPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
       <ProtectedRoute path="/sms-notifications" component={SMSNotificationsPage} />
+      <ProtectedRoute path="/whatsapp-templates" component={WhatsAppTemplatesPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
       <ProtectedRoute path="/pos" component={POSPage} />
       <ProtectedRoute path="/voice" component={VoicePOSPage} />

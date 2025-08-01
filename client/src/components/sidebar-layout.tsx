@@ -182,6 +182,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       }
       if (features.canViewFinancialReports) {
         operationsChildren.push({ key: "sms-notifications", icon: MessageSquare, label: t("Notifications", "அறிவிப்புகள்") });
+        operationsChildren.push({ key: "whatsapp-templates", icon: FileText, label: t("WhatsApp Templates", "WhatsApp டெம்ப்ளேட்கள்") });
       }
 
       if (operationsChildren.length > 0) {
