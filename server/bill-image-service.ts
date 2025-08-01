@@ -267,7 +267,7 @@ export class BillImageService {
         <!-- Bill Info -->
         <rect x="10" y="80" width="${width-20}" height="50" fill="#f8fafc" rx="4"/>
         <text x="20" y="100" fill="#1f2937" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Bill: ${billNo}</text>
-        <text x="20" y="118" fill="#1f2937" font-family="Arial, sans-serif" font-size="12">Date: ${new Date(date).toLocaleDateString()}</text>
+        <text x="20" y="118" fill="#1f2937" font-family="Arial, sans-serif" font-size="12">Date: ${new Date(date).toLocaleDateString('en-GB').replace(/\//g, '/')}</text>
         
         <!-- Customer -->
         <rect x="10" y="140" width="${width-20}" height="30" fill="#fef3c7" rx="4"/>

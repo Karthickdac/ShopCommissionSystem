@@ -197,7 +197,7 @@ export class MtechWhatsAppService {
     console.log(`Sending bill confirmation with image to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
 
     // Create a simple message for the media
-    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟\n🧾 *Bill Confirmation*\n\n👤 Dear *${customer.name}*,\n\n📋 *Bill No:* ${billNo}\n📅 *Date:* ${new Date().toLocaleDateString()}\n💰 *Total Amount:* ₹${total.toFixed(2)}\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 7010923391\n🏪 *KMM FISH TRADERS*`;
+    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟\n🧾 *Bill Confirmation*\n\n👤 Dear *${customer.name}*,\n\n📋 *Bill No:* ${billNo}\n📅 *Date:* ${new Date().toLocaleDateString('en-GB')}\n💰 *Outstanding Balance:* ₹${total.toFixed(2)}\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 7010923391\n🏪 *KMM FISH TRADERS*`;
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage, billImageUrl);
   }

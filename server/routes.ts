@@ -910,7 +910,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer, 
         billImageUrl,
         baseBillNo, 
-        totalBillAmount,
+        currentBalance,
         language
       );
 
