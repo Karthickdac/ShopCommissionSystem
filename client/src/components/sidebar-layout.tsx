@@ -94,6 +94,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       
       if (can('sales.create')) {
         posChildren.push({ key: "pos", icon: ScanBarcode, label: t("Manual Entry", "கைமுறை நுழைவு") });
+        posChildren.push({ key: "individual-sale", icon: ShoppingCart, label: t("Individual Sale", "தனி விற்பனை") });
       }
       if (can('sales.voice_pos')) {
         posChildren.push({ key: "voice", icon: Mic, label: t("Voice Entry", "குரல் நுழைவு") });
