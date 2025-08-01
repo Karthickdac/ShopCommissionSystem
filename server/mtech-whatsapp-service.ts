@@ -104,7 +104,13 @@ export class MtechWhatsAppService {
       console.log('MTech WhatsApp - Response status:', response.status);
       console.log('MTech WhatsApp - Response data:', response.data);
 
-      if (response.status === 200) {
+      // Check for API errors in response
+      if (response.data && response.data.status === 'error') {
+        console.error(`MTech WhatsApp API Error: ${response.data.message}`);
+        return false;
+      }
+
+      if (response.status === 200 && response.data && response.data.status !== 'error') {
         console.log(`MTech WhatsApp - Message sent successfully to ${formattedNumber}`);
         return true;
       } else {
