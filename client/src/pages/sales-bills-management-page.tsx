@@ -298,99 +298,100 @@ export default function SalesBillsManagementPage() {
   };
 
   return (
-    <div className="h-full flex flex-col space-y-6 overflow-hidden">
-      {/* Header */}
-      <Card className="flex-shrink-0">
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Receipt className="h-5 w-5" />
-            <span>{t("Sales Bills Management", "விற்பனை பில் மேலாண்மை")}</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t("Customer", "வாடிக்கையாளர்")}
-              </label>
-              <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
-                  {customers.map((customer) => (
-                    <SelectItem key={customer.id} value={customer.id.toString()}>
-                      {customer.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t("Date", "தேதி")}
-              </label>
-              <Input
-                type="date"
-                value={selectedDate}
-                onChange={(e) => setSelectedDate(e.target.value)}
-              />
-            </div>
+    <div className="sales-management-container">
+      <div className="sales-management-scrollable space-y-6 p-6">
+        {/* Header */}
+        <Card className="flex-shrink-0">
+          <CardHeader>
+            <CardTitle className="flex items-center space-x-2">
+              <Receipt className="h-5 w-5" />
+              <span>{t("Sales Bills Management", "விற்பனை பில் மேலாண்மை")}</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {t("Customer", "வாடிக்கையாளர்")}
+                </label>
+                <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
+                  <SelectTrigger>
+                    <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
+                    {customers.map((customer) => (
+                      <SelectItem key={customer.id} value={customer.id.toString()}>
+                        {customer.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  {t("Date", "தேதி")}
+                </label>
+                <Input
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => setSelectedDate(e.target.value)}
+                />
+              </div>
 
-            <div className="flex items-end">
-              <Button variant="outline" onClick={clearFilters} className="w-full">
-                <Filter className="h-4 w-4 mr-2" />
-                {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
-              </Button>
+              <div className="flex items-end">
+                <Button variant="outline" onClick={clearFilters} className="w-full">
+                  <Filter className="h-4 w-4 mr-2" />
+                  {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
+                </Button>
+              </div>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
 
-      {/* Statistics */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-shrink-0">
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-gray-600">{t("Total Bills", "மொத்த பில்கள்")}</div>
-            <div className="text-2xl font-bold text-blue-600">{filteredBills.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
-            <div className="text-2xl font-bold text-green-600">
-              ₹{filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0).toFixed(2)}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-gray-600">{t("Printed Bills", "அச்சிடப்பட்ட பில்கள்")}</div>
-            <div className="text-2xl font-bold text-purple-600">
-              {filteredBills.filter(bill => bill.isPrinted).length}
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="text-sm text-gray-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
-            <div className="text-2xl font-bold text-orange-600">
-              {filteredBills.reduce((sum, bill) => sum + bill.sales.length, 0)}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+        {/* Statistics */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-shrink-0">
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-sm text-gray-600">{t("Total Bills", "மொத்த பில்கள்")}</div>
+              <div className="text-2xl font-bold text-blue-600">{filteredBills.length}</div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
+              <div className="text-2xl font-bold text-green-600">
+                ₹{filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0).toFixed(2)}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-sm text-gray-600">{t("Printed Bills", "அச்சிடப்பட்ட பில்கள்")}</div>
+              <div className="text-2xl font-bold text-purple-600">
+                {filteredBills.filter(bill => bill.isPrinted).length}
+              </div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-4">
+              <div className="text-sm text-gray-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
+              <div className="text-2xl font-bold text-orange-600">
+                {filteredBills.reduce((sum, bill) => sum + bill.sales.length, 0)}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
 
-      {/* Bills Table - Scrollable */}
-      <Card className="flex-1 flex flex-col overflow-hidden">
-        <CardHeader className="flex-shrink-0">
-          <CardTitle>{t("Sales Bills", "விற்பனை பில்கள்")}</CardTitle>
-        </CardHeader>
-        <CardContent className="flex-1 overflow-hidden p-6">
-          <div className="h-full overflow-auto -mx-6 px-6 table-responsive">
-            <Table>
+        {/* Bills Table - Now properly scrollable */}
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("Sales Bills", "விற்பனை பில்கள்")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("Bill No", "பில் எண்")}</TableHead>
@@ -623,6 +624,7 @@ export default function SalesBillsManagementPage() {
           )}
         </DialogContent>
       </Dialog>
+      </div>
     </div>
   );
 }
