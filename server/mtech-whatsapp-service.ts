@@ -168,9 +168,9 @@ export class MtechWhatsAppService {
     const finalOutstandingBalance = balanceAfterPurchase - todayCollections;
     const todayDate = new Date().toLocaleDateString('en-GB'); // dd/mm/yyyy format
 
-    // Create formatted items list with English names
+    // Create formatted items list with Tamil names
     const itemsList = billItems.map(item => {
-      const productName = item.product?.englishName || item.product?.tamilName || 'Unknown Product';
+      const productName = item.product?.tamilName || item.product?.englishName || 'Unknown Product';
       return `• ${productName}\n  ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`;
     }).join('\n\n');
 
