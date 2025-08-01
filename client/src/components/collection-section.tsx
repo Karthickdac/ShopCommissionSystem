@@ -25,7 +25,8 @@ export function CollectionSection() {
   const editId = urlParams.get('edit');
   const isEditing = !!editId;
   
-  // Customer search states
+  // Place and customer search states
+  const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
@@ -52,8 +53,8 @@ export function CollectionSection() {
   const form = useForm({
     resolver: zodResolver(insertCollectionSchema),
     defaultValues: {
-      customerId: 0,
       placeId: undefined,
+      customerId: 0,
       amount: "",
       collectionDate: new Date().toISOString().split('T')[0],
       notes: "",
@@ -77,17 +78,23 @@ export function CollectionSection() {
     };
   }, []);
 
+  // Update form when place is selected
+  useEffect(() => {
+    if (selectedPlaceId) {
+      form.setValue("placeId", selectedPlaceId);
+      // Clear customer selection when place changes
+      setSelectedCustomerId(null);
+      setCustomerSearchTerm("");
+      form.setValue("customerId", 0);
+    }
+  }, [selectedPlaceId, form]);
+
   // Update form when customer is selected
   useEffect(() => {
     if (selectedCustomerId) {
-      const customer = customers.find(c => c.id === selectedCustomerId);
       form.setValue("customerId", selectedCustomerId);
-      // Auto-populate place based on customer's place
-      if (customer?.placeId) {
-        form.setValue("placeId", customer.placeId);
-      }
     }
-  }, [selectedCustomerId, form, customers]);
+  }, [selectedCustomerId, form]);
 
   // Populate form when editing
   useEffect(() => {
@@ -107,12 +114,17 @@ export function CollectionSection() {
       
       // Reset form with all values at once
       form.reset({
-        customerId: editingCollection.customerId,
         placeId: editingCollection.placeId || customer?.placeId,
+        customerId: editingCollection.customerId,
         amount: editingCollection.amount,
         collectionDate: formattedDate,
         notes: editingCollection.notes || ''
       });
+      
+      // Set place selection state
+      if (editingCollection.placeId || customer?.placeId) {
+        setSelectedPlaceId(editingCollection.placeId || customer?.placeId);
+      }
       
       console.log('Form populated with values:', form.getValues());
     }
@@ -243,52 +255,38 @@ export function CollectionSection() {
     return customer.name || customer.englishName;
   };
 
-  // Filter customers based on search term (includes name and place)
-  const getFilteredCustomers = () => {
-    if (!customerSearchTerm) return customers;
+  // Get customers filtered by selected place
+  const getCustomersForSelectedPlace = () => {
+    if (!selectedPlaceId) return [];
     
-    const searchLower = customerSearchTerm.toLowerCase();
-    return customers.filter(customer => {
-      // Search in customer name
-      const nameMatch = customer.name?.toLowerCase().includes(searchLower) || 
-                       customer.englishName?.toLowerCase().includes(searchLower);
-      
-      // Search in place name
-      const place = places.find(p => p.id === customer.placeId);
-      const placeMatch = place && (
-        place.tamilName?.toLowerCase().includes(searchLower) ||
-        place.englishName?.toLowerCase().includes(searchLower)
-      );
-      
-      return nameMatch || placeMatch;
-    });
+    return customers.filter(customer => customer.placeId === selectedPlaceId)
+      .sort((a, b) => {
+        const customerNameA = a.name || a.englishName || '';
+        const customerNameB = b.name || b.englishName || '';
+        return customerNameA.localeCompare(customerNameB);
+      });
   };
 
+  // Filter customers based on search term within selected place
   const getSortedCustomers = () => {
-    return getFilteredCustomers().sort((a, b) => {
-      // Get place names for both customers
-      const placeA = a.placeId ? places.find(p => p.id === a.placeId) : null;
-      const placeB = b.placeId ? places.find(p => p.id === b.placeId) : null;
-      
-      const placeNameA = placeA ? (placeA.tamilName || placeA.englishName || '') : '';
-      const placeNameB = placeB ? (placeB.tamilName || placeB.englishName || '') : '';
-      
-      // First sort by place name
-      if (placeNameA !== placeNameB) {
-        return placeNameA.localeCompare(placeNameB);
-      }
-      
-      // Then sort by customer name within the same place
-      const customerNameA = a.name || a.englishName || '';
-      const customerNameB = b.name || b.englishName || '';
-      return customerNameA.localeCompare(customerNameB);
+    if (!customerSearchTerm) return getCustomersForSelectedPlace();
+    
+    const searchTermLower = customerSearchTerm.toLowerCase();
+    
+    return getCustomersForSelectedPlace().filter(customer => {
+      // Search by customer name (Tamil and English)
+      const customerName = (customer.name || "").toLowerCase();
+      const englishName = (customer.englishName || "").toLowerCase();
+      return customerName.includes(searchTermLower) || englishName.includes(searchTermLower);
     });
   };
 
   // Handle customer search and selection
   const handleCustomerSearch = (value: string) => {
     setCustomerSearchTerm(value);
-    setShowCustomerDropdown(value.length > 0);
+    if (selectedPlaceId) {
+      setShowCustomerDropdown(value.length > 0 || getCustomersForSelectedPlace().length > 0);
+    }
     if (value.length === 0) {
       setSelectedCustomerId(null);
     }
@@ -296,7 +294,7 @@ export function CollectionSection() {
 
   const handleCustomerSelect = (customer: Customer) => {
     setSelectedCustomerId(customer.id);
-    setCustomerSearchTerm(getCustomerDisplayName(customer) || "");
+    setCustomerSearchTerm(customer.name || customer.englishName || "");
     setShowCustomerDropdown(false);
   };
 
@@ -335,6 +333,38 @@ export function CollectionSection() {
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
                 <FormField
                   control={form.control}
+                  name="placeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Place", "இடம்")}</FormLabel>
+                      <Select 
+                        value={field.value?.toString() || ""} 
+                        onValueChange={(value) => {
+                          const placeId = value ? parseInt(value) : null;
+                          field.onChange(placeId);
+                          setSelectedPlaceId(placeId);
+                        }}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={t("Select place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {places.map((place) => (
+                            <SelectItem key={place.id} value={place.id.toString()}>
+                              {place.tamilName} ({place.englishName})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="customerId"
                   render={({ field }) => (
                     <FormItem>
@@ -346,16 +376,21 @@ export function CollectionSection() {
                             <Input
                               value={customerSearchTerm}
                               onChange={(e) => handleCustomerSearch(e.target.value)}
-                              placeholder={t("Search customer by name or place...", "பெயர் அல்லது இடத்தின் மூலம் வாடிக்கையாளரைத் தேடுங்கள்...")}
+                              placeholder={selectedPlaceId ? t("Search customer by name...", "பெயரின் மூலம் வாடிக்கையாளரைத் தேடுங்கள்...") : t("Select place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")}
                               className="pl-10 pr-10"
-                              onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
+                              disabled={!selectedPlaceId}
+                              onFocus={() => {
+                                if (selectedPlaceId) {
+                                  setShowCustomerDropdown(true);
+                                }
+                              }}
                             />
                             <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
                           </div>
                         </FormControl>
                         
                         {/* Customer Dropdown */}
-                        {showCustomerDropdown && getSortedCustomers().length > 0 && (
+                        {showCustomerDropdown && selectedPlaceId && getSortedCustomers().length > 0 && (
                           <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
                             {getSortedCustomers().map((customer) => (
                               <div
@@ -366,12 +401,6 @@ export function CollectionSection() {
                                 <div className="font-medium text-gray-900 break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                                   {customer.name || customer.englishName}
                                 </div>
-                                {customer.placeId && (
-                                  <div className="text-sm text-gray-500 break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
-                                    {places.find(p => p.id === customer.placeId)?.tamilName || 
-                                     places.find(p => p.id === customer.placeId)?.englishName}
-                                  </div>
-                                )}
                                 {customer.currentBalance && (
                                   <div className={`text-xs ${
                                     parseFloat(customer.currentBalance) < 0 ? "text-red-600" : "text-green-600"
@@ -385,9 +414,16 @@ export function CollectionSection() {
                         )}
                         
                         {/* No results message */}
-                        {showCustomerDropdown && customerSearchTerm && getSortedCustomers().length === 0 && (
+                        {showCustomerDropdown && selectedPlaceId && customerSearchTerm && getSortedCustomers().length === 0 && (
                           <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-gray-500">
-                            {t("No customers found", "வாடிக்கையாளர்கள் இல்லை")}
+                            {t("No customers found in this place", "இந்த இடத்தில் வாடிக்கையாளர்கள் இல்லை")}
+                          </div>
+                        )}
+                        
+                        {/* No place selected message */}
+                        {!selectedPlaceId && customerSearchTerm && (
+                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-orange-500">
+                            {t("Please select a place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")}
                           </div>
                         )}
                       </div>
@@ -408,34 +444,6 @@ export function CollectionSection() {
                     </div>
                   </div>
                 )}
-
-                <FormField
-                  control={form.control}
-                  name="placeId"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>{t("Place", "இடம்")}</FormLabel>
-                      <Select 
-                        value={field.value?.toString() || ""} 
-                        onValueChange={(value) => field.onChange(value ? parseInt(value) : undefined)}
-                      >
-                        <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={t("Select place", "இடத்தைத் தேர்ந்தெடுக்கவும்")} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {places.map((place) => (
-                            <SelectItem key={place.id} value={place.id.toString()}>
-                              {place.tamilName} ({place.englishName})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
 
                 <FormField
                   control={form.control}
