@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Download, Eye, Fish, ArrowLeft, Filter } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Download, Eye, Fish, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Sale, Purchase, Product } from "@shared/schema";
 import { Link } from "wouter";
+import { cn } from "@/lib/utils";
 
 export default function ItemWiseReportPage() {
   const { t } = useLanguage();
@@ -20,6 +23,7 @@ export default function ItemWiseReportPage() {
     endDate: new Date().toISOString().split('T')[0]
   });
   const [itemNameFilter, setItemNameFilter] = useState("");
+  const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewColumns, setPreviewColumns] = useState<any[]>([]);
@@ -36,6 +40,16 @@ export default function ItemWiseReportPage() {
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
   });
+
+  // Filter product options for dropdown
+  const filteredProducts = useMemo(() => {
+    if (!itemNameFilter.trim()) return products.slice(0, 10); // Show first 10 products when no filter
+    const filterText = itemNameFilter.toLowerCase();
+    return products.filter(product => 
+      product.tamilName.toLowerCase().includes(filterText) ||
+      product.englishName.toLowerCase().includes(filterText)
+    ).slice(0, 10); // Limit to 10 results
+  }, [products, itemNameFilter]);
 
   const getFilteredData = () => {
     const productStats = new Map();
@@ -218,6 +232,7 @@ export default function ItemWiseReportPage() {
       endDate: new Date().toISOString().split('T')[0]
     });
     setItemNameFilter("");
+    setItemDropdownOpen(false);
   };
 
   const data = getFilteredData();
@@ -280,12 +295,54 @@ export default function ItemWiseReportPage() {
                 <Label className="text-sm font-medium text-gray-700 mb-1">
                   {t("Item Name", "பொருள் பெயர்")}
                 </Label>
-                <Input
-                  type="text"
-                  placeholder={t("Search by item name...", "பொருளின் பெயரைத் தேடுங்கள்...")}
-                  value={itemNameFilter}
-                  onChange={(e) => setItemNameFilter(e.target.value)}
-                />
+                <Popover open={itemDropdownOpen} onOpenChange={setItemDropdownOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      variant="outline"
+                      role="combobox"
+                      aria-expanded={itemDropdownOpen}
+                      className="w-full justify-between"
+                    >
+                      {itemNameFilter ? itemNameFilter : t("Select item...", "பொருளைத் தேர்ந்தெடுக்கவும்...")}
+                      <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-full p-0">
+                    <Command>
+                      <CommandInput 
+                        placeholder={t("Search items...", "பொருட்களைத் தேடுங்கள்...")}
+                        value={itemNameFilter}
+                        onValueChange={setItemNameFilter}
+                      />
+                      <CommandEmpty>{t("No items found.", "பொருட்கள் இல்லை.")}</CommandEmpty>
+                      <CommandGroup>
+                        <CommandList>
+                          {filteredProducts.map(product => (
+                            <CommandItem
+                              key={product.id}
+                              value={product.tamilName}
+                              onSelect={(currentValue) => {
+                                setItemNameFilter(currentValue === itemNameFilter ? "" : currentValue);
+                                setItemDropdownOpen(false);
+                              }}
+                            >
+                              <Check
+                                className={cn(
+                                  "mr-2 h-4 w-4",
+                                  itemNameFilter === product.tamilName ? "opacity-100" : "opacity-0"
+                                )}
+                              />
+                              <div className="flex flex-col">
+                                <span className="font-medium">{product.tamilName}</span>
+                                <span className="text-sm text-gray-500">{product.englishName}</span>
+                              </div>
+                            </CommandItem>
+                          ))}
+                        </CommandList>
+                      </CommandGroup>
+                    </Command>
+                  </PopoverContent>
+                </Popover>
               </div>
               <div className="flex items-end space-x-2">
                 <Button variant="outline" onClick={clearFilters} className="flex-1">

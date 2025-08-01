@@ -1,16 +1,19 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Download, Eye, Handshake, ArrowLeft, Filter } from "lucide-react";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Download, Eye, Handshake, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import type { Sale, Purchase, Party } from "@shared/schema";
 import { Link } from "wouter";
+import { cn } from "@/lib/utils";
 
 export default function PartyWiseReportPage() {
   const { t } = useLanguage();
@@ -20,6 +23,7 @@ export default function PartyWiseReportPage() {
     endDate: new Date().toISOString().split('T')[0]
   });
   const [partyNameFilter, setPartyNameFilter] = useState("");
+  const [partyDropdownOpen, setPartyDropdownOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewColumns, setPreviewColumns] = useState<any[]>([]);
@@ -36,6 +40,15 @@ export default function PartyWiseReportPage() {
   const { data: parties = [] } = useQuery<Party[]>({
     queryKey: ["/api/parties"],
   });
+
+  // Filter party options for dropdown
+  const filteredParties = useMemo(() => {
+    if (!partyNameFilter.trim()) return parties.slice(0, 10); // Show first 10 parties when no filter
+    const filterText = partyNameFilter.toLowerCase();
+    return parties.filter(party => 
+      party.name.toLowerCase().includes(filterText)
+    ).slice(0, 10); // Limit to 10 results
+  }, [parties, partyNameFilter]);
 
   const getFilteredData = () => {
     const partyStats = new Map();
@@ -220,6 +233,7 @@ export default function PartyWiseReportPage() {
       endDate: new Date().toISOString().split('T')[0]
     });
     setPartyNameFilter("");
+    setPartyDropdownOpen(false);
   };
 
   const data = getFilteredData();
