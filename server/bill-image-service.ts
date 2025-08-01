@@ -251,7 +251,7 @@ export class BillImageService {
   private async generateSimpleBillVisual(data: BillImageData): Promise<string> {
     const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0, todayCollections = 0 } = data;
     const width = 400;
-    const height = 500;
+    const height = 520;
     
     // Create simple SVG with text that Sharp can handle
     const simpleSvg = `
@@ -271,7 +271,7 @@ export class BillImageService {
         
         <!-- Customer -->
         <rect x="10" y="140" width="${width-20}" height="30" fill="#fef3c7" rx="4"/>
-        <text x="20" y="158" fill="#92400e" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Customer: ${customer.name}</text>
+        <text x="20" y="158" fill="#92400e" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Customer: ${customer.englishName || customer.name}</text>
         
         <!-- Items Header -->
         <text x="20" y="190" fill="#1f2937" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Items:</text>
@@ -289,14 +289,12 @@ export class BillImageService {
         }).join('')}
         
         <!-- Total Section -->
-        <rect x="10" y="${320 + Math.min(billItems.length, 6) * 20}" width="${width-20}" height="100" fill="#f0fdf4" rx="4"/>
+        <rect x="10" y="${320 + Math.min(billItems.length, 6) * 20}" width="${width-20}" height="120" fill="#f0fdf4" rx="4"/>
         ${previousBalance > 0 ? `
         <text x="20" y="${340 + Math.min(billItems.length, 6) * 20}" fill="#dc2626" font-family="Arial, sans-serif" font-size="12">Previous Balance: ₹${previousBalance.toFixed(2)}</text>
         ` : ''}
         <text x="20" y="${360 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="14" font-weight="bold">Bill Amount: ₹${total.toFixed(2)}</text>
-        ${todayCollections > 0 ? `
-        <text x="20" y="${380 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="12">Today Collections: -₹${todayCollections.toFixed(2)}</text>
-        ` : ''}
+        <text x="20" y="${380 + Math.min(billItems.length, 6) * 20}" fill="#1d4ed8" font-family="Arial, sans-serif" font-size="12" font-weight="bold">Today Collected: ₹${todayCollections.toFixed(2)}</text>
         <text x="20" y="${400 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial, sans-serif" font-size="16" font-weight="bold">Current Balance: ₹${currentBalance.toFixed(2)}</text>
         
         <!-- Footer -->
