@@ -2108,30 +2108,16 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Shop ID required" });
       }
 
-      // For now, simulate parsing a bank statement
-      // In production, you would parse CSV/Excel files here
-      const sampleTransactions = [
-        {
-          transactionDate: "2025-08-01",
-          transactionTime: "10:30:00",
-          amount: "5000.00",
-          transactionNote: "155-Auto Arul",
-          bankReference: "UPI/123456789/Auto Arul",
-          paymentMode: "upi"
-        },
-        {
-          transactionDate: "2025-08-01", 
-          transactionTime: "11:45:00",
-          amount: "2500.00",
-          transactionNote: "181-Kambili",
-          bankReference: "UPI/987654321/Kambili",
-          paymentMode: "upi"
-        }
-      ];
+      // Get transactions from request body (uploaded by frontend)
+      const { transactions } = req.body;
+      
+      if (!transactions || !Array.isArray(transactions) || transactions.length === 0) {
+        return res.status(400).json({ error: "No transactions provided" });
+      }
 
       const createdTransactions = [];
       
-      for (const transaction of sampleTransactions) {
+      for (const transaction of transactions) {
         // Extract customer ID and name from transaction note
         const match = transaction.transactionNote.match(/^(\d+)-(.+)$/);
         let extractedCustomerId = null;

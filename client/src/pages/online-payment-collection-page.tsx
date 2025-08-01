@@ -19,13 +19,49 @@ import { format } from "date-fns";
 // Layout component import temporarily removed for implementation
 
 interface ParsedTransaction {
-  date: string;
-  time?: string;
-  amount: number;
-  note: string;
-  customerId?: number;
-  customerName?: string;
-  reference?: string;
+  transactionDate: string;
+  transactionTime?: string;
+  amount: string;
+  transactionNote: string;
+  bankReference?: string;
+  paymentMode: string;
+}
+
+// Parse CSV bank statement transactions
+function parseCSVTransactions(csvText: string): ParsedTransaction[] {
+  const lines = csvText.trim().split('\n');
+  const transactions: ParsedTransaction[] = [];
+  
+  // Skip header row
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line) continue;
+    
+    // Parse CSV columns (adjust based on bank statement format)
+    const columns = line.split(',').map(col => col.replace(/"/g, '').trim());
+    
+    if (columns.length >= 4) {
+      // Expected format: Date,Time,Amount,Description,Reference
+      const [date, time, amount, description, reference = ''] = columns;
+      
+      // Skip if not a valid transaction
+      if (!date || !amount || !description) continue;
+      
+      // Extract customer info from transaction note if it matches pattern
+      const noteMatch = description.match(/(\d+)-(.+)/);
+      
+      transactions.push({
+        transactionDate: date,
+        transactionTime: time || '',
+        amount: amount.replace(/[^\d.-]/g, ''), // Clean amount
+        transactionNote: description,
+        bankReference: reference || `UPI/${Date.now()}/${description}`,
+        paymentMode: 'upi'
+      });
+    }
+  }
+  
+  return transactions;
 }
 
 export default function OnlinePaymentCollectionPage() {
@@ -51,22 +87,18 @@ export default function OnlinePaymentCollectionPage() {
     enabled: !!user?.shopId,
   });
 
-  // Upload and parse bank statement
+  // Parse bank statement file locally and send transactions
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
-      const formData = new FormData();
-      formData.append('bankStatement', file);
+      // Parse the file locally first
+      const text = await file.text();
+      const transactions = parseCSVTransactions(text);
       
-      const response = await fetch('/api/bank-statement-transactions/upload', {
+      // Send parsed transactions to backend
+      return apiRequest('/api/bank-statement-transactions/upload', {
         method: 'POST',
-        body: formData,
+        body: JSON.stringify({ transactions }),
       });
-      
-      if (!response.ok) {
-        throw new Error('Failed to upload bank statement');
-      }
-      
-      return response.json();
     },
     onSuccess: (data) => {
       setParsedTransactions(data.transactions || []);
@@ -186,6 +218,29 @@ export default function OnlinePaymentCollectionPage() {
                   </AlertDescription>
                 </Alert>
               )}
+              
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    // Create sample CSV for testing
+                    const sampleCSV = `Date,Time,Amount,Description,Reference
+2025-08-01,10:30:00,5000.00,155-Auto Arul,UPI/123456789/Auto Arul
+2025-08-01,11:45:00,2500.00,181-Kambili,UPI/987654321/Kambili
+2025-08-01,14:20:00,3000.00,192-Rajan,UPI/555666777/Rajan`;
+                    
+                    const blob = new Blob([sampleCSV], { type: 'text/csv' });
+                    const file = new File([blob], 'sample-bank-statement.csv', { type: 'text/csv' });
+                    
+                    setUploadedFile(file);
+                    uploadMutation.mutate(file);
+                  }}
+                  className="w-fit"
+                >
+                  <FileSpreadsheet className="w-4 h-4 mr-2" />
+                  Test with Sample Data
+                </Button>
+              </div>
             </div>
           </CardContent>
         </Card>
