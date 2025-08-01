@@ -287,7 +287,7 @@
     
     /* Enhanced scrolling for sales management page */
     .sales-management-container {
-      height: calc(100vh - 80px);
+      height: calc(100vh - 140px); /* Account for header + footer */
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -298,6 +298,19 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       scroll-behavior: smooth;
+    }
+    
+    /* Ensure content doesn't get hidden behind footer */
+    .main-content {
+      padding-bottom: 60px; /* Footer height + some margin */
+    }
+    
+    /* Footer styles */
+    .app-footer {
+      background: white;
+      border-top: 1px solid #e5e7eb;
+      margin-top: auto;
+      z-index: 10;
     }
 
     .table-mobile {

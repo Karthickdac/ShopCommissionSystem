@@ -31,6 +31,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopSelector } from "./shop-selector";
+import { AppFooter } from "./app-footer";
 
 interface MenuItem {
   key: string;
@@ -485,9 +486,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-auto p-3 lg:p-6 safe-bottom main-content">
-          <div className="min-w-0 h-full scrollable-content">
-            {children}
+        <div className="flex-1 overflow-auto main-content">
+          <div className="min-h-full flex flex-col">
+            <div className="flex-1 p-3 lg:p-6 pb-0">
+              <div className="min-w-0 h-full scrollable-content">
+                {children}
+              </div>
+            </div>
+            {/* Footer */}
+            <AppFooter />
           </div>
         </div>
       </main>
