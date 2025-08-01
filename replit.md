@@ -50,5 +50,5 @@ Authentication via Passport.js, REST API calls from frontend to backend, Drizzle
 ## External Dependencies
 - **Frontend**: React 18, Radix UI, Tailwind CSS, React Hook Form, Lucide React (icons).
 - **Backend**: Node.js, tsx, Neon PostgreSQL, Passport.js, express-session, Zod.
-- **Messaging**: Gupshup WhatsApp Business API (for WhatsApp-only notifications).
+- **Messaging**: MTech WhatsApp Business API (for WhatsApp-only notifications).
 - **AI**: Anthropic AI (for OCR functionality).

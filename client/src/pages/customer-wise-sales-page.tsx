@@ -185,7 +185,7 @@ export default function CustomerWiseSalesPage() {
           'Customer': group.customer.englishName || group.customer.name,
           'Bill No': sale.billNo,
           'Date': sale.saleDate,
-          'Product': sale.product?.name || 'Unknown Product',
+          'Product': sale.product?.englishName || 'Unknown Product',
           'Party': sale.party?.name || 'Unknown Party',
           'Quantity': sale.quantity,
           'Price': sale.price,

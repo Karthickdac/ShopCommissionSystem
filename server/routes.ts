@@ -2,7 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { gupshupWhatsAppService } from "./gupshup-whatsapp-service";
+import { mtechWhatsAppService } from "./mtech-whatsapp-service";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -758,11 +758,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total: parseFloat(newSale.total)
           }];
           
-          // Send sale notification via Gupshup WhatsApp Only
-          gupshupWhatsAppService.sendSaleNotification(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+          // Send sale notification via MTech WhatsApp
+          mtechWhatsAppService.sendBillConfirmation(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
             .then(result => {
               if (result) {
-                console.log(`Sale notification sent via Gupshup WhatsApp`);
+                console.log(`Sale notification sent via MTech WhatsApp`);
               } else {
                 console.log('Sale notification failed via Gupshup WhatsApp');
               }
@@ -840,12 +840,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const remainingBalance = parseFloat(customer.currentBalance) - collectionAmount;
           const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
           
-          // Send payment receipt via Gupshup (SMS + WhatsApp)
-          gupshupService.sendPaymentReceipt(customer, collectionAmount, Math.max(0, remainingBalance), receiptNo, 'Cash', 'english')
+          // Send payment receipt via MTech WhatsApp
+          mtechWhatsAppService.sendCollectionConfirmation(customer, collectionAmount, Math.max(0, remainingBalance), 'Cash', receiptNo, 'english')
             .then(result => {
               const channels = [];
-              if (result.sms) channels.push('SMS');
-              if (result.whatsapp) channels.push('WhatsApp');
+              if (result) channels.push('WhatsApp');
               
               if (channels.length > 0) {
                 console.log(`Payment receipt sent via Gupshup ${channels.join(' and ')}`);
@@ -918,10 +917,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      const success = await whatsappService.sendCollectionConfirmation(
+      const success = await mtechWhatsAppService.sendCollectionConfirmation(
         customer,
         parseFloat(collectionAmount),
         parseFloat(remainingBalance || 0),
+        'Cash',
+        '',
         language || 'english'
       );
 
@@ -949,7 +950,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
       
       // Send payment reminder via Gupshup WhatsApp Only
-      const result = await gupshupWhatsAppService.sendPaymentReminder(customer, outstandingAmount, 0, language);
+      const result = await mtechWhatsAppService.sendPaymentReminder(customer, outstandingAmount, 0, language);
 
       res.json({ 
         success: result, 
@@ -1012,7 +1013,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       // Test the Gupshup WhatsApp service
-      const result = await gupshupWhatsAppService.sendPaymentReminder(testCustomer, amount, 0, 'english');
+      const result = await mtechWhatsAppService.sendPaymentReminder(testCustomer, amount, 0, 'english');
 
       res.json({ 
         success: result, 
@@ -1020,14 +1021,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           `WhatsApp reminder sent successfully to ${phoneNumber}` : 
           "Failed to send WhatsApp reminder",
         testCustomer,
-        gupshupConfigured: !!(process.env.GUPSHUP_API_KEY && process.env.GUPSHUP_APP_NAME)
+        mtechConfigured: !!(process.env.MTECH_INSTANCE_ID && process.env.MTECH_ACCESS_TOKEN)
       });
     } catch (error) {
       console.error("Test WhatsApp reminder error:", error);
       res.status(500).json({ 
         error: "Failed to test WhatsApp reminder", 
         details: error.message,
-        gupshupConfigured: !!(process.env.GUPSHUP_API_KEY && process.env.GUPSHUP_APP_NAME)
+        mtechConfigured: !!(process.env.MTECH_INSTANCE_ID && process.env.MTECH_ACCESS_TOKEN)
       });
     }
   });
@@ -1075,7 +1076,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Send bulk payment reminders via Gupshup WhatsApp Only
-      const result = await gupshupWhatsAppService.sendBulkPaymentReminders(customers, language);
+      // Bulk send payment reminders using MTech WhatsApp
+      let successCount = 0;
+      let failedCount = 0;
+      
+      for (const customerData of customers) {
+        try {
+          const result = await mtechWhatsAppService.sendPaymentReminder(
+            customerData.customer, 
+            customerData.amount, 
+            customerData.daysOverdue, 
+            language
+          );
+          if (result) {
+            successCount++;
+          } else {
+            failedCount++;
+          }
+        } catch (error) {
+          console.error(`Failed to send reminder to ${customerData.customer.name}:`, error);
+          failedCount++;
+        }
+      }
+      
+      const result = { success: successCount, failed: failedCount };
       
       res.json({ 
         success: result.success > 0,
@@ -1117,15 +1141,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
       // Send daily report via Gupshup WhatsApp Only
-      const result = await gupshupWhatsAppService.sendDailySalesReport(
-        adminMobile, 
-        todaySales.length, 
-        totalSales, 
-        todayCollections.length, 
-        totalCollections, 
-        totalOutstanding, 
-        language
-      );
+      // MTech WhatsApp does not support bulk reporting - send simple message
+      const reportMessage = `📊 Daily Report for ${today.toLocaleDateString()}
+      
+Sales Today: ${todaySales.length} (₹${totalSales.toFixed(2)})
+Collections: ${todayCollections.length} (₹${totalCollections.toFixed(2)})
+Outstanding: ₹${totalOutstanding.toFixed(2)}`;
+
+      const result = await mtechWhatsAppService.sendTest(adminMobile, reportMessage);
 
       res.json({ 
         success: result, 
@@ -1152,7 +1175,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Testing WhatsApp template with mobile: ${mobile}`);
 
       // Test Gupshup WhatsApp Template (payment_reminder)
-      const result = await gupshupWhatsAppService.sendTest(mobile, message);
+      const result = await mtechWhatsAppService.sendTest(mobile, message);
       
       res.json({ 
         success: result, 
