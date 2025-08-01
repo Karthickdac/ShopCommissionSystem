@@ -150,6 +150,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       
       if (can('finance.collections')) {
         financeChildren.push({ key: "collection", icon: Banknote, label: t("Collections", "வசூல்") });
+        financeChildren.push({ key: "online-payment-collection", icon: Calculator, label: t("Online Payments", "ஆன்லைன் பணம்") });
       }
       if (can('finance.supplier_payments')) {
         financeChildren.push({ key: "supplier-payments", icon: Receipt, label: t("Supplier Payments", "விநியோகஸ்தர் பணம்") });
