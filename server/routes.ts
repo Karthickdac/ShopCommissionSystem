@@ -935,6 +935,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const collectionData = {
         shopId: req.body.shopId || req.user?.shopId || 1,
         customerId: parseInt(req.body.customerId),
+        placeId: req.body.placeId ? parseInt(req.body.placeId) : null,
         amount: req.body.amount.toString(),
         collectionDate: new Date(req.body.collectionDate),
         notes: req.body.notes || null,

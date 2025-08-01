@@ -141,6 +141,7 @@ export const collections = pgTable("collections", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
   customerId: integer("customer_id").references(() => customers.id).notNull(),
+  placeId: integer("place_id").references(() => places.id),
   amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
   collectionDate: timestamp("collection_date").notNull(),
   notes: text("notes"),

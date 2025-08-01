@@ -53,6 +53,7 @@ export function CollectionSection() {
     resolver: zodResolver(insertCollectionSchema),
     defaultValues: {
       customerId: 0,
+      placeId: undefined,
       amount: "",
       collectionDate: new Date().toISOString().split('T')[0],
       notes: "",
@@ -79,9 +80,14 @@ export function CollectionSection() {
   // Update form when customer is selected
   useEffect(() => {
     if (selectedCustomerId) {
+      const customer = customers.find(c => c.id === selectedCustomerId);
       form.setValue("customerId", selectedCustomerId);
+      // Auto-populate place based on customer's place
+      if (customer?.placeId) {
+        form.setValue("placeId", customer.placeId);
+      }
     }
-  }, [selectedCustomerId, form]);
+  }, [selectedCustomerId, form, customers]);
 
   // Populate form when editing
   useEffect(() => {
@@ -102,6 +108,7 @@ export function CollectionSection() {
       // Reset form with all values at once
       form.reset({
         customerId: editingCollection.customerId,
+        placeId: editingCollection.placeId || customer?.placeId,
         amount: editingCollection.amount,
         collectionDate: formattedDate,
         notes: editingCollection.notes || ''
@@ -404,6 +411,34 @@ export function CollectionSection() {
 
                 <FormField
                   control={form.control}
+                  name="placeId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t("Place", "இடம்")}</FormLabel>
+                      <Select 
+                        value={field.value?.toString() || ""} 
+                        onValueChange={(value) => field.onChange(value ? parseInt(value) : undefined)}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={t("Select place", "இடத்தைத் தேர்ந்தெடுக்கவும்")} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {places.map((place) => (
+                            <SelectItem key={place.id} value={place.id.toString()}>
+                              {place.tamilName} ({place.englishName})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="amount"
                   render={({ field }) => (
                     <FormItem>
@@ -464,6 +499,7 @@ export function CollectionSection() {
                       // Prepare submission data
                       const submissionData = {
                         customerId: parseInt(formData.customerId.toString()),
+                        placeId: formData.placeId ? parseInt(formData.placeId.toString()) : undefined,
                         amount: formData.amount,
                         collectionDate: formData.collectionDate,
                         notes: formData.notes || "",
