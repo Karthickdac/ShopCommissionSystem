@@ -875,8 +875,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate total bill amount for the day
       const totalBillAmount = customerDaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       
-      // Get today's collections for this customer
-      const todayCollections = await storage.getCollectionsByCustomerAndDate(parseInt(customerId), date);
+      // Get today's collections for this customer (filter by date from all customer collections)
+      const customerCollections = await storage.getCollectionsByCustomer(parseInt(customerId));
+      const todayCollections = customerCollections.filter(collection => {
+        const collectionDate = new Date(collection.collectionDate).toDateString();
+        const targetDate = new Date(date).toDateString();
+        return collectionDate === targetDate;
+      });
       const todayCollectionsAmount = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
       
       // Calculate previous balance (customer balance before today's sales and collections)
