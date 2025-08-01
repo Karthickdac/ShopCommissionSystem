@@ -160,7 +160,7 @@ export function SMSNotifications() {
       <div className="flex items-center space-x-2">
         <MessageSquare className="h-6 w-6 text-blue-600" />
         <h2 className="text-2xl font-bold text-gray-800">
-          {t('Gupshup SMS & WhatsApp Notifications', 'Gupshup SMS & WhatsApp அறிவிப்புகள்')}
+          {t('MTech WhatsApp Notifications', 'MTech WhatsApp அறிவிப்புகள்')}
         </h2>
       </div>
 
@@ -170,7 +170,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <AlertCircle className="h-5 w-5 text-orange-600" />
-              <span>{t('Gupshup Payment Reminders', 'Gupshup பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
+              <span>{t('MTech Payment Reminders', 'MTech பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -254,7 +254,7 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Users className="h-4 w-4 mr-2" />
-              {t(`Send via Gupshup (${selectedCustomers.length})`, `Gupshup மூலம் அனுப்பவும் (${selectedCustomers.length})`)}
+              {t(`Send via MTech (${selectedCustomers.length})`, `MTech மூலம் அனுப்பவும் (${selectedCustomers.length})`)}
             </Button>
           </CardContent>
         </Card>
@@ -264,7 +264,7 @@ export function SMSNotifications() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <TrendingUp className="h-5 w-5 text-green-600" />
-              <span>{t('Daily Gupshup Reports', 'தினசரி Gupshup அறிக்கைகள்')}</span>
+              <span>{t('Daily MTech Reports', 'தினசரி MTech அறிக்கைகள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -300,11 +300,11 @@ export function SMSNotifications() {
               {t('Send Daily Report', 'தினசரி அறிக்கையை அனுப்பவும்')}
             </Button>
 
-            {/* Test Gupshup Button */}
+            {/* Test MTech Button */}
             <Button
               onClick={() => {
                 if (adminMobile) {
-                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from KMM Fish Trading System via Gupshup. Testing SMS and WhatsApp delivery!" });
+                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from KMM Fish Trading System via MTech. Testing WhatsApp delivery!" });
                 }
               }}
               disabled={!adminMobile || testSmsMutation.isPending}
@@ -312,22 +312,20 @@ export function SMSNotifications() {
               className="w-full"
             >
               <Send className="h-4 w-4 mr-2" />
-              {t('Test Gupshup WhatsApp', 'Gupshup WhatsApp சோதிக்கவும்')}
+              {t('Test MTech WhatsApp', 'MTech WhatsApp சோதிக்கவும்')}
             </Button>
             
-            {/* Gupshup Configuration Display */}
+            {/* MTech Configuration Display */}
             <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
               <div className="text-sm font-medium text-purple-800 mb-2">
-                {t('Gupshup Configuration', 'Gupshup கட்டமைப்பு')}
+                {t('MTech Configuration', 'MTech கட்டமைப்பு')}
               </div>
               <div className="text-xs text-purple-700 space-y-1">
-                <div><strong>{t('Phone Number:', 'தொலைபேசி எண்:')}</strong> 917010923391</div>
-                <div><strong>{t('App ID:', 'பயன்பாட்டு ID:')}</strong> 97f5f83f-d9fe-4fb6-9cef-9a8cb43d1515</div>
-                <div><strong>{t('API Key:', 'API விசை:')}</strong> sk_e8020ddc...6db (configured)</div>
-                <div><strong>{t('WABA ID:', 'WABA ID:')}</strong> 1108994454460427</div>
-                <div><strong>{t('BM ID:', 'BM ID:')}</strong> 727006366700310</div>
+                <div><strong>{t('API URL:', 'API URL:')}</strong> wa.mtechlivedemo.com</div>
+                <div><strong>{t('Instance ID:', 'Instance ID:')}</strong> 688C69DADB1E2</div>
+                <div><strong>{t('Access Token:', 'Access Token:')}</strong> 688c6784c9183</div>
                 <div className="text-xs text-green-600 mt-2 font-medium">
-                  ✅ {t('Gupshup fully configured - Ready for WhatsApp Only', 'Gupshup முழுமையாக கட்டமைக்கப்பட்டது - WhatsApp மட்டும் தயார்')}
+                  ✅ {t('MTech fully configured - Ready for WhatsApp', 'MTech முழுமையாக கட்டமைக்கப்பட்டது - WhatsApp தயார்')}
                 </div>
               </div>
             </div>
@@ -379,19 +377,19 @@ export function SMSNotifications() {
             </div>
           </div>
           
-          {/* Gupshup Integration Notice */}
+          {/* MTech Integration Notice */}
           <div className="bg-green-50 border border-green-200 rounded-lg p-4">
             <div className="flex items-start space-x-2">
               <AlertCircle className="h-5 w-5 text-green-600 mt-0.5" />
               <div>
                 <div className="font-medium text-green-800">
-                  {t('Gupshup Unified Messaging Platform', 'Gupshup ஒருங்கிணைந்த செய்தி தளம்')}
+                  {t('MTech WhatsApp Business Platform', 'MTech WhatsApp வணிக தளம்')}
                 </div>
                 <div className="text-sm text-green-700 mt-1 space-y-1">
-                  <div>• <strong>{t('Single Provider:', 'ஒற்றை வழங்குநர்:')}</strong> {t('Gupshup handles both SMS and WhatsApp from one platform', 'Gupshup ஒரே தளத்தில் SMS மற்றும் WhatsApp இரண்டையும் கையாளுகிறது')}</div>
-                  <div>• <strong>{t('Indian Focus:', 'இந்திய கவனம்:')}</strong> {t('Optimized for Indian mobile networks with better delivery rates', 'சிறந்த டெலிவரி விகிதங்களுடன் இந்திய மொபைல் நெட்வொர்க்குகளுக்கு உகந்தது')}</div>
-                  <div>• <strong>{t('WhatsApp Business:', 'WhatsApp வணிகம்:')}</strong> {t('Official WhatsApp Business API with rich formatting support', 'பணக்கார வடிவமைப்பு ஆதரவுடன் அதிகாரபூர்வ WhatsApp வணிக API')}</div>
-                  <div>• <strong>{t('Rate Limiting:', 'வர்ணனம் வரம்பு:')}</strong> {t('5-second delay between messages prevents carrier blocking', 'செய்திகளுக்கு இடையே 5-வினாடி தாமதம் கேரியர் தடுப்பைத் தடுக்கிறது')}</div>
+                  <div>• <strong>{t('WhatsApp Focus:', 'WhatsApp கவனம்:')}</strong> {t('Specialized WhatsApp Business API provider', 'சிறப்பு WhatsApp வணிக API வழங்குநர்')}</div>
+                  <div>• <strong>{t('Indian Networks:', 'இந்திய நெட்வொர்க்குகள்:')}</strong> {t('Optimized for Indian mobile networks with better delivery rates', 'சிறந்த டெலிவரி விகிதங்களுடன் இந்திய மொபைல் நெட்வொர்க்குகளுக்கு உகந்தது')}</div>
+                  <div>• <strong>{t('Rich Messaging:', 'பணக்கார செய்தி:')}</strong> {t('Support for formatted text, emojis and structured messages', 'வடிவமைக்கப்பட்ட உரை, emojis மற்றும் கட்டமைக்கப்பட்ட செய்திகளுக்கான ஆதரவு')}</div>
+                  <div>• <strong>{t('Rate Limiting:', 'வர்ணனம் வரம்பு:')}</strong> {t('5-second delay between messages prevents API blocking', 'செய்திகளுக்கு இடையே 5-வினாடி தாமதம் API தடுப்பைத் தடுக்கிறது')}</div>
                 </div>
               </div>
             </div>
