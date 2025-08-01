@@ -168,9 +168,11 @@ export class MtechWhatsAppService {
     const finalOutstandingBalance = balanceAfterPurchase - todayCollections;
     const todayDate = new Date().toLocaleDateString('en-GB'); // dd/mm/yyyy format
 
-    // Create formatted items list with Tamil names
+    // Create formatted items list with language-specific product names
     const itemsList = billItems.map(item => {
-      const productName = item.product?.tamilName || item.product?.englishName || 'Unknown Product';
+      const productName = language === 'tamil' 
+        ? (item.product?.tamilName || item.product?.englishName || 'Unknown Product')
+        : (item.product?.englishName || item.product?.tamilName || 'Unknown Product');
       return `• ${productName}\n  ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`;
     }).join('\n\n');
 

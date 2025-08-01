@@ -165,7 +165,7 @@ export default function SalesBillsManagementPage() {
         acc[key].sales.push(sale);
         acc[key].totalAmount += parseFloat(sale.total);
         // Mark as printed if any sale in the group is printed
-        acc[key].isPrinted = acc[key].isPrinted || sale.isPrinted;
+        acc[key].isPrinted = acc[key].isPrinted || (sale.isPrinted || false);
       }
       
       return acc;
