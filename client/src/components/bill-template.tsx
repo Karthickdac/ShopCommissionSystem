@@ -87,12 +87,16 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
         throw new Error("Bill number missing");
       }
 
+      // Get default language from localStorage if current language is not set
+      const defaultLanguage = localStorage.getItem('whatsapp-default-language') || 'tamil';
+      const finalLanguage = language || defaultLanguage;
+
       const response = await apiRequest('POST', '/api/sales/whatsapp-confirmation-legacy', {
         customer,
         billItems,
         total,
         billNo,
-        language
+        language: finalLanguage
       });
       return response.json();
     },

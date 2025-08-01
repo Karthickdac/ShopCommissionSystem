@@ -827,7 +827,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send consolidated WhatsApp bill confirmation for daily customer sales
   app.post("/api/sales/whatsapp-confirmation-consolidated", async (req, res) => {
     try {
-      const { customerId, date, language = 'english' } = req.body;
+      const { customerId, date, language = 'tamil' } = req.body;
       
       if (!customerId || !date) {
         return res.status(400).json({ success: false, error: "Customer ID and date are required" });

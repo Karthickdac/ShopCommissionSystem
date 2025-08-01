@@ -102,10 +102,13 @@ export default function SalesBillsManagementPage() {
   // WhatsApp consolidated bill confirmation mutation
   const whatsappMutation = useMutation({
     mutationFn: async ({ customerId, date }: { customerId: number; date: string }) => {
+      // Get default language from localStorage
+      const defaultLanguage = localStorage.getItem('whatsapp-default-language') || 'tamil';
+      
       const response = await fetch('/api/sales/whatsapp-confirmation-consolidated', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ customerId, date, language: 'english' }),
+        body: JSON.stringify({ customerId, date, language: defaultLanguage }),
       });
       if (!response.ok) {
         const errorText = await response.text();
