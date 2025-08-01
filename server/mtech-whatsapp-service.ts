@@ -111,8 +111,16 @@ export class MtechWhatsAppService {
         return false;
       }
 
-      if (response.status === 200 && response.data && response.data.status !== 'error') {
+      // MTech API returns empty array [] on success, or specific error format
+      if (response.status === 200) {
+        // Check if response data indicates failure
+        if (response.data && typeof response.data === 'object' && response.data.error) {
+          console.error(`MTech WhatsApp - API returned error:`, response.data);
+          return false;
+        }
+        
         console.log(`MTech WhatsApp - Message sent successfully to ${formattedNumber}`);
+        console.log(`MTech WhatsApp - Note: Message delivery depends on WhatsApp Business account status and recipient availability`);
         return true;
       } else {
         console.error(`MTech WhatsApp - Unexpected response status: ${response.status}`, response.data);

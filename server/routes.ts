@@ -957,13 +957,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // Send payment receipt via MTech WhatsApp
           mtechWhatsAppService.sendCollectionConfirmation(customer, collectionAmount, Math.max(0, remainingBalance), newCollection.paymentType || 'Cash', receiptNo, 'english')
             .then(result => {
-              const channels = [];
-              if (result) channels.push('WhatsApp');
-              
-              if (channels.length > 0) {
-                console.log(`Payment receipt sent via Gupshup ${channels.join(' and ')}`);
+              if (result) {
+                console.log(`Payment receipt sent via MTech WhatsApp to ${customer.mobile}`);
+                console.log(`Note: Message delivery depends on WhatsApp Business account and recipient status`);
               } else {
-                console.log('Payment receipt failed via all Gupshup channels');
+                console.log(`Payment receipt failed to send via MTech WhatsApp to ${customer.mobile}`);
               }
             })
             .catch(error => console.error('Failed to send payment receipt:', error));
