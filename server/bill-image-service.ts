@@ -219,91 +219,23 @@ export class BillImageService {
     `;
   }
 
-  // Generate a simple bill representation image that works reliably with WhatsApp
+  // Generate a readable bill image with actual text content
   async generateBillImage(data: BillImageData): Promise<string> {
-    console.log(`=== Starting bill image generation for ${data.billNo} ===`);
+    console.log(`=== Starting enhanced bill image generation for ${data.billNo} ===`);
     
     try {
-      // Use smaller, WhatsApp-friendly dimensions
-      const width = 400;
-      const height = 400;
+      const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0 } = data;
       
-      console.log(`Creating WhatsApp-compatible bill image: ${width}x${height}`);
+      // Create an HTML representation that we can convert to image
+      const htmlContent = this.generateBillHTML(data);
       
-      // Create a clean, simple bill layout
-      const billImage = await sharp({
-        create: {
-          width,
-          height,
-          channels: 3, // RGB only for better compatibility
-          background: { r: 255, g: 255, b: 255 }
-        }
-      })
-      .composite([
-        // Header section - Company name area
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 60,
-              channels: 3,
-              background: { r: 37, g: 99, b: 235 } // Blue header
-            }
-          }).png().toBuffer(),
-          top: 10,
-          left: 10
-        },
-        // Customer info section
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 40,
-              channels: 3,
-              background: { r: 243, g: 244, b: 246 } // Light gray
-            }
-          }).png().toBuffer(),
-          top: 80,
-          left: 10
-        },
-        // Bill items section
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 180,
-              channels: 3,
-              background: { r: 249, g: 250, b: 251 } // Very light gray
-            }
-          }).png().toBuffer(),
-          top: 130,
-          left: 10
-        },
-        // Total amount section (green highlight)
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 50,
-              channels: 3,
-              background: { r: 34, g: 197, b: 94 } // Green total
-            }
-          }).png().toBuffer(),
-          top: 320,
-          left: 10
-        }
-      ])
-      .jpeg({
-        quality: 95,
-        progressive: false,
-        mozjpeg: true
-      })
-      .toBuffer();
-
-      console.log(`✓ Bill visual created: ${billImage.length} bytes`);
+      // Use Puppeteer to generate the image from HTML
+      const billImageBuffer = await this.generateImageFromHTML(htmlContent);
+      
+      console.log(`✓ Bill image generated: ${billImageBuffer.length} bytes`);
       
       // Upload to object storage
-      const imageUrl = await objectStorageService.uploadBillImage(billImage, data.billNo);
+      const imageUrl = await objectStorageService.uploadBillImage(billImageBuffer, billNo);
       
       console.log(`✓ Bill image uploaded successfully: ${imageUrl}`);
       console.log(`=== Bill image generation complete for ${data.billNo} ===`);
@@ -312,6 +244,116 @@ export class BillImageService {
 
     } catch (error) {
       console.error(`❌ Error generating bill image for ${data.billNo}:`, error);
+      
+      // Fallback to simple visual if HTML generation fails
+      console.log(`Falling back to simple visual for ${data.billNo}`);
+      return this.generateSimpleBillVisual(data);
+    }
+  }
+
+  // Generate simple fallback visual 
+  private async generateSimpleBillVisual(data: BillImageData): Promise<string> {
+    const width = 400;
+    const height = 400;
+    
+    const billImage = await sharp({
+      create: {
+        width,
+        height,
+        channels: 3,
+        background: { r: 255, g: 255, b: 255 }
+      }
+    })
+    .composite([
+      // Header section
+      {
+        input: await sharp({
+          create: {
+            width: width - 20,
+            height: 60,
+            channels: 3,
+            background: { r: 37, g: 99, b: 235 }
+          }
+        }).png().toBuffer(),
+        top: 10,
+        left: 10
+      },
+      // Customer info
+      {
+        input: await sharp({
+          create: {
+            width: width - 20,
+            height: 40,
+            channels: 3,
+            background: { r: 243, g: 244, b: 246 }
+          }
+        }).png().toBuffer(),
+        top: 80,
+        left: 10
+      },
+      // Items section
+      {
+        input: await sharp({
+          create: {
+            width: width - 20,
+            height: 180,
+            channels: 3,
+            background: { r: 249, g: 250, b: 251 }
+          }
+        }).png().toBuffer(),
+        top: 130,
+        left: 10
+      },
+      // Total section
+      {
+        input: await sharp({
+          create: {
+            width: width - 20,
+            height: 50,
+            channels: 3,
+            background: { r: 34, g: 197, b: 94 }
+          }
+        }).png().toBuffer(),
+        top: 320,
+        left: 10
+      }
+    ])
+    .jpeg({
+      quality: 95,
+      progressive: false,
+      mozjpeg: true
+    })
+    .toBuffer();
+
+    return await objectStorageService.uploadBillImage(billImage, data.billNo);
+  }
+
+  // Generate image from HTML using Puppeteer
+  private async generateImageFromHTML(htmlContent: string): Promise<Buffer> {
+    const puppeteer = require('puppeteer');
+    
+    const browser = await puppeteer.launch({
+      headless: true,
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+    });
+    
+    try {
+      const page = await browser.newPage();
+      await page.setViewport({ width: 400, height: 600, deviceScaleFactor: 2 });
+      await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
+      
+      const imageBuffer = await page.screenshot({
+        type: 'jpeg',
+        quality: 95,
+        fullPage: true,
+        omitBackground: false
+      });
+      
+      await browser.close();
+      return imageBuffer;
+      
+    } catch (error) {
+      await browser.close();
       throw error;
     }
   }
