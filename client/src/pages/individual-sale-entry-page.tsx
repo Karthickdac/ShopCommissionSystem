@@ -207,200 +207,166 @@ export default function IndividualSaleEntryPage() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <ShoppingCart className="h-5 w-5" />
-            <span>{t("Individual Sale Entry", "தனி விற்பனை பதிவு")}</span>
-          </CardTitle>
-        </CardHeader>
-      </Card>
+    <div className="p-4 space-y-4 max-w-4xl mx-auto">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold flex items-center gap-2">
+          <ShoppingCart className="h-6 w-6" />
+          {t("Individual Sale Entry", "தனி விற்பனை பதிவு")}
+        </h1>
+        <Input
+          type="date"
+          value={saleDate}
+          onChange={(e) => setSaleDate(e.target.value)}
+          className="w-40"
+        />
+      </div>
 
-      {/* Sale Entry Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("Sale Details", "விற்பனை விவரங்கள்")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Date */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="saleDate">{t("Sale Date", "விற்பனை தேதி")}</Label>
-                <Input
-                  id="saleDate"
-                  type="date"
-                  value={saleDate}
-                  onChange={(e) => setSaleDate(e.target.value)}
-                />
-              </div>
-            </div>
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Main selection row */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div>
+            <Select value={selectedPlace} onValueChange={setSelectedPlace}>
+              <SelectTrigger>
+                <SelectValue placeholder={t("Select Place", "இடம்")} />
+              </SelectTrigger>
+              <SelectContent>
+                {places.map((place) => (
+                  <SelectItem key={place.id} value={place.id.toString()}>
+                    {place.tamilName}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
 
-            {/* Place Selection */}
-            <div>
-              <Label>{t("Place", "இடம்")}</Label>
-              <Select value={selectedPlace} onValueChange={setSelectedPlace}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("Select Place", "இடத்தைத் தேர்ந்தெடுக்கவும்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {places.map((place) => (
-                    <SelectItem key={place.id} value={place.id.toString()}>
-                      {place.tamilName}
+          <div>
+            <Select 
+              value={selectedCustomer} 
+              onValueChange={setSelectedCustomer}
+              disabled={!selectedPlace}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={
+                  selectedPlace ? t("Customer", "வாடிக்கையாளர்") : t("Select Place First", "முதலில் இடம்")
+                } />
+              </SelectTrigger>
+              <SelectContent>
+                {getCustomersByPlace().map((customer) => (
+                  <SelectItem key={customer.id} value={customer.id.toString()}>
+                    {customer.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <Select value={selectedParty} onValueChange={setSelectedParty}>
+              <SelectTrigger>
+                <SelectValue placeholder={t("Party", "கட்சி")} />
+              </SelectTrigger>
+              <SelectContent>
+                {getAvailableParties().map((party) => (
+                  <SelectItem key={party.id} value={party.id.toString()}>
+                    {party.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div>
+            <Select 
+              value={selectedVoucher} 
+              onValueChange={setSelectedVoucher}
+              disabled={!selectedParty}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder={
+                  selectedParty ? t("Voucher", "வவுச்சர்") : t("Select Party First", "முதலில் கட்சி")
+                } />
+              </SelectTrigger>
+              <SelectContent>
+                {getAvailableVouchers().map((voucher: any) => {
+                  const product = products.find(p => p.id === voucher.productId);
+                  return (
+                    <SelectItem key={voucher.id} value={voucher.id.toString()}>
+                      V{voucher.id.toString().padStart(3, '0')} - {product?.tamilName}
                     </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-            {/* Customer Selection (filtered by place) */}
-            <div>
-              <Label>{t("Customer", "வாடிக்கையாளர்")}</Label>
-              <Select 
-                value={selectedCustomer} 
-                onValueChange={setSelectedCustomer}
-                disabled={!selectedPlace}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={
-                    selectedPlace 
-                      ? t("Select Customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")
-                      : t("Select Place First", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")
-                  } />
-                </SelectTrigger>
-                <SelectContent>
-                  {getCustomersByPlace().map((customer) => (
-                    <SelectItem key={customer.id} value={customer.id.toString()}>
-                      {customer.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Party Selection */}
-            <div>
-              <Label>{t("Party/Supplier", "கட்சி/சப்ளையர்")}</Label>
-              <Select value={selectedParty} onValueChange={setSelectedParty}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("Select Party", "கட்சியைத் தேர்ந்தெடுக்கவும்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {getAvailableParties().map((party) => (
-                    <SelectItem key={party.id} value={party.id.toString()}>
-                      {party.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Purchase Voucher Selection */}
-            <div>
-              <Label>{t("Purchase Voucher", "கொள்முதல் வவுச்சர்")}</Label>
-              <Select 
-                value={selectedVoucher} 
-                onValueChange={setSelectedVoucher}
-                disabled={!selectedParty}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder={
-                    selectedParty 
-                      ? t("Select Voucher", "வவுச்சரைத் தேர்ந்தெடுக்கவும்")
-                      : t("Select Party First", "முதலில் கட்சியைத் தேர்ந்தெடுக்கவும்")
-                  } />
-                </SelectTrigger>
-                <SelectContent>
-                  {getAvailableVouchers().map((voucher: any) => {
-                    const product = products.find(p => p.id === voucher.productId);
-                    return (
-                      <SelectItem key={voucher.id} value={voucher.id.toString()}>
-                        V{voucher.id.toString().padStart(3, '0')} - {product?.tamilName} ({product?.englishName})
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* Product Display (auto-filled from voucher) */}
-            {getVoucherProduct() && (
-              <div>
-                <Label>{t("Product", "தயாரிப்பு")}</Label>
-                <div className="p-3 bg-gray-50 rounded-md border">
-                  <div className="font-medium">
-                    {getVoucherProduct()?.tamilName} ({getVoucherProduct()?.englishName})
-                  </div>
-                  <div className="text-sm text-gray-600">
-                    {t("Selected from voucher", "வவுச்சரிலிருந்து தேர்ந்தெடுக்கப்பட்டது")}
-                  </div>
+        {/* Product and quantity row */}
+        {getVoucherProduct() && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-end">
+            <div className="md:col-span-2">
+              <div className="p-3 bg-gray-50 rounded-md border text-sm">
+                <div className="font-medium">
+                  {getVoucherProduct()?.tamilName} ({getVoucherProduct()?.englishName})
                 </div>
               </div>
-            )}
-
-            {/* Quantity and Price */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="quantity">{t("Quantity (kg)", "அளவு (கிலோ)")}</Label>
-                <Input
-                  id="quantity"
-                  type="number"
-                  step="0.01"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
-                  placeholder="0.00"
-                />
-              </div>
-              <div>
-                <Label htmlFor="price">{t("Price per kg", "ஒரு கிலோவிற்கு விலை")}</Label>
-                <Input
-                  id="price"
-                  type="number"
-                  step="0.01"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder="0.00"
-                />
-              </div>
             </div>
+            
+            <div>
+              <Label htmlFor="quantity" className="text-sm">{t("Quantity (kg)", "அளவு (கிலோ)")}</Label>
+              <Input
+                id="quantity"
+                type="number"
+                step="0.01"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="price" className="text-sm">{t("Price per kg", "விலை/கிலோ")}</Label>
+              <Input
+                id="price"
+                type="number"
+                step="0.01"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                placeholder="0.00"
+              />
+            </div>
+          </div>
+        )}
 
-            {/* Total Display */}
-            {quantity && price && (
-              <div>
-                <Label>{t("Total Amount", "மொத்த தொகை")}</Label>
-                <div className="p-3 bg-green-50 rounded-md border border-green-200">
-                  <div className="text-2xl font-bold text-green-700">
-                    ₹{calculateTotal()}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Submit Button */}
-            <div className="flex justify-end space-x-2">
+        {/* Total and actions */}
+        {quantity && price && (
+          <div className="flex items-center justify-between pt-4 border-t">
+            <div className="text-2xl font-bold text-green-600">
+              {t("Total", "மொத்தம்")}: ₹{calculateTotal()}
+            </div>
+            
+            <div className="flex gap-2">
               <Button
                 type="button"
                 variant="outline"
                 onClick={resetForm}
+                size="sm"
               >
                 {t("Reset", "மீட்டமை")}
               </Button>
               <Button
                 type="submit"
                 disabled={createSaleMutation.isPending || generateBillMutation.isPending}
+                size="sm"
               >
-                <Save className="h-4 w-4 mr-2" />
                 {createSaleMutation.isPending || generateBillMutation.isPending
                   ? t("Saving...", "சேமிக்கிறது...")
-                  : t("Save Sale", "விற்பனையை சேமிக்கவும்")
+                  : t("Save Sale", "சேமிக்கவும்")
                 }
               </Button>
             </div>
-          </form>
-        </CardContent>
-      </Card>
+          </div>
+        )}
+      </form>
     </div>
   );
 }
