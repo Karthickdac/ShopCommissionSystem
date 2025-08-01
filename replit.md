@@ -46,6 +46,7 @@ Authentication via Passport.js, REST API calls from frontend to backend, Drizzle
 - **Template Management System**: Centralized interface for customizing bill, report, and design templates with live preview.
 - **Tamil Unicode PDF Support**: Server-side PDF generation using Puppeteer with Google Fonts Tamil support, including a robust fallback transliteration system.
 - **OCR Integration**: AI-powered OCR for sales entry (using Anthropic AI) and purchase receipt processing.
+- **WhatsApp Bill Images**: Professional SVG-based bill image generation with readable text content, English product/customer names, dd/mm/yyyy date format, and outstanding balance display instead of bill amount.
 
 ## External Dependencies
 - **Frontend**: React 18, Radix UI, Tailwind CSS, React Hook Form, Lucide React (icons).
