@@ -19,6 +19,7 @@ export default function PartyWiseReportPage() {
     startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
     endDate: new Date().toISOString().split('T')[0]
   });
+  const [partyNameFilter, setPartyNameFilter] = useState("");
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [previewTitle, setPreviewTitle] = useState("");
   const [previewColumns, setPreviewColumns] = useState<any[]>([]);
@@ -97,13 +98,23 @@ export default function PartyWiseReportPage() {
       }
     });
 
-    return Array.from(partyStats.values()).map(stats => ({
+    let filteredStats = Array.from(partyStats.values()).map(stats => ({
       ...stats,
       profitLoss: stats.totalSalesValue - stats.totalPurchaseValue,
       totalTransactions: stats.salesCount + stats.purchaseCount,
       avgTransactionValue: (stats.totalSalesValue + stats.totalPurchaseValue) / (stats.salesCount + stats.purchaseCount || 1),
       lastTransactionDate: stats.lastTransaction ? new Date(stats.lastTransaction).toLocaleDateString('en-GB') : ''
     }));
+
+    // Apply party name filter
+    if (partyNameFilter.trim()) {
+      const filterText = partyNameFilter.toLowerCase().trim();
+      filteredStats = filteredStats.filter(stats => 
+        stats.partyName.toLowerCase().includes(filterText)
+      );
+    }
+
+    return filteredStats;
   };
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
@@ -208,6 +219,7 @@ export default function PartyWiseReportPage() {
       startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
       endDate: new Date().toISOString().split('T')[0]
     });
+    setPartyNameFilter("");
   };
 
   const data = getFilteredData();
@@ -246,10 +258,10 @@ export default function PartyWiseReportPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
-                  {t("Start Date", "தொடக்க தேதி")}
+                  {t("Start Date", "தொடক்க தேতি")}
                 </Label>
                 <Input
                   type="date"
@@ -259,7 +271,7 @@ export default function PartyWiseReportPage() {
               </div>
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
-                  {t("End Date", "முடிவு தேதி")}
+                  {t("End Date", "முடিवு தேতি")}
                 </Label>
                 <Input
                   type="date"
@@ -267,9 +279,20 @@ export default function PartyWiseReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
+              <div>
+                <Label className="text-sm font-medium text-gray-700 mb-1">
+                  {t("Party Name", "কট्சি পেয়র্")}
+                </Label>
+                <Input
+                  type="text"
+                  placeholder={t("Search by party name...", "কট्षি পেয়রைত् তেদুং்গल্...")}
+                  value={partyNameFilter}
+                  onChange={(e) => setPartyNameFilter(e.target.value)}
+                />
+              </div>
               <div className="flex items-end space-x-2">
                 <Button variant="outline" onClick={clearFilters} className="flex-1">
-                  {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
+                  {t("Clear Filters", "ৱডিকট্টিগলৈ অঝিক্কৱুম্")}
                 </Button>
               </div>
             </div>
