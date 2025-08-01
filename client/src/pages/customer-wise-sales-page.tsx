@@ -82,8 +82,16 @@ export default function CustomerWiseSalesPage() {
   });
   const [selectedCustomer, setSelectedCustomer] = useState<string>("all");
   const [selectedPlace, setSelectedPlace] = useState<string>("all");
+
   const [previewData, setPreviewData] = useState<CustomerSalesGroup[]>([]);
   const [showPreview, setShowPreview] = useState(false);
+
+  // Reset customer selection when place changes
+  useEffect(() => {
+    if (selectedPlace !== "all") {
+      setSelectedCustomer("all");
+    }
+  }, [selectedPlace]);
 
   // Fetch data
   const { data: sales = [] } = useQuery<Sale[]>({
@@ -105,6 +113,11 @@ export default function CustomerWiseSalesPage() {
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"]
   });
+
+  // Filter customers based on selected place
+  const filteredCustomers = selectedPlace === "all" 
+    ? customers 
+    : customers.filter(customer => customer.placeId === parseInt(selectedPlace));
 
   // Filter and group sales data
   const filteredSales = sales.filter(sale => {
@@ -278,7 +291,7 @@ export default function CustomerWiseSalesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
-                    {customers.map(customer => (
+                    {filteredCustomers.map(customer => (
                       <SelectItem key={customer.id} value={customer.id.toString()}>
                         {language === 'ta' ? customer.name : customer.englishName}
                       </SelectItem>
