@@ -104,6 +104,39 @@ export class ObjectStorageService {
     }
   }
 
+  // Upload SVG image buffer to object storage
+  async uploadBillImageSVG(svgBuffer: Buffer, billNo: string): Promise<string> {
+    const privateObjectDir = this.getPrivateObjectDir();
+    const objectId = `bill-${billNo}-${Date.now()}`;
+    const fullPath = `${privateObjectDir}/bills/${objectId}.svg`;
+    
+    const { bucketName, objectName } = parseObjectPath(fullPath);
+    const bucket = objectStorageClient.bucket(bucketName);
+    const file = bucket.file(objectName);
+
+    try {
+      await file.save(svgBuffer, {
+        metadata: {
+          contentType: 'image/svg+xml',
+        },
+      });
+
+      // Generate public URL for the uploaded SVG
+      const publicUrl = await signObjectURL({
+        bucketName,
+        objectName,
+        method: "GET",
+        ttlSec: 86400, // 24 hours
+      });
+
+      console.log(`Bill SVG uploaded successfully: ${publicUrl}`);
+      return publicUrl;
+    } catch (error) {
+      console.error('Error uploading bill SVG:', error);
+      throw error;
+    }
+  }
+
   // Get public URL for a bill image
   async getBillImageUrl(billNo: string): Promise<string | null> {
     const privateObjectDir = this.getPrivateObjectDir();

@@ -1,4 +1,5 @@
 import { objectStorageService } from './objectStorage';
+import sharp from 'sharp';
 
 export interface BillImageData {
   customer: any;
@@ -218,46 +219,33 @@ export class BillImageService {
     `;
   }
 
-  // Generate a simple text-based bill image as fallback
+  // Generate bill image using SVG converted to PNG
   async generateBillImage(data: BillImageData): Promise<string> {
     console.log(`Generating bill image for ${data.billNo}`);
     
     try {
-      // For now, let's create a simple bill text representation and return a placeholder
-      // This will work without any graphics dependencies
-      const billText = this.generateBillText(data);
+      // Generate SVG content
+      const svgContent = this.generateBillSVG(data);
       
-      // Create a simple HTML representation that can be rendered as text
-      const htmlContent = `
-      <div style="width: 400px; padding: 20px; border: 2px solid #2563eb; font-family: Arial;">
-        <h2 style="text-align: center; color: #2563eb;">🐟 KMM FISH TRADERS 🐟</h2>
-        <h3 style="text-align: center; color: #16a34a;">Sales Bill / விற்பனை பில்</h3>
-        <p><strong>Bill No:</strong> ${data.billNo} | <strong>Date:</strong> ${data.date}</p>
-        <p><strong>Customer:</strong> ${data.customer.name}</p>
-        <hr>
-        ${data.billItems.map(item => `
-          <p>${item.product?.tamilName || item.product?.englishName || 'Unknown'} - ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}</p>
-        `).join('')}
-        <hr>
-        ${data.previousBalance ? `<p><strong>Previous Balance:</strong> ₹${data.previousBalance.toFixed(2)}</p>` : ''}
-        <p><strong>Bill Amount:</strong> ₹${data.total.toFixed(2)}</p>
-        <p style="color: #dc2626;"><strong>Current Balance:</strong> ₹${(data.currentBalance || 0).toFixed(2)}</p>
-        <p style="text-align: center; margin-top: 20px;">Thank You! / நன்றி!</p>
-      </div>
-      `;
+      // Convert SVG to PNG using Sharp
+      const svgBuffer = Buffer.from(svgContent, 'utf8');
+      const pngBuffer = await sharp(svgBuffer)
+        .png()
+        .resize(400, null, { 
+          fit: 'contain',
+          background: { r: 255, g: 255, b: 255, alpha: 1 }
+        })
+        .toBuffer();
       
-      // For now, return a fallback URL indicating the bill summary
-      // In production, this would need proper image generation
-      const textBuffer = Buffer.from(htmlContent, 'utf8');
-      const imageUrl = await objectStorageService.uploadBillImage(textBuffer, data.billNo);
+      // Upload PNG to object storage
+      const imageUrl = await objectStorageService.uploadBillImage(pngBuffer, data.billNo);
       
-      console.log(`Bill representation generated: ${data.billNo}`);
+      console.log(`Bill PNG image generated: ${data.billNo}`);
       return imageUrl;
 
     } catch (error) {
       console.error('Error generating bill image:', error);
-      // Return a fallback message instead of throwing
-      return `Bill ${data.billNo} - Total: ₹${data.total.toFixed(2)} for ${data.customer.name}`;
+      throw error;
     }
   }
 
