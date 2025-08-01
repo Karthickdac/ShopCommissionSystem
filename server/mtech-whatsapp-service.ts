@@ -263,6 +263,7 @@ export class MtechWhatsAppService {
     const whatsappMessage = templateStorage.processTemplate(template, {
       customer_id: customer.id?.toString() || 'N/A',
       customer_name: customer.name,
+      customer_english_name: customer.englishName || customer.name,
       outstanding_amount: outstandingAmount.toFixed(2),
       days_overdue: daysOverdue > 0 ? daysOverdue.toString() : ''
     });
