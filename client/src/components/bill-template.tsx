@@ -144,7 +144,8 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
                 margin: 0 auto;
                 border: 1px solid #000;
                 background: white;
-                font-size: 10px;
+                font-size: 9px;
+                max-width: 80mm;
               }
               
               .header {
@@ -155,31 +156,33 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
               }
               
               .company-name {
-                font-size: 26px;
+                font-size: 14px;
                 font-weight: bold;
-                margin-bottom: 5px;
-                letter-spacing: 3px;
+                margin-bottom: 3px;
+                letter-spacing: 1px;
                 color: #2c5aa0;
                 text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
               }
               
               .tagline {
-                font-size: 16px;
-                margin-bottom: 8px;
+                font-size: 10px;
+                margin-bottom: 5px;
                 color: #e67e22;
                 font-weight: 600;
               }
               
               .company-address {
-                font-size: 12px;
-                margin-bottom: 5px;
+                font-size: 8px;
+                margin-bottom: 3px;
                 color: #333;
+                line-height: 1.1;
               }
               
               .contact-info {
-                font-size: 11px;
+                font-size: 8px;
                 color: #666;
-                margin-top: 5px;
+                margin-top: 3px;
+                line-height: 1.1;
               }
               
               .bill-info {
@@ -296,14 +299,14 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold">
+      <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto p-2">
+        <div className="flex justify-between items-center mb-2">
+          <h3 className="text-sm font-semibold">
             {t("Bill Preview", "பில் முன்னோட்டம்")}
           </h3>
-          <div className="flex space-x-2">
+          <div className="flex space-x-1">
             <Button variant="outline" size="sm" onClick={printBill}>
-              <Printer className="h-4 w-4 mr-2" />
+              <Printer className="h-3 w-3 mr-1" />
               {t("Print", "அச்சிடு")}
             </Button>
             {customer && customer.mobile && billNo && (
@@ -314,41 +317,37 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
                 disabled={whatsappMutation.isPending}
                 className="bg-green-50 hover:bg-green-100 border-green-300"
               >
-                <MessageCircle className="h-4 w-4 mr-2" />
+                <MessageCircle className="h-3 w-3 mr-1" />
                 {whatsappMutation.isPending 
-                  ? (language === 'tamil' ? "அனுப்புகிறது..." : "Sending...") 
-                  : (language === 'tamil' ? "WhatsApp" : "WhatsApp")
+                  ? (language === 'tamil' ? "भेजा जा रहा..." : "Sending...") 
+                  : "WhatsApp"
                 }
               </Button>
             )}
             <Button variant="ghost" size="sm" onClick={onClose}>
-              <X className="h-4 w-4" />
+              <X className="h-3 w-3" />
             </Button>
           </div>
         </div>
 
-        <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm' }}>
-          {/* Enhanced Bill Header */}
-          <div className="header text-center border-b-2 border-black p-3 bg-gradient-to-b from-blue-50 to-white">
-            <div className="company-name text-2xl font-bold tracking-wide text-green-700 mb-1">
+        <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm', fontSize: '9px' }}>
+          {/* Thermal Bill Header */}
+          <div className="header text-center border-b-2 border-black p-2 bg-gradient-to-b from-blue-50 to-white">
+            <div className="company-name font-bold tracking-wide text-green-700 mb-1" style={{ fontSize: '14px' }}>
               {currentShop?.name || "K.M.M. FISH TRADERS"}
             </div>
-            <div className="tagline text-sm font-semibold text-orange-600 mb-2">
+            <div className="tagline font-semibold text-orange-600 mb-1" style={{ fontSize: '10px' }}>
               {t("Fresh Fish Commission Agent", "புதிய மீன் கமிஷன் ஏஜென்ட்")}
             </div>
-            <div className="company-address text-xs text-gray-700 mb-1">
-              {currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}
+            <div className="company-address text-gray-700 mb-1" style={{ fontSize: '8px', lineHeight: '1.1' }}>
+              அண்ணா மீன் மார்க்கெட், சேலம் ஹாலுக<br />ஓரும், திருவேடுகல்
             </div>
-            {currentShop?.phone && currentShop.phone.length > 0 && (
-              <div className="contact-info text-xs text-blue-600">
-                📱 {currentShop.phone.join(" / ")}
-              </div>
-            )}
-            {currentShop?.email && (
-              <div className="contact-info text-xs text-purple-600">
-                📧 {currentShop.email}
-              </div>
-            )}
+            <div className="contact-info text-blue-600" style={{ fontSize: '8px', lineHeight: '1.1' }}>
+              📱 9994646156 / 7358337470
+            </div>
+            <div className="contact-info text-purple-600" style={{ fontSize: '8px', lineHeight: '1.1' }}>
+              📧 kmmtradersdgl@gmail.com
+            </div>
             {currentShop?.gstNumber && (
               <div className="contact-info text-xs text-gray-600 mt-1">
                 GST: {currentShop.gstNumber}
@@ -356,11 +355,11 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
             )}
           </div>
 
-          {/* Enhanced Bill Info */}
-          <div className="bill-info flex justify-between p-2 border-b border-black text-sm bg-gray-50">
+          {/* Thermal Bill Info */}
+          <div className="bill-info flex justify-between p-1 border-b border-black bg-gray-50" style={{ fontSize: '8px' }}>
             <div className="flex items-center">
               <span className="font-bold text-blue-700">📄 {t("Bill No:", "பில் எண்:")} </span>
-              <span className="font-bold text-lg">{billNo || `B-${generateBillNo()}`}</span>
+              <span className="font-bold">{billNo || `B-${generateBillNo()}`}</span>
             </div>
             <div className="flex items-center">
               <span className="font-bold text-green-700">📅 {t("Date:", "தேதி:")} </span>
@@ -368,32 +367,23 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
             </div>
           </div>
 
-          {/* Enhanced Customer Info */}
-          <div className="customer-info p-2 border-b border-black text-sm bg-blue-50">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <span className="font-bold text-blue-700">👤 {t("Customer:", "வாடிக்கையாளர்:")}</span>
-                <span className="font-bold text-lg">{customer?.name || t("Walk-in Customer", "நாளைக் வாடிக்கையாளர்")}</span>
-              </div>
-              {customer && places.find(p => p.id === customer.placeId) && (
-                <div className="text-xs text-gray-600">
-                  📍 {places.find(p => p.id === customer.placeId)?.tamilName}
-                </div>
-              )}
-            </div>
-            {customer?.mobile && (
-              <div className="text-xs text-gray-600 mt-1">
-                📱 {customer.mobile}
+          {/* Thermal Customer Info */}
+          <div className="customer-info p-1 border-b border-black bg-blue-50" style={{ fontSize: '8px' }}>
+            <div className="font-bold text-blue-700">👤 {t("Customer:", "வாடிக்கையாளர்:")}</div>
+            <div className="font-bold">{customer?.name || t("Walk-in Customer", "நாளைக் வாடிக்கையாளர்")}</div>
+            {customer && places.find(p => p.id === customer.placeId) && (
+              <div className="text-gray-600">
+                📍 {places.find(p => p.id === customer.placeId)?.tamilName}
               </div>
             )}
           </div>
 
-          {/* Enhanced Items Table */}
-          <div className="mb-2">
-            <div className="text-center bg-blue-600 text-white p-2 font-bold">
+          {/* Thermal Items Table */}
+          <div className="mb-1">
+            <div className="text-center bg-blue-600 text-white p-1 font-bold" style={{ fontSize: '9px' }}>
               🐟 {t("FISH ITEMS", "மீன் பொருட்கள்")}
             </div>
-            <table className="items-table w-full border-collapse text-xs">
+            <table className="items-table w-full border-collapse" style={{ fontSize: '8px' }}>
               <thead>
                 <tr className="bg-gray-100">
                   <th className="p-1 text-center border-b border-r border-black font-bold">{t("Rate", "விலை")}</th>
