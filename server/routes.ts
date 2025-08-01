@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { mtechWhatsAppService } from "./mtech-whatsapp-service";
+import { templateStorage } from "./template-storage";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -1166,39 +1167,8 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
   // WhatsApp Template Management API
   app.get("/api/whatsapp-templates", requireAuth, async (req, res) => {
     try {
-      // For now, return default templates from MTech service
-      // In the future, these could be stored in database
-      const defaultTemplates = [
-        {
-          id: 'bill_confirmation',
-          name: 'Bill Confirmation',
-          category: 'bill_confirmation',
-          description: 'Sent automatically after each sale to confirm bill details',
-          variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount'],
-          englishTemplate: await mtechWhatsAppService.getBillTemplate('english'),
-          tamilTemplate: await mtechWhatsAppService.getBillTemplate('tamil')
-        },
-        {
-          id: 'payment_reminder',
-          name: 'Payment Reminder',
-          category: 'payment_reminder',
-          description: 'Sent manually to remind customers about outstanding payments',
-          variables: ['customer_name', 'outstanding_amount', 'days_overdue'],
-          englishTemplate: await mtechWhatsAppService.getPaymentReminderTemplate('english'),
-          tamilTemplate: await mtechWhatsAppService.getPaymentReminderTemplate('tamil')
-        },
-        {
-          id: 'collection_receipt',
-          name: 'Payment Receipt',
-          category: 'collection_receipt',
-          description: 'Sent automatically after payment collection',
-          variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no'],
-          englishTemplate: await mtechWhatsAppService.getCollectionTemplate('english'),
-          tamilTemplate: await mtechWhatsAppService.getCollectionTemplate('tamil')
-        }
-      ];
-      
-      res.json(defaultTemplates);
+      const templates = templateStorage.getAllTemplates();
+      res.json(templates);
     } catch (error) {
       console.error("Error fetching WhatsApp templates:", error);
       res.status(500).json({ error: "Failed to fetch WhatsApp templates" });
@@ -1213,9 +1183,8 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      // For now, just return success. In the future, save to database or config file
-      console.log(`Saving WhatsApp template: ${templateId} (${language})`);
-      console.log(`Content: ${content.substring(0, 100)}...`);
+      // Save to template storage
+      templateStorage.saveTemplate(templateId, language, content);
 
       res.json({ 
         success: true, 
@@ -1235,22 +1204,8 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
         return res.status(400).json({ error: "Template and mobile number are required" });
       }
 
-      // Replace template variables with test data
-      let processedTemplate = template;
-      if (testData) {
-        Object.entries(testData).forEach(([key, value]) => {
-          const regex = new RegExp(`{{${key}}}`, 'g');
-          processedTemplate = processedTemplate.replace(regex, String(value));
-        });
-      }
-
-      // Handle conditional blocks (simple implementation)
-      processedTemplate = processedTemplate.replace(/{{#if \w+}}[\s\S]*?{{\/if}}/g, (match) => {
-        if (testData?.days_overdue && parseInt(testData.days_overdue) > 0) {
-          return match.replace(/{{#if \w+}}/, '').replace(/{{\/if}}/, '');
-        }
-        return '';
-      });
+      // Process template using template storage
+      const processedTemplate = templateStorage.processTemplate(template, testData || {});
 
       // Send test message
       const result = await mtechWhatsAppService.sendTest(mobile, processedTemplate);

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { templateStorage } from './template-storage';
 import { Customer } from '@shared/schema';
 
 const MTECH_INSTANCE_ID = process.env.MTECH_INSTANCE_ID || '688C69DADB1E2';
@@ -142,36 +143,15 @@ export class MtechWhatsAppService {
       `• ${item.product?.tamilName || item.product?.englishName || 'Unknown'} - ${item.quantity}kg @ ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`
     ).join('\n');
 
-    const whatsappMessage = language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *பில் உறுதிப்படுத்தல்*
-
-👤 அன்புள்ள *${customer.name}*,
-
-📋 *பில் எண்:* ${billNo}
-📅 *தேதி:* ${new Date().toLocaleDateString()}
-
-🛒 *வாங்கிய பொருட்கள்:*
-${itemsList}
-
-💰 *மொத்த தொகை:* ₹${total.toFixed(2)}
-
-🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *Bill Confirmation*
-
-👤 Dear *${customer.name}*,
-
-📋 *Bill No:* ${billNo}
-📅 *Date:* ${new Date().toLocaleDateString()}
-
-🛒 *Items Purchased:*
-${itemsList}
-
-💰 *Total Amount:* ₹${total.toFixed(2)}
-
-🙏 Thank you for your business!`;
+    // Get template from storage and process variables
+    const template = templateStorage.getTemplate('bill_confirmation', language);
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: customer.name,
+      bill_no: billNo,
+      date: new Date().toLocaleDateString(),
+      items_list: itemsList,
+      total_amount: total.toFixed(2)
+    });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }
@@ -191,38 +171,15 @@ ${itemsList}
 
     console.log(`Sending collection confirmation to ${customer.name} (${customer.mobile}) for amount ₹${collectionAmount}`);
 
-    const whatsappMessage = language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-💳 *பணம் வசூல் உறுதிப்படுத்தல்*
-
-👤 அன்புள்ள *${customer.name}*,
-
-💰 *வசூலான தொகை:* ₹${collectionAmount.toFixed(2)}
-💳 *கட்டணம் முறை:* ${paymentMethod}
-📄 *ரசீது எண்:* ${receiptNo}
-📅 *தேதி:* ${new Date().toLocaleDateString()}
-
-${remainingBalance > 0 ? 
-  `⚠️ *மீதமுள்ள இருப்பு:* ₹${remainingBalance.toFixed(2)}` : 
-  `✅ *அனைத்து கடன்களும் முடிக்கப்பட்டன!*`}
-
-🙏 பணம் செலுத்தியதற்கு நன்றி!` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-💳 *Payment Received Confirmation*
-
-👤 Dear *${customer.name}*,
-
-💰 *Amount Received:* ₹${collectionAmount.toFixed(2)}
-💳 *Payment Method:* ${paymentMethod}
-📄 *Receipt No:* ${receiptNo}
-📅 *Date:* ${new Date().toLocaleDateString()}
-
-${remainingBalance > 0 ? 
-  `⚠️ *Remaining Balance:* ₹${remainingBalance.toFixed(2)}` : 
-  `✅ *All dues cleared!*`}
-
-🙏 Thank you for the payment!`;
+    // Get template from storage and process variables
+    const template = templateStorage.getTemplate('collection_receipt', language);
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: customer.name,
+      amount_received: collectionAmount.toFixed(2),
+      payment_method: paymentMethod,
+      receipt_no: receiptNo,
+      remaining_balance: remainingBalance.toFixed(2)
+    });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }
@@ -240,32 +197,13 @@ ${remainingBalance > 0 ?
 
     console.log(`Sending payment reminder to ${customer.name} (${customer.mobile}) for amount ₹${outstandingAmount}`);
 
-    const whatsappMessage = language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *கட்டணம் நினைவூட்டல்*
-
-👤 அன்புள்ள *${customer.name}*,
-
-💰 *நிலுவையில் உள்ள தொகை:* ₹${outstandingAmount.toFixed(2)}
-${daysOverdue > 0 ? `📅 *தாமதமான நாட்கள்:* ${daysOverdue} நாட்கள்` : ''}
-
-கயமாக கட்டணத்தை செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
-
-📞 *தொடர்புக்கு:* 7010923391
-🏪 *KMM FISH TRADERS*` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *Payment Reminder*
-
-👤 Dear *${customer.name}*,
-
-💰 *Outstanding Amount:* ₹${outstandingAmount.toFixed(2)}
-${daysOverdue > 0 ? `📅 *Days Overdue:* ${daysOverdue} days` : ''}
-
-Kindly settle your payment at the earliest. Thank you for your cooperation.
-
-📞 *Contact:* 7010923391
-🏪 *KMM FISH TRADERS*`;
+    // Get template from storage and process variables
+    const template = templateStorage.getTemplate('payment_reminder', language);
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: customer.name,
+      outstanding_amount: outstandingAmount.toFixed(2),
+      days_overdue: daysOverdue > 0 ? daysOverdue.toString() : ''
+    });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }
@@ -275,111 +213,7 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
     return await this.sendWhatsApp(mobile, message);
   }
 
-  // Template getter methods for API
-  async getBillTemplate(language: 'english' | 'tamil'): Promise<string> {
-    return language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *பில் உறுதிப்படுத்தல்*
 
-👤 அன்புள்ள *{{customer_name}}*,
-
-📋 *பில் எண்:* {{bill_no}}
-📅 *தேதி:* {{date}}
-
-🛒 *வாங்கிய பொருட்கள்:*
-{{items_list}}
-
-💰 *மொத்த தொகை:* ₹{{total_amount}}
-
-🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
-
-📞 *தொடர்பு:* 7010923391
-🏪 *KMM FISH TRADERS*` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *Bill Confirmation*
-
-👤 Dear *{{customer_name}}*,
-
-📋 *Bill No:* {{bill_no}}
-📅 *Date:* {{date}}
-
-🛒 *Items Purchased:*
-{{items_list}}
-
-💰 *Total Amount:* ₹{{total_amount}}
-
-🙏 Thank you for your business!
-
-📞 *Contact:* 7010923391
-🏪 *KMM FISH TRADERS*`;
-  }
-
-  async getPaymentReminderTemplate(language: 'english' | 'tamil'): Promise<string> {
-    return language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
-
-👤 அன்புள்ள *{{customer_name}}*,
-
-💰 *நிலுவைத் தொகை:* ₹{{outstanding_amount}}
-{{#if days_overdue}}
-📅 *தாமதமான நாட்கள்:* {{days_overdue}} நாட்கள்
-{{/if}}
-
-தயவுசெய்து உங்கள் பணத்தை விரைவில் செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
-
-📞 *தொடர்பு:* 7010923391
-🏪 *KMM FISH TRADERS*` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-⏰ *Payment Reminder*
-
-👤 Dear *{{customer_name}}*,
-
-💰 *Outstanding Amount:* ₹{{outstanding_amount}}
-{{#if days_overdue}}
-📅 *Days Overdue:* {{days_overdue}} days
-{{/if}}
-
-Kindly settle your payment at the earliest. Thank you for your cooperation.
-
-📞 *Contact:* 7010923391
-🏪 *KMM FISH TRADERS*`;
-  }
-
-  async getCollectionTemplate(language: 'english' | 'tamil'): Promise<string> {
-    return language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *பணம் செலுத்துதல் ரசீது*
-
-👤 அன்புள்ள *{{customer_name}}*,
-
-💰 *பெறப்பட்ட தொகை:* ₹{{amount_received}}
-💳 *பணம் செலுத்தும் முறை:* {{payment_method}}
-🧾 *ரசீது எண்:* {{receipt_no}}
-💸 *மீதமுள்ள இருப்பு:* ₹{{remaining_balance}}
-
-✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
-
-📞 *தொடர்பு:* 7010923391
-🏪 *KMM FISH TRADERS*` :
-
-      `🐟 *KMM FISH TRADERS* 🐟
-🧾 *Payment Receipt*
-
-👤 Dear *{{customer_name}}*,
-
-💰 *Amount Received:* ₹{{amount_received}}
-💳 *Payment Method:* {{payment_method}}
-🧾 *Receipt No:* {{receipt_no}}
-💸 *Remaining Balance:* ₹{{remaining_balance}}
-
-✅ Payment received successfully. Thank you!
-
-📞 *Contact:* 7010923391
-🏪 *KMM FISH TRADERS*`;
-  }
 }
 
 export const mtechWhatsAppService = new MtechWhatsAppService();
