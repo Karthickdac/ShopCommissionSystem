@@ -63,8 +63,6 @@ export function CollectionSection() {
     mode: "onChange",
   });
 
-  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
-
   // Close dropdown when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -106,29 +104,43 @@ export function CollectionSection() {
       const customer = customers.find(c => c.id === editingCollection.customerId);
       if (customer) {
         setSelectedCustomerId(customer.id);
-        setCustomerSearchTerm(customer.name);
+        // Use proper customer display name
+        const customerDisplayName = customer.name || customer.englishName || 'Unknown Customer';
+        setCustomerSearchTerm(customerDisplayName);
+        
+        // Set place selection state first
+        const placeToSet = editingCollection.placeId || customer?.placeId;
+        if (placeToSet) {
+          setSelectedPlaceId(placeToSet);
+        }
       }
       
       // Format date for form input
       const collectionDate = new Date(editingCollection.collectionDate);
       const formattedDate = collectionDate.toISOString().split('T')[0];
       
-      // Reset form with all values at once
-      form.reset({
-        placeId: editingCollection.placeId || customer?.placeId,
-        customerId: editingCollection.customerId,
-        amount: editingCollection.amount,
-        paymentType: editingCollection.paymentType || "cash",
-        collectionDate: formattedDate,
-        notes: editingCollection.notes || ''
-      });
-      
-      // Set place selection state
-      if (editingCollection.placeId || customer?.placeId) {
-        setSelectedPlaceId(editingCollection.placeId || customer?.placeId);
-      }
-      
-      console.log('Form populated with values:', form.getValues());
+      // Reset form with all values at once - use setTimeout to ensure state updates are processed
+      setTimeout(() => {
+        const formData = {
+          placeId: editingCollection.placeId || customer?.placeId,
+          customerId: editingCollection.customerId,
+          amount: editingCollection.amount,
+          paymentType: editingCollection.paymentType || "cash",
+          collectionDate: formattedDate,
+          notes: editingCollection.notes || ''
+        };
+        
+        console.log('Setting form data:', formData);
+        form.reset(formData);
+        
+        // Force update payment type field specifically
+        if (editingCollection.paymentType) {
+          form.setValue('paymentType', editingCollection.paymentType);
+          console.log('Force set payment type to:', editingCollection.paymentType);
+        }
+        
+        console.log('Form populated with values:', form.getValues());
+      }, 200);
     }
   }, [isEditing, editingCollection, customers, form]);
 
@@ -313,6 +325,9 @@ export function CollectionSection() {
       year: '2-digit'
     });
   };
+
+  // Get the currently selected customer
+  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
 
   const getRecentCollections = () => {
     return collections
