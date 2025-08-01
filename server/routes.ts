@@ -12,7 +12,7 @@ import {
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
   insertCollectionSchema, insertSupplierPaymentSchema,
-  bankStatementTransactions
+  bankStatementTransactions, collections
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, sql } from "drizzle-orm";
@@ -2149,6 +2149,40 @@ Please respond with a JSON object in this format:
           }
         }
 
+        // Check for duplicate transactions based on bank reference and transaction date
+        const existingTransaction = await db.select()
+          .from(bankStatementTransactions)
+          .where(and(
+            eq(bankStatementTransactions.shopId, shopId),
+            eq(bankStatementTransactions.bankReference, transaction.bankReference),
+            eq(bankStatementTransactions.transactionDate, transaction.transactionDate)
+          ))
+          .limit(1);
+
+        if (existingTransaction.length > 0) {
+          console.log(`Skipping duplicate transaction: ${transaction.bankReference} on ${transaction.transactionDate}`);
+          continue;
+        }
+
+        // If customer is identified, check for duplicate collection on same day with same payment type and amount
+        if (extractedCustomerId) {
+          const existingCollection = await db.select()
+            .from(collections)
+            .where(and(
+              eq(collections.shopId, shopId),
+              eq(collections.customerId, extractedCustomerId),
+              eq(collections.paymentType, transaction.paymentMode),
+              eq(collections.amount, transaction.amount),
+              sql`DATE(${collections.collectionDate}) = DATE(${transaction.transactionDate})`
+            ))
+            .limit(1);
+
+          if (existingCollection.length > 0) {
+            console.log(`Skipping duplicate collection for customer ${extractedCustomerId} on ${transaction.transactionDate} with amount ${transaction.amount}`);
+            continue;
+          }
+        }
+
         const [newTransaction] = await db.insert(bankStatementTransactions).values({
           shopId,
           transactionDate: transaction.transactionDate,
@@ -2198,6 +2232,24 @@ Please respond with a JSON object in this format:
       
       if (!transaction.extractedCustomerId) {
         return res.status(400).json({ error: "No customer identified for this transaction" });
+      }
+      
+      // Double-check for duplicate collection before processing
+      const existingCollection = await db.select()
+        .from(collections)
+        .where(and(
+          eq(collections.shopId, shopId!),
+          eq(collections.customerId, transaction.extractedCustomerId),
+          eq(collections.paymentType, transaction.paymentMode),
+          eq(collections.amount, transaction.amount),
+          sql`DATE(${collections.collectionDate}) = DATE(${transaction.transactionDate})`
+        ))
+        .limit(1);
+
+      if (existingCollection.length > 0) {
+        return res.status(400).json({ 
+          error: "Collection already exists for this customer on the same date with same payment type and amount" 
+        });
       }
       
       // Create collection entry
