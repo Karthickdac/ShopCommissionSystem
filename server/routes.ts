@@ -749,23 +749,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Send SMS notification after successful sale creation
       try {
         const customer = await storage.getCustomer(newSale.customerId);
-        const product = await storage.getProduct(newSale.productId);
         
-        if (customer && product) {
-          const billItems = [{
-            product,
-            quantity: parseFloat(newSale.quantity),
-            price: parseFloat(newSale.price),
-            total: parseFloat(newSale.total)
-          }];
+        if (customer) {
+          // Get all items in this bill (same bill number)
+          const allBillSales = await storage.getSalesByBillNo(newSale.billNo);
+          const billItems = await Promise.all(
+            allBillSales.map(async (sale) => {
+              const product = await storage.getProduct(sale.productId);
+              return {
+                product,
+                quantity: parseFloat(sale.quantity),
+                price: parseFloat(sale.price),
+                total: parseFloat(sale.total)
+              };
+            })
+          );
+          
+          // Calculate total bill amount
+          const totalBillAmount = allBillSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+          
+          // Get customer's previous balance (before this bill)
+          const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
           
           // Send sale notification via MTech WhatsApp
-          mtechWhatsAppService.sendBillConfirmation(customer, billItems, parseFloat(newSale.total), newSale.billNo, 'english')
+          mtechWhatsAppService.sendBillConfirmation(customer, billItems, totalBillAmount, newSale.billNo, 'english', previousBalance)
             .then(result => {
               if (result) {
                 console.log(`Sale notification sent via MTech WhatsApp`);
               } else {
-                console.log('Sale notification failed via Gupshup WhatsApp');
+                console.log('Sale notification failed via MTech WhatsApp');
               }
             })
             .catch(error => console.error('Failed to send sale notification:', error));

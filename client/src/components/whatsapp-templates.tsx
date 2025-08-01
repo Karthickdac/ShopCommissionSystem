@@ -183,6 +183,8 @@ export function WhatsAppTemplates() {
     date: new Date().toLocaleDateString(),
     items_list: '• பெரிய காரல் - 2kg @ ₹150.00 = ₹300.00\n• சிறிய மீன் - 1kg @ ₹120.00 = ₹120.00',
     total_amount: '420.00',
+    previous_balance: '2500.00',
+    current_balance: '2920.00',
     outstanding_amount: '1500.00',
     days_overdue: '3',
     amount_received: '500.00',

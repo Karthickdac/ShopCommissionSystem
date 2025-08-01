@@ -1125,6 +1125,10 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sales).where(eq(sales.customerId, customerId));
   }
 
+  async getSalesByBillNo(billNo: string): Promise<Sale[]> {
+    return await db.select().from(sales).where(eq(sales.billNo, billNo));
+  }
+
   async getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]> {
     return await db.select().from(sales); // Add date filtering logic if needed
   }

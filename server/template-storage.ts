@@ -23,7 +23,9 @@ class TemplateStorage {
 🛒 *Items Purchased:*
 {{items_list}}
 
-💰 *Total Amount:* ₹{{total_amount}}
+💰 *Bill Amount:* ₹{{total_amount}}
+💳 *Previous Balance:* ₹{{previous_balance}}
+📊 *Current Balance:* ₹{{current_balance}}
 
 🙏 Thank you for your business!
 
@@ -40,7 +42,9 @@ class TemplateStorage {
 🛒 *வாங்கிய பொருட்கள்:*
 {{items_list}}
 
-💰 *மொத்த தொகை:* ₹{{total_amount}}
+💰 *பில் தொகை:* ₹{{total_amount}}
+💳 *முந்தைய இருப்பு:* ₹{{previous_balance}}
+📊 *தற்போதைய இருப்பு:* ₹{{current_balance}}
 
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
@@ -169,7 +173,7 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
         name: 'Bill Confirmation',
         category: 'bill_confirmation',
         description: 'Sent automatically after each sale to confirm bill details',
-        variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount']
+        variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'previous_balance', 'current_balance']
       },
       {
         id: 'payment_reminder',
