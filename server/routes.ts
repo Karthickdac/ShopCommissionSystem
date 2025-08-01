@@ -806,7 +806,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         totalBillAmount,
         billNo, 
         language,
-        previousBalance
+        previousBalance,
+        0 // No today's collections for individual bill confirmation
       );
 
       if (result) {
@@ -890,7 +891,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         totalBillAmount,
         baseBillNo, 
         language,
-        previousBalance
+        previousBalance,
+        todayCollectionsAmount
       );
 
       if (result) {
@@ -923,7 +925,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         total,
         billNo,
         language || 'english',
-        0
+        0,
+        0 // No collections for legacy endpoint
       );
 
       res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
@@ -1063,7 +1066,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         testBillData.total,
         testBillData.billNo,
         'english',
-        testBillData.previousBalance || 0
+        testBillData.previousBalance || 0,
+        0 // No collections for test
       );
 
       res.json({ 

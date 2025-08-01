@@ -153,7 +153,8 @@ export class MtechWhatsAppService {
     total: number,
     billNo: string,
     language: 'english' | 'tamil' = 'english',
-    previousBalance: number = 0
+    previousBalance: number = 0,
+    todayCollections: number = 0
   ): Promise<boolean> {
     if (!customer.mobile) {
       console.log('Customer has no mobile number for MTech WhatsApp bill confirmation');
@@ -163,7 +164,8 @@ export class MtechWhatsAppService {
     console.log(`Sending formatted text bill confirmation to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
 
     // Create detailed formatted bill text message
-    const currentBalance = previousBalance + total;
+    const balanceAfterPurchase = previousBalance + total;
+    const finalOutstandingBalance = balanceAfterPurchase - todayCollections;
     const todayDate = new Date().toLocaleDateString('en-GB'); // dd/mm/yyyy format
 
     // Create formatted items list with English names
@@ -192,7 +194,8 @@ ${itemsList}
 
 💵 Previous Balance: ₹${previousBalance.toFixed(2)}
 🛒 Today's Purchase: ₹${total.toFixed(2)}
-💰 *Outstanding Balance: ₹${currentBalance.toFixed(2)}*
+💰 Total Due: ₹${balanceAfterPurchase.toFixed(2)}
+${todayCollections > 0 ? `💳 Today's Collection: ₹${todayCollections.toFixed(2)}\n` : ''}💰 *Outstanding Balance: ₹${finalOutstandingBalance.toFixed(2)}*
 
 ━━━━━━━━━━━━━━━━━━━━━━━━
 
