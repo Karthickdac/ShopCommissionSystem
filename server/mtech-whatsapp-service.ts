@@ -160,24 +160,46 @@ export class MtechWhatsAppService {
       return false;
     }
 
-    console.log(`Sending bill confirmation to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
+    console.log(`Sending formatted text bill confirmation to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
 
-    const itemsList = billItems.map(item => 
-      `• ${item.product?.tamilName || item.product?.englishName || 'Unknown'} - ${item.quantity}kg @ ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`
-    ).join('\n');
-
-    // Get template from storage and process variables
-    const template = templateStorage.getTemplate('bill_confirmation', language);
+    // Create detailed formatted bill text message
     const currentBalance = previousBalance + total;
-    const whatsappMessage = templateStorage.processTemplate(template, {
-      customer_name: customer.name,
-      bill_no: billNo,
-      date: new Date().toLocaleDateString(),
-      items_list: itemsList,
-      total_amount: total.toFixed(2),
-      previous_balance: previousBalance.toFixed(2),
-      current_balance: currentBalance.toFixed(2)
-    });
+    const todayDate = new Date().toLocaleDateString('en-GB'); // dd/mm/yyyy format
+
+    // Create formatted items list with English names
+    const itemsList = billItems.map(item => {
+      const productName = item.product?.englishName || item.product?.tamilName || 'Unknown Product';
+      return `• ${productName}\n  ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`;
+    }).join('\n\n');
+
+    // Create comprehensive bill message
+    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟
+📋 *BILL CONFIRMATION*
+
+👤 *Customer:* ${customer.name}
+📋 *Bill No:* ${billNo}
+📅 *Date:* ${todayDate}
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📦 *ITEMS PURCHASED*
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+${itemsList}
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+💰 *PAYMENT SUMMARY*
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+💵 Previous Balance: ₹${previousBalance.toFixed(2)}
+🛒 Today's Purchase: ₹${total.toFixed(2)}
+💰 *Outstanding Balance: ₹${currentBalance.toFixed(2)}*
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+🙏 Thank you for your business!
+
+📞 *Contact:* 7010923391
+🏪 *KMM FISH TRADERS*`;
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }

@@ -799,24 +799,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get customer's previous balance (before this bill)
       const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
 
-      // Generate bill image and send via MTech WhatsApp
-      const billImageData = {
-        customer,
-        billItems,
-        total: totalBillAmount,
-        billNo,
-        date: new Date().toLocaleDateString(),
-        previousBalance,
-        currentBalance: previousBalance + totalBillAmount
-      };
-      
-      const billImageUrl = await billImageService.generateBillImage(billImageData);
-      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
+      // Send formatted text message via MTech WhatsApp (no image)
+      const result = await mtechWhatsAppService.sendBillConfirmation(
         customer, 
-        billImageUrl,
-        billNo, 
+        billItems,
         totalBillAmount,
-        language
+        billNo, 
+        language,
+        previousBalance
       );
 
       if (result) {
@@ -893,25 +883,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? customerDaySales[0].billNo.split('-').slice(0, 2).join('-') 
         : customerDaySales[0].billNo;
 
-      // Generate consolidated bill image and send via MTech WhatsApp
-      const billImageData = {
-        customer,
-        billItems,
-        total: totalBillAmount,
-        billNo: baseBillNo,
-        date: new Date(date).toLocaleDateString(),
-        previousBalance,
-        currentBalance: currentBalance,
-        todayCollections: todayCollectionsAmount
-      };
-      
-      const billImageUrl = await billImageService.generateBillImage(billImageData);
-      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
+      // Send consolidated formatted text message via MTech WhatsApp (no image)
+      const result = await mtechWhatsAppService.sendBillConfirmation(
         customer, 
-        billImageUrl,
+        billItems,
+        totalBillAmount,
         baseBillNo, 
-        currentBalance,
-        language
+        language,
+        previousBalance
       );
 
       if (result) {
@@ -937,24 +916,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      // Generate bill image and send via MTech WhatsApp (legacy endpoint)
-      const billImageData = {
+      // Send formatted text message via MTech WhatsApp (legacy endpoint, no image)
+      const success = await mtechWhatsAppService.sendBillConfirmation(
         customer,
         billItems,
         total,
         billNo,
-        date: new Date().toLocaleDateString(),
-        previousBalance: 0,
-        currentBalance: total
-      };
-      
-      const billImageUrl = await billImageService.generateBillImage(billImageData);
-      const success = await mtechWhatsAppService.sendBillConfirmationWithImage(
-        customer,
-        billImageUrl,
-        billNo,
-        total,
-        language || 'english'
+        language || 'english',
+        0
       );
 
       res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
@@ -1088,13 +1057,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currentBalance: 875.00
       };
 
-      const imageUrl = await billImageService.generateBillImage(testBillData);
-      const result = await mtechWhatsAppService.sendBillConfirmationWithImage(
+      const result = await mtechWhatsAppService.sendBillConfirmation(
         testBillData.customer,
-        imageUrl,
-        testBillData.billNo,
+        testBillData.billItems,
         testBillData.total,
-        'english'
+        testBillData.billNo,
+        'english',
+        testBillData.previousBalance || 0
       );
 
       res.json({ 
