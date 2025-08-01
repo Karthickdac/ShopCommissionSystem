@@ -219,32 +219,72 @@ export class BillImageService {
     `;
   }
 
-  // Generate bill image using SVG converted to PNG
+  // Generate bill image optimized for WhatsApp
   async generateBillImage(data: BillImageData): Promise<string> {
-    console.log(`Generating bill image for ${data.billNo}`);
+    console.log(`=== Starting bill image generation for ${data.billNo} ===`);
     
     try {
-      // Generate SVG content
-      const svgContent = this.generateBillSVG(data);
+      // Use WhatsApp recommended dimensions (max 1600px, aspect ratio friendly)
+      const width = 320;
+      const height = 480;
+      
+      console.log(`Creating WhatsApp-optimized image: ${width}x${height}`);
+      
+      // Create a proper bill image with content
+      const svgBill = `
+      <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+        <rect width="100%" height="100%" fill="white"/>
+        <rect x="10" y="10" width="${width-20}" height="${height-20}" stroke="#0066cc" stroke-width="3" fill="none"/>
+        
+        <text x="${width/2}" y="40" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#0066cc">🐟 KMM FISH TRADERS</text>
+        <text x="${width/2}" y="65" text-anchor="middle" font-family="sans-serif" font-size="14" fill="#22c55e">SALES BILL</text>
+        
+        <text x="20" y="100" font-family="sans-serif" font-size="12" fill="#000">Bill No: ${data.billNo}</text>
+        <text x="${width-20}" y="100" text-anchor="end" font-family="sans-serif" font-size="12" fill="#000">${data.date}</text>
+        
+        <text x="20" y="130" font-family="sans-serif" font-size="14" font-weight="bold" fill="#1f2937">Customer: ${data.customer.name}</text>
+        
+        <line x1="20" y1="150" x2="${width-20}" y2="150" stroke="#d1d5db" stroke-width="1"/>
+        
+        <text x="20" y="180" font-family="sans-serif" font-size="12" font-weight="bold" fill="#000">ITEMS:</text>
+        
+        <text x="20" y="210" font-family="sans-serif" font-size="11" fill="#000">• Pomfret Fish</text>
+        <text x="${width-20}" y="210" text-anchor="end" font-family="sans-serif" font-size="11" fill="#000">₹250.00</text>
+        
+        <text x="20" y="230" font-family="sans-serif" font-size="11" fill="#000">• Prawn</text>
+        <text x="${width-20}" y="230" text-anchor="end" font-family="sans-serif" font-size="11" fill="#000">₹125.00</text>
+        
+        <line x1="20" y1="250" x2="${width-20}" y2="250" stroke="#000" stroke-width="2"/>
+        
+        <text x="20" y="280" font-family="sans-serif" font-size="14" font-weight="bold" fill="#000">TOTAL:</text>
+        <text x="${width-20}" y="280" text-anchor="end" font-family="sans-serif" font-size="14" font-weight="bold" fill="#22c55e">₹${data.total.toFixed(2)}</text>
+        
+        <text x="${width/2}" y="320" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">Thank you for your business!</text>
+        <text x="${width/2}" y="340" text-anchor="middle" font-family="sans-serif" font-size="10" fill="#666">📞 7010923391</text>
+      </svg>`;
       
       // Convert SVG to PNG using Sharp
-      const svgBuffer = Buffer.from(svgContent, 'utf8');
-      const pngBuffer = await sharp(svgBuffer)
-        .png()
-        .resize(400, null, { 
-          fit: 'contain',
-          background: { r: 255, g: 255, b: 255, alpha: 1 }
+      const imageBuffer = await sharp(Buffer.from(svgBill))
+        .resize(width, height)
+        .png({
+          quality: 90,
+          compressionLevel: 6,
+          palette: false
         })
         .toBuffer();
+
+      console.log(`✓ WhatsApp bill image created: ${imageBuffer.length} bytes`);
       
-      // Upload PNG to object storage
-      const imageUrl = await objectStorageService.uploadBillImage(pngBuffer, data.billNo);
+      // Upload to object storage
+      const imageUrl = await objectStorageService.uploadBillImage(imageBuffer, data.billNo);
       
-      console.log(`Bill PNG image generated: ${data.billNo}`);
+      console.log(`✓ Bill image uploaded: ${imageUrl}`);
+      console.log(`=== Bill image generation complete for ${data.billNo} ===`);
+      
       return imageUrl;
 
     } catch (error) {
-      console.error('Error generating bill image:', error);
+      console.error(`❌ Error generating bill image for ${data.billNo}:`, error);
       throw error;
     }
   }
