@@ -71,13 +71,13 @@ export default function IndividualSaleEntryPage() {
   // Generate bill number mutation
   const generateBillMutation = useMutation({
     mutationFn: async () => {
-      const response = await fetch('/api/sales/generate-bill-number', {
+      const response = await fetch('/api/sales/generate-bill-no', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
       if (!response.ok) throw new Error('Failed to generate bill number');
       const data = await response.json();
-      return data.billNumber;
+      return data.billNo;
     },
   });
 
@@ -243,6 +243,7 @@ export default function IndividualSaleEntryPage() {
         total: item.total.toString(),
         saleDate: new Date(saleDate),
         voucherId: parseInt(item.voucherId),
+        paid: false, // Add the missing paid field
       }));
 
       await createSaleMutation.mutateAsync(salesData);
@@ -571,8 +572,18 @@ export default function IndividualSaleEntryPage() {
                   </DialogHeader>
                   <div className="space-y-4">
                     <BillTemplate 
-                      sales={getPreviewSalesData()}
-                      showPrintButton={true}
+                      isOpen={true}
+                      onClose={() => setShowPreview(false)}
+                      billItems={saleItems.map(item => ({
+                        productId: parseInt(item.productId),
+                        product: products.find(p => p.id === parseInt(item.productId)) || products[0],
+                        quantity: parseFloat(item.quantity),
+                        price: parseFloat(item.price),
+                        total: item.total
+                      }))}
+                      customer={customers.find(c => c.id.toString() === selectedCustomer) || null}
+                      total={parseFloat(calculateGrandTotal())}
+                      billNo={lastSavedBill}
                     />
                   </div>
                 </DialogContent>
