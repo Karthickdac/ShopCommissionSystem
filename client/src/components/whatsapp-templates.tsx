@@ -46,7 +46,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
 
 🙏 Thank you for your business!
 
-📞 *Contact:* 7010923391
+📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
     tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 🧾 *பில் உறுதிப்படுத்தல்*
@@ -63,7 +63,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
 
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
-📞 *தொடர்பு:* 7010923391
+📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
   },
   {
@@ -88,7 +88,7 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 Click here to pay instantly:
 upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
 
-📞 *Contact:* 7010923391
+📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
     tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 ⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
@@ -106,7 +106,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
 upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
 
-📞 *தொடர்பு:* 7010923391
+📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
   },
   {
@@ -127,7 +127,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ Payment received successfully. Thank you!
 
-📞 *Contact:* 7010923391
+📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
     tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 🧾 *பணம் செலுத்துதல் ரசீது*
@@ -141,7 +141,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
 
-📞 *தொடர்பு:* 7010923391
+📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
   },
   {
@@ -160,7 +160,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • Collections: {{collections_count}} payments (₹{{total_collections}})
 • Outstanding: ₹{{total_outstanding}}
 
-📞 *Contact:* 7010923391
+📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
     tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 📊 *தினசரி விற்பனை அறிக்கை*
@@ -172,7 +172,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • வசூல்: {{collections_count}} பணம் செலுத்துதல் (₹{{total_collections}})
 • நிலுவை: ₹{{total_outstanding}}
 
-📞 *தொடர்பு:* 7010923391
+📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
   }
 ];

@@ -1043,7 +1043,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer: {
           id: 1,
           name: "Test Customer",
-          mobile: "917010923391"
+          mobile: "919994646156"
         } as any,
         billItems: [
           {
