@@ -11,7 +11,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Sale, type Product, type Customer, type Party } from "@shared/schema";
-import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus } from "lucide-react";
+import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus, MessageCircle } from "lucide-react";
 import { format } from "date-fns";
 
 interface SaleBillGroup {
@@ -93,6 +93,35 @@ export default function SalesBillsManagementPage() {
     },
     onError: (error) => {
       console.error("Delete sale mutation error:", error);
+    },
+  });
+
+  // WhatsApp bill confirmation mutation
+  const whatsappMutation = useMutation({
+    mutationFn: async (billNo: string) => {
+      const response = await fetch('/api/sales/whatsapp-confirmation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ billNo, language: 'english' }),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`Failed to send WhatsApp confirmation: ${errorText}`);
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: t("WhatsApp Sent", "WhatsApp அனுப்பப்பட்டது"),
+        description: t("Bill confirmation sent successfully", "பில் உறுதிப்படுத்தல் வெற்றிகரமாக அனுப்பப்பட்டது"),
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: t("WhatsApp Failed", "WhatsApp தோல்வி"),
+        description: error.message,
+        variant: "destructive",
+      });
     },
   });
 
@@ -370,6 +399,15 @@ export default function SalesBillsManagementPage() {
                           onClick={() => handleEditBill(bill)}
                         >
                           <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => whatsappMutation.mutate(bill.billNo)}
+                          disabled={whatsappMutation.isPending || !bill.customer.mobile}
+                          className="text-green-600 border-green-600 hover:bg-green-50"
+                        >
+                          <MessageCircle className="h-4 w-4" />
                         </Button>
                         <Button
                           variant="outline"

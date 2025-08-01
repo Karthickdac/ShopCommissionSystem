@@ -304,7 +304,9 @@ export default function CombinedSalesPage() {
         customerBillNumbers[customerId] = billNumber;
 
         // Create sales for each item for this customer with the same bill number
-        for (const item of customerItems) {
+        // Process sequentially to avoid duplicate bill number issues
+        for (let i = 0; i < customerItems.length; i++) {
+          const item = customerItems[i];
           const saleData: InsertSale = {
             shopId: 1,
             billNo: billNumber,
@@ -317,8 +319,19 @@ export default function CombinedSalesPage() {
             saleDate: new Date(saleDate),
           };
 
-          await createSaleMutation.mutateAsync(saleData);
-          totalSavedItems++;
+          try {
+            await createSaleMutation.mutateAsync(saleData);
+            totalSavedItems++;
+            console.log(`Successfully saved item ${i + 1}/${customerItems.length} for customer ${customerId} with bill ${billNumber}`);
+          } catch (error) {
+            console.error(`Failed to save item ${i + 1} for customer ${customerId}:`, error);
+            throw error; // Re-throw to stop the process
+          }
+          
+          // Small delay to ensure proper sequencing
+          if (i < customerItems.length - 1) {
+            await new Promise(resolve => setTimeout(resolve, 100));
+          }
         }
       }
 

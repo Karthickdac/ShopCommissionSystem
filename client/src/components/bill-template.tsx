@@ -62,8 +62,8 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
   const getPreviousBalance = () => {
     if (!customer) return 0;
     
-    // Get the current balance from customer record minus today's bill total
-    // This represents the balance before today's purchase
+    // Calculate previous balance: current balance minus current bill total
+    // This gives us the balance before this transaction
     const currentBalance = parseFloat(customer.currentBalance || "0");
     return currentBalance - total;
   };
@@ -83,11 +83,11 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
   // WhatsApp bill confirmation mutation
   const whatsappMutation = useMutation({
     mutationFn: async () => {
-      if (!customer || !billNo) {
-        throw new Error("Customer or bill number missing");
+      if (!billNo) {
+        throw new Error("Bill number missing");
       }
 
-      const response = await apiRequest('POST', '/api/sales/whatsapp-confirmation', {
+      const response = await apiRequest('POST', '/api/sales/whatsapp-confirmation-legacy', {
         customer,
         billItems,
         total,

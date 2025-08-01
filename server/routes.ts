@@ -746,46 +746,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sale = insertSaleSchema.parse(saleData);
       const newSale = await storage.createSale(sale);
       
-      // Send SMS notification after successful sale creation
-      try {
-        const customer = await storage.getCustomer(newSale.customerId);
-        
-        if (customer) {
-          // Get all items in this bill (same bill number)
-          const allBillSales = await storage.getSalesByBillNo(newSale.billNo);
-          const billItems = await Promise.all(
-            allBillSales.map(async (sale) => {
-              const product = await storage.getProduct(sale.productId);
-              return {
-                product,
-                quantity: parseFloat(sale.quantity),
-                price: parseFloat(sale.price),
-                total: parseFloat(sale.total)
-              };
-            })
-          );
-          
-          // Calculate total bill amount
-          const totalBillAmount = allBillSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
-          
-          // Get customer's previous balance (before this bill)
-          const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
-          
-          // Send sale notification via MTech WhatsApp
-          mtechWhatsAppService.sendBillConfirmation(customer, billItems, totalBillAmount, newSale.billNo, 'english', previousBalance)
-            .then(result => {
-              if (result) {
-                console.log(`Sale notification sent via MTech WhatsApp`);
-              } else {
-                console.log('Sale notification failed via MTech WhatsApp');
-              }
-            })
-            .catch(error => console.error('Failed to send sale notification:', error));
-        }
-      } catch (error) {
-        console.error("Error sending sale notification:", error);
-        // Don't fail the sale creation if notification fails
-      }
+      // No automatic WhatsApp sending - only send manually like payment reminders
       
       res.status(201).json(newSale);
     } catch (error) {
@@ -797,8 +758,72 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Send WhatsApp bill confirmation
+  // Send WhatsApp bill confirmation manually
   app.post("/api/sales/whatsapp-confirmation", async (req, res) => {
+    try {
+      const { billNo, language = 'english' } = req.body;
+      
+      if (!billNo) {
+        return res.status(400).json({ success: false, error: "Bill number is required" });
+      }
+
+      // Get all sales for this bill
+      const allBillSales = await storage.getSalesByBillNo(billNo);
+      if (allBillSales.length === 0) {
+        return res.status(404).json({ success: false, error: "Bill not found" });
+      }
+
+      // Get customer information from the first sale
+      const customer = await storage.getCustomer(allBillSales[0].customerId);
+      if (!customer) {
+        return res.status(404).json({ success: false, error: "Customer not found" });
+      }
+
+      // Build bill items
+      const billItems = await Promise.all(
+        allBillSales.map(async (sale) => {
+          const product = await storage.getProduct(sale.productId);
+          return {
+            product,
+            quantity: parseFloat(sale.quantity),
+            price: parseFloat(sale.price),
+            total: parseFloat(sale.total)
+          };
+        })
+      );
+
+      // Calculate total bill amount
+      const totalBillAmount = allBillSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+      
+      // Get customer's previous balance (before this bill)
+      const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
+
+      // Send bill confirmation via MTech WhatsApp
+      const result = await mtechWhatsAppService.sendBillConfirmation(
+        customer, 
+        billItems, 
+        totalBillAmount, 
+        billNo, 
+        language, 
+        previousBalance
+      );
+
+      if (result) {
+        res.json({ success: true, message: "Bill confirmation sent successfully" });
+      } else {
+        res.status(500).json({ success: false, error: "Failed to send WhatsApp message" });
+      }
+    } catch (error) {
+      console.error("WhatsApp confirmation error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  });
+
+  // Send WhatsApp bill confirmation (legacy endpoint for bill template)
+  app.post("/api/sales/whatsapp-confirmation-legacy", async (req, res) => {
     try {
       const { customer, billItems, total, billNo, language } = req.body;
       
