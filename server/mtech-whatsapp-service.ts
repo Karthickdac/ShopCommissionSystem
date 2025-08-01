@@ -176,8 +176,38 @@ export class MtechWhatsAppService {
       return `• ${productName}\n  ${item.quantity}kg × ₹${item.price.toFixed(2)} = ₹${item.total.toFixed(2)}`;
     }).join('\n\n');
 
-    // Create comprehensive bill message
-    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟
+    // Create comprehensive bill message based on language
+    const whatsappMessage = language === 'tamil' ? 
+      `🐟 *கே.எம்.எம் மீன் வியாபாரிகள்* 🐟
+📋 *பில் உறுதிப்படுத்தல்*
+
+👤 *வாடிக்கையாளர்:* ${customer.name}
+📋 *பில் எண்:* ${billNo}
+📅 *தேதி:* ${todayDate}
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+📦 *வாங்கிய பொருட்கள்*
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+${itemsList}
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+💰 *பணம் விவரம்*
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+💵 முந்தைய இருப்பு: ₹${previousBalance.toFixed(2)}
+🛒 இன்றைய வாங்கல்: ₹${total.toFixed(2)}
+💰 மொத்த நிலுவை: ₹${balanceAfterPurchase.toFixed(2)}
+${todayCollections > 0 ? `💳 இன்றைய வசூல்: ₹${todayCollections.toFixed(2)}\n` : ''}💰 *மீதி நிலுவை: ₹${finalOutstandingBalance.toFixed(2)}*
+
+━━━━━━━━━━━━━━━━━━━━━━━━
+
+🙏 உங்கள் வியாபாரத்திற்கு நன்றி!
+
+📞 *தொடர்பு:* 9994646156, 7358337470
+🏪 *கே.எம்.எம் மீன் வியாபாரிகள்*`
+    :
+      `🐟 *KMM FISH TRADERS* 🐟
 📋 *BILL CONFIRMATION*
 
 👤 *Customer:* ${customer.name}
@@ -223,8 +253,11 @@ ${todayCollections > 0 ? `💳 Today's Collection: ₹${todayCollections.toFixed
 
     console.log(`Sending bill confirmation with image to ${customer.name} (${customer.mobile}) for bill ${billNo}`);
 
-    // Create a simple message for the media
-    const whatsappMessage = `🐟 *KMM FISH TRADERS* 🐟\n🧾 *Bill Confirmation*\n\n👤 Dear *${customer.name}*,\n\n📋 *Bill No:* ${billNo}\n📅 *Date:* ${new Date().toLocaleDateString('en-GB')}\n💰 *Outstanding Balance:* ₹${total.toFixed(2)}\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 9994646156, 7358337470\n🏪 *KMM FISH TRADERS*`;
+    // Create language-specific message for the media
+    const whatsappMessage = language === 'tamil' ?
+      `🐟 *கே.எம்.எம் மீன் வியாபாரிகள்* 🐟\n🧾 *பில் உறுதிப்படுத்தல்*\n\n👤 அன்பு *${customer.name}*,\n\n📋 *பில் எண்:* ${billNo}\n📅 *தேதி:* ${new Date().toLocaleDateString('en-GB')}\n💰 *மீதி நிலுவை:* ₹${total.toFixed(2)}\n\n🙏 உங்கள் வியாபாரத்திற்கு நன்றி!\n\n📞 *தொடர்பு:* 9994646156, 7358337470\n🏪 *கே.எம்.எம் மீன் வியாபாரிகள்*`
+      :
+      `🐟 *KMM FISH TRADERS* 🐟\n🧾 *Bill Confirmation*\n\n👤 Dear *${customer.name}*,\n\n📋 *Bill No:* ${billNo}\n📅 *Date:* ${new Date().toLocaleDateString('en-GB')}\n💰 *Outstanding Balance:* ₹${total.toFixed(2)}\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 9994646156, 7358337470\n🏪 *KMM FISH TRADERS*`;
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage, billImageUrl);
   }
