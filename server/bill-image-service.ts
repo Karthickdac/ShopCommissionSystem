@@ -219,96 +219,83 @@ export class BillImageService {
     `;
   }
 
-  // Generate bill image with a simple approach that definitely works
+  // Generate a simple bill representation image that works reliably with WhatsApp
   async generateBillImage(data: BillImageData): Promise<string> {
     console.log(`=== Starting bill image generation for ${data.billNo} ===`);
     
     try {
-      const width = 300;
-      const height = 400;
+      // Use WhatsApp-friendly dimensions
+      const width = 512;
+      const height = 512;
       
-      console.log(`Creating solid color bill indicator: ${width}x${height}`);
+      console.log(`Creating WhatsApp-compatible bill image: ${width}x${height}`);
       
-      // Create a visual bill representation using color coding and patterns
-      // This creates a professional-looking bill layout that's recognizable
+      // Create a simple gradient background that clearly indicates a bill document
       const billImage = await sharp({
         create: {
           width,
           height,
-          channels: 3,
-          background: { r: 255, g: 255, b: 255 } // White background
+          channels: 4, // RGBA for better compatibility
+          background: { r: 255, g: 255, b: 255, alpha: 1 }
         }
       })
       .composite([
-        // Company header (blue)
+        // Header stripe (company colors)
         {
           input: await sharp({
             create: {
-              width: width - 20,
-              height: 60,
+              width: width - 40,
+              height: 80,
               channels: 3,
               background: { r: 0, g: 102, b: 204 }
             }
           }).png().toBuffer(),
-          top: 10,
-          left: 10
+          top: 20,
+          left: 20
         },
-        // Bill info section (light gray)
+        // Bill info section
         {
           input: await sharp({
             create: {
-              width: width - 20,
-              height: 40,
+              width: width - 40,
+              height: 60,
+              channels: 3,
+              background: { r: 245, g: 247, b: 250 }
+            }
+          }).png().toBuffer(),
+          top: 120,
+          left: 20
+        },
+        // Items section with line patterns
+        {
+          input: await sharp({
+            create: {
+              width: width - 40,
+              height: 180,
               channels: 3,
               background: { r: 248, g: 250, b: 252 }
             }
           }).png().toBuffer(),
-          top: 80,
-          left: 10
+          top: 200,
+          left: 20
         },
-        // Customer info (white with border pattern)
+        // Total amount section (highlight)
         {
           input: await sharp({
             create: {
-              width: width - 20,
-              height: 50,
-              channels: 3,
-              background: { r: 255, g: 255, b: 255 }
-            }
-          }).png().toBuffer(),
-          top: 130,
-          left: 10
-        },
-        // Items section (alternating pattern to represent line items)
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 120,
-              channels: 3,
-              background: { r: 240, g: 248, b: 255 }
-            }
-          }).png().toBuffer(),
-          top: 190,
-          left: 10
-        },
-        // Total section (green)
-        {
-          input: await sharp({
-            create: {
-              width: width - 20,
-              height: 50,
+              width: width - 40,
+              height: 60,
               channels: 3,
               background: { r: 34, g: 197, b: 94 }
             }
           }).png().toBuffer(),
-          top: 320,
-          left: 10
+          top: 400,
+          left: 20
         }
       ])
-      .png({
-        quality: 90,
-        compressionLevel: 6
+      .jpeg({
+        quality: 85,
+        progressive: true
       })
       .toBuffer();
 

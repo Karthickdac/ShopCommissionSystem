@@ -259,8 +259,10 @@ export function MobileSidebarLayout({ children, currentPage }: MobileSidebarLayo
         </header>
 
         {/* Page Content */}
-        <main className="p-4">
-          {children}
+        <main className="p-4 flex-1 overflow-auto main-content">
+          <div className="h-full scrollable-content">
+            {children}
+          </div>
         </main>
       </div>
     </div>

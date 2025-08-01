@@ -485,8 +485,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </header>
 
         {/* Page Content */}
-        <div className="flex-1 overflow-auto p-3 lg:p-6 safe-bottom">
-          <div className="min-w-0 h-full">
+        <div className="flex-1 overflow-auto p-3 lg:p-6 safe-bottom main-content">
+          <div className="min-w-0 h-full scrollable-content">
             {children}
           </div>
         </div>

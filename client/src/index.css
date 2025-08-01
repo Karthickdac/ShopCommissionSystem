@@ -227,11 +227,45 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* App-like body */
-    body {
+    /* App-like body with improved scrolling */
+    html, body {
+      height: 100%;
+      overflow: auto;
       -webkit-overflow-scrolling: touch;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
+      touch-action: pan-y;
+    }
+
+    /* Fix for tablet content scrolling */
+    #root {
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .main-content {
+      flex: 1;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: 2rem;
+    }
+
+    /* Tablet-specific fixes */
+    @media (min-width: 768px) and (max-width: 1024px) {
+      .main-content {
+        height: calc(100vh - 64px);
+        overflow-y: scroll;
+        scroll-behavior: smooth;
+      }
+      
+      /* Enable momentum scrolling on tablets */
+      .scrollable-content {
+        -webkit-overflow-scrolling: touch;
+        overflow-y: auto;
+        height: 100%;
+      }
     }
 
     .card {
