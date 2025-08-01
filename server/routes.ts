@@ -822,6 +822,80 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Send consolidated WhatsApp bill confirmation for daily customer sales
+  app.post("/api/sales/whatsapp-confirmation-consolidated", async (req, res) => {
+    try {
+      const { customerId, date, language = 'english' } = req.body;
+      
+      if (!customerId || !date) {
+        return res.status(400).json({ success: false, error: "Customer ID and date are required" });
+      }
+
+      // Get all sales for this customer on this date
+      const allSales = await storage.getAllSales();
+      const customerDaySales = allSales.filter(sale => {
+        const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+        return sale.customerId === parseInt(customerId) && saleDate === date;
+      });
+
+      if (customerDaySales.length === 0) {
+        return res.status(404).json({ success: false, error: "No sales found for this customer on this date" });
+      }
+
+      // Get customer information
+      const customer = await storage.getCustomer(parseInt(customerId));
+      if (!customer) {
+        return res.status(404).json({ success: false, error: "Customer not found" });
+      }
+
+      // Build consolidated bill items
+      const billItems = await Promise.all(
+        customerDaySales.map(async (sale) => {
+          const product = await storage.getProduct(sale.productId);
+          return {
+            product,
+            quantity: parseFloat(sale.quantity),
+            price: parseFloat(sale.price),
+            total: parseFloat(sale.total)
+          };
+        })
+      );
+
+      // Calculate total bill amount for the day
+      const totalBillAmount = customerDaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+      
+      // Get customer's previous balance (before this bill)
+      const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
+
+      // Generate consolidated bill number from first sale
+      const baseBillNo = customerDaySales[0].billNo.includes('-') 
+        ? customerDaySales[0].billNo.split('-').slice(0, 2).join('-') 
+        : customerDaySales[0].billNo;
+
+      // Send consolidated bill confirmation via MTech WhatsApp
+      const result = await mtechWhatsAppService.sendBillConfirmation(
+        customer, 
+        billItems, 
+        totalBillAmount, 
+        baseBillNo, 
+        language, 
+        previousBalance
+      );
+
+      if (result) {
+        res.json({ success: true, message: "Consolidated bill confirmation sent successfully" });
+      } else {
+        res.status(500).json({ success: false, error: "Failed to send WhatsApp message" });
+      }
+    } catch (error) {
+      console.error("Consolidated WhatsApp confirmation error:", error);
+      res.status(500).json({ 
+        success: false, 
+        error: error instanceof Error ? error.message : "Unknown error" 
+      });
+    }
+  });
+
   // Send WhatsApp bill confirmation (legacy endpoint for bill template)
   app.post("/api/sales/whatsapp-confirmation-legacy", async (req, res) => {
     try {

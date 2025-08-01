@@ -11,7 +11,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Sale, type Product, type Customer, type Party } from "@shared/schema";
-import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus, MessageCircle } from "lucide-react";
+import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus, MessageCircle, Printer } from "lucide-react";
+import { BillTemplate } from "@/components/bill-template";
 import { format } from "date-fns";
 
 interface SaleBillGroup {
@@ -35,6 +36,8 @@ export default function SalesBillsManagementPage() {
   const [selectedBillForEdit, setSelectedBillForEdit] = useState<SaleBillGroup | null>(null);
   const [editedSales, setEditedSales] = useState<Sale[]>([]);
   const [showEditDialog, setShowEditDialog] = useState(false);
+  const [selectedBillForPreview, setSelectedBillForPreview] = useState<SaleBillGroup | null>(null);
+  const [showPreviewDialog, setShowPreviewDialog] = useState(false);
 
   const { data: sales = [], refetch: refetchSales } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
@@ -96,13 +99,13 @@ export default function SalesBillsManagementPage() {
     },
   });
 
-  // WhatsApp bill confirmation mutation
+  // WhatsApp consolidated bill confirmation mutation
   const whatsappMutation = useMutation({
-    mutationFn: async (billNo: string) => {
-      const response = await fetch('/api/sales/whatsapp-confirmation', {
+    mutationFn: async ({ customerId, date }: { customerId: number; date: string }) => {
+      const response = await fetch('/api/sales/whatsapp-confirmation-consolidated', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ billNo, language: 'english' }),
+        body: JSON.stringify({ customerId, date, language: 'english' }),
       });
       if (!response.ok) {
         const errorText = await response.text();
@@ -113,7 +116,7 @@ export default function SalesBillsManagementPage() {
     onSuccess: () => {
       toast({
         title: t("WhatsApp Sent", "WhatsApp அனுப்பப்பட்டது"),
-        description: t("Bill confirmation sent successfully", "பில் உறுதிப்படுத்தல் வெற்றிகரமாக அனுப்பப்பட்டது"),
+        description: t("Consolidated bill confirmation sent successfully", "ஒருங்கிணைந்த பில் உறுதிப்படுத்தல் வெற்றிகரமாக அனுப்பப்பட்டது"),
       });
     },
     onError: (error) => {
@@ -125,23 +128,29 @@ export default function SalesBillsManagementPage() {
     },
   });
 
-  // Group sales by bill number
+  // Group sales by customer and date for consolidated daily bills
   const groupedSales: SaleBillGroup[] = React.useMemo(() => {
     const grouped = sales.reduce((acc, sale) => {
-      const key = `${sale.billNo}-${sale.customerId}-${sale.partyId}-${format(new Date(sale.saleDate), 'yyyy-MM-dd')}`;
+      const dateKey = format(new Date(sale.saleDate), 'yyyy-MM-dd');
+      const key = `${sale.customerId}-${dateKey}`; // Group by customer and date only
       
       if (!acc[key]) {
         const customer = customers.find(c => c.id === sale.customerId);
         const party = parties.find(p => p.id === sale.partyId);
         
         if (customer && party) {
+          // Generate consolidated bill number from the first sale's bill number
+          const baseBillNo = sale.billNo.includes('-') 
+            ? sale.billNo.split('-').slice(0, 2).join('-') // BILL-000004 from BILL-000004-01
+            : sale.billNo;
+          
           acc[key] = {
-            billNo: sale.billNo,
+            billNo: baseBillNo, // Consolidated bill number
             customerId: sale.customerId,
             customer,
             partyId: sale.partyId,
             party,
-            saleDate: format(new Date(sale.saleDate), 'yyyy-MM-dd'),
+            saleDate: dateKey,
             sales: [],
             totalAmount: 0,
             isPrinted: sale.isPrinted || false,
@@ -152,6 +161,8 @@ export default function SalesBillsManagementPage() {
       if (acc[key]) {
         acc[key].sales.push(sale);
         acc[key].totalAmount += parseFloat(sale.total);
+        // Mark as printed if any sale in the group is printed
+        acc[key].isPrinted = acc[key].isPrinted || sale.isPrinted;
       }
       
       return acc;
@@ -271,6 +282,21 @@ export default function SalesBillsManagementPage() {
     return product ? `${product.tamilName} (${product.englishName})` : 'Unknown Product';
   };
 
+  const handlePreviewBill = (bill: SaleBillGroup) => {
+    setSelectedBillForPreview(bill);
+    setShowPreviewDialog(true);
+  };
+
+  const getConsolidatedBillItems = (bill: SaleBillGroup) => {
+    return bill.sales.map(sale => ({
+      productId: sale.productId,
+      product: products.find(p => p.id === sale.productId) || products[0],
+      quantity: parseFloat(sale.quantity),
+      price: parseFloat(sale.price),
+      total: parseFloat(sale.total)
+    }));
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -384,7 +410,11 @@ export default function SalesBillsManagementPage() {
                     <TableCell>{bill.saleDate}</TableCell>
                     <TableCell>{bill.customer.name}</TableCell>
                     <TableCell>{bill.party.name}</TableCell>
-                    <TableCell>{bill.sales.length} items</TableCell>
+                    <TableCell>
+                    <Badge variant="outline">
+                      {bill.sales.length} {t("items", "பொருட்கள்")}
+                    </Badge>
+                  </TableCell>
                     <TableCell className="font-bold">₹{bill.totalAmount.toFixed(2)}</TableCell>
                     <TableCell>
                       <Badge variant={bill.isPrinted ? "default" : "secondary"}>
@@ -396,6 +426,14 @@ export default function SalesBillsManagementPage() {
                         <Button
                           variant="outline"
                           size="sm"
+                          onClick={() => handlePreviewBill(bill)}
+                          className="text-blue-600 border-blue-600 hover:bg-blue-50"
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           onClick={() => handleEditBill(bill)}
                         >
                           <Edit className="h-4 w-4" />
@@ -403,7 +441,10 @@ export default function SalesBillsManagementPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={() => whatsappMutation.mutate(bill.billNo)}
+                          onClick={() => whatsappMutation.mutate({ 
+                            customerId: bill.customerId, 
+                            date: bill.saleDate 
+                          })}
                           disabled={whatsappMutation.isPending || !bill.customer.mobile}
                           className="text-green-600 border-green-600 hover:bg-green-50"
                         >
@@ -535,6 +576,49 @@ export default function SalesBillsManagementPage() {
                   </div>
                 </div>
               </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Consolidated Bill Preview Dialog */}
+      <Dialog open={showPreviewDialog} onOpenChange={setShowPreviewDialog}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {t("Consolidated Bill Preview", "ஒருங்கிணைந்த பில் முன்னோட்டம்")} - {selectedBillForPreview?.billNo}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedBillForPreview && (
+            <div className="space-y-4">
+              <div className="p-4 bg-blue-50 rounded-lg">
+                <h4 className="font-semibold text-blue-800 mb-2">
+                  {t("Daily Summary", "தினசரி சுருக்கம்")}
+                </h4>
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div>
+                    <strong>{t("Customer", "வாடிக்கையாளர்")}:</strong> {selectedBillForPreview.customer.name}
+                  </div>
+                  <div>
+                    <strong>{t("Date", "தேதி")}:</strong> {selectedBillForPreview.saleDate}
+                  </div>
+                  <div>
+                    <strong>{t("Total Items", "மொத்த பொருட்கள்")}:</strong> {selectedBillForPreview.sales.length}
+                  </div>
+                  <div>
+                    <strong>{t("Total Amount", "மொத்த தொகை")}:</strong> ₹{selectedBillForPreview.totalAmount.toFixed(2)}
+                  </div>
+                </div>
+              </div>
+              
+              <BillTemplate 
+                isOpen={true}
+                onClose={() => setShowPreviewDialog(false)}
+                billItems={getConsolidatedBillItems(selectedBillForPreview)}
+                customer={selectedBillForPreview.customer}
+                total={selectedBillForPreview.totalAmount}
+                billNo={selectedBillForPreview.billNo}
+              />
             </div>
           )}
         </DialogContent>
