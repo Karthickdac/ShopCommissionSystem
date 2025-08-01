@@ -84,6 +84,10 @@ const defaultTemplates: WhatsAppTemplate[] = [
 
 Kindly settle your payment at the earliest. Thank you for your cooperation.
 
+💳 *Quick UPI Payment:*
+Click here to pay instantly:
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
+
 📞 *Contact:* 7010923391
 🏪 *KMM FISH TRADERS*`,
     tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
@@ -97,6 +101,10 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 {{/if}}
 
 தயவுசெய்து உங்கள் பணத்தை விரைவில் செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
+
+💳 *உடனடி UPI பணம் செலுத்துதல்:*
+உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
 
 📞 *தொடர்பு:* 7010923391
 🏪 *KMM FISH TRADERS*`
