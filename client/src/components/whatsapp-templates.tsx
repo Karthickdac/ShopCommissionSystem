@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
-import { MessageSquare, Save, Eye, Send, FileText, DollarSign, Bell, Calendar } from 'lucide-react';
+import { MessageSquare, Save, Eye, Send, FileText, DollarSign, Bell, Calendar, Settings } from 'lucide-react';
 
 interface WhatsAppTemplate {
   id: string;
@@ -185,6 +185,7 @@ export function WhatsAppTemplates() {
   const [selectedTemplate, setSelectedTemplate] = useState<WhatsAppTemplate | null>(null);
   const [activeLanguage, setActiveLanguage] = useState<'english' | 'tamil'>('english');
   const [editedTemplate, setEditedTemplate] = useState('');
+  const [defaultLanguage, setDefaultLanguage] = useState<'english' | 'tamil'>('english');
   const [previewData, setPreviewData] = useState({
     customer_name: 'செல்வராஜ்',
     bill_no: 'BILL-001234',
@@ -205,6 +206,28 @@ export function WhatsAppTemplates() {
     total_collections: '6200.00',
     total_outstanding: '12300.00'
   });
+
+  // Load default language from localStorage
+  React.useEffect(() => {
+    const savedDefaultLanguage = localStorage.getItem('whatsapp-default-language');
+    if (savedDefaultLanguage === 'english' || savedDefaultLanguage === 'tamil') {
+      setDefaultLanguage(savedDefaultLanguage);
+      setActiveLanguage(savedDefaultLanguage);
+    }
+  }, []);
+
+  // Save default language to localStorage
+  const saveDefaultLanguage = (language: 'english' | 'tamil') => {
+    setDefaultLanguage(language);
+    localStorage.setItem('whatsapp-default-language', language);
+    toast({
+      title: t('Default Language Updated', 'இயல்புநிலை மொழி புதுப்பிக்கப்பட்டது'),
+      description: t(
+        `Default language set to ${language === 'english' ? 'English' : 'Tamil'}`,
+        `இயல்புநிலை மொழி ${language === 'english' ? 'ஆங்கிலம்' : 'தமிழ்'} ஆக அமைக்கப்பட்டது`
+      ),
+    });
+  };
 
   // Fetch templates from API
   const { data: templates = defaultTemplates, isLoading: templatesLoading } = useQuery<WhatsAppTemplate[]>({
@@ -246,7 +269,7 @@ export function WhatsAppTemplates() {
       } else {
         updatedTemplate.tamilTemplate = editedTemplate;
       }
-      setSelectedTemplate(updatedTemplate);
+      setSelectedTemplate(updatedTemplate as WhatsAppTemplate);
     },
     onError: (error: Error) => {
       toast({
@@ -386,6 +409,41 @@ export function WhatsAppTemplates() {
         </h2>
       </div>
 
+      {/* Default Language Settings */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Settings className="h-5 w-5" />
+            {t('Default Language Settings', 'இயல்புநிலை மொழி அமைப்புகள்')}
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-4">
+            <Label htmlFor="default-language">
+              {t('Default Template Language:', 'இயல்புநிலை டெம்ப்ளேட் மொழி:')}
+            </Label>
+            <Select 
+              value={defaultLanguage} 
+              onValueChange={(value: 'english' | 'tamil') => saveDefaultLanguage(value)}
+            >
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="english">English</SelectItem>
+                <SelectItem value="tamil">தமிழ்</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="text-sm text-gray-600">
+              {t(
+                'This will be the default language for all new WhatsApp messages',
+                'இது அனைத்து புதிய WhatsApp செய்திகளுக்கும் இயல்புநிலை மொழியாக இருக்கும்'
+              )}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Template List */}
         <Card>
@@ -431,7 +489,7 @@ export function WhatsAppTemplates() {
               <CardTitle className="text-lg">
                 {t('Edit Template:', 'டெம்ப்ளேட் திருத்தவும்:')} {selectedTemplate.name}
               </CardTitle>
-              <div className="flex space-x-2">
+              <div className="flex items-center space-x-2">
                 <Select value={activeLanguage} onValueChange={handleLanguageChange}>
                   <SelectTrigger className="w-32">
                     <SelectValue />
@@ -441,6 +499,11 @@ export function WhatsAppTemplates() {
                     <SelectItem value="tamil">தமிழ்</SelectItem>
                   </SelectContent>
                 </Select>
+                {activeLanguage === defaultLanguage && (
+                  <Badge variant="secondary" className="text-xs">
+                    {t('Default', 'இயல்புநிலை')}
+                  </Badge>
+                )}
               </div>
             </div>
           </CardHeader>
