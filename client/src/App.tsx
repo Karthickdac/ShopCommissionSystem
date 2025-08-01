@@ -90,6 +90,7 @@ function Router() {
       <ProtectedRoute path="/analytics" component={AnalyticsPage} />
       <ProtectedRoute path="/accounting" component={AccountingPage} />
       <ProtectedRoute path="/collection" component={CollectionPage} />
+      <ProtectedRoute path="/collections" component={CollectionPage} />
       <ProtectedRoute path="/ocr-purchase" component={OCRPurchasePage} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <Route path="/auth" component={AuthPage} />

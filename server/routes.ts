@@ -1008,6 +1008,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get specific collection by ID
+  app.get("/api/collections/:id", requireAuth, async (req, res) => {
+    try {
+      const collectionId = parseInt(req.params.id);
+      if (isNaN(collectionId)) {
+        return res.status(400).json({ message: "Invalid collection ID" });
+      }
+      
+      const collection = await storage.getCollection(collectionId);
+      if (!collection) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      
+      res.json(collection);
+    } catch (error) {
+      console.error("Error fetching collection:", error);
+      res.status(500).json({ message: "Failed to fetch collection" });
+    }
+  });
+
   app.post("/api/collections", requireAuth, async (req, res) => {
     try {
       const collectionData = {
@@ -1061,6 +1081,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Update collection
   app.patch("/api/collections/:id", requireAuth, async (req, res) => {
+    try {
+      const collectionId = parseInt(req.params.id);
+      const updates = req.body;
+      
+      // Validate the updates
+      const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      
+      const updatedCollection = await storage.updateCollection(collectionId, validatedUpdates);
+      
+      if (!updatedCollection) {
+        return res.status(404).json({ message: "Collection not found" });
+      }
+      
+      res.json(updatedCollection);
+    } catch (error) {
+      console.error("Error updating collection:", error);
+      res.status(500).json({ message: "Failed to update collection" });
+    }
+  });
+
+  // Update collection (PUT method for compatibility)
+  app.put("/api/collections/:id", requireAuth, async (req, res) => {
     try {
       const collectionId = parseInt(req.params.id);
       const updates = req.body;

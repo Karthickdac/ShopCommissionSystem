@@ -169,6 +169,11 @@ export function CollectionSection() {
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
       setShowCustomerDropdown(false);
+      
+      // If editing, redirect back to collections page
+      if (isEditing) {
+        window.location.href = '/collections';
+      }
     },
     onError: (error: Error) => {
       toast({
@@ -221,7 +226,7 @@ export function CollectionSection() {
     
     // Use selectedCustomerId if available, otherwise use form data
     const customerId = selectedCustomerId || data.customerId;
-    if (!customerId) {
+    if (!customerId || customerId === 0) {
       toast({
         title: t("Error", "பிழை"),
         description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
@@ -517,61 +522,12 @@ export function CollectionSection() {
                 />
 
                 <Button 
-                  type="button" 
+                  type="submit"
                   className="w-full bg-green-600 hover:bg-green-700"
                   disabled={createCollectionMutation.isPending}
-                  onClick={async () => {
-                    console.log("🔥 BUTTON CLICKED!");
-                    
-                    try {
-                      // Get form values
-                      const formData = form.getValues();
-                      console.log("📋 Form data:", formData);
-                      
-                      // Prepare submission data
-                      const submissionData = {
-                        customerId: parseInt(formData.customerId.toString()),
-                        placeId: formData.placeId ? parseInt(formData.placeId.toString()) : undefined,
-                        amount: formData.amount,
-                        paymentType: formData.paymentType || "cash",
-                        collectionDate: formData.collectionDate,
-                        notes: formData.notes || "",
-                        shopId: user?.shopId || 1,
-                      };
-                      
-                      console.log("📤 Submitting data:", submissionData);
-                      
-                      // Direct API call
-                      const response = await apiRequest("POST", "/api/collections", submissionData);
-                      console.log("✅ API Response:", response);
-                      
-                      const result = await response.json();
-                      console.log("✅ Result:", result);
-                      
-                      toast({
-                        title: "Success!",
-                        description: "Collection recorded successfully",
-                      });
-                      
-                      // Reset form
-                      form.reset();
-                      
-                      // Refresh data
-                      queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
-                      queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
-                      
-                    } catch (error) {
-                      console.error("❌ Error:", error);
-                      toast({
-                        title: "Error",
-                        description: error instanceof Error ? error.message : "Failed to record collection",
-                        variant: "destructive",
-                      });
-                    }
-                  }}
                 >
                   <Banknote className="h-4 w-4 mr-2" />
-                  {t("Record Collection", "வசூல் பதிவு செய்")}
+                  {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
                 </Button>
               </form>
             </Form>
