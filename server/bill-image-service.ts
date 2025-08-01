@@ -219,20 +219,15 @@ export class BillImageService {
     `;
   }
 
-  // Generate a readable bill image with actual text content
+  // Generate a readable bill image with actual text content using canvas-like approach
   async generateBillImage(data: BillImageData): Promise<string> {
-    console.log(`=== Starting enhanced bill image generation for ${data.billNo} ===`);
+    console.log(`=== Starting text-based bill image generation for ${data.billNo} ===`);
     
     try {
-      const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0 } = data;
+      // Generate a text-rendered bill image using Sharp with SVG text overlay
+      const billImageBuffer = await this.generateTextBillImage(data);
       
-      // Create an HTML representation that we can convert to image
-      const htmlContent = this.generateBillHTML(data);
-      
-      // Use Puppeteer to generate the image from HTML
-      const billImageBuffer = await this.generateImageFromHTML(htmlContent);
-      
-      console.log(`✓ Bill image generated: ${billImageBuffer.length} bytes`);
+      console.log(`✓ Text-based bill image generated: ${billImageBuffer.length} bytes`);
       
       // Upload to object storage
       const imageUrl = await objectStorageService.uploadBillImage(billImageBuffer, billNo);
@@ -243,119 +238,236 @@ export class BillImageService {
       return imageUrl;
 
     } catch (error) {
-      console.error(`❌ Error generating bill image for ${data.billNo}:`, error);
+      console.error(`❌ Error generating text bill image for ${data.billNo}:`, error);
       
-      // Fallback to simple visual if HTML generation fails
+      // Fallback to simple visual if text generation fails
       console.log(`Falling back to simple visual for ${data.billNo}`);
       return this.generateSimpleBillVisual(data);
     }
   }
 
-  // Generate simple fallback visual 
+  // Generate simple readable bill visual with text overlay 
   private async generateSimpleBillVisual(data: BillImageData): Promise<string> {
+    const { customer, billItems, total, billNo, date } = data;
     const width = 400;
-    const height = 400;
+    const height = 500;
     
-    const billImage = await sharp({
-      create: {
-        width,
-        height,
-        channels: 3,
-        background: { r: 255, g: 255, b: 255 }
-      }
-    })
-    .composite([
-      // Header section
-      {
-        input: await sharp({
-          create: {
-            width: width - 20,
-            height: 60,
-            channels: 3,
-            background: { r: 37, g: 99, b: 235 }
-          }
-        }).png().toBuffer(),
-        top: 10,
-        left: 10
-      },
-      // Customer info
-      {
-        input: await sharp({
-          create: {
-            width: width - 20,
-            height: 40,
-            channels: 3,
-            background: { r: 243, g: 244, b: 246 }
-          }
-        }).png().toBuffer(),
-        top: 80,
-        left: 10
-      },
-      // Items section
-      {
-        input: await sharp({
-          create: {
-            width: width - 20,
-            height: 180,
-            channels: 3,
-            background: { r: 249, g: 250, b: 251 }
-          }
-        }).png().toBuffer(),
-        top: 130,
-        left: 10
-      },
-      // Total section
-      {
-        input: await sharp({
-          create: {
-            width: width - 20,
-            height: 50,
-            channels: 3,
-            background: { r: 34, g: 197, b: 94 }
-          }
-        }).png().toBuffer(),
-        top: 320,
-        left: 10
-      }
-    ])
-    .jpeg({
-      quality: 95,
-      progressive: false,
-      mozjpeg: true
-    })
-    .toBuffer();
-
-    return await objectStorageService.uploadBillImage(billImage, data.billNo);
-  }
-
-  // Generate image from HTML using Puppeteer
-  private async generateImageFromHTML(htmlContent: string): Promise<Buffer> {
-    const puppeteer = require('puppeteer');
-    
-    const browser = await puppeteer.launch({
-      headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
-    });
+    // Create simple SVG with text that Sharp can handle
+    const simpleSvg = `
+      <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+        <!-- Background -->
+        <rect width="${width}" height="${height}" fill="white"/>
+        
+        <!-- Header -->
+        <rect x="10" y="10" width="${width-20}" height="60" fill="#2563eb" rx="8"/>
+        <text x="${width/2}" y="35" text-anchor="middle" fill="white" font-family="Arial" font-size="18" font-weight="bold">KMM FISH TRADERS</text>
+        <text x="${width/2}" y="55" text-anchor="middle" fill="white" font-family="Arial" font-size="11">Sales Bill</text>
+        
+        <!-- Bill Info -->
+        <rect x="10" y="80" width="${width-20}" height="50" fill="#f8fafc" rx="4"/>
+        <text x="20" y="100" fill="#1f2937" font-family="Arial" font-size="12" font-weight="bold">Bill: ${billNo}</text>
+        <text x="20" y="118" fill="#1f2937" font-family="Arial" font-size="12">Date: ${new Date(date).toLocaleDateString()}</text>
+        
+        <!-- Customer -->
+        <rect x="10" y="140" width="${width-20}" height="30" fill="#fef3c7" rx="4"/>
+        <text x="20" y="158" fill="#92400e" font-family="Arial" font-size="12" font-weight="bold">Customer: ${customer.name}</text>
+        
+        <!-- Items Header -->
+        <text x="20" y="190" fill="#1f2937" font-family="Arial" font-size="12" font-weight="bold">Items:</text>
+        
+        ${billItems.slice(0, 6).map((item, index) => {
+          const y = 210 + (index * 20);
+          const itemName = (item.product?.tamilName || item.product?.englishName || 'Item').substring(0, 15);
+          return `
+            <text x="20" y="${y}" fill="#374151" font-family="Arial" font-size="10">${itemName}</text>
+            <text x="180" y="${y}" fill="#374151" font-family="Arial" font-size="10">${item.quantity}kg</text>
+            <text x="240" y="${y}" fill="#374151" font-family="Arial" font-size="10">₹${item.price.toFixed(0)}</text>
+            <text x="300" y="${y}" fill="#059669" font-family="Arial" font-size="10" font-weight="bold">₹${item.total.toFixed(0)}</text>
+          `;
+        }).join('')}
+        
+        <!-- Total Section -->
+        <rect x="10" y="${320 + Math.min(billItems.length, 6) * 20}" width="${width-20}" height="50" fill="#f0fdf4" rx="4"/>
+        <text x="20" y="${345 + Math.min(billItems.length, 6) * 20}" fill="#059669" font-family="Arial" font-size="16" font-weight="bold">Total: ₹${total.toFixed(2)}</text>
+        
+        <!-- Footer -->
+        <rect x="10" y="${height-50}" width="${width-20}" height="40" fill="#1f2937" rx="4"/>
+        <text x="${width/2}" y="${height-25}" text-anchor="middle" fill="white" font-family="Arial" font-size="10">Thank You! Contact: 7010923391</text>
+      </svg>
+    `;
     
     try {
-      const page = await browser.newPage();
-      await page.setViewport({ width: 400, height: 600, deviceScaleFactor: 2 });
-      await page.setContent(htmlContent, { waitUntil: 'networkidle0' });
+      const svgBuffer = Buffer.from(simpleSvg, 'utf-8');
       
-      const imageBuffer = await page.screenshot({
-        type: 'jpeg',
-        quality: 95,
-        fullPage: true,
-        omitBackground: false
-      });
-      
-      await browser.close();
-      return imageBuffer;
+      const billImage = await sharp(svgBuffer)
+        .resize(width, height)
+        .jpeg({
+          quality: 95,
+          progressive: false,
+          mozjpeg: true
+        })
+        .toBuffer();
+
+      return await objectStorageService.uploadBillImage(billImage, data.billNo);
       
     } catch (error) {
-      await browser.close();
-      throw error;
+      console.error('SVG generation failed, using basic colored blocks:', error);
+      
+      // Ultimate fallback - colored blocks only
+      const basicImage = await sharp({
+        create: {
+          width,
+          height: 400,
+          channels: 3,
+          background: { r: 255, g: 255, b: 255 }
+        }
+      })
+      .composite([
+        {
+          input: await sharp({
+            create: {
+              width: width - 20,
+              height: 60,
+              channels: 3,
+              background: { r: 37, g: 99, b: 235 }
+            }
+          }).png().toBuffer(),
+          top: 10,
+          left: 10
+        },
+        {
+          input: await sharp({
+            create: {
+              width: width - 20,
+              height: 40,
+              channels: 3,
+              background: { r: 243, g: 244, b: 246 }
+            }
+          }).png().toBuffer(),
+          top: 80,
+          left: 10
+        },
+        {
+          input: await sharp({
+            create: {
+              width: width - 20,
+              height: 180,
+              channels: 3,
+              background: { r: 249, g: 250, b: 251 }
+            }
+          }).png().toBuffer(),
+          top: 130,
+          left: 10
+        },
+        {
+          input: await sharp({
+            create: {
+              width: width - 20,
+              height: 50,
+              channels: 3,
+              background: { r: 34, g: 197, b: 94 }
+            }
+          }).png().toBuffer(),
+          top: 320,
+          left: 10
+        }
+      ])
+      .jpeg({
+        quality: 95,
+        progressive: false,
+        mozjpeg: true
+      })
+      .toBuffer();
+
+      return await objectStorageService.uploadBillImage(basicImage, data.billNo);
     }
+  }
+
+  // Generate bill image with actual readable text using SVG text rendering
+  private async generateTextBillImage(data: BillImageData): Promise<Buffer> {
+    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0 } = data;
+    
+    const width = 400;
+    const height = 600;
+    
+    // Create SVG with readable text content
+    const svgText = `
+      <svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <style>
+            .header-bg { fill: #2563eb; }
+            .header-text { fill: white; font-family: Arial, sans-serif; font-weight: bold; }
+            .company-name { font-size: 20px; }
+            .subtitle { font-size: 12px; }
+            .section-bg { fill: #f8fafc; }
+            .bill-text { fill: #1f2937; font-family: Arial, sans-serif; font-size: 12px; }
+            .item-text { fill: #374151; font-family: Arial, sans-serif; font-size: 10px; }
+            .total-text { fill: #059669; font-family: Arial, sans-serif; font-size: 14px; font-weight: bold; }
+            .border { fill: none; stroke: #e5e7eb; stroke-width: 1; }
+          </style>
+        </defs>
+        
+        <!-- Background -->
+        <rect width="${width}" height="${height}" fill="white"/>
+        
+        <!-- Header Section -->
+        <rect x="10" y="10" width="${width-20}" height="70" class="header-bg" rx="8"/>
+        <text x="${width/2}" y="35" text-anchor="middle" class="header-text company-name">🐟 KMM FISH TRADERS</text>
+        <text x="${width/2}" y="55" text-anchor="middle" class="header-text subtitle">Quality Fish Trading</text>
+        
+        <!-- Bill Info Section -->
+        <rect x="10" y="90" width="${width-20}" height="60" class="section-bg" rx="4"/>
+        <text x="20" y="110" class="bill-text" font-weight="bold">Bill No: ${billNo}</text>
+        <text x="20" y="130" class="bill-text" font-weight="bold">Date: ${new Date(date).toLocaleDateString()}</text>
+        
+        <!-- Customer Section -->
+        <rect x="10" y="160" width="${width-20}" height="40" fill="#fef3c7" rx="4"/>
+        <text x="20" y="180" class="bill-text" font-weight="bold">Customer: ${customer.name}</text>
+        
+        <!-- Items Header -->
+        <rect x="10" y="210" width="${width-20}" height="30" class="section-bg"/>
+        <text x="20" y="228" class="bill-text" font-weight="bold">Items Purchased:</text>
+        
+        ${billItems.map((item, index) => {
+          const y = 250 + (index * 25);
+          const itemName = item.product?.tamilName || item.product?.englishName || 'Unknown';
+          return `
+            <text x="20" y="${y}" class="item-text">${itemName}</text>
+            <text x="200" y="${y}" class="item-text">${item.quantity}kg</text>
+            <text x="260" y="${y}" class="item-text">₹${item.price.toFixed(2)}</text>
+            <text x="320" y="${y}" class="item-text">₹${item.total.toFixed(2)}</text>
+            <line x1="10" y1="${y+5}" x2="${width-10}" y2="${y+5}" class="border"/>
+          `;
+        }).join('')}
+        
+        <!-- Totals Section -->
+        <rect x="10" y="${250 + billItems.length * 25 + 20}" width="${width-20}" height="80" fill="#f0fdf4" rx="4"/>
+        ${previousBalance > 0 ? `
+        <text x="20" y="${250 + billItems.length * 25 + 40}" class="bill-text">Previous Balance: ₹${previousBalance.toFixed(2)}</text>
+        ` : ''}
+        <text x="20" y="${250 + billItems.length * 25 + 60}" class="bill-text">Bill Amount: ₹${total.toFixed(2)}</text>
+        <text x="20" y="${250 + billItems.length * 25 + 85}" class="total-text">Total: ₹${currentBalance.toFixed(2)}</text>
+        
+        <!-- Footer -->
+        <rect x="10" y="${height-60}" width="${width-20}" height="50" fill="#1f2937" rx="4"/>
+        <text x="${width/2}" y="${height-35}" text-anchor="middle" fill="white" font-family="Arial" font-size="11px">Thank You! • நன்றி!</text>
+        <text x="${width/2}" y="${height-20}" text-anchor="middle" fill="#fbbf24" font-family="Arial" font-size="10px" font-weight="bold">📞 Contact: 7010923391</text>
+      </svg>
+    `;
+    
+    // Convert SVG to image buffer using Sharp
+    const svgBuffer = Buffer.from(svgText, 'utf-8');
+    
+    const imageBuffer = await sharp(svgBuffer)
+      .resize(width, height)
+      .jpeg({
+        quality: 95,
+        progressive: false,
+        mozjpeg: true
+      })
+      .toBuffer();
+      
+    return imageBuffer;
   }
 
   // Generate simple text representation
