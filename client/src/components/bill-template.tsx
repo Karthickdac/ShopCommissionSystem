@@ -62,26 +62,10 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
   const getPreviousBalance = () => {
     if (!customer) return 0;
     
-    const today = new Date().toISOString().split('T')[0];
-    
-    // Get all sales up to yesterday (before today)
-    const previousSales = sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
-      return saleDate < today && sale.customerId === customer.id;
-    });
-    
-    // Get all collections up to yesterday (before today)
-    const previousCollections = collections.filter(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
-      return collectionDate < today && collection.customerId === customer.id;
-    });
-    
-    // Calculate running balance: Opening balance + Previous sales - Previous collections
-    const totalPreviousSales = previousSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
-    const totalPreviousCollections = previousCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
-    const openingBalance = parseFloat(customer.openingBalance || "0");
-    
-    return openingBalance + totalPreviousSales - totalPreviousCollections;
+    // Get the current balance from customer record minus today's bill total
+    // This represents the balance before today's purchase
+    const currentBalance = parseFloat(customer.currentBalance || "0");
+    return currentBalance - total;
   };
 
   const generateBillNo = () => {
@@ -346,7 +330,6 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
         <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm' }}>
           {/* Enhanced Bill Header */}
           <div className="header text-center border-b-2 border-black p-3 bg-gradient-to-b from-blue-50 to-white">
-            <div className="text-xs text-blue-600 font-semibold mb-1">श्री राजा करुप्पन्नासामी तुणै</div>
             <div className="company-name text-2xl font-bold tracking-wide text-green-700 mb-1">
               {currentShop?.name || "K.M.M. FISH TRADERS"}
             </div>
@@ -453,7 +436,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
             
             <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
               <span>மொத்தம்</span>
-              <span>₹{(total + getPreviousBalance()).toFixed(2)}</span>
+              <span>₹{parseFloat(customer?.currentBalance || "0").toFixed(2)}</span>
             </div>
             
             <div className="mt-2 text-xs border-t border-black pt-2">
@@ -463,7 +446,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
                 <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பாக்கி</span>
-                <span>₹{((total + getPreviousBalance()) - getCurrentDayCollection()).toFixed(2)}</span>
+                <span>₹{(parseFloat(customer?.currentBalance || "0") - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
           </div>
