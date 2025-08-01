@@ -156,7 +156,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
       console.warn(`Template ${templateId} not found, using default`);
       return this.getDefaultTemplate(templateId, language);
     }
-    return language === 'tamil' ? template.tamilTemplate : template.englishTemplate;
+    const selectedTemplate = language === 'tamil' ? template.tamilTemplate : template.englishTemplate;
+    console.log(`Retrieved template ${templateId} (${language}): ${selectedTemplate.substring(0, 100)}...`);
+    return selectedTemplate;
   }
 
   saveTemplate(templateId: string, language: 'english' | 'tamil', content: string): void {
@@ -188,7 +190,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
         name: 'Payment Reminder',
         category: 'payment_reminder',
         description: 'Sent manually to remind customers about outstanding payments',
-        variables: ['customer_name', 'outstanding_amount', 'days_overdue']
+        variables: ['customer_id', 'customer_name', 'outstanding_amount', 'days_overdue']
       },
       {
         id: 'collection_receipt',

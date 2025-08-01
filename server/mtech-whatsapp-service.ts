@@ -261,6 +261,7 @@ export class MtechWhatsAppService {
     // Get template from storage and process variables
     const template = templateStorage.getTemplate('payment_reminder', language);
     const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_id: customer.id?.toString() || 'N/A',
       customer_name: customer.name,
       outstanding_amount: outstandingAmount.toFixed(2),
       days_overdue: daysOverdue > 0 ? daysOverdue.toString() : ''
