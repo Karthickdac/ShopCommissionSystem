@@ -60,11 +60,12 @@ export function CollectionSection() {
 
   const form = useForm({
     resolver: zodResolver(insertCollectionSchema.extend({
-      customerId: z.number().min(1, "Please select a customer")
+      customerId: z.number().min(1, "Please select a customer"),
+      placeId: z.number().optional().nullable()
     })),
     defaultValues: {
-      placeId: undefined,
-      customerId: undefined,
+      placeId: null,
+      customerId: 0,
       amount: "",
       paymentType: "cash",
       collectionDate: new Date().toISOString().split('T')[0],
@@ -94,7 +95,7 @@ export function CollectionSection() {
       // Clear customer selection when place changes
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
-      form.setValue("customerId", undefined);
+      form.setValue("customerId", 0);
     } else if (selectedPlaceId && isEditing) {
       // During editing, just update the place without clearing customer
       form.setValue("placeId", selectedPlaceId);
@@ -169,8 +170,8 @@ export function CollectionSection() {
       setCustomerSearchTerm("");
       setSelectedPlaceId(null);
       form.reset({
-        placeId: undefined,
-        customerId: undefined,
+        placeId: null,
+        customerId: 0,
         amount: "",
         paymentType: "cash",
         collectionDate: new Date().toISOString().split('T')[0],
@@ -233,7 +234,7 @@ export function CollectionSection() {
       // Reset form and search state completely
       setTimeout(() => {
         form.reset({
-          placeId: undefined,
+          placeId: null,
           customerId: 0,
           amount: "",
           paymentType: "cash",
