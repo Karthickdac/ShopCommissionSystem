@@ -358,13 +358,22 @@ export function CollectionSection() {
     });
   };
 
-  // Get the currently selected customer
-  const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
+  // Get the currently selected customer - during editing, also check editingCollection
+  const selectedCustomer = selectedCustomerId 
+    ? customers.find(c => c.id === selectedCustomerId)
+    : (isEditing && editingCollection ? customers.find(c => c.id === editingCollection.customerId) : undefined);
   
   // Debug logging for customer balance
-  if (selectedCustomer && isEditing) {
-    console.log('Selected customer in edit mode:', selectedCustomer);
+  if (selectedCustomer) {
+    console.log('Selected customer:', selectedCustomer);
+    console.log('Customer ID:', selectedCustomer.id);
     console.log('Customer balance:', selectedCustomer.currentBalance);
+    console.log('Is editing:', isEditing);
+    console.log('Selected customer ID state:', selectedCustomerId);
+  } else if (isEditing && editingCollection) {
+    console.log('No customer found - editing collection:', editingCollection);
+    console.log('Looking for customer ID:', editingCollection.customerId);
+    console.log('Available customers:', customers.map(c => ({ id: c.id, name: c.name })));
   }
 
   const getRecentCollections = () => {
