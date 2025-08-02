@@ -266,7 +266,9 @@ export function CollectionSection() {
   const onSubmit = (data: any) => {
     console.log("Form onSubmit called with data:", data);
     console.log("Form errors:", form.formState.errors);
+    console.log("Selected customer ID:", selectedCustomerId);
     console.log("User:", user);
+    console.log("Is editing:", isEditing);
     
     // Use selectedCustomerId if available, otherwise use form data
     const customerId = selectedCustomerId || data.customerId;
@@ -278,23 +280,50 @@ export function CollectionSection() {
       });
       return;
     }
-    
-    // Log form validation
-    const validationData = { ...data, customerId };
-    const validationResult = insertCollectionSchema.safeParse(validationData);
-    if (!validationResult.success) {
-      console.error("Form validation failed:", validationResult.error);
+
+    // Validate required fields
+    if (!data.amount || parseFloat(data.amount) <= 0) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please enter a valid amount", "செல்லுபடியாகும் தொகையை உள்ளிடவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!data.collectionDate) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Please select a collection date", "வசூல் தேதியைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
       return;
     }
     
-    const submissionData = {
-      ...data,
+    // Log form validation
+    const validationData = { 
+      ...data, 
       customerId,
-      shopId: user?.shopId || 1, // Use user's shopId or default to 1
+      shopId: user?.shopId || 1,
       amount: parseFloat(data.amount).toString(),
+      placeId: data.placeId ? parseInt(data.placeId) : null
     };
-    console.log("Submitting collection data:", submissionData);
-    createCollectionMutation.mutate(submissionData);
+    
+    console.log("Validation data:", validationData);
+    
+    const validationResult = insertCollectionSchema.safeParse(validationData);
+    if (!validationResult.success) {
+      console.error("Form validation failed:", validationResult.error);
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Form validation failed", "படிவ சரிபார்ப்பு தோல்வியுற்றது"),
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    console.log("Submitting collection data:", validationData);
+    createCollectionMutation.mutate(validationData);
   };
 
   const getCustomerDisplayName = (customer: Customer) => {
