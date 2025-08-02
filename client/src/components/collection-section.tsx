@@ -50,6 +50,13 @@ export function CollectionSection() {
     enabled: isEditing && !!editId,
   });
 
+  // Refetch customers when entering edit mode to ensure fresh balance data
+  useEffect(() => {
+    if (isEditing && editId) {
+      queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+    }
+  }, [isEditing, editId, queryClient]);
+
   const form = useForm({
     resolver: zodResolver(insertCollectionSchema),
     defaultValues: {
@@ -353,6 +360,12 @@ export function CollectionSection() {
 
   // Get the currently selected customer
   const selectedCustomer = customers.find(c => c.id === selectedCustomerId);
+  
+  // Debug logging for customer balance
+  if (selectedCustomer && isEditing) {
+    console.log('Selected customer in edit mode:', selectedCustomer);
+    console.log('Customer balance:', selectedCustomer.currentBalance);
+  }
 
   const getRecentCollections = () => {
     return collections
