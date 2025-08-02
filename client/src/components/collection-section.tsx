@@ -203,12 +203,19 @@ export function CollectionSection() {
       }
     },
     onSuccess: (data, variables) => {
+      console.log("Collection creation successful:", data);
+      
       toast({
         title: t("Success", "வெற்றி"),
         description: isEditing ? t("Collection updated successfully", "வசூல் வெற்றிகரமாக புதுப்பிக்கப்பட்டது") : t("Collection recorded successfully", "வசூல் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
       });
+      
+      // Force refresh queries to ensure UI updates immediately
       queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      
+      // Refetch collections immediately to update the UI
+      queryClient.refetchQueries({ queryKey: ["/api/collections"] });
       
       // Send WhatsApp confirmation if customer has mobile number
       const customer = customers.find(c => c.id === variables.customerId);
@@ -220,11 +227,21 @@ export function CollectionSection() {
         });
       }
       
-      // Reset form and search state
-      form.reset();
-      setSelectedCustomerId(null);
-      setCustomerSearchTerm("");
-      setShowCustomerDropdown(false);
+      // Reset form and search state completely
+      setTimeout(() => {
+        form.reset({
+          placeId: undefined,
+          customerId: 0,
+          amount: "",
+          paymentType: "cash",
+          collectionDate: new Date().toISOString().split('T')[0],
+          notes: "",
+        });
+        setSelectedCustomerId(null);
+        setCustomerSearchTerm("");
+        setShowCustomerDropdown(false);
+        setSelectedPlaceId(null);
+      }, 100);
       
       // If editing, redirect back to collections page
       if (isEditing) {
@@ -641,91 +658,7 @@ export function CollectionSection() {
                     {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
                   </Button>
                   
-                  {/* Debug buttons for testing - remove in production */}
-                  <Button 
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => {
-                      console.log("=== FORM DEBUG INFO ===");
-                      console.log("Form data:", form.getValues());
-                      console.log("Form errors:", form.formState.errors);
-                      console.log("Selected customer ID:", selectedCustomerId);
-                      console.log("User:", user);
-                      console.log("Form valid:", form.formState.isValid);
-                      
-                      // Try to trigger validation
-                      form.trigger().then(isValid => {
-                        console.log("Manual validation result:", isValid);
-                        if (isValid) {
-                          const data = form.getValues();
-                          onSubmit(data);
-                        } else {
-                          console.log("Validation failed, errors:", form.formState.errors);
-                        }
-                      });
-                    }}
-                  >
-                    Debug Form & Submit
-                  </Button>
-                  
-                  <Button 
-                    type="button"
-                    variant="secondary"
-                    size="sm"
-                    className="w-full"
-                    onClick={async () => {
-                      console.log("=== DIRECT API TEST ===");
-                      
-                      const testData = {
-                        shopId: user?.shopId || 1,
-                        customerId: 155, // Test with a known customer ID
-                        placeId: 4, // Test with a known place ID
-                        amount: "100.00",
-                        paymentType: "cash",
-                        collectionDate: new Date().toISOString().split('T')[0],
-                        notes: "Direct API test"
-                      };
-                      
-                      console.log("Testing with data:", testData);
-                      
-                      try {
-                        const response = await fetch("/api/collections", {
-                          method: "POST",
-                          headers: { "Content-Type": "application/json" },
-                          credentials: "include",
-                          body: JSON.stringify(testData)
-                        });
-                        
-                        console.log("Direct API response status:", response.status);
-                        const responseText = await response.text();
-                        console.log("Direct API response:", responseText);
-                        
-                        if (response.ok) {
-                          toast({
-                            title: "Success",
-                            description: "Direct API test successful!",
-                          });
-                        } else {
-                          toast({
-                            title: "Error",
-                            description: `API test failed: ${response.status} ${responseText}`,
-                            variant: "destructive",
-                          });
-                        }
-                      } catch (error) {
-                        console.error("Direct API test error:", error);
-                        toast({
-                          title: "Error",
-                          description: `Direct API test failed: ${error}`,
-                          variant: "destructive",
-                        });
-                      }
-                    }}
-                  >
-                    Direct API Test
-                  </Button>
+
                 </div>
               </form>
             </Form>
