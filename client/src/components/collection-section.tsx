@@ -77,16 +77,19 @@ export function CollectionSection() {
     };
   }, []);
 
-  // Update form when place is selected
+  // Update form when place is selected (but not during editing)
   useEffect(() => {
-    if (selectedPlaceId) {
+    if (selectedPlaceId && !isEditing) {
       form.setValue("placeId", selectedPlaceId);
       // Clear customer selection when place changes
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
       form.setValue("customerId", 0);
+    } else if (selectedPlaceId && isEditing) {
+      // During editing, just update the place without clearing customer
+      form.setValue("placeId", selectedPlaceId);
     }
-  }, [selectedPlaceId, form]);
+  }, [selectedPlaceId, form, isEditing]);
 
   // Update form when customer is selected
   useEffect(() => {
@@ -95,36 +98,40 @@ export function CollectionSection() {
     }
   }, [selectedCustomerId, form]);
 
-  // Populate form when editing
+  // Populate form when editing - ensure we don't depend on customer array updates
   useEffect(() => {
     if (isEditing && editingCollection && customers.length > 0) {
       console.log('Populating form with:', editingCollection);
       
       // Set customer data
       const customer = customers.find(c => c.id === editingCollection.customerId);
+      console.log('Found customer for editing:', customer);
+      
       if (customer) {
-        setSelectedCustomerId(customer.id);
-        // Use proper customer display name
-        const customerDisplayName = customer.name || customer.englishName || 'Unknown Customer';
-        setCustomerSearchTerm(customerDisplayName);
-        
-        // Set place selection state first
+        // Set place first to avoid conflicts
         const placeToSet = editingCollection.placeId || customer?.placeId;
         if (placeToSet) {
           setSelectedPlaceId(placeToSet);
         }
+        
+        // Set customer selection
+        setSelectedCustomerId(customer.id);
+        // Use proper customer display name
+        const customerDisplayName = customer.name || customer.englishName || 'Unknown Customer';
+        setCustomerSearchTerm(customerDisplayName);
+        console.log('Set customer display name to:', customerDisplayName);
       }
       
       // Format date for form input
       const collectionDate = new Date(editingCollection.collectionDate);
       const formattedDate = collectionDate.toISOString().split('T')[0];
       
-      // Reset form with all values at once - use setTimeout to ensure state updates are processed
+      // Reset form with all values at once - add longer delay to ensure state updates
       setTimeout(() => {
         const formData = {
           placeId: editingCollection.placeId || customer?.placeId,
           customerId: editingCollection.customerId,
-          amount: editingCollection.amount,
+          amount: editingCollection.amount.toString(),
           paymentType: editingCollection.paymentType || "cash",
           collectionDate: formattedDate,
           notes: editingCollection.notes || ''
@@ -133,16 +140,34 @@ export function CollectionSection() {
         console.log('Setting form data:', formData);
         form.reset(formData);
         
-        // Force update payment type field specifically
-        if (editingCollection.paymentType) {
-          form.setValue('paymentType', editingCollection.paymentType);
-          console.log('Force set payment type to:', editingCollection.paymentType);
-        }
+        // Force update individual fields to ensure they're set
+        Object.entries(formData).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) {
+            form.setValue(key as any, value);
+          }
+        });
         
-        console.log('Form populated with values:', form.getValues());
-      }, 200);
+        console.log('Final form values:', form.getValues());
+      }, 300);
     }
-  }, [isEditing, editingCollection, customers, form]);
+  }, [isEditing, editingCollection, customers.length > 0]);
+
+  // Reset form when switching from edit to create mode
+  useEffect(() => {
+    if (!isEditing) {
+      setSelectedCustomerId(null);
+      setCustomerSearchTerm("");
+      setSelectedPlaceId(null);
+      form.reset({
+        placeId: undefined,
+        customerId: 0,
+        amount: "",
+        paymentType: "cash",
+        collectionDate: new Date().toISOString().split('T')[0],
+        notes: "",
+      });
+    }
+  }, [isEditing, form]);
 
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
