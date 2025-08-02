@@ -641,14 +641,14 @@ export function CollectionSection() {
                     {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
                   </Button>
                   
-                  {/* Debug button for testing - remove in production */}
+                  {/* Debug buttons for testing - remove in production */}
                   <Button 
                     type="button"
                     variant="outline"
                     size="sm"
                     className="w-full"
                     onClick={() => {
-                      console.log("=== DEBUG TEST SUBMISSION ===");
+                      console.log("=== FORM DEBUG INFO ===");
                       console.log("Form data:", form.getValues());
                       console.log("Form errors:", form.formState.errors);
                       console.log("Selected customer ID:", selectedCustomerId);
@@ -661,11 +661,70 @@ export function CollectionSection() {
                         if (isValid) {
                           const data = form.getValues();
                           onSubmit(data);
+                        } else {
+                          console.log("Validation failed, errors:", form.formState.errors);
                         }
                       });
                     }}
                   >
-                    Debug Test Submit
+                    Debug Form & Submit
+                  </Button>
+                  
+                  <Button 
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="w-full"
+                    onClick={async () => {
+                      console.log("=== DIRECT API TEST ===");
+                      
+                      const testData = {
+                        shopId: user?.shopId || 1,
+                        customerId: 155, // Test with a known customer ID
+                        placeId: 4, // Test with a known place ID
+                        amount: "100.00",
+                        paymentType: "cash",
+                        collectionDate: new Date().toISOString().split('T')[0],
+                        notes: "Direct API test"
+                      };
+                      
+                      console.log("Testing with data:", testData);
+                      
+                      try {
+                        const response = await fetch("/api/collections", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          credentials: "include",
+                          body: JSON.stringify(testData)
+                        });
+                        
+                        console.log("Direct API response status:", response.status);
+                        const responseText = await response.text();
+                        console.log("Direct API response:", responseText);
+                        
+                        if (response.ok) {
+                          toast({
+                            title: "Success",
+                            description: "Direct API test successful!",
+                          });
+                        } else {
+                          toast({
+                            title: "Error",
+                            description: `API test failed: ${response.status} ${responseText}`,
+                            variant: "destructive",
+                          });
+                        }
+                      } catch (error) {
+                        console.error("Direct API test error:", error);
+                        toast({
+                          title: "Error",
+                          description: `Direct API test failed: ${error}`,
+                          variant: "destructive",
+                        });
+                      }
+                    }}
+                  >
+                    Direct API Test
                   </Button>
                 </div>
               </form>
