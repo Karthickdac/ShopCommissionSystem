@@ -58,13 +58,23 @@ export function CollectionSection() {
     }
   }, [isEditing, editId, queryClient]);
 
+  // Create a custom form schema that matches our form structure exactly
+  const formSchema = z.object({
+    customerId: z.number().min(1, "Please select a customer"),
+    placeId: z.union([z.number(), z.null()]).optional(),
+    amount: z.string().min(1, "Amount is required").refine((val) => {
+      const num = parseFloat(val);
+      return !isNaN(num) && num > 0;
+    }, "Amount must be a valid positive number"),
+    paymentType: z.string().default("cash"),
+    collectionDate: z.string().min(1, "Collection date is required"),
+    notes: z.string().optional(),
+  });
+
   const form = useForm({
-    resolver: zodResolver(insertCollectionSchema.extend({
-      customerId: z.number().min(1, "Please select a customer"),
-      placeId: z.number().optional().nullable()
-    })),
+    resolver: zodResolver(formSchema),
     defaultValues: {
-      placeId: null,
+      placeId: null as number | null,
       customerId: 0,
       amount: "",
       paymentType: "cash",
@@ -91,14 +101,14 @@ export function CollectionSection() {
   // Update form when place is selected (but not during editing)
   useEffect(() => {
     if (selectedPlaceId && !isEditing) {
-      form.setValue("placeId", selectedPlaceId);
+      form.setValue("placeId", selectedPlaceId as number);
       // Clear customer selection when place changes
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
       form.setValue("customerId", 0);
     } else if (selectedPlaceId && isEditing) {
       // During editing, just update the place without clearing customer
-      form.setValue("placeId", selectedPlaceId);
+      form.setValue("placeId", selectedPlaceId as number);
     }
   }, [selectedPlaceId, form, isEditing]);
 
@@ -170,7 +180,7 @@ export function CollectionSection() {
       setCustomerSearchTerm("");
       setSelectedPlaceId(null);
       form.reset({
-        placeId: null,
+        placeId: null as number | null,
         customerId: 0,
         amount: "",
         paymentType: "cash",
@@ -234,7 +244,7 @@ export function CollectionSection() {
       // Reset form and search state completely
       setTimeout(() => {
         form.reset({
-          placeId: null,
+          placeId: null as number | null,
           customerId: 0,
           amount: "",
           paymentType: "cash",
@@ -297,55 +307,29 @@ export function CollectionSection() {
     },
   });
 
-  const onSubmit = (data: any) => {
+  const onSubmit = (data: z.infer<typeof formSchema>) => {
     console.log("Form onSubmit called with data:", data);
     console.log("Form errors:", form.formState.errors);
     console.log("Selected customer ID:", selectedCustomerId);
-    console.log("User:", user);
-    console.log("Is editing:", isEditing);
     
     // Use selectedCustomerId if available, otherwise use form data
     const customerId = selectedCustomerId || data.customerId;
-    if (!customerId || customerId === 0) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Please select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்"),
-        variant: "destructive",
-      });
-      return;
-    }
-
-    // Validate required fields
-    if (!data.amount || parseFloat(data.amount) <= 0) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Please enter a valid amount", "செல்லுபடியாகும் தொகையை உள்ளிடவும்"),
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!data.collectionDate) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Please select a collection date", "வசூல் தேதியைத் தேர்ந்தெடுக்கவும்"),
-        variant: "destructive",
-      });
-      return;
-    }
     
-    // Log form validation
-    const validationData = { 
-      ...data, 
-      customerId,
+    // Create the submission data that matches the database schema
+    const submissionData = {
       shopId: user?.shopId || 1,
+      customerId: customerId,
+      placeId: data.placeId || null,
       amount: parseFloat(data.amount).toString(),
-      placeId: data.placeId ? parseInt(data.placeId) : null
+      paymentType: data.paymentType,
+      collectionDate: new Date(data.collectionDate).toISOString(),
+      notes: data.notes || "",
     };
     
-    console.log("Validation data:", validationData);
+    console.log("Submission data:", submissionData);
     
-    const validationResult = insertCollectionSchema.safeParse(validationData);
+    // Validate the submission data against the actual schema
+    const validationResult = insertCollectionSchema.safeParse(submissionData);
     if (!validationResult.success) {
       console.error("Form validation failed:", validationResult.error);
       toast({
@@ -356,7 +340,7 @@ export function CollectionSection() {
       return;
     }
     
-    console.log("Submitting collection data:", validationData);
+    console.log("Submitting collection data:", submissionData);
     
     // Check if mutation is already pending to prevent double submission
     if (createCollectionMutation.isPending) {
@@ -364,7 +348,7 @@ export function CollectionSection() {
       return;
     }
     
-    createCollectionMutation.mutate(validationData);
+    createCollectionMutation.mutate(submissionData);
   };
 
   const getCustomerDisplayName = (customer: Customer) => {
@@ -417,6 +401,8 @@ export function CollectionSection() {
     setSelectedCustomerId(customer.id);
     setCustomerSearchTerm(customer.name || customer.englishName || "");
     setShowCustomerDropdown(false);
+    form.setValue("customerId", customer.id);
+    form.trigger("customerId");
   };
 
   const formatDate = (date: string | Date) => {
