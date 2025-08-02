@@ -464,7 +464,14 @@ export function CollectionSection() {
           </CardHeader>
           <CardContent>
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <form onSubmit={form.handleSubmit(onSubmit, (errors) => {
+                console.log("Form validation errors:", errors);
+                toast({
+                  title: t("Validation Error", "சரிபார்ப்பு பிழை"),
+                  description: t("Please check all required fields", "தேவையான அனைத்து புலங்களையும் சரிபார்க்கவும்"),
+                  variant: "destructive",
+                });
+              })} className="space-y-4">
                 <FormField
                   control={form.control}
                   name="placeId"
@@ -653,9 +660,17 @@ export function CollectionSection() {
                     type="submit"
                     className="w-full bg-green-600 hover:bg-green-700"
                     disabled={createCollectionMutation.isPending}
+                    onClick={(e) => {
+                      console.log("Submit button clicked");
+                      console.log("Form data before submit:", form.getValues());
+                      console.log("Form errors:", form.formState.errors);
+                      console.log("Selected customer ID:", selectedCustomerId);
+                      console.log("Is form valid:", form.formState.isValid);
+                    }}
                   >
                     <Banknote className="h-4 w-4 mr-2" />
-                    {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
+                    {isEditing ? t("Update Collection", "वसूल update करें") : t("Record Collection", "வசூல் பதிவு செய்")}
+                    {createCollectionMutation.isPending && " (Saving...)"}
                   </Button>
                   
 
