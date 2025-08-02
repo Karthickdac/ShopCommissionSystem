@@ -14,6 +14,7 @@ import { Banknote, Calendar, FileText, MessageCircle, Search, ChevronDown } from
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection, type Place } from "@shared/schema";
+import { z } from "zod";
 
 export function CollectionSection() {
   const { user } = useAuth();
@@ -58,10 +59,12 @@ export function CollectionSection() {
   }, [isEditing, editId, queryClient]);
 
   const form = useForm({
-    resolver: zodResolver(insertCollectionSchema),
+    resolver: zodResolver(insertCollectionSchema.extend({
+      customerId: z.number().min(1, "Please select a customer")
+    })),
     defaultValues: {
       placeId: undefined,
-      customerId: 0,
+      customerId: undefined,
       amount: "",
       paymentType: "cash",
       collectionDate: new Date().toISOString().split('T')[0],
@@ -91,7 +94,7 @@ export function CollectionSection() {
       // Clear customer selection when place changes
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
-      form.setValue("customerId", 0);
+      form.setValue("customerId", undefined);
     } else if (selectedPlaceId && isEditing) {
       // During editing, just update the place without clearing customer
       form.setValue("placeId", selectedPlaceId);
@@ -167,7 +170,7 @@ export function CollectionSection() {
       setSelectedPlaceId(null);
       form.reset({
         placeId: undefined,
-        customerId: 0,
+        customerId: undefined,
         amount: "",
         paymentType: "cash",
         collectionDate: new Date().toISOString().split('T')[0],
@@ -241,6 +244,7 @@ export function CollectionSection() {
         setCustomerSearchTerm("");
         setShowCustomerDropdown(false);
         setSelectedPlaceId(null);
+        console.log("Form reset completed");
       }, 100);
       
       // If editing, redirect back to collections page
