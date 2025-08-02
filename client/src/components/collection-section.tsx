@@ -180,10 +180,22 @@ export function CollectionSection() {
     mutationFn: async (data: any) => {
       try {
         console.log("Making API request with data:", data);
+        console.log("User authentication status:", user);
         const method = isEditing ? "PATCH" : "POST";
         const url = isEditing ? `/api/collections/${editId}` : "/api/collections";
+        console.log("Request URL:", url);
+        console.log("Request method:", method);
+        
         const response = await apiRequest(method, url, data);
+        console.log("API response status:", response.status);
         console.log("API response:", response);
+        
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("API error response:", errorText);
+          throw new Error(`API request failed: ${response.status} ${errorText}`);
+        }
+        
         return response.json();
       } catch (error) {
         console.error("API request failed:", error);
@@ -323,6 +335,13 @@ export function CollectionSection() {
     }
     
     console.log("Submitting collection data:", validationData);
+    
+    // Check if mutation is already pending to prevent double submission
+    if (createCollectionMutation.isPending) {
+      console.log("Mutation already pending, skipping submission");
+      return;
+    }
+    
     createCollectionMutation.mutate(validationData);
   };
 
@@ -612,14 +631,43 @@ export function CollectionSection() {
                   )}
                 />
 
-                <Button 
-                  type="submit"
-                  className="w-full bg-green-600 hover:bg-green-700"
-                  disabled={createCollectionMutation.isPending}
-                >
-                  <Banknote className="h-4 w-4 mr-2" />
-                  {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
-                </Button>
+                <div className="space-y-2">
+                  <Button 
+                    type="submit"
+                    className="w-full bg-green-600 hover:bg-green-700"
+                    disabled={createCollectionMutation.isPending}
+                  >
+                    <Banknote className="h-4 w-4 mr-2" />
+                    {isEditing ? t("Update Collection", "வசூல் புதுப்பிக்கவும்") : t("Record Collection", "வசூல் பதிவு செய்")}
+                  </Button>
+                  
+                  {/* Debug button for testing - remove in production */}
+                  <Button 
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => {
+                      console.log("=== DEBUG TEST SUBMISSION ===");
+                      console.log("Form data:", form.getValues());
+                      console.log("Form errors:", form.formState.errors);
+                      console.log("Selected customer ID:", selectedCustomerId);
+                      console.log("User:", user);
+                      console.log("Form valid:", form.formState.isValid);
+                      
+                      // Try to trigger validation
+                      form.trigger().then(isValid => {
+                        console.log("Manual validation result:", isValid);
+                        if (isValid) {
+                          const data = form.getValues();
+                          onSubmit(data);
+                        }
+                      });
+                    }}
+                  >
+                    Debug Test Submit
+                  </Button>
+                </div>
               </form>
             </Form>
           </CardContent>
