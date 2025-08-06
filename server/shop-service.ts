@@ -1,59 +1,88 @@
-import { eq } from "drizzle-orm";
 import { db } from "./db";
-import { shops, users } from "../shared/schema";
+import { sql } from "drizzle-orm";
 
-export interface ShopInfo {
+export interface ShopData {
   id: number;
   name: string;
   tamilName: string;
-  proprietorName?: string;
-  address: string;
-  phone: string[];
+  phone: string;
+  address?: string;
   email?: string;
-  gstNumber?: string;
 }
 
-export class ShopService {
-  async getShopById(shopId: number): Promise<ShopInfo | null> {
+class ShopService {
+  async getShopById(id: number): Promise<ShopData | null> {
     try {
-      const shop = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
-      return shop[0] || null;
+      // Use raw SQL to avoid schema mapping issues
+      const result = await db.execute(sql`
+        SELECT id, name, tamil_name as "tamilName", phone, address, email 
+        FROM shops 
+        WHERE id = ${id} AND is_active = true 
+        LIMIT 1
+      `);
+      
+      if (!result.rows.length) return null;
+
+      const row = result.rows[0] as any;
+      return {
+        id: row.id,
+        name: row.name,
+        tamilName: row.tamilName,
+        phone: Array.isArray(row.phone) ? row.phone.join(', ') : row.phone,
+        address: row.address,
+        email: row.email
+      };
     } catch (error) {
-      console.error("Error fetching shop:", error);
+      console.error('Error getting shop by ID:', error);
       return null;
     }
   }
 
-  async getShopForUser(userId: number): Promise<ShopInfo | null> {
+  async getShopForUser(userId: number): Promise<ShopData | null> {
     try {
-      // Get user's shop ID from session or user record
-      const userRecord = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+      // Get user's shop ID from database using raw SQL for compatibility
+      const userResult = await db.execute(sql`
+        SELECT shop_id FROM users WHERE id = ${userId} LIMIT 1
+      `);
       
-      if (!userRecord[0]?.shopId) {
-        return null;
-      }
+      if (!userResult.rows.length) return null;
       
-      const shop = await this.getShopById(userRecord[0].shopId);
-      
-      return shop;
+      const shopId = userResult.rows[0].shop_id as number;
+      if (!shopId) return null;
+
+      return await this.getShopById(shopId);
     } catch (error) {
-      console.error("Error fetching user shop:", error);
+      console.error('Error getting shop for user:', error);
       return null;
     }
   }
 
-  // Fallback shop info for cases where shop data is not available
-  getDefaultShopInfo(): ShopInfo {
-    return {
-      id: 1,
-      name: "KMM Fish Traders",
-      tamilName: "கே.எம்.எம் மீன் வியாபாரம்",
-      proprietorName: "Sri Raja Karuppannasamy Tunai",
-      address: "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001",
-      phone: ["9994646156", "7358337470"],
-      email: "",
-      gstNumber: ""
-    };
+  async getDefaultShop(): Promise<ShopData | null> {
+    try {
+      // Get the first active shop
+      const result = await db.execute(sql`
+        SELECT id, name, tamil_name as "tamilName", phone, address, email 
+        FROM shops 
+        WHERE is_active = true 
+        ORDER BY id 
+        LIMIT 1
+      `);
+      
+      if (!result.rows.length) return null;
+
+      const row = result.rows[0] as any;
+      return {
+        id: row.id,
+        name: row.name,
+        tamilName: row.tamilName,
+        phone: Array.isArray(row.phone) ? row.phone.join(', ') : row.phone,
+        address: row.address,
+        email: row.email
+      };
+    } catch (error) {
+      console.error('Error getting default shop:', error);
+      return null;
+    }
   }
 }
 
