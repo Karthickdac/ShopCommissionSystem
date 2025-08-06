@@ -53,3 +53,4 @@ Authentication via Passport.js, REST API calls from frontend to backend, Drizzle
 - **Backend**: Node.js, tsx, Neon PostgreSQL, Passport.js, express-session, Zod.
 - **Messaging**: MTech WhatsApp Business API (Instance ID: 688C69DADB1E2) for WhatsApp notifications.
 - **AI**: Anthropic AI (for OCR functionality).
+- **Deployment**: Production-ready for Hostinger VPS with automated deployment scripts, Nginx configuration, PM2 process management, and PostgreSQL database.
