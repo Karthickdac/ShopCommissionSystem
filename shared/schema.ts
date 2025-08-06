@@ -17,6 +17,16 @@ export const shops = pgTable("shops", {
   maxUsers: integer("max_users").default(5).notNull(),
   currentUserCount: integer("current_user_count").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
+  // WhatsApp Integration Settings
+  whatsappProvider: text("whatsapp_provider", { enum: ["mtech", "gupshup", "none"] }).default("mtech"),
+  whatsappApiKey: text("whatsapp_api_key"), // Encrypted
+  whatsappInstanceId: text("whatsapp_instance_id"), // MTech Instance ID or Gupshup App ID
+  whatsappAccessToken: text("whatsapp_access_token"), // Encrypted - MTech Access Token
+  whatsappSource: text("whatsapp_source"), // Phone number for Gupshup
+  whatsappWabaId: text("whatsapp_waba_id"), // WhatsApp Business Account ID
+  whatsappBmId: text("whatsapp_bm_id"), // Business Manager ID
+  whatsappEnabled: boolean("whatsapp_enabled").default(false),
+  whatsappTestMode: boolean("whatsapp_test_mode").default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -190,10 +200,50 @@ export const bankStatementTransactions = pgTable("bank_statement_transactions", 
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// WhatsApp settings management
+export const whatsappSettings = pgTable("whatsapp_settings", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  provider: text("provider", { enum: ["mtech", "gupshup"] }).notNull().default("mtech"),
+  // MTech Configuration
+  mtechInstanceId: text("mtech_instance_id"),
+  mtechAccessToken: text("mtech_access_token"), // Encrypted
+  mtechApiUrl: text("mtech_api_url").default("https://wa.mtechlivedemo.com/api/send"),
+  // Gupshup Configuration  
+  gupshupApiKey: text("gupshup_api_key"), // Encrypted
+  gupshupAppName: text("gupshup_app_name"),
+  gupshupSource: text("gupshup_source"), // Phone number
+  gupshupWabaId: text("gupshup_waba_id"),
+  gupshupBmId: text("gupshup_bm_id"),
+  // Common Settings
+  isEnabled: boolean("is_enabled").default(false),
+  isTestMode: boolean("is_test_mode").default(true),
+  defaultLanguage: text("default_language", { enum: ["tamil", "english"] }).default("tamil"),
+  // Template Settings
+  billNotificationEnabled: boolean("bill_notification_enabled").default(true),
+  collectionConfirmationEnabled: boolean("collection_confirmation_enabled").default(true),
+  customTemplates: text("custom_templates"), // JSON string of custom templates
+  // Connection Status
+  lastConnectionTest: timestamp("last_connection_test"),
+  connectionStatus: text("connection_status", { enum: ["connected", "failed", "untested"] }).default("untested"),
+  lastError: text("last_error"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // Insert schemas
 export const insertShopSchema = createInsertSchema(shops).omit({
   id: true,
   createdAt: true,
+});
+
+export const insertWhatsappSettingsSchema = createInsertSchema(whatsappSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  lastConnectionTest: true,
+  connectionStatus: true,
+  lastError: true,
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({

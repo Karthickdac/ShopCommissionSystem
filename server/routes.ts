@@ -3,6 +3,8 @@ import { createServer, type Server } from "http";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { mtechWhatsAppService } from "./mtech-whatsapp-service";
+import { whatsAppManager } from './whatsapp-manager';
+import { insertWhatsappSettingsSchema } from '../shared/schema';
 import { templateStorage } from "./template-storage";
 import { billImageService } from "./bill-image-service";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
@@ -2403,6 +2405,92 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error processing transaction:", error);
       res.status(500).json({ error: "Failed to process transaction" });
+    }
+  });
+
+  // WhatsApp Management API Routes
+  app.get("/api/whatsapp/settings/:shopId", requireAuth, requireShopAccess, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const config = await whatsAppManager.getWhatsAppConfig(shopId);
+      
+      if (!config) {
+        return res.status(404).json({ error: "WhatsApp settings not found" });
+      }
+      
+      const sanitizedConfig = {
+        provider: config.provider,
+        isEnabled: config.isEnabled,
+        isTestMode: config.isTestMode,
+        defaultLanguage: config.defaultLanguage,
+        mtechInstanceId: config.mtechInstanceId,
+        mtechApiUrl: config.mtechApiUrl,
+        gupshupAppName: config.gupshupAppName,
+        gupshupSource: config.gupshupSource,
+        gupshupWabaId: config.gupshupWabaId,
+        gupshupBmId: config.gupshupBmId,
+      };
+      
+      res.json(sanitizedConfig);
+    } catch (error) {
+      console.error("Error fetching WhatsApp settings:", error);
+      res.status(500).json({ error: "Failed to fetch WhatsApp settings" });
+    }
+  });
+
+  app.post("/api/whatsapp/settings/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const settings = insertWhatsappSettingsSchema.parse(req.body);
+      
+      await whatsAppManager.saveWhatsAppSettings(shopId, settings);
+      
+      res.json({ success: true, message: "WhatsApp settings saved successfully" });
+    } catch (error) {
+      console.error("Error saving WhatsApp settings:", error);
+      res.status(500).json({ error: "Failed to save WhatsApp settings" });
+    }
+  });
+
+  app.post("/api/whatsapp/test/:shopId", requireAuth, requireShopAccess, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const result = await whatsAppManager.testConnection(shopId);
+      
+      res.json(result);
+    } catch (error) {
+      console.error("Error testing WhatsApp connection:", error);
+      res.status(500).json({ error: "Connection test failed" });
+    }
+  });
+
+  app.post("/api/whatsapp/send-message/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const { mobile, message } = req.body;
+      
+      if (!mobile || !message) {
+        return res.status(400).json({ error: "Mobile and message are required" });
+      }
+      
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, message);
+      
+      res.json({ success: result, message: result ? "Message sent successfully" : "Failed to send message" });
+    } catch (error) {
+      console.error("Error sending WhatsApp message:", error);
+      res.status(500).json({ error: "Failed to send message" });
+    }
+  });
+
+  app.post("/api/whatsapp/clear-cache/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      whatsAppManager.clearCache(shopId);
+      
+      res.json({ success: true, message: "WhatsApp cache cleared successfully" });
+    } catch (error) {
+      console.error("Error clearing WhatsApp cache:", error);
+      res.status(500).json({ error: "Failed to clear cache" });
     }
   });
 

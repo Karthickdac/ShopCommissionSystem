@@ -42,6 +42,7 @@ import WhatsAppTemplatesPage from "@/pages/whatsapp-templates-page";
 import WhatsAppTestPage from "@/pages/whatsapp-test-page";
 import IndividualSaleEntryPage from "@/pages/individual-sale-entry-page";
 import OnlinePaymentCollectionPage from "@/pages/online-payment-collection-page";
+import WhatsAppSettings from "@/pages/WhatsAppSettings";
 import { AuthProvider } from "./hooks/use-auth";
 import { LanguageProvider } from "./lib/language-context";
 import { ThemeProvider } from "./lib/theme-context";
@@ -70,6 +71,7 @@ function Router() {
       <ProtectedRoute path="/sms-notifications" component={SMSNotificationsPage} />
       <ProtectedRoute path="/whatsapp-templates" component={WhatsAppTemplatesPage} />
       <ProtectedRoute path="/whatsapp-test" component={WhatsAppTestPage} />
+      <ProtectedRoute path="/whatsapp-settings" component={WhatsAppSettings} />
       <ProtectedRoute path="/online-payment-collection" component={OnlinePaymentCollectionPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
       <ProtectedRoute path="/pos" component={POSPage} />

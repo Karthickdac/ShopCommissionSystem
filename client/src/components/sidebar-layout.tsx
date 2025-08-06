@@ -187,6 +187,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       if (features.canViewFinancialReports) {
         operationsChildren.push({ key: "sms-notifications", icon: MessageSquare, label: t("Notifications", "அறிவிப்புகள்") });
         operationsChildren.push({ key: "whatsapp-templates", icon: FileText, label: t("WhatsApp Templates", "WhatsApp டெம்ப்ளேட்கள்") });
+        operationsChildren.push({ key: "whatsapp-settings", icon: Settings, label: t("WhatsApp Settings", "WhatsApp அமைப்புகள்") });
         operationsChildren.push({ key: "whatsapp-test", icon: MessageCircle, label: t("WhatsApp Test", "WhatsApp டெஸ்ட்") });
       }
 

@@ -1,10 +1,7 @@
 import axios from 'axios';
 import { templateStorage } from './template-storage';
 import { Customer } from '@shared/schema';
-
-const MTECH_INSTANCE_ID = process.env.MTECH_INSTANCE_ID || '688C69DADB1E2';
-const MTECH_ACCESS_TOKEN = process.env.MTECH_ACCESS_TOKEN || '688c6784c9183';
-const MTECH_API_URL = 'https://wa.mtechlivedemo.com/api/send';
+import { WhatsAppProvider } from "./whatsapp-manager";
 
 interface BillItem {
   product: any;
@@ -17,14 +14,20 @@ interface BillItem {
 const lastMessageTime = new Map<string, number>();
 const MESSAGE_INTERVAL = 5000; // 5 seconds between messages to same number
 
-export class MtechWhatsAppService {
+export class MTechWhatsAppService implements WhatsAppProvider {
+  constructor(
+    private instanceId: string,
+    private accessToken: string,
+    private apiUrl: string = 'https://wa.mtechlivedemo.com/api/send'
+  ) {}
+
   private isConfigured(): boolean {
-    const configured = !!(MTECH_INSTANCE_ID && MTECH_ACCESS_TOKEN);
+    const configured = !!(this.instanceId && this.accessToken);
     if (!configured) {
       console.log('MTech WhatsApp configuration check:', {
-        hasInstanceId: !!MTECH_INSTANCE_ID,
-        hasAccessToken: !!MTECH_ACCESS_TOKEN,
-        apiUrl: MTECH_API_URL
+        hasInstanceId: !!this.instanceId,
+        hasAccessToken: !!this.accessToken,
+        apiUrl: this.apiUrl
       });
     }
     return configured;
@@ -87,14 +90,14 @@ export class MtechWhatsAppService {
         type: "media",
         message: message,
         media_url: mediaUrl,
-        instance_id: MTECH_INSTANCE_ID,
-        access_token: MTECH_ACCESS_TOKEN
+        instance_id: this.instanceId,
+        access_token: this.accessToken
       } : {
         number: formattedNumber,
         type: "text",
         message: message,
-        instance_id: MTECH_INSTANCE_ID,
-        access_token: MTECH_ACCESS_TOKEN
+        instance_id: this.instanceId,
+        access_token: this.accessToken
       };
 
       console.log('MTech WhatsApp - Payload:', {
@@ -102,7 +105,7 @@ export class MtechWhatsAppService {
         access_token: '[HIDDEN]'
       });
 
-      const response = await axios.post(MTECH_API_URL, payload, {
+      const response = await axios.post(this.apiUrl, payload, {
         headers: {
           'Content-Type': 'application/json'
         },
@@ -218,6 +221,84 @@ export class MtechWhatsAppService {
   }
 
   async sendCollectionConfirmation(
+    to: string,
+    collectionData: any,
+    language: string = 'tamil'
+  ): Promise<boolean> {
+    if (!to) {
+      console.log('Customer has no mobile number for MTech WhatsApp collection confirmation');
+      return false;
+    }
+
+    const template = templateStorage.getTemplate('collection_confirmation', language as 'tamil' | 'english');
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: collectionData.customerName || 'Customer',
+      amount: collectionData.amount?.toFixed(2) || '0.00',
+      payment_type: collectionData.paymentType || 'Cash',
+      date: new Date().toLocaleDateString('en-GB'),
+      remaining_balance: collectionData.remainingBalance?.toFixed(2) || '0.00'
+    });
+
+    return await this.sendWhatsApp(to, whatsappMessage);
+  }
+
+  async sendBillNotification(
+    to: string,
+    billData: any,
+    language: string = 'tamil'
+  ): Promise<boolean> {
+    if (!to) {
+      console.log('Customer has no mobile number for MTech WhatsApp bill notification');
+      return false;
+    }
+
+    const template = templateStorage.getTemplate('bill_confirmation', language as 'tamil' | 'english');
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: billData.customerName || 'Customer',
+      bill_no: billData.billNo || 'N/A',
+      date: new Date().toLocaleDateString('en-GB'),
+      total_amount: billData.total?.toFixed(2) || '0.00',
+      current_balance: billData.currentBalance?.toFixed(2) || '0.00'
+    });
+
+    return await this.sendWhatsApp(to, whatsappMessage);
+  }
+
+  async testConnection(): Promise<{ success: boolean; message: string }> {
+    try {
+      if (!this.isConfigured()) {
+        return { success: false, message: 'MTech WhatsApp API not configured' };
+      }
+
+      // Test with a simple API call (we'll use a minimal message to test)
+      const testPayload = {
+        number: '919999999999', // Test number
+        type: 'text',
+        message: 'API Test',
+        instance_id: this.instanceId,
+        access_token: this.accessToken
+      };
+
+      const response = await axios.post(this.apiUrl, testPayload, {
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 10000
+      });
+
+      if (response.status === 200) {
+        return { success: true, message: 'MTech WhatsApp API connection successful' };
+      } else {
+        return { success: false, message: `MTech API returned status: ${response.status}` };
+      }
+    } catch (error: any) {
+      console.error('MTech connection test error:', error);
+      return { 
+        success: false, 
+        message: error.response?.data?.message || error.message || 'Connection test failed'
+      };
+    }
+  }
+
+  async sendCollectionConfirmationLegacy(
     customer: Customer,
     collectionAmount: number,
     remainingBalance: number,
@@ -279,4 +360,7 @@ export class MtechWhatsAppService {
 
 }
 
-export const mtechWhatsAppService = new MtechWhatsAppService();
+export const mtechWhatsAppService = new MTechWhatsAppService(
+  process.env.MTECH_INSTANCE_ID || '688C69DADB1E2',
+  process.env.MTECH_ACCESS_TOKEN || '688c6784c9183'
+);
