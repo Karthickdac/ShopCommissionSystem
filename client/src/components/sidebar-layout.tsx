@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
+import { useShop } from "@/hooks/use-shop";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeSelector } from "@/components/theme-selector";
@@ -49,6 +50,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const { user, logoutMutation } = useAuth();
   const { can, canAccessRoute, roleInfo, features } = useRBAC();
   const { t, language } = useLanguage();
+  const { shop } = useShop();
   const [location] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -252,7 +254,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="text-lg font-bold">
-              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+              {language === 'tamil' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபாரம்") : (shop?.name || "KMM Fish Trading")}
             </div>
             <div className="text-sm text-blue-100 mt-0.5">
               {t("Fish Trading POS", "மீன் வியாபார POS")}
@@ -301,7 +303,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Simplified Footer */}
       <div className="border-t p-4">
         <div className="text-center text-xs text-gray-500">
-          {t("KMM Fish Trading POS", "கே.எம்.எம் மீன் வியாபார POS")}
+          {language === 'tamil' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபார POS") : (shop?.name || "KMM Fish Trading POS")}
         </div>
       </div>
     </>

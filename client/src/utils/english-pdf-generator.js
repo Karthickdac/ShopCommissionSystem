@@ -3,6 +3,7 @@
 
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { generateShopHeader } from './shop-header-generator';
 
 // English PDF Generator - Force English for all PDF downloads
 export const generateEnglishPDF = (data, filename, headers, title, options = {}) => {
@@ -13,44 +14,30 @@ export const generateEnglishPDF = (data, filename, headers, title, options = {})
 
     const doc = new jsPDF();
     
-    // Company Header in English
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "normal");
-    doc.text("Sri Raja Karuppannasamy Tunai", 105, 15, { align: 'center' });
-    
-    doc.setFontSize(16);
-    doc.setFont("helvetica", "bold");
-    doc.text("K.M.M. FISH TRADERS", 105, 25, { align: 'center' });
-    
-    doc.setFontSize(10);
-    doc.setFont("helvetica", "normal");
-    doc.text("Fresh Fish Commission Agent", 105, 35, { align: 'center' });
-    
-    doc.setFontSize(8);
-    doc.text("No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001", 105, 45, { align: 'center' });
-    doc.text("Ph: +91 98765 43210 / +91 87654 32109", 105, 52, { align: 'center' });
+    // Company Header in English - Dynamic from shop data
+    const yPosition = generateShopHeader(doc, options.shopInfo);
     
     // Add horizontal line
     doc.setLineWidth(0.5);
-    doc.line(20, 58, 190, 58);
+    doc.line(20, yPosition + 5, 190, yPosition + 5);
     
     // Report Title in English
     doc.setFontSize(14);
     doc.setFont("helvetica", "bold");
-    doc.text(title, 105, 68, { align: 'center' });
+    doc.text(title, 105, yPosition + 15, { align: 'center' });
     
     // Date range
     doc.setFontSize(10);
     doc.setFont("helvetica", "normal");
     const dateRange = options.dateRange;
     if (dateRange) {
-      doc.text(`Report Period: ${dateRange.startDate} to ${dateRange.endDate}`, 20, 78);
+      doc.text(`Report Period: ${dateRange.startDate} to ${dateRange.endDate}`, 20, yPosition + 25);
     }
     
     // Generation info
     doc.setFontSize(8);
-    doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()}`, 20, 85);
-    doc.text(`Total Records: ${data.length}`, 150, 85);
+    doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()}`, 20, yPosition + 32);
+    doc.text(`Total Records: ${data.length}`, 150, yPosition + 32);
     
     // Convert Tamil text to English transliteration for PDF
     const transliterateData = data.map(row => {
@@ -108,7 +95,7 @@ export const generateEnglishPDF = (data, filename, headers, title, options = {})
     
     // Create professional table
     autoTable(doc, {
-      startY: 92,
+      startY: yPosition + 40,
       head: [headers],
       body: transliterateData.map(row => headers.map(header => String(row[header] || ''))),
       styles: {
@@ -133,7 +120,7 @@ export const generateEnglishPDF = (data, filename, headers, title, options = {})
       alternateRowStyles: {
         fillColor: [245, 245, 245],
       },
-      margin: { top: 92, left: 14, right: 14 },
+      margin: { top: yPosition + 40, left: 14, right: 14 },
       theme: 'striped',
     });
     

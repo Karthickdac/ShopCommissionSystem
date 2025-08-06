@@ -1,7 +1,9 @@
 import { useLanguage } from "@/lib/language-context";
+import { useShop } from "@/hooks/use-shop";
 
 export function AppFooter() {
   const { t } = useLanguage();
+  const { shop } = useShop();
 
   return (
     <footer className="app-footer bg-white border-t border-gray-200 mt-auto">
@@ -9,7 +11,7 @@ export function AppFooter() {
         <div className="flex flex-col sm:flex-row justify-between items-center text-sm text-gray-600 space-y-2 sm:space-y-0">
           <div className="flex items-center space-x-4">
             <span className="font-medium text-blue-600">
-              🐟 KMM FISH TRADERS
+              🐟 {shop?.name || "KMM FISH TRADERS"}
             </span>
             <span className="hidden sm:inline">|</span>
             <span className="text-xs">
@@ -19,11 +21,11 @@ export function AppFooter() {
           
           <div className="flex items-center space-x-4 text-xs">
             <span>
-              📞 {t("Contact", "தொடர்பு")}: 7010923391
+              📞 {t("Contact", "தொடர்பு")}: {shop?.phone?.[0] || "7010923391"}
             </span>
             <span className="hidden sm:inline">|</span>
             <span>
-              © 2025 KMM Fish Traders
+              © 2025 {shop?.name || "KMM Fish Traders"}
             </span>
           </div>
         </div>

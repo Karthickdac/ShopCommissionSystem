@@ -30,8 +30,8 @@ const defaultTemplates: WhatsAppTemplate[] = [
     name: 'Bill Confirmation',
     category: 'bill_confirmation',
     description: 'Sent automatically after each sale to confirm bill details',
-    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount'],
-    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Bill Confirmation*
 
 👤 Dear *{{customer_name}}*,
@@ -46,9 +46,9 @@ const defaultTemplates: WhatsAppTemplate[] = [
 
 🙏 Thank you for your business!
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *பில் உறுதிப்படுத்தல்*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -63,16 +63,16 @@ const defaultTemplates: WhatsAppTemplate[] = [
 
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
   },
   {
     id: 'payment_reminder',
     name: 'Payment Reminder',
     category: 'payment_reminder',
     description: 'Sent manually to remind customers about outstanding payments',
-    variables: ['customer_name', 'outstanding_amount', 'days_overdue'],
-    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+    variables: ['customer_name', 'outstanding_amount', 'days_overdue', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
 ⏰ *Payment Reminder*
 
 👤 Dear *{{customer_name}}*,
@@ -86,11 +86,11 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 
 💳 *Quick UPI Payment:*
 Click here to pay instantly:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
 ⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -104,18 +104,18 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 💳 *உடனடி UPI பணம் செலுத்துதல்:*
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
   },
   {
     id: 'collection_receipt',
     name: 'Payment Receipt',
     category: 'collection_receipt',
     description: 'Sent automatically after payment collection',
-    variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no'],
-    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+    variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Payment Receipt*
 
 👤 Dear *{{customer_name}}*,
@@ -127,9 +127,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ Payment received successfully. Thank you!
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *பணம் செலுத்துதல் ரசீது*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -141,16 +141,16 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
   },
   {
     id: 'daily_report',
     name: 'Daily Sales Report',
     category: 'daily_report',
     description: 'Sent daily to admin with sales summary',
-    variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding'],
-    englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+    variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
 📊 *Daily Sales Report*
 
 📅 *Date:* {{date}}
@@ -160,9 +160,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • Collections: {{collections_count}} payments (₹{{total_collections}})
 • Outstanding: ₹{{total_outstanding}}
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-    tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
 📊 *தினசரி விற்பனை அறிக்கை*
 
 📅 *தேதி:* {{date}}
@@ -172,8 +172,8 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • வசூல்: {{collections_count}} பணம் செலுத்துதல் (₹{{total_collections}})
 • நிலுவை: ₹{{total_outstanding}}
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
   }
 ];
 

@@ -7,6 +7,7 @@ import { whatsAppManager } from './whatsapp-manager';
 import { insertWhatsappSettingsSchema } from '../shared/schema';
 import { templateStorage } from "./template-storage";
 import { billImageService } from "./bill-image-service";
+import { shopService } from "./shop-service";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -301,6 +302,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
 
+
+  // Shop API endpoints
+  app.get("/api/current-shop", async (req, res) => {
+    try {
+      if (!req.user?.id) {
+        return res.status(401).json({ error: "Not authenticated" });
+      }
+      const shop = await shopService.getShopForUser(req.user.id);
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching current shop:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
+
+  app.get("/api/shop/:id", async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.id);
+      const shop = await shopService.getShopById(shopId);
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching shop:", error);
+      res.status(500).json({ error: "Internal server error" });
+    }
+  });
 
   // Places routes
   app.get("/api/places", async (req, res) => {
@@ -2491,6 +2517,46 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error clearing WhatsApp cache:", error);
       res.status(500).json({ error: "Failed to clear cache" });
+    }
+  });
+
+  // Shop Information API
+  app.get("/api/shop/:shopId", requireAuth, requireShopAccess, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const shop = await shopService.getShopById(shopId);
+      
+      if (!shop) {
+        return res.status(404).json({ error: "Shop not found" });
+      }
+      
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching shop:", error);
+      res.status(500).json({ error: "Failed to fetch shop information" });
+    }
+  });
+
+  app.get("/api/current-shop", requireAuth, async (req, res) => {
+    try {
+      const userId = req.user?.id;
+      if (!userId) {
+        return res.status(401).json({ error: "User not authenticated" });
+      }
+      
+      const shop = await shopService.getShopForUser(userId);
+      
+      if (!shop) {
+        // Return default shop info as fallback
+        const defaultShop = shopService.getDefaultShopInfo();
+        return res.json(defaultShop);
+      }
+      
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching current shop:", error);
+      const defaultShop = shopService.getDefaultShopInfo();
+      res.json(defaultShop);
     }
   });
 
