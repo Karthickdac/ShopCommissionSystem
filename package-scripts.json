@@ -1,0 +1,12 @@
+{
+  "scripts": {
+    "test": "npm run test:unit && npm run test:e2e",
+    "test:e2e": "node e2e-tests/test-suite.js",
+    "test:performance": "node e2e-tests/performance-test.js",
+    "test:integration": "node e2e-tests/integration-test.js",
+    "test:all": "npm run test:e2e && npm run test:performance && npm run test:integration",
+    "test:quick": "node e2e-tests/test-suite.js --quick",
+    "test:watch": "nodemon --watch server --watch client --exec 'npm run test:e2e'",
+    "test:ci": "npm run test:all && echo 'All tests passed'"
+  }
+}
