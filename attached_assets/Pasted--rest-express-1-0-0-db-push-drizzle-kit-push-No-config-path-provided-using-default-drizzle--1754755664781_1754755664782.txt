@@ -1,0 +1,142 @@
+> rest-express@1.0.0 db:push
+> drizzle-kit push
+
+No config path provided, using default 'drizzle.config.ts'
+Reading config file '/var/www/fish-trading/drizzle.config.ts'
+Using 'pg' driver for database querying
+[✓] Pulling schema from database...
+error: permission denied for schema public
+    at /var/www/fish-trading/node_modules/pg-pool/index.js:45:11
+    at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+    at async Object.query (/var/www/fish-trading/node_modules/drizzle-kit/bin.cjs:78355:26)
+    at async pgPush (/var/www/fish-trading/node_modules/drizzle-kit/bin.cjs:81944:13)
+    at async Object.handler (/var/www/fish-trading/node_modules/drizzle-kit/bin.cjs:92168:9)
+    at async run (/var/www/fish-trading/node_modules/drizzle-kit/bin.cjs:91408:7) {
+  length: 99,
+  severity: 'ERROR',
+  code: '42501',
+  detail: undefined,
+  hint: undefined,
+  position: '14',
+  internalPosition: undefined,
+  internalQuery: undefined,
+  where: undefined,
+  schema: undefined,
+  table: undefined,
+  column: undefined,
+  dataType: undefined,
+  constraint: undefined,
+  file: 'aclchk.c',
+  line: '2812',
+  routine: 'aclcheck_error'
+}
+Did not find any relations.
+ERROR:  relation "shops" does not exist
+LINE 2: INSERT INTO shops (id, name, phone, address) 
+                    ^
+ERROR:  relation "users" does not exist
+LINE 2: INSERT INTO users (username, password_hash, role, shop_id) 
+                    ^
+ERROR:  relation "users" does not exist
+LINE 1: SELECT username, role FROM users;
+                                   ^
+Use --update-env to update environment variables
+[PM2] Applying action restartProcessId on app [fish-trading-pos](ids: [ 0 ])
+[PM2] [fish-trading-pos](0) ✓
+┌────┬─────────────────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name                │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+├────┼─────────────────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
+│ 0  │ fish-trading-pos    │ default     │ N/A     │ fork    │ 51636    │ 0s     │ 119  │ online    │ 0%       │ 19.0mb   │ root     │ disabled │
+└────┴─────────────────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+curl: (7) Failed to connect to localhost port 3000 after 0 ms: Couldn't connect to server
+root@srv916756:/var/www/fish-trading# # Create complete database schema
+sudo -u postgres psql fish_trading_db << 'EOF'
+
+-- Create shops table
+CREATE TABLE IF NOT EXISTS shops (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(255) NOT NULL,
+    phone VARCHAR(50),
+    address TEXT,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create users table
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(100) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(50) NOT NULL,
+    shop_id INTEGER REFERENCES shops(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create places table
+CREATE TABLE IF NOT EXISTS places (
+    id SERIAL PRIMARY KEY,
+    tamil_name VARCHAR(255),
+    english_name VARCHAR(255),
+    shop_id INTEGER REFERENCES shops(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Create products table
+CREATE TABLE IF NOT EXISTS products (
+    id SERIAL PRIMARY KEY,
+    tamil_name VARCHAR(255),
+    english_name VARCHAR(255),
+    shop_id INTEGER REFERENCES shops(id),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+curl -X POST http://localhost:3000/api/login -H 'Content-Type: application/json' -d '{"username":"admin","password":"password123"}'ZqZnqu', 'admin', 1) ON CONFLICT (usernam
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+                    List of relations
+ Schema |            Name             | Type  |  Owner   
+--------+-----------------------------+-------+----------
+ public | bank_statement_transactions | table | postgres
+ public | bill_counters               | table | postgres
+ public | collections                 | table | postgres
+ public | customers                   | table | postgres
+ public | parties                     | table | postgres
+ public | places                      | table | postgres
+ public | products                    | table | postgres
+ public | purchase_vouchers           | table | postgres
+ public | purchases                   | table | postgres
+ public | sales                       | table | postgres
+ public | session                     | table | postgres
+ public | shops                       | table | postgres
+ public | supplier_payments           | table | postgres
+ public | users                       | table | postgres
+(14 rows)
+
+ username | role  
+----------+-------
+ admin    | admin
+(1 row)
+
+Use --update-env to update environment variables
+[PM2] Applying action restartProcessId on app [fish-trading-pos](ids: [ 0 ])
+[PM2] [fish-trading-pos](0) ✓
+┌────┬─────────────────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name                │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+├────┼─────────────────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
+│ 0  │ fish-trading-pos    │ default     │ N/A     │ fork    │ 51705    │ 0s     │ 120  │ online    │ 0%       │ 14.1mb   │ root     │ disabled │
+└────┴─────────────────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+{"message":"Internal Server Error"}root@srv916756:/var/www/fish-trading# 
