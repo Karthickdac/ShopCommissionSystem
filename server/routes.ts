@@ -1,5 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
+import path from "path";
+import fs from "fs";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
 import { mtechWhatsAppService } from "./mtech-whatsapp-service";
@@ -74,27 +76,6 @@ function extractTransactionsFromPDFText(text: string) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Public download route for deployment package
-  app.get('/download/fish-trading-pos-deployment.tar.gz', (req, res) => {
-    const path = require('path');
-    const fs = require('fs');
-    
-    const filePath = path.join(process.cwd(), 'fish-trading-pos-deployment.tar.gz');
-    
-    if (!fs.existsSync(filePath)) {
-      return res.status(404).json({ error: 'Deployment file not found' });
-    }
-
-    const stat = fs.statSync(filePath);
-    
-    res.setHeader('Content-Type', 'application/gzip');
-    res.setHeader('Content-Disposition', 'attachment; filename="fish-trading-pos-deployment.tar.gz"');
-    res.setHeader('Content-Length', stat.size);
-    res.setHeader('Cache-Control', 'public, max-age=3600');
-    
-    const readStream = fs.createReadStream(filePath);
-    readStream.pipe(res);
-  });
   setupAuth(app);
 
   // Configure multer for file uploads
