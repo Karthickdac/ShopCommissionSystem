@@ -1,10 +1,6 @@
-import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
-import ws from "ws";
+import postgres from 'postgres';
+import { drizzle } from 'drizzle-orm/postgres-js';
 import * as schema from "@shared/schema";
-
-// Configure WebSocket for serverless environments
-neonConfig.webSocketConstructor = ws;
 
 if (!process.env.DATABASE_URL) {
   throw new Error(
@@ -12,20 +8,14 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-// Create pool with connection configuration
-export const pool = new Pool({ 
-  connectionString: process.env.DATABASE_URL,
+// Create postgres connection
+export const pool = postgres(process.env.DATABASE_URL, {
   max: 10, // Maximum number of connections
-  idleTimeoutMillis: 30000, // Close idle connections after 30 seconds
-  connectionTimeoutMillis: 5000, // Timeout for new connections
+  idle_timeout: 30, // Close idle connections after 30 seconds
+  connect_timeout: 5, // Timeout for new connections
 });
 
-export const db = drizzle({ client: pool, schema });
-
-// Handle pool errors gracefully
-pool.on('error', (err) => {
-  console.error('Database pool error:', err);
-});
+export const db = drizzle(pool, { schema });
 
 // Graceful shutdown
 process.on('SIGINT', async () => {
