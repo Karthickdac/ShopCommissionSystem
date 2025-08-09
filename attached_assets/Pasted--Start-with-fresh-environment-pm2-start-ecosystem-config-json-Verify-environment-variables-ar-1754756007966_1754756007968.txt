@@ -1,0 +1,29 @@
+# Start with fresh environment
+pm2 start ecosystem.config.json
+
+# Verify environment variables are set correctly
+pm2 env 0 | grep DATABASE_URL
+
+# Test login after restart
+sleep 10
+  -d '{"username":"admin","password":"password123"}'
+[PM2] Applying action deleteProcessId on app [fish-trading-pos](ids: [ 0 ])
+[PM2] [fish-trading-pos](0) ✓
+┌────┬───────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name      │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+└────┴───────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+NODE_ENV=production
+PORT=3000
+DATABASE_URL=postgresql://fish_trader:secure_password_2025@localhost:5432/fish_trading_db
+GUPSHUP_API_KEY=688c6784c9183
+GUPSHUP_APP_ID=688C69DADB1E2
+SESSION_SECRET=your_secure_session_secret_here_123456789
+[PM2][WARN] Applications fish-trading-pos not running, starting...
+[PM2] App [fish-trading-pos] launched (1 instances)
+┌────┬─────────────────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name                │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+├────┼─────────────────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
+│ 0  │ fish-trading-pos    │ default     │ N/A     │ fork    │ 52123    │ 0s     │ 0    │ online    │ 0%       │ 15.9mb   │ root     │ disabled │
+└────┴─────────────────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+DATABASE_URL: postgres://fish_trader:secure_password_2025@localhost:5432/fish_trading_db
+{"message":"Internal Server Error"}root@srv916756:/var/www/fish-trading# 
