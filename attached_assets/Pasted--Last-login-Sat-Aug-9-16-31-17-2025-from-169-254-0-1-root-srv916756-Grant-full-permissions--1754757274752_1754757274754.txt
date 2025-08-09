@@ -1,0 +1,39 @@
+
+Last login: Sat Aug  9 16:31:17 2025 from 169.254.0.1
+root@srv916756:~# # Grant full permissions to application user
+sudo -u postgres psql fish_trading_db -c 'GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO fish_trader;'
+sudo -u postgres psql fish_trading_db -c 'GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO fish_trader;'
+sudo -u postgres psql fish_trading_db -c 'GRANT USAGE ON SCHEMA public TO fish_trader;'
+
+# Specifically grant permissions on users table
+sudo -u postgres psql fish_trading_db -c 'GRANT SELECT, INSERT, UPDATE, DELETE ON users TO fish_trader;'
+
+# Grant permissions on all existing tables
+sudo -u postgres psql fish_trading_db -c 'GRANT ALL ON shops, users, products, customers, purchases, sales, collections, places, parties, vouchers, whatsapp_templates, user_sessions, audit_logs, notifications TO fish_trader;'
+
+# Set default privileges for future tables
+sudo -u postgres psql fish_trading_db -c 'ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO fish_trader;'
+
+# Restart application
+pm2 restart fish-trading-pos
+
+# Test login
+curl -X POST http://localhost:3000/api/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"password123"}'
+GRANT
+GRANT
+GRANT
+GRANT
+ERROR:  relation "vouchers" does not exist
+ALTER DEFAULT PRIVILEGES
+Use --update-env to update environment variables
+[PM2] Applying action restartProcessId on app [fish-trading-pos](ids: [ 0 ])
+[PM2] [fish-trading-pos](0) ✓
+┌────┬─────────────────────┬─────────────┬─────────┬─────────┬──────────┬────────┬──────┬───────────┬──────────┬──────────┬──────────┬──────────┐
+│ id │ name                │ namespace   │ version │ mode    │ pid      │ uptime │ ↺    │ status    │ cpu      │ mem      │ user     │ watching │
+├────┼─────────────────────┼─────────────┼─────────┼─────────┼──────────┼────────┼──────┼───────────┼──────────┼──────────┼──────────┼──────────┤
+│ 0  │ fish-trading-pos    │ default     │ N/A     │ fork    │ 2403     │ 0s     │ 1    │ online    │ 0%       │ 19.0mb   │ root     │ disabled │
+└────┴─────────────────────┴─────────────┴─────────┴─────────┴──────────┴────────┴──────┴───────────┴──────────┴──────────┴──────────┴──────────┘
+curl: (7) Failed to connect to localhost port 3000 after 0 ms: Couldn't connect to server
+root@srv916756:~# 
