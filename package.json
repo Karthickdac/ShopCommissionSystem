@@ -79,6 +79,7 @@
     "passport-local": "^1.0.0",
     "pdf-parse": "^1.1.1",
     "pdfmake": "^0.2.20",
+    "postgres": "^3.4.7",
     "puppeteer": "^24.14.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",

@@ -1,0 +1,71 @@
+0|fish-tra | 4:14:18 PM [express] POST /api/login 500 in 38ms :: {"message":"Internal Server Error"}
+
+/root/.pm2/logs/fish-trading-pos-error-0.log last 15 lines:
+0|fish-tra |   [Symbol(kType)]: 'error',
+0|fish-tra |   [Symbol(kError)]: AggregateError [ECONNREFUSED]: 
+0|fish-tra |       at internalConnectMultiple (node:net:1122:18)
+0|fish-tra |       at afterConnectMultiple (node:net:1689:7) {
+0|fish-tra |     code: 'ECONNREFUSED',
+0|fish-tra |     [errors]: [ [Error], [Error] ]
+0|fish-tra |   },
+0|fish-tra |   [Symbol(kMessage)]: ''
+0|fish-tra | }
+0|fish-tra | Error
+0|fish-tra |     at file:///var/www/fish-trading/node_modules/@neondatabase/serverless/index.mjs:1345:74
+0|fish-tra |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+0|fish-tra |     at async NeonPreparedQuery.execute (/var/www/fish-trading/node_modules/src/neon-serverless/session.ts:102:18)
+0|fish-tra |     at async DatabaseStorage.getUserByUsername (/var/www/fish-trading/server/storage.ts:707:20)
+0|fish-tra |     at async Strategy._verify (/var/www/fish-trading/server/auth.ts:57:22)
+
+0|fish-trading-pos  | 4:24:19 PM [express] serving on port 3000
+0|fish-trading-pos  | 4:24:22 PM [express] GET /api/user 401 in 2ms
+0|fish-trading-pos  | Login attempt: admin
+0|fish-trading-pos  | Login error: ErrorEvent {
+0|fish-trading-pos  |   [Symbol(kTarget)]: WebSocket {
+0|fish-trading-pos  |     _events: [Object: null prototype] {
+0|fish-trading-pos  |       error: [Function],
+0|fish-trading-pos  |       message: [Function],
+0|fish-trading-pos  |       close: [Function],
+0|fish-trading-pos  |       open: [Function]
+0|fish-trading-pos  |     },
+0|fish-trading-pos  |     _eventsCount: 4,
+0|fish-trading-pos  |     _maxListeners: undefined,
+0|fish-trading-pos  |     _binaryType: 'arraybuffer',
+0|fish-trading-pos  |     _closeCode: 1006,
+0|fish-trading-pos  |     _closeFrameReceived: false,
+0|fish-trading-pos  |     _closeFrameSent: false,
+0|fish-trading-pos  |     _closeMessage: <Buffer >,
+0|fish-trading-pos  |     _closeTimer: null,
+0|fish-trading-pos  |     _errorEmitted: true,
+0|fish-trading-pos  |     _extensions: {},
+0|fish-trading-pos  |     _paused: false,
+0|fish-trading-pos  |     _protocol: '',
+0|fish-trading-pos  |     _readyState: 3,
+0|fish-trading-pos  |     _receiver: null,
+0|fish-trading-pos  |     _sender: null,
+0|fish-trading-pos  |     _socket: null,
+0|fish-trading-pos  |     _bufferedAmount: 0,
+0|fish-trading-pos  |     _isServer: false,
+0|fish-trading-pos  |     _redirects: 0,
+0|fish-trading-pos  |     _autoPong: true,
+0|fish-trading-pos  |     _url: 'wss://localhost/v2',
+0|fish-trading-pos  |     _req: null,
+0|fish-trading-pos  |     [Symbol(shapeMode)]: false,
+0|fish-trading-pos  |     [Symbol(kCapture)]: false
+0|fish-trading-pos  |   },
+0|fish-trading-pos  |   [Symbol(kType)]: 'error',
+0|fish-trading-pos  |   [Symbol(kError)]: AggregateError [ECONNREFUSED]: 
+0|fish-trading-pos  |       at internalConnectMultiple (node:net:1122:18)
+0|fish-trading-pos  |       at afterConnectMultiple (node:net:1689:7) {
+0|fish-trading-pos  |     code: 'ECONNREFUSED',
+0|fish-trading-pos  |     [errors]: [ [Error], [Error] ]
+0|fish-trading-pos  |   },
+0|fish-trading-pos  |   [Symbol(kMessage)]: ''
+0|fish-trading-pos  | }
+0|fish-trading-pos  | 4:24:51 PM [express] POST /api/login 500 in 33ms :: {"message":"Internal Server Error"}
+0|fish-trading-pos  | Error
+0|fish-trading-pos  |     at file:///var/www/fish-trading/node_modules/@neondatabase/serverless/index.mjs:1345:74
+0|fish-trading-pos  |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)
+0|fish-trading-pos  |     at async NeonPreparedQuery.execute (/var/www/fish-trading/node_modules/src/neon-serverless/session.ts:102:18)
+0|fish-trading-pos  |     at async DatabaseStorage.getUserByUsername (/var/www/fish-trading/server/storage.ts:707:20)
+0|fish-trading-pos  |     at async Strategy._verify (/var/www/fish-trading/server/auth.ts:57:22)
