@@ -5,7 +5,7 @@
 set -e
 
 VPS_IP="69.62.82.120"
-VPS_USER="admin"
+VPS_USER="ftpuser"
 VPS_PATH="/var/www/fish-trading-server"
 
 echo "🔄 Starting complete fresh VPS redeployment..."
