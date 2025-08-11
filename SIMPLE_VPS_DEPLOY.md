@@ -22,7 +22,7 @@ sudo mv /var/www/fish-trading-server /var/www/fish-trading-server-backup-$(date 
 sudo mkdir -p /var/www/fish-trading-server
 cd /var/www/fish-trading-server
 sudo tar -xzf /tmp/fish-trading-latest.tar.gz
-sudo chown -R admin:admin /var/www/fish-trading-server
+sudo chown -R ftpuser:ftpuser /var/www/fish-trading-server
 
 # Install dependencies
 npm install
