@@ -2,8 +2,8 @@ services:
   - type: web
     name: fish-trading-pos
     env: node
-    buildCommand: npm install && npm install tsx && mkdir -p dist && cp start.js dist/index.js
-    startCommand: npm start
+    buildCommand: npm install && npm install tsx
+    startCommand: npx tsx server/index.ts
     envVars:
       - key: NODE_ENV
         value: production
