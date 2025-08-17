@@ -2,7 +2,7 @@ services:
   - type: web
     name: fish-trading-pos
     env: node
-    buildCommand: npm install
+    buildCommand: npm install && npm install tsx
     startCommand: node start.js
     envVars:
       - key: NODE_ENV
