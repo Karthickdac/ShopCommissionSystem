@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: fish-trading-pos
+    env: node
+    buildCommand: npm install
+    startCommand: npm run dev
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: PORT
+        value: 10000
+    healthCheckPath: /api/health
+
+databases:
+  - name: fish-trading-db
+    databaseName: fish_trading_db
+    user: fish_trader
