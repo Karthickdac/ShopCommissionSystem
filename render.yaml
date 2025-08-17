@@ -3,7 +3,7 @@ services:
     name: fish-trading-pos
     env: node
     buildCommand: npm install
-    startCommand: npm run dev
+    startCommand: npx tsx server/index.ts
     envVars:
       - key: NODE_ENV
         value: production
