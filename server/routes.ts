@@ -76,6 +76,15 @@ function extractTransactionsFromPDFText(text: string) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Health check endpoint for Render and monitoring
+  app.get("/api/health", (req, res) => {
+    res.status(200).json({ 
+      status: "ok", 
+      timestamp: new Date().toISOString(),
+      service: "fish-trading-pos"
+    });
+  });
+
   setupAuth(app);
 
   // Configure multer for file uploads
