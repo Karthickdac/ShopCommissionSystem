@@ -1,56 +1,73 @@
-# Replit Configuration
+# Overview
 
-## Overview
-This project is a fish trading management system designed to streamline POS sales, inventory management, customer relationship management, and financial reporting. It supports bilingual operation (English and Tamil) and caters to various user roles including cashiers, accountants, salesmen, and administrators. The system provides a comprehensive, modern web application solution, migrating from a legacy desktop system, offering enhanced analytics, real-time financial calculations, and cloud-based data storage. Its ambition is to provide a complete, integrated platform for fish trading businesses.
+This is a comprehensive Fish Trading Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish trading operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
 
-## User Preferences
+# User Preferences
+
 Preferred communication style: Simple, everyday language.
 
-## System Architecture
-The application employs a monorepo structure, separating client, server, and shared components.
+# System Architecture
 
-### Core Technologies
-- **Frontend**: React with TypeScript, Vite, shadcn/ui (Radix UI), Tailwind CSS, TanStack Query, Wouter, React Hook Form (Zod validation).
-- **Backend**: Express.js with TypeScript, Node.js, Drizzle ORM.
-- **Database**: PostgreSQL (Neon serverless)
-- **Authentication**: Passport.js (local strategy, session-based)
+## Frontend Architecture
+- **Framework**: React with TypeScript using Vite as the build tool
+- **UI Library**: Radix UI components with shadcn/ui design system
+- **Styling**: Tailwind CSS with custom CSS variables for theming
+- **State Management**: TanStack React Query for server state management
+- **File Uploads**: Uppy.js for handling file uploads with drag-and-drop support
+- **Mobile-First Design**: PWA-ready with viewport optimizations and touch gesture support
 
-### Frontend Architecture
-- Component-based React application with responsive, mobile-first design.
-- Hierarchical sidebar navigation with internationalization support for English and Tamil.
-- Custom language context and comprehensive shadcn/ui component library.
-- TanStack Query for server state management and caching.
+## Backend Architecture
+- **Runtime**: Node.js with Express.js framework using TypeScript
+- **Database ORM**: Drizzle ORM with PostgreSQL database
+- **Authentication**: Passport.js with local strategy and express-session
+- **Password Security**: Scrypt-based password hashing with salt
+- **Session Storage**: Database-backed session store for scalability
+- **File Processing**: Sharp for image processing and Puppeteer for PDF generation
+- **API Design**: RESTful endpoints with role-based access control
 
-### Backend Architecture
-- RESTful API with modular file structure for routes, storage, and authentication.
-- Session-based authentication with Passport.js.
-- Drizzle ORM for type-safe database operations.
-- Centralized error handling.
+## Database Design
+- **Primary Database**: PostgreSQL with Drizzle ORM schema definitions
+- **Multi-tenant Architecture**: Shop-based data isolation with user-shop relationships
+- **Core Entities**: Shops, Users, Products, Customers, Sales, Purchases, Collections, Bank Statements
+- **Audit System**: Comprehensive logging for all financial transactions
+- **Schema Management**: Drizzle Kit for database migrations and schema synchronization
 
-### Database Schema
-Key entities include Users (with role management), Places, Parties (suppliers/partners), Customers (with credit and place association), Products (bilingual names), Purchases, Sales, and Collections. The system supports a voucher-based workflow for inventory control.
+## Authentication & Authorization
+- **User Roles**: Super Admin, Admin, Manager, Cashier with hierarchical permissions
+- **Shop Access Control**: Users can only access data from their assigned shops
+- **Session Management**: Secure session handling with database persistence
+- **Permission System**: Granular permissions for different operations (view, create, edit, delete)
 
-### Data Flow
-Authentication via Passport.js, REST API calls from frontend to backend, Drizzle ORM for PostgreSQL interactions. TanStack Query manages frontend state; manual refetching ensures data synchronization. Sales are restricted to products and parties with existing purchase records.
+## File Storage & Processing
+- **Cloud Storage**: Google Cloud Storage integration via Replit sidecar
+- **Image Processing**: Sharp library for bill image generation and processing
+- **PDF Generation**: Puppeteer with Tamil font support for reports and bills
+- **File Upload**: Multer middleware for handling multipart form data
 
-### Key Architectural Decisions
-- **Monorepo**: Facilitates code sharing, especially TypeScript types and Zod schemas.
-- **Session-based Authentication**: Chosen for simplicity and server-side session management.
-- **Drizzle ORM**: Provides type safety and PostgreSQL compatibility.
-- **TanStack Query**: Manages complex server state with caching.
-- **Bilingual Support**: Custom context-based internationalization for English/Tamil.
-- **Role-Based Access Control (RBAC)**: Granular permissions for admin, accountant, cashier, and salesman roles, with dynamic sidebar navigation and protected routes.
-- **Voucher-Specific Restriction System**: Inventory control is enforced through a voucher system where only products from active vouchers are available for sale.
-- **Complete Sale Workflow**: Automated 3-step process for supplier bill generation, marking sales as billed, and closing associated purchase vouchers.
-- **Mobile Navigation Experience**: Enhanced sidebar behavior for mobile devices, providing a native app-like user experience with auto-closing and distinct desktop/mobile layouts.
-- **Template Management System**: Centralized interface for customizing bill, report, and design templates with live preview.
-- **Tamil Unicode PDF Support**: Server-side PDF generation using Puppeteer with Google Fonts Tamil support, including a robust fallback transliteration system.
-- **OCR Integration**: AI-powered OCR for sales entry (using Anthropic AI) and purchase receipt processing.
-- **WhatsApp Bill Images**: Professional SVG-based bill image generation with readable text content, English product/customer names, dd/mm/yyyy date format, and outstanding balance display instead of bill amount.
+# External Dependencies
 
-## External Dependencies
-- **Frontend**: React 18, Radix UI, Tailwind CSS, React Hook Form, Lucide React (icons).
-- **Backend**: Node.js, tsx, Neon PostgreSQL, Passport.js, express-session, Zod.
-- **Messaging**: MTech WhatsApp Business API (Instance ID: 688C69DADB1E2) for WhatsApp notifications.
-- **AI**: Anthropic AI (for OCR functionality).
-- **Deployment**: Production-ready for Hostinger VPS with automated deployment scripts, Nginx configuration, PM2 process management, and PostgreSQL database.
+## Database Services
+- **PostgreSQL**: Primary database with connection pooling via postgres.js
+- **Neon Database**: Serverless PostgreSQL provider for cloud deployment
+
+## Third-party APIs
+- **WhatsApp Integration**: 
+  - MTech WhatsApp API for message sending
+  - Gupshup WhatsApp Business API as alternative provider
+  - Template-based messaging system for bills and notifications
+- **SendGrid**: Email service integration for notifications
+- **Anthropic AI**: Claude API integration for advanced features
+
+## Cloud Services
+- **Google Cloud Storage**: File storage and management
+- **Replit Sidecar**: Authentication and credential management for cloud services
+
+## Payment & Communication
+- **WhatsApp Business API**: Automated bill delivery and customer communication
+- **UPI Integration**: Bank statement processing and transaction matching
+- **SMS Gateway**: Alternative communication channel for notifications
+
+## Development & Deployment
+- **PM2**: Process management for production deployment
+- **Hostinger VPS**: Target deployment platform with automated setup scripts
+- **GitHub Integration**: Version control and deployment workflows
