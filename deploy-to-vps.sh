@@ -50,7 +50,7 @@ cd /var/www/fish-trading-server
 
 echo "📂 Extracting new code..."
 sudo tar -xzf /tmp/fish-trading-deploy.tar.gz
-sudo chown -R admin:admin /var/www/fish-trading-server
+sudo chown -R ftpuser:ftpuser /var/www/fish-trading-server
 
 echo "📦 Installing dependencies..."
 npm cache clean --force
