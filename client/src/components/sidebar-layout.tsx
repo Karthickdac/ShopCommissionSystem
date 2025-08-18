@@ -494,7 +494,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         sidebar.id = 'working-mobile-sidebar';
         sidebar.innerHTML = `
           <div style="padding: 20px; background: #10B981; color: white; position: relative;">
-            <h2 style="margin: 0; font-size: 18px;">Fish Trading Menu</h2>
+            <h2 style="margin: 0; font-size: 18px;">Fish Trading POS</h2>
             <button id="working-close-btn" style="
               position: absolute;
               top: 15px;
@@ -514,15 +514,27 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               touch-action: manipulation;
             ">✕</button>
           </div>
-          <div style="padding: 0;">
-            ${renderSidebarContent().props.children.map((child: any, index: number) => {
-              if (child?.props?.children) {
-                return `<div style="padding: 15px; border-bottom: 1px solid #e5e7eb;">
-                  <div style="font-weight: bold; color: #374151; margin-bottom: 10px;">${child.props.children}</div>
-                </div>`;
-              }
-              return '';
-            }).join('')}
+          <div style="padding: 20px;">
+            <div style="margin-bottom: 20px;">
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">🏠</span> Dashboard
+              </div>
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">💰</span> Sales
+              </div>
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">📦</span> Products
+              </div>
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">👥</span> Customers
+              </div>
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">📊</span> Reports
+              </div>
+              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
+                <span style="margin-right: 10px;">⚙️</span> Settings
+              </div>
+            </div>
           </div>
         `;
         sidebar.style.cssText = `
