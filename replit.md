@@ -69,5 +69,7 @@ Preferred communication style: Simple, everyday language.
 
 ## Development & Deployment
 - **PM2**: Process management for production deployment
-- **Hostinger VPS**: Target deployment platform with automated setup scripts
+- **Railway**: Recommended deployment platform with excellent TypeScript support
+- **Vercel**: Alternative serverless deployment option
 - **GitHub Integration**: Version control and deployment workflows
+- **Render Issues**: Persistent file structure and configuration problems identified
