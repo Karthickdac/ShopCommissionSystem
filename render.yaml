@@ -2,8 +2,8 @@ services:
   - type: web
     name: fish-trading-pos
     env: node
-    buildCommand: npm install && npm install tsx
-    startCommand: npx tsx server/index.ts
+    buildCommand: npm install && npm run build
+    startCommand: npm start
     envVars:
       - key: NODE_ENV
         value: production
@@ -12,8 +12,3 @@ services:
       - key: PORT
         value: 10000
     healthCheckPath: /api/health
-
-databases:
-  - name: fish-trading-db
-    databaseName: fish_trading_db
-    user: fish_trader
