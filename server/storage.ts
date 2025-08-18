@@ -1297,12 +1297,7 @@ export class DatabaseStorage implements IStorage {
     return voucher || undefined;
   }
 
-  async getAllPurchaseVouchers(shopId: number): Promise<PurchaseVoucher[]> {
-    const vouchersList = await db.select().from(purchaseVouchers)
-      .where(eq(purchaseVouchers.shopId, shopId))
-      .orderBy(purchaseVouchers.createdAt);
-    return vouchersList;
-  }
+
 
   async getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
     const vouchersList = await db.select().from(purchaseVouchers)
@@ -1419,27 +1414,6 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(shops);
   }
 
-  async getShop(id: number): Promise<Shop | undefined> {
-    const [shop] = await db.select().from(shops).where(eq(shops.id, id));
-    return shop || undefined;
-  }
-
-  async createShop(insertShop: InsertShop): Promise<Shop> {
-    const [shop] = await db
-      .insert(shops)
-      .values(insertShop)
-      .returning();
-    return shop;
-  }
-
-  async updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop> {
-    const [shop] = await db
-      .update(shops)
-      .set(updates)
-      .where(eq(shops.id, id))
-      .returning();
-    return shop;
-  }
 }
 
 export const storage = new DatabaseStorage();

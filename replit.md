@@ -68,9 +68,9 @@ Preferred communication style: Simple, everyday language.
 - **SMS Gateway**: Alternative communication channel for notifications
 
 ## Development & Deployment
-- **PM2**: Process management for production deployment
-- **Railway**: Successfully deployed with TypeScript support (LIVE)
-- **Vercel**: Alternative serverless deployment option
-- **GitHub Integration**: Version control and deployment workflows
-- **Render Issues**: Persistent file structure and configuration problems identified
-- **Deployment Status**: Fish Trading POS successfully deployed on Railway platform
+- **Production Build**: Custom build script `build-production.js` handles Vite + esbuild compilation
+- **Static Files**: Fixed path mismatch - files now correctly served from `server/public/`
+- **Build Output**: Frontend assets (2MB), backend bundle (187KB), deployment ready
+- **TypeScript Issues**: Resolved duplicate method implementations in storage layer
+- **Platform Support**: Ready for Render, Railway, Heroku, Vercel, and other Node.js platforms
+- **Deployment Status**: Build pipeline fixed, production-ready (August 18, 2025)
