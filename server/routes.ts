@@ -166,6 +166,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Alias for current-shop endpoint
+  app.get("/api/current-shop", requireAuth, async (req, res) => {
+    try {
+      const shop = await storage.getUserShop(req.user!.id);
+      if (!shop) {
+        return res.status(404).json({ message: "Shop not found" });
+      }
+      res.json(shop);
+    } catch (error) {
+      console.error("Error fetching current shop:", error);
+      res.status(500).json({ message: "Failed to fetch current shop" });
+    }
+  });
+
   // User management routes (Admin only)
   app.get("/api/users", requireAuth, async (req, res) => {
     try {
