@@ -484,7 +484,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 padding: 0;
               ">☰</summary>
               
-              <div style="
+              <div id="details-backdrop" style="
                 position: fixed;
                 top: 0;
                 left: 0;
@@ -567,19 +567,51 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         `;
         document.head.appendChild(style);
         
-        // Add close button functionality
-        const closeBtn = document.getElementById('details-close-btn');
-        const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
-        
-        if (closeBtn && detailsElement) {
-          const closeSidebar = () => {
-            console.log('Details sidebar closing');
-            detailsElement.removeAttribute('open');
+        // Add close functionality
+        setTimeout(() => {
+          const closeBtn = document.getElementById('details-close-btn');
+          const backdrop = document.getElementById('details-backdrop');
+          const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
+          
+          const closeSidebar = (source: string) => {
+            console.log(`Details sidebar closing from ${source}`);
+            if (detailsElement) {
+              detailsElement.open = false;
+              detailsElement.removeAttribute('open');
+            }
           };
           
-          closeBtn.addEventListener('click', closeSidebar);
-          closeBtn.addEventListener('touchstart', closeSidebar);
-        }
+          if (closeBtn) {
+            closeBtn.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeSidebar('close button');
+            });
+            closeBtn.addEventListener('touchstart', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeSidebar('close button touch');
+            });
+            closeBtn.addEventListener('mousedown', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeSidebar('close button mousedown');
+            });
+          }
+          
+          if (backdrop) {
+            backdrop.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeSidebar('backdrop');
+            });
+            backdrop.addEventListener('touchstart', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              closeSidebar('backdrop touch');
+            });
+          }
+        }, 100);
       };
       
       addDetailsSidebar();
