@@ -441,62 +441,144 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
+  // Add native JavaScript solution for mobile
+  useEffect(() => {
+    if (isMobile) {
+      // Create native mobile sidebar elements
+      const createNativeMobileSidebar = () => {
+        // Remove existing elements
+        const existingHamburger = document.getElementById('native-hamburger');
+        const existingBackdrop = document.getElementById('native-backdrop');
+        const existingSidebar = document.getElementById('native-sidebar');
+        
+        if (existingHamburger) existingHamburger.remove();
+        if (existingBackdrop) existingBackdrop.remove();
+        if (existingSidebar) existingSidebar.remove();
+        
+        // Create hamburger button
+        const hamburger = document.createElement('div');
+        hamburger.id = 'native-hamburger';
+        hamburger.innerHTML = '☰';
+        hamburger.style.cssText = `
+          position: fixed;
+          top: 20px;
+          left: 20px;
+          z-index: 1000;
+          width: 60px;
+          height: 60px;
+          background: #3b82f6;
+          color: white;
+          border: 3px solid white;
+          border-radius: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          touch-action: manipulation;
+          user-select: none;
+          font-size: 24px;
+          font-weight: bold;
+        `;
+        
+        // Create backdrop
+        const backdrop = document.createElement('div');
+        backdrop.id = 'native-backdrop';
+        backdrop.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100vw;
+          height: 100vh;
+          background: rgba(0,0,0,0.5);
+          z-index: 998;
+          display: none;
+        `;
+        
+        // Create sidebar
+        const sidebar = document.createElement('div');
+        sidebar.id = 'native-sidebar';
+        sidebar.innerHTML = `
+          <div style="position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; background: #ef4444; color: white; border: 2px solid white; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; user-select: none; font-size: 20px; font-weight: bold;" id="native-close">✕</div>
+          <div style="padding: 80px 20px 20px;">
+            <h2>Menu</h2>
+            <div>Menu content would go here</div>
+          </div>
+        `;
+        sidebar.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: 0;
+          height: 100vh;
+          width: 300px;
+          max-width: 80vw;
+          background: white;
+          box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+          z-index: 999;
+          transform: translateX(-100%);
+          transition: transform 0.3s ease;
+        `;
+        
+        // Add elements to DOM
+        document.body.appendChild(hamburger);
+        document.body.appendChild(backdrop);
+        document.body.appendChild(sidebar);
+        
+        // Add event handlers
+        const toggleSidebar = () => {
+          console.log('Native sidebar toggle');
+          setSidebarOpen(!sidebarOpen);
+          const isOpen = !sidebarOpen;
+          
+          if (isOpen) {
+            sidebar.style.transform = 'translateX(0)';
+            backdrop.style.display = 'block';
+          } else {
+            sidebar.style.transform = 'translateX(-100%)';
+            backdrop.style.display = 'none';
+          }
+        };
+        
+        const closeSidebar = () => {
+          console.log('Native sidebar close');
+          setSidebarOpen(false);
+          sidebar.style.transform = 'translateX(-100%)';
+          backdrop.style.display = 'none';
+        };
+        
+        hamburger.addEventListener('click', toggleSidebar);
+        hamburger.addEventListener('touchstart', toggleSidebar);
+        backdrop.addEventListener('click', closeSidebar);
+        backdrop.addEventListener('touchstart', closeSidebar);
+        
+        const closeBtn = document.getElementById('native-close');
+        if (closeBtn) {
+          closeBtn.addEventListener('click', closeSidebar);
+          closeBtn.addEventListener('touchstart', closeSidebar);
+        }
+      };
+      
+      createNativeMobileSidebar();
+      
+      return () => {
+        // Cleanup
+        const hamburger = document.getElementById('native-hamburger');
+        const backdrop = document.getElementById('native-backdrop');
+        const sidebar = document.getElementById('native-sidebar');
+        
+        if (hamburger) hamburger.remove();
+        if (backdrop) backdrop.remove();
+        if (sidebar) sidebar.remove();
+      };
+    }
+  }, [isMobile, sidebarOpen]);
+
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
       {/* Desktop Sidebar - Always visible on large screens */}
       <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
         {renderSidebarContent()}
       </aside>
-      
-      {/* Mobile Sidebar Component */}
-      {isMobile && (
-        <div className="lg:hidden">
-          {/* Fixed Hamburger Button */}
-          <button
-            className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg border-2 border-white"
-            style={{ 
-              minWidth: '52px', 
-              minHeight: '52px',
-              touchAction: 'manipulation'
-            }}
-            onMouseDown={() => {
-              console.log('Mobile hamburger mousedown');
-              setSidebarOpen(!sidebarOpen);
-            }}
-            onClick={() => {
-              console.log('Mobile hamburger click');
-              setSidebarOpen(!sidebarOpen);
-            }}
-          >
-            <Menu size={20} />
-          </button>
-
-          {/* Backdrop */}
-          {sidebarOpen && (
-            <div
-              className="fixed inset-0 bg-black bg-opacity-50 z-40"
-              onMouseDown={() => {
-                console.log('Mobile backdrop mousedown');
-                setSidebarOpen(false);
-              }}
-              onClick={() => {
-                console.log('Mobile backdrop click');
-                setSidebarOpen(false);
-              }}
-            />
-          )}
-
-          {/* Mobile Sidebar */}
-          <div
-            className={`fixed top-0 left-0 h-full bg-white shadow-xl z-50 transition-transform duration-300 ${
-              sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-            }`}
-            style={{ width: '300px', maxWidth: '80vw' }}
-          >
-            {renderSidebarContent()}
-          </div>
-        </div>
-      )}
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">

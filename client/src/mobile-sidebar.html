@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <style>
+        .mobile-hamburger {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1000;
+            width: 60px;
+            height: 60px;
+            background: #3b82f6;
+            color: white;
+            border: 3px solid white;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            touch-action: manipulation;
+            user-select: none;
+        }
+        
+        .mobile-hamburger:active {
+            background: #2563eb;
+            transform: scale(0.95);
+        }
+        
+        .mobile-sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: 300px;
+            max-width: 80vw;
+            background: white;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            z-index: 999;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .mobile-sidebar.open {
+            transform: translateX(0);
+        }
+        
+        .mobile-backdrop {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.5);
+            z-index: 998;
+            display: none;
+        }
+        
+        .mobile-backdrop.open {
+            display: block;
+        }
+        
+        .close-btn {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 40px;
+            height: 40px;
+            background: #ef4444;
+            color: white;
+            border: 2px solid white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+            user-select: none;
+        }
+        
+        .close-btn:active {
+            background: #dc2626;
+            transform: scale(0.9);
+        }
+    </style>
+</head>
+<body>
+    <!-- Test Mobile Sidebar -->
+    <div class="mobile-hamburger" onclick="toggleSidebar()" ontouchstart="toggleSidebar()">
+        ☰
+    </div>
+    
+    <div class="mobile-backdrop" onclick="closeSidebar()" ontouchstart="closeSidebar()"></div>
+    
+    <div class="mobile-sidebar">
+        <div class="close-btn" onclick="closeSidebar()" ontouchstart="closeSidebar()">
+            ✕
+        </div>
+        <div style="padding: 80px 20px 20px;">
+            <h2>Mobile Sidebar Test</h2>
+            <p>If you can see this and the buttons work, then we know the solution!</p>
+        </div>
+    </div>
+
+    <script>
+        let sidebarOpen = false;
+        
+        function toggleSidebar() {
+            console.log('Toggle sidebar called, current state:', sidebarOpen);
+            sidebarOpen = !sidebarOpen;
+            updateSidebar();
+        }
+        
+        function closeSidebar() {
+            console.log('Close sidebar called');
+            sidebarOpen = false;
+            updateSidebar();
+        }
+        
+        function updateSidebar() {
+            const sidebar = document.querySelector('.mobile-sidebar');
+            const backdrop = document.querySelector('.mobile-backdrop');
+            
+            if (sidebarOpen) {
+                sidebar.classList.add('open');
+                backdrop.classList.add('open');
+            } else {
+                sidebar.classList.remove('open');
+                backdrop.classList.remove('open');
+            }
+        }
+        
+        // Prevent scrolling when sidebar is open
+        document.addEventListener('touchmove', function(e) {
+            if (sidebarOpen) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+    </script>
+</body>
+</html>
