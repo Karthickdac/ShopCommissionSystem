@@ -288,37 +288,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               {t("Fish Trading POS", "மீன் வியாபார POS")}
             </div>
           </div>
-          <div
-            className="text-white hover:bg-white/20 h-12 w-12 p-0 rounded-full flex items-center justify-center transition-colors cursor-pointer select-none border-2 border-white border-opacity-50"
-            style={{ 
-              touchAction: 'manipulation', 
-              minWidth: '48px', 
-              minHeight: '48px', 
-              userSelect: 'none',
-              WebkitTouchCallout: 'none',
-              WebkitUserSelect: 'none',
-              KhtmlUserSelect: 'none',
-              MozUserSelect: 'none',
-              msUserSelect: 'none'
+          <button
+            className="text-white bg-red-500 hover:bg-red-600 h-10 w-10 rounded-full flex items-center justify-center"
+            onClick={() => {
+              console.log('Simple close button clicked');
+              setSidebarOpen(false);
             }}
-            onPointerDown={(e) => {
-              console.log('Close button POINTER DOWN - this should work on all devices');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onClick={(e) => {
-              console.log('Close button CLICK');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            role="button"
-            tabIndex={0}
-            aria-label="Close sidebar"
           >
-            <X className="h-6 w-6" style={{ pointerEvents: 'none' }} />
-          </div>
+            <X className="h-5 w-5" />
+          </button>
         </div>
       </div>
 
@@ -461,46 +439,27 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         {renderSidebarContent()}
       </aside>
       
-      {/* Mobile Sidebar Overlay - Only rendered when mobile and open */}
-      {isMobile && sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          {/* Mobile backdrop with improved touch handling */}
-          <div 
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm cursor-pointer"
-            onPointerDown={(e) => {
-              console.log('Backdrop POINTER DOWN - universal touch/click');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onClick={(e) => {
-              console.log('Backdrop CLICK');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            style={{ touchAction: 'manipulation' }}
-          />
+      {/* Mobile Sidebar - Simple Working Implementation */}
+      {isMobile && (
+        <>
+          {/* Simple Backdrop */}
+          {sidebarOpen && (
+            <div 
+              className="fixed inset-0 bg-black bg-opacity-50 z-40"
+              style={{ display: sidebarOpen ? 'block' : 'none' }}
+            />
+          )}
           
-          {/* Mobile Sidebar - prevent event bubbling */}
-          <aside 
-            className="fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl flex flex-col z-50 overflow-hidden"
-            onClick={(e) => {
-              console.log('Sidebar content clicked, preventing bubble');
-              e.stopPropagation();
-            }}
-            onTouchStart={(e) => {
-              console.log('Sidebar content touched, preventing bubble');
-              e.stopPropagation();
-            }}
-            onTouchEnd={(e) => {
-              console.log('Sidebar content touch end, preventing bubble');
-              e.stopPropagation();
-            }}
+          {/* Simple Mobile Sidebar */}
+          <div
+            className={`fixed top-0 left-0 h-full bg-white shadow-2xl z-50 transition-transform duration-300 ${
+              sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+            }`}
+            style={{ width: '320px', maxWidth: '85vw' }}
           >
             {renderSidebarContent()}
-          </aside>
-        </div>
+          </div>
+        </>
       )}
 
       {/* Main Content with proper mobile layout */}
@@ -509,27 +468,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <div
-                className="lg:hidden p-2 h-12 w-12 hover:bg-gray-100 active:bg-gray-200 rounded-lg flex items-center justify-center cursor-pointer select-none border border-gray-300"
-                style={{ touchAction: 'manipulation', minWidth: '48px', minHeight: '48px', userSelect: 'none' }}
-                onPointerDown={(e) => {
-                  console.log('Hamburger POINTER DOWN, current state:', sidebarOpen, 'isMobile:', isMobile);
-                  e.preventDefault();
-                  e.stopPropagation();
+              <button
+                className="lg:hidden p-3 bg-blue-500 text-white rounded-lg shadow-lg hover:bg-blue-600"
+                style={{ minWidth: '50px', minHeight: '50px' }}
+                onClick={() => {
+                  console.log('Simple hamburger clicked, toggling from', sidebarOpen, 'to', !sidebarOpen);
                   setSidebarOpen(!sidebarOpen);
                 }}
-                onClick={(e) => {
-                  console.log('Hamburger CLICK, current state:', sidebarOpen, 'isMobile:', isMobile);
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSidebarOpen(!sidebarOpen);
-                }}
-                role="button"
-                tabIndex={0}
-                aria-label="Open sidebar"
               >
-                <Menu className="h-5 w-5" style={{ pointerEvents: 'none' }} />
-              </div>
+                <Menu className="h-5 w-5" />
+              </button>
               <div>
                 <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
                   {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
