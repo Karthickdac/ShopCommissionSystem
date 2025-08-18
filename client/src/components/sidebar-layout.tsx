@@ -509,22 +509,27 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               ">
                 <div style="padding: 20px; background: #059669; color: white; display: flex; justify-content: space-between; align-items: center;">
                   <h2 style="margin: 0; font-size: 18px;">Menu</h2>
-                  <button id="details-close-btn" style="
-                    width: 40px;
-                    height: 40px;
-                    background: #047857;
-                    color: white;
-                    border: 2px solid white;
-                    border-radius: 50%;
-                    display: flex;
-                    align-items: center;
-                    justify-content: center;
-                    cursor: pointer;
-                    user-select: none;
-                    font-size: 20px;
-                    font-weight: bold;
-                  ">✕</button>
                 </div>
+                <button id="details-close-btn" style="
+                  position: absolute;
+                  top: 15px;
+                  right: 15px;
+                  width: 50px;
+                  height: 50px;
+                  background: #dc2626;
+                  color: white;
+                  border: 3px solid white;
+                  border-radius: 50%;
+                  display: flex;
+                  align-items: center;
+                  justify-content: center;
+                  cursor: pointer;
+                  user-select: none;
+                  font-size: 24px;
+                  font-weight: bold;
+                  z-index: 1001;
+                  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+                ">✕</button>
                 <div style="padding: 20px;">
                   <p>Native HTML5 details/summary sidebar test. This uses browser's built-in expandable element.</p>
                   <ul style="list-style: none; padding: 0; margin: 20px 0;">
@@ -567,51 +572,68 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         `;
         document.head.appendChild(style);
         
-        // Add close functionality
-        setTimeout(() => {
+        // Add close functionality with multiple attempts
+        const setupCloseHandlers = () => {
           const closeBtn = document.getElementById('details-close-btn');
           const backdrop = document.getElementById('details-backdrop');
           const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
           
+          console.log('Setting up close handlers:', { closeBtn: !!closeBtn, backdrop: !!backdrop, details: !!detailsElement });
+          
           const closeSidebar = (source: string) => {
-            console.log(`Details sidebar closing from ${source}`);
+            console.log(`CLOSE ATTEMPT from ${source}`);
             if (detailsElement) {
               detailsElement.open = false;
               detailsElement.removeAttribute('open');
+              console.log('Sidebar should be closed now');
             }
           };
           
+          // Try multiple ways to bind the close button
           if (closeBtn) {
-            closeBtn.addEventListener('click', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSidebar('close button');
-            });
-            closeBtn.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSidebar('close button touch');
-            });
-            closeBtn.addEventListener('mousedown', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSidebar('close button mousedown');
-            });
+            // Remove existing listeners
+            closeBtn.replaceWith(closeBtn.cloneNode(true));
+            const newCloseBtn = document.getElementById('details-close-btn');
+            
+            if (newCloseBtn) {
+              // Use raw DOM events
+              newCloseBtn.onmousedown = (e) => {
+                console.log('Raw mousedown on close button');
+                e.preventDefault();
+                e.stopPropagation();
+                closeSidebar('raw mousedown');
+              };
+              
+              newCloseBtn.ontouchstart = (e) => {
+                console.log('Raw touchstart on close button');
+                e.preventDefault();
+                e.stopPropagation();
+                closeSidebar('raw touchstart');
+              };
+              
+              newCloseBtn.onclick = (e) => {
+                console.log('Raw click on close button');
+                e.preventDefault();
+                e.stopPropagation();
+                closeSidebar('raw click');
+              };
+            }
           }
           
+          // Backdrop close
           if (backdrop) {
-            backdrop.addEventListener('click', (e) => {
+            backdrop.onclick = (e) => {
+              console.log('Backdrop clicked');
               e.preventDefault();
-              e.stopPropagation();
               closeSidebar('backdrop');
-            });
-            backdrop.addEventListener('touchstart', (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSidebar('backdrop touch');
-            });
+            };
           }
-        }, 100);
+        };
+        
+        // Try setting up handlers multiple times
+        setTimeout(setupCloseHandlers, 50);
+        setTimeout(setupCloseHandlers, 200);
+        setTimeout(setupCloseHandlers, 500);
       };
       
       addDetailsSidebar();
