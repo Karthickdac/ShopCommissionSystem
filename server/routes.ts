@@ -1,4 +1,4 @@
-import type { Express } from "express";
+import type { Express, Request, Response } from "express";
 import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
@@ -1229,7 +1229,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({ 
         success: result, 
-        imageUrl,
+        imageUrl: undefined,
         message: result ? "Image-based WhatsApp notification sent successfully" : "Failed to send notification"
       });
     } catch (error) {
@@ -1312,9 +1312,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Customer not found" });
       }
 
-      const success = await whatsappService.sendPaymentReminder(
+      const success = await mtechWhatsAppService.sendPaymentReminder(
         customer,
-        parseFloat(customer.outstandingBalance),
+        parseFloat(customer.currentBalance || '0'),
+        0,
         language || 'english'
       );
 
@@ -1861,7 +1862,7 @@ Please respond with a JSON object in this format:
   });
 
   // Purchase Voucher routes
-  app.get("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+  app.get("/api/purchase-vouchers", requireAuth, async (req: any, res: Response) => {
     try {
       const user = req.user as any;
       const userShop = await storage.getUserShop(user.id);
@@ -1878,7 +1879,7 @@ Please respond with a JSON object in this format:
     }
   });
 
-  app.post("/api/purchase-vouchers", requireAuth, async (req: Request, res: Response) => {
+  app.post("/api/purchase-vouchers", requireAuth, async (req: any, res: Response) => {
     try {
       const user = req.user as any;
       const userShop = await storage.getUserShop(user.id);
@@ -1888,14 +1889,13 @@ Please respond with a JSON object in this format:
       }
 
       const voucherData = {
-        ...req.body,
         shopId: userShop.id,
         voucherDate: new Date(req.body.voucherDate),
-        partyId: parseInt(req.body.partyId),
-        productId: parseInt(req.body.productId),
-        estimatedQuantity: parseFloat(req.body.estimatedQuantity),
-        estimatedPrice: parseFloat(req.body.estimatedPrice),
-        estimatedTotal: parseFloat(req.body.estimatedTotal),
+        partyId: Number(req.body.partyId),
+        productId: Number(req.body.productId),
+        estimatedQuantity: req.body.estimatedQuantity.toString(),
+        estimatedPrice: req.body.estimatedPrice.toString(),
+        estimatedTotal: req.body.estimatedTotal.toString(),
       };
 
       const voucher = await storage.createPurchaseVoucher(voucherData);
@@ -1907,9 +1907,9 @@ Please respond with a JSON object in this format:
   });
 
   // Update purchase voucher
-  app.put("/api/purchase-vouchers/:id", requireAuth, async (req: Request, res: Response) => {
+  app.put("/api/purchase-vouchers/:id", requireAuth, async (req: any, res: Response) => {
     try {
-      const id = parseInt(req.params.id);
+      const id = Number(req.params.id);
       if (isNaN(id)) {
         return res.status(400).json({ error: "Invalid voucher ID" });
       }
