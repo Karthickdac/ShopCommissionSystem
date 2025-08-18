@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Mobile Touch Test</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f0f0f0;
+        }
+        
+        .test-button {
+            display: block;
+            width: 80px;
+            height: 80px;
+            margin: 20px auto;
+            background: #007bff;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 24px;
+            font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            touch-action: manipulation;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        .test-button:active {
+            background: #0056b3;
+            transform: scale(0.95);
+        }
+        
+        .test-button.clicked {
+            background: #28a745;
+        }
+        
+        #log {
+            background: white;
+            border: 1px solid #ccc;
+            padding: 10px;
+            margin-top: 20px;
+            max-height: 300px;
+            overflow-y: auto;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        
+        .clear-btn {
+            background: #dc3545;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            margin-top: 10px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>Mobile Touch Event Test</h1>
+    <p>This page tests if basic touch events work on your mobile device.</p>
+    
+    <div style="text-align: center;">
+        <button class="test-button" id="btn1">1</button>
+        <button class="test-button" id="btn2">2</button>
+        <button class="test-button" id="btn3">3</button>
+        <button class="test-button" id="btn4">4</button>
+    </div>
+    
+    <p><strong>Instructions:</strong></p>
+    <ul>
+        <li>Tap each numbered button</li>
+        <li>Check if they turn green and log appears below</li>
+        <li>If no logs appear, there's a device/browser issue</li>
+    </ul>
+    
+    <button class="clear-btn" onclick="clearLog()">Clear Log</button>
+    <div id="log"></div>
+
+    <script>
+        const log = document.getElementById('log');
+        
+        function addLog(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            log.innerHTML += `[${timestamp}] ${message}<br>`;
+            log.scrollTop = log.scrollHeight;
+            console.log(message);
+        }
+        
+        function clearLog() {
+            log.innerHTML = '';
+            addLog('Log cleared');
+        }
+        
+        // Test all event types
+        function setupButton(buttonId) {
+            const btn = document.getElementById(buttonId);
+            if (!btn) return;
+            
+            btn.addEventListener('click', () => {
+                addLog(`Button ${buttonId} - CLICK event`);
+                btn.classList.add('clicked');
+                setTimeout(() => btn.classList.remove('clicked'), 1000);
+            });
+            
+            btn.addEventListener('touchstart', (e) => {
+                addLog(`Button ${buttonId} - TOUCHSTART event`);
+                e.preventDefault();
+            });
+            
+            btn.addEventListener('touchend', (e) => {
+                addLog(`Button ${buttonId} - TOUCHEND event`);
+                e.preventDefault();
+            });
+            
+            btn.addEventListener('mousedown', () => {
+                addLog(`Button ${buttonId} - MOUSEDOWN event`);
+            });
+            
+            btn.addEventListener('mouseup', () => {
+                addLog(`Button ${buttonId} - MOUSEUP event`);
+            });
+            
+            // Raw event handlers as backup
+            btn.onclick = () => {
+                addLog(`Button ${buttonId} - RAW ONCLICK`);
+            };
+            
+            btn.onmousedown = () => {
+                addLog(`Button ${buttonId} - RAW ONMOUSEDOWN`);
+            };
+            
+            btn.ontouchstart = () => {
+                addLog(`Button ${buttonId} - RAW ONTOUCHSTART`);
+            };
+        }
+        
+        // Set up all buttons
+        setupButton('btn1');
+        setupButton('btn2');
+        setupButton('btn3');
+        setupButton('btn4');
+        
+        addLog('Mobile touch test initialized');
+        addLog(`User agent: ${navigator.userAgent}`);
+        addLog(`Touch support: ${'ontouchstart' in window ? 'YES' : 'NO'}`);
+        addLog(`Screen size: ${window.screen.width}x${window.screen.height}`);
+        addLog(`Window size: ${window.innerWidth}x${window.innerHeight}`);
+    </script>
+</body>
+</html>

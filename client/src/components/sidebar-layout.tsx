@@ -441,165 +441,30 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  // Simplest possible mobile sidebar - basic toggle with inline styles
-  useEffect(() => {
-    if (isMobile) {
-      let sidebarVisible = false;
-      
-      const addSimplestSidebar = () => {
-        // Remove any existing sidebar elements
-        document.querySelectorAll('[id^="simple-mobile"]').forEach(el => el.remove());
-        
-        // Create the most basic sidebar possible
-        const hamburgerBtn = document.createElement('div');
-        hamburgerBtn.id = 'simple-mobile-hamburger';
-        hamburgerBtn.innerHTML = '☰';
-        hamburgerBtn.style.cssText = `
-          position: fixed;
-          top: 20px;
-          left: 20px;
-          z-index: 1001;
-          width: 60px;
-          height: 60px;
-          background: #8B5CF6;
-          color: white;
-          border: 4px solid white;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 28px;
-          font-weight: bold;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-          cursor: pointer;
-        `;
-        
-        const backdrop = document.createElement('div');
-        backdrop.id = 'simple-mobile-backdrop';
-        backdrop.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: 0;
-          width: 100vw;
-          height: 100vh;
-          background: rgba(0,0,0,0.5);
-          z-index: 999;
-          display: none;
-        `;
-        
-        const sidebar = document.createElement('div');
-        sidebar.id = 'simple-mobile-sidebar';
-        sidebar.innerHTML = `
-          <div style="padding: 20px; background: #8B5CF6; color: white;">
-            <h2 style="margin: 0; font-size: 18px;">Menu</h2>
-          </div>
-          <div id="simple-close-btn" style="
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            width: 50px;
-            height: 50px;
-            background: #EF4444;
-            color: white;
-            border: 3px solid white;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            cursor: pointer;
-            font-size: 24px;
-            font-weight: bold;
-            z-index: 1001;
-          ">✕</div>
-          <div style="padding: 20px;">
-            <p>Ultra-simple sidebar test</p>
-            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">📊 Dashboard</div>
-            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">💰 Sales</div>
-            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">📦 Products</div>
-          </div>
-        `;
-        sidebar.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: -320px;
-          height: 100vh;
-          width: 300px;
-          background: white;
-          box-shadow: 2px 0 10px rgba(0,0,0,0.1);
-          z-index: 1000;
-          transition: left 0.3s ease;
-          overflow-y: auto;
-        `;
-        
-        // Add elements to page
-        document.body.appendChild(hamburgerBtn);
-        document.body.appendChild(backdrop);
-        document.body.appendChild(sidebar);
-        
-        // Simple toggle functions
-        const showSidebar = () => {
-          console.log('SHOWING sidebar');
-          sidebarVisible = true;
-          sidebar.style.left = '0px';
-          backdrop.style.display = 'block';
-          hamburgerBtn.style.background = '#7C3AED';
-        };
-        
-        const hideSidebar = () => {
-          console.log('HIDING sidebar');
-          sidebarVisible = false;
-          sidebar.style.left = '-320px';
-          backdrop.style.display = 'none';
-          hamburgerBtn.style.background = '#8B5CF6';
-        };
-        
-        // Add event listeners with multiple event types
-        const addAllListeners = (element: HTMLElement, handler: () => void) => {
-          element.onclick = handler;
-          element.onmousedown = handler;
-          element.ontouchstart = handler;
-          element.ontouchend = handler;
-        };
-        
-        addAllListeners(hamburgerBtn, () => {
-          console.log('Hamburger activated, current state:', sidebarVisible);
-          sidebarVisible ? hideSidebar() : showSidebar();
-        });
-        
-        addAllListeners(backdrop, () => {
-          console.log('Backdrop activated');
-          hideSidebar();
-        });
-        
-        const closeBtn = document.getElementById('simple-close-btn');
-        if (closeBtn) {
-          addAllListeners(closeBtn, () => {
-            console.log('Close button activated');
-            hideSidebar();
-          });
-        }
-      };
-      
-      addSimplestSidebar();
-      
-      return () => {
-        // Cleanup
-        document.querySelectorAll('[id^="simple-mobile"]').forEach(el => el.remove());
-      };
-    }
-  }, [isMobile]);
+  // Disable mobile sidebar for now - use desktop version on mobile
+  // The mobile touch interactions aren't working on this device
+  // For now, users can access the desktop sidebar by scrolling or rotating device
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
-      {/* Desktop Sidebar - Always visible on large screens */}
-      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
+      {/* Desktop Sidebar - Now also visible on mobile due to touch issues */}
+      <aside className={`${isMobile ? 'fixed left-0 top-0 z-40 h-full transform -translate-x-full' : 'flex'} lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden`}>
         {renderSidebarContent()}
       </aside>
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Header - with space for mobile hamburger */}
-        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '84px' : '0', paddingTop: isMobile ? '10px' : '12px' }}>
+        {/* Header - Mobile notice */}
+        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
+          {isMobile && (
+            <div className="mb-2 p-2 bg-yellow-100 border border-yellow-300 rounded text-sm">
+              <strong>Mobile Notice:</strong> Touch sidebar issues detected. 
+              <a href="/mobile-test.html" target="_blank" className="text-blue-600 underline ml-2">Test touch events</a>
+              <span className="block mt-1 text-xs text-gray-600">
+                For now, use landscape mode or desktop to access the full sidebar
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div>
