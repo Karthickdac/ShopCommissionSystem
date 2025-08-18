@@ -289,13 +289,22 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
           <button
-            className="text-white bg-red-500 hover:bg-red-600 h-10 w-10 rounded-full flex items-center justify-center"
+            className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white"
+            style={{ 
+              minWidth: '40px', 
+              minHeight: '40px',
+              touchAction: 'manipulation'
+            }}
+            onMouseDown={() => {
+              console.log('Mobile close mousedown');
+              setSidebarOpen(false);
+            }}
             onClick={() => {
-              console.log('Simple close button clicked');
+              console.log('Mobile close click');
               setSidebarOpen(false);
             }}
           >
-            <X className="h-5 w-5" />
+            <X size={18} />
           </button>
         </div>
       </div>
@@ -434,50 +443,67 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
-      {/* Desktop Sidebar - Always visible on large screens, completely hidden on mobile */}
+      {/* Desktop Sidebar - Always visible on large screens */}
       <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
         {renderSidebarContent()}
       </aside>
       
-      {/* Mobile Sidebar - Simple Working Implementation */}
+      {/* Mobile Sidebar Component */}
       {isMobile && (
-        <>
-          {/* Simple Backdrop */}
+        <div className="lg:hidden">
+          {/* Fixed Hamburger Button */}
+          <button
+            className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg border-2 border-white"
+            style={{ 
+              minWidth: '52px', 
+              minHeight: '52px',
+              touchAction: 'manipulation'
+            }}
+            onMouseDown={() => {
+              console.log('Mobile hamburger mousedown');
+              setSidebarOpen(!sidebarOpen);
+            }}
+            onClick={() => {
+              console.log('Mobile hamburger click');
+              setSidebarOpen(!sidebarOpen);
+            }}
+          >
+            <Menu size={20} />
+          </button>
+
+          {/* Backdrop */}
           {sidebarOpen && (
-            <div 
+            <div
               className="fixed inset-0 bg-black bg-opacity-50 z-40"
-              style={{ display: sidebarOpen ? 'block' : 'none' }}
+              onMouseDown={() => {
+                console.log('Mobile backdrop mousedown');
+                setSidebarOpen(false);
+              }}
+              onClick={() => {
+                console.log('Mobile backdrop click');
+                setSidebarOpen(false);
+              }}
             />
           )}
-          
-          {/* Simple Mobile Sidebar */}
+
+          {/* Mobile Sidebar */}
           <div
-            className={`fixed top-0 left-0 h-full bg-white shadow-2xl z-50 transition-transform duration-300 ${
+            className={`fixed top-0 left-0 h-full bg-white shadow-xl z-50 transition-transform duration-300 ${
               sidebarOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
-            style={{ width: '320px', maxWidth: '85vw' }}
+            style={{ width: '300px', maxWidth: '80vw' }}
           >
             {renderSidebarContent()}
           </div>
-        </>
+        </div>
       )}
 
-      {/* Main Content with proper mobile layout */}
+      {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Mobile App Header */}
-        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
+        {/* Header */}
+        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '68px' : '0' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <button
-                className="lg:hidden p-3 bg-blue-500 text-white rounded-lg shadow-lg hover:bg-blue-600"
-                style={{ minWidth: '50px', minHeight: '50px' }}
-                onClick={() => {
-                  console.log('Simple hamburger clicked, toggling from', sidebarOpen, 'to', !sidebarOpen);
-                  setSidebarOpen(!sidebarOpen);
-                }}
-              >
-                <Menu className="h-5 w-5" />
-              </button>
               <div>
                 <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
                   {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
