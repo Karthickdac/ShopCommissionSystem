@@ -88,6 +88,27 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     setSidebarOpen(false);
   };
 
+  // Add global click listener for mobile debugging
+  useEffect(() => {
+    const handleGlobalClick = (e: Event) => {
+      console.log('Global click detected:', e.type, e.target);
+    };
+    
+    const handleGlobalTouch = (e: Event) => {
+      console.log('Global touch detected:', e.type, e.target);
+    };
+
+    document.addEventListener('click', handleGlobalClick);
+    document.addEventListener('touchstart', handleGlobalTouch);
+    document.addEventListener('touchend', handleGlobalTouch);
+    
+    return () => {
+      document.removeEventListener('click', handleGlobalClick);
+      document.removeEventListener('touchstart', handleGlobalTouch);
+      document.removeEventListener('touchend', handleGlobalTouch);
+    };
+  }, []);
+
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
     const menuItems: MenuItem[] = [
@@ -268,36 +289,35 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
           <div
-            className="text-white hover:bg-white/20 h-12 w-12 p-0 rounded-full flex items-center justify-center transition-colors active:scale-95 cursor-pointer select-none"
-            style={{ touchAction: 'manipulation', minWidth: '48px', minHeight: '48px', userSelect: 'none' }}
+            className="text-white hover:bg-white/20 h-12 w-12 p-0 rounded-full flex items-center justify-center transition-colors cursor-pointer select-none border-2 border-white border-opacity-50"
+            style={{ 
+              touchAction: 'manipulation', 
+              minWidth: '48px', 
+              minHeight: '48px', 
+              userSelect: 'none',
+              WebkitTouchCallout: 'none',
+              WebkitUserSelect: 'none',
+              KhtmlUserSelect: 'none',
+              MozUserSelect: 'none',
+              msUserSelect: 'none'
+            }}
+            onPointerDown={(e) => {
+              console.log('Close button POINTER DOWN - this should work on all devices');
+              e.preventDefault();
+              e.stopPropagation();
+              forceCloseSidebar();
+            }}
             onClick={(e) => {
-              console.log('Close button div clicked');
+              console.log('Close button CLICK');
               e.preventDefault();
               e.stopPropagation();
               forceCloseSidebar();
-            }}
-            onMouseDown={(e) => {
-              console.log('Close button mouse down');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onTouchStart={(e) => {
-              console.log('Close button touch start');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onTouchEnd={(e) => {
-              console.log('Close button touch end');
-              e.preventDefault();
-              e.stopPropagation();
             }}
             role="button"
             tabIndex={0}
             aria-label="Close sidebar"
           >
-            <X className="h-6 w-6 pointer-events-none" />
+            <X className="h-6 w-6" style={{ pointerEvents: 'none' }} />
           </div>
         </div>
       </div>
@@ -379,14 +399,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         ) : (
           <Link href={`/${item.key}`}>
             <button
-              onClick={(e) => {
-                console.log('Menu item clicked:', item.key);
-                handleMenuItemClick(e);
+              onPointerDown={(e) => {
+                console.log('Menu item POINTER DOWN:', item.key);
+                e.preventDefault();
+                e.stopPropagation();
                 if (isMobile) forceCloseSidebar();
               }}
-              onTouchEnd={(e) => {
-                console.log('Menu item touched:', item.key);
-                e.preventDefault();
+              onClick={(e) => {
+                console.log('Menu item CLICK:', item.key);
+                handleMenuItemClick(e);
                 if (isMobile) forceCloseSidebar();
               }}
               className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
@@ -446,28 +467,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           {/* Mobile backdrop with improved touch handling */}
           <div 
             className="fixed inset-0 bg-black/50 backdrop-blur-sm cursor-pointer"
+            onPointerDown={(e) => {
+              console.log('Backdrop POINTER DOWN - universal touch/click');
+              e.preventDefault();
+              e.stopPropagation();
+              forceCloseSidebar();
+            }}
             onClick={(e) => {
-              console.log('Backdrop clicked');
+              console.log('Backdrop CLICK');
               e.preventDefault();
               e.stopPropagation();
               forceCloseSidebar();
-            }}
-            onMouseDown={(e) => {
-              console.log('Backdrop mouse down');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onTouchStart={(e) => {
-              console.log('Backdrop touch start');
-              e.preventDefault();
-              e.stopPropagation();
-              forceCloseSidebar();
-            }}
-            onTouchEnd={(e) => {
-              console.log('Backdrop touch end');
-              e.preventDefault();
-              e.stopPropagation();
             }}
             style={{ touchAction: 'manipulation' }}
           />
@@ -500,22 +510,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div
-                className="lg:hidden p-2 h-12 w-12 hover:bg-gray-100 active:bg-gray-200 rounded-lg flex items-center justify-center cursor-pointer select-none"
+                className="lg:hidden p-2 h-12 w-12 hover:bg-gray-100 active:bg-gray-200 rounded-lg flex items-center justify-center cursor-pointer select-none border border-gray-300"
                 style={{ touchAction: 'manipulation', minWidth: '48px', minHeight: '48px', userSelect: 'none' }}
+                onPointerDown={(e) => {
+                  console.log('Hamburger POINTER DOWN, current state:', sidebarOpen, 'isMobile:', isMobile);
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSidebarOpen(!sidebarOpen);
+                }}
                 onClick={(e) => {
-                  console.log('Hamburger menu clicked, current state:', sidebarOpen, 'isMobile:', isMobile);
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSidebarOpen(!sidebarOpen);
-                }}
-                onMouseDown={(e) => {
-                  console.log('Hamburger menu mouse down');
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSidebarOpen(!sidebarOpen);
-                }}
-                onTouchStart={(e) => {
-                  console.log('Hamburger menu touched');
+                  console.log('Hamburger CLICK, current state:', sidebarOpen, 'isMobile:', isMobile);
                   e.preventDefault();
                   e.stopPropagation();
                   setSidebarOpen(!sidebarOpen);
@@ -524,7 +528,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 tabIndex={0}
                 aria-label="Open sidebar"
               >
-                <Menu className="h-5 w-5 pointer-events-none" />
+                <Menu className="h-5 w-5" style={{ pointerEvents: 'none' }} />
               </div>
               <div>
                 <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
