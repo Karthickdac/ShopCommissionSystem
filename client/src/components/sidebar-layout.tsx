@@ -441,137 +441,155 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  // Add native JavaScript solution for mobile
+  // Alternative: Use CSS checkbox hack for mobile sidebar (no JavaScript needed)
   useEffect(() => {
     if (isMobile) {
-      // Create native mobile sidebar elements
-      const createNativeMobileSidebar = () => {
+      const addCSSOnlySidebar = () => {
         // Remove existing elements
-        const existingHamburger = document.getElementById('native-hamburger');
-        const existingBackdrop = document.getElementById('native-backdrop');
-        const existingSidebar = document.getElementById('native-sidebar');
+        document.querySelectorAll('.css-mobile-sidebar, .css-mobile-toggle, .css-mobile-backdrop').forEach(el => el.remove());
         
-        if (existingHamburger) existingHamburger.remove();
-        if (existingBackdrop) existingBackdrop.remove();
-        if (existingSidebar) existingSidebar.remove();
-        
-        // Create hamburger button
-        const hamburger = document.createElement('div');
-        hamburger.id = 'native-hamburger';
-        hamburger.innerHTML = '☰';
-        hamburger.style.cssText = `
-          position: fixed;
-          top: 20px;
-          left: 20px;
-          z-index: 1000;
-          width: 60px;
-          height: 60px;
-          background: #3b82f6;
-          color: white;
-          border: 3px solid white;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-          touch-action: manipulation;
-          user-select: none;
-          font-size: 24px;
-          font-weight: bold;
-        `;
-        
-        // Create backdrop
-        const backdrop = document.createElement('div');
-        backdrop.id = 'native-backdrop';
-        backdrop.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: 0;
-          width: 100vw;
-          height: 100vh;
-          background: rgba(0,0,0,0.5);
-          z-index: 998;
-          display: none;
-        `;
-        
-        // Create sidebar
-        const sidebar = document.createElement('div');
-        sidebar.id = 'native-sidebar';
-        sidebar.innerHTML = `
-          <div style="position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; background: #ef4444; color: white; border: 2px solid white; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: manipulation; user-select: none; font-size: 20px; font-weight: bold;" id="native-close">✕</div>
-          <div style="padding: 80px 20px 20px;">
-            <h2>Menu</h2>
-            <div>Menu content would go here</div>
+        // Create CSS-only mobile sidebar with checkbox hack
+        const sidebarHTML = `
+          <input type="checkbox" id="mobile-sidebar-toggle" style="display: none;" />
+          <label for="mobile-sidebar-toggle" class="css-mobile-toggle" style="
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            z-index: 1001;
+            width: 60px;
+            height: 60px;
+            background: #dc2626;
+            color: white;
+            border: 3px solid white;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+            user-select: none;
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 1;
+          ">☰</label>
+          
+          <div class="css-mobile-backdrop" style="
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.3s, visibility 0.3s;
+          "></div>
+          
+          <div class="css-mobile-sidebar" style="
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: 300px;
+            max-width: 80vw;
+            background: white;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            transform: translateX(-100%);
+            transition: transform 0.3s ease;
+            overflow-y: auto;
+          ">
+            <div style="padding: 20px; background: #dc2626; color: white; display: flex; justify-content: between; align-items: center;">
+              <h2 style="margin: 0; font-size: 18px;">Menu</h2>
+              <label for="mobile-sidebar-toggle" style="
+                position: absolute;
+                top: 20px;
+                right: 20px;
+                width: 40px;
+                height: 40px;
+                background: #991b1b;
+                color: white;
+                border: 2px solid white;
+                border-radius: 50%;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                user-select: none;
+                font-size: 20px;
+                font-weight: bold;
+              ">✕</label>
+            </div>
+            <div style="padding: 20px;">
+              <p>CSS-only sidebar test. If this works, we can integrate the real menu content.</p>
+              <ul style="list-style: none; padding: 0; margin: 20px 0;">
+                <li style="margin: 10px 0; padding: 10px; background: #f3f4f6; border-radius: 8px;">Dashboard</li>
+                <li style="margin: 10px 0; padding: 10px; background: #f3f4f6; border-radius: 8px;">Sales</li>
+                <li style="margin: 10px 0; padding: 10px; background: #f3f4f6; border-radius: 8px;">Products</li>
+                <li style="margin: 10px 0; padding: 10px; background: #f3f4f6; border-radius: 8px;">Customers</li>
+              </ul>
+            </div>
           </div>
         `;
-        sidebar.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: 0;
-          height: 100vh;
-          width: 300px;
-          max-width: 80vw;
-          background: white;
-          box-shadow: 2px 0 10px rgba(0,0,0,0.1);
-          z-index: 999;
-          transform: translateX(-100%);
-          transition: transform 0.3s ease;
-        `;
         
-        // Add elements to DOM
-        document.body.appendChild(hamburger);
-        document.body.appendChild(backdrop);
-        document.body.appendChild(sidebar);
+        // Add to DOM
+        document.body.insertAdjacentHTML('beforeend', sidebarHTML);
         
-        // Add event handlers
-        const toggleSidebar = () => {
-          console.log('Native sidebar toggle');
-          setSidebarOpen(!sidebarOpen);
-          const isOpen = !sidebarOpen;
-          
-          if (isOpen) {
-            sidebar.style.transform = 'translateX(0)';
-            backdrop.style.display = 'block';
-          } else {
-            sidebar.style.transform = 'translateX(-100%)';
-            backdrop.style.display = 'none';
+        // Add CSS for checkbox hack
+        const style = document.createElement('style');
+        style.textContent = `
+          #mobile-sidebar-toggle:checked ~ .css-mobile-backdrop {
+            opacity: 1;
+            visibility: visible;
           }
-        };
+          
+          #mobile-sidebar-toggle:checked ~ .css-mobile-sidebar {
+            transform: translateX(0);
+          }
+          
+          .css-mobile-toggle:active {
+            background: #b91c1c !important;
+            transform: scale(0.95);
+          }
+          
+          @media (min-width: 1024px) {
+            .css-mobile-toggle,
+            .css-mobile-backdrop,
+            .css-mobile-sidebar {
+              display: none !important;
+            }
+          }
+        `;
+        document.head.appendChild(style);
         
-        const closeSidebar = () => {
-          console.log('Native sidebar close');
-          setSidebarOpen(false);
-          sidebar.style.transform = 'translateX(-100%)';
-          backdrop.style.display = 'none';
-        };
-        
-        hamburger.addEventListener('click', toggleSidebar);
-        hamburger.addEventListener('touchstart', toggleSidebar);
-        backdrop.addEventListener('click', closeSidebar);
-        backdrop.addEventListener('touchstart', closeSidebar);
-        
-        const closeBtn = document.getElementById('native-close');
-        if (closeBtn) {
-          closeBtn.addEventListener('click', closeSidebar);
-          closeBtn.addEventListener('touchstart', closeSidebar);
+        // Add backdrop click handler to close sidebar
+        const backdrop = document.querySelector('.css-mobile-backdrop');
+        if (backdrop) {
+          backdrop.addEventListener('click', () => {
+            const checkbox = document.getElementById('mobile-sidebar-toggle') as HTMLInputElement;
+            if (checkbox) {
+              checkbox.checked = false;
+              console.log('CSS sidebar closed via backdrop');
+            }
+          });
         }
       };
       
-      createNativeMobileSidebar();
+      addCSSOnlySidebar();
       
       return () => {
         // Cleanup
-        const hamburger = document.getElementById('native-hamburger');
-        const backdrop = document.getElementById('native-backdrop');
-        const sidebar = document.getElementById('native-sidebar');
-        
-        if (hamburger) hamburger.remove();
-        if (backdrop) backdrop.remove();
-        if (sidebar) sidebar.remove();
+        document.querySelectorAll('.css-mobile-sidebar, .css-mobile-toggle, .css-mobile-backdrop, #mobile-sidebar-toggle').forEach(el => el.remove());
+        document.querySelectorAll('style').forEach(style => {
+          if (style.textContent?.includes('css-mobile-sidebar')) {
+            style.remove();
+          }
+        });
       };
     }
-  }, [isMobile, sidebarOpen]);
+  }, [isMobile]);
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
@@ -582,8 +600,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Header */}
-        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '68px' : '0' }}>
+        {/* Header - with space for mobile hamburger */}
+        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '80px' : '0', paddingTop: isMobile ? '10px' : '12px' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div>
