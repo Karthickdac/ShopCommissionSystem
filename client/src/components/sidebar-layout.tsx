@@ -76,10 +76,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   // Auto-close sidebar on route change (mobile only)
   useEffect(() => {
-    if (isMobile) {
+    if (isMobile && sidebarOpen) {
+      console.log('Route changed, closing mobile sidebar');
       setSidebarOpen(false);
     }
-  }, [location]);
+  }, [location, isMobile, sidebarOpen]);
+
+  // Force close sidebar method
+  const forceCloseSidebar = () => {
+    console.log('Force closing sidebar');
+    setSidebarOpen(false);
+  };
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -263,11 +270,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => {
-              console.log('Mobile sidebar close button clicked');
-              setSidebarOpen(false);
+            onClick={(e) => {
+              console.log('Close button clicked');
+              e.preventDefault();
+              e.stopPropagation();
+              forceCloseSidebar();
+            }}
+            onTouchEnd={(e) => {
+              console.log('Close button touched');
+              e.preventDefault();
+              e.stopPropagation();
+              forceCloseSidebar();
             }}
             className="text-white hover:bg-white/20 h-10 w-10 p-0 rounded-full"
+            style={{ touchAction: 'manipulation' }}
           >
             <X className="h-6 w-6" />
           </Button>
@@ -285,14 +301,18 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div className="border-t p-4 space-y-2">
         <Link href="/print-bills">
           <button 
-            onClick={() => {
-              if (isMobile) {
-                setSidebarOpen(false);
-              }
+            onClick={(e) => {
+              e.preventDefault();
+              if (isMobile) setSidebarOpen(false);
+            }}
+            onTouchEnd={(e) => {
+              e.preventDefault();
+              if (isMobile) setSidebarOpen(false);
             }}
             className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-colors ${
               location === "/print-bills" ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600 hover:bg-gray-50'
             }`}
+            style={{ touchAction: 'manipulation' }}
           >
             <Printer className="h-4 w-4" />
             <span className="text-sm font-medium">{t("Print Bills", "பில் அச்சிடு")}</span>
@@ -315,10 +335,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     const hasChildren = item.children && item.children.length > 0;
     const isActive = location === `/${item.key}` || currentPage === item.key;
 
-    const handleMenuItemClick = () => {
+    const handleMenuItemClick = (e?: React.MouseEvent) => {
+      e?.preventDefault();
+      e?.stopPropagation();
       // Close sidebar on mobile when navigating
       if (isMobile) {
-        setSidebarOpen(false);
+        setTimeout(() => setSidebarOpen(false), 100);
       }
     };
 
@@ -345,10 +367,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         ) : (
           <Link href={`/${item.key}`}>
             <button
-              onClick={handleMenuItemClick}
+              onClick={(e) => {
+                console.log('Menu item clicked:', item.key);
+                handleMenuItemClick(e);
+                if (isMobile) forceCloseSidebar();
+              }}
+              onTouchEnd={(e) => {
+                console.log('Menu item touched:', item.key);
+                e.preventDefault();
+                if (isMobile) forceCloseSidebar();
+              }}
               className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
                 isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
               } ${level > 0 ? 'pl-8' : ''}`}
+              style={{ touchAction: 'manipulation' }}
             >
               <div className="flex items-center space-x-3">
                 <Icon className="h-5 w-5" />
@@ -363,10 +395,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             {item.children?.map((child) => (
               <Link key={child.key} href={`/${child.key}`}>
                 <button
-                  onClick={handleMenuItemClick}
+                  onClick={(e) => {
+                    console.log('Submenu item clicked:', child.key);
+                    handleMenuItemClick(e);
+                    if (isMobile) forceCloseSidebar();
+                  }}
+                  onTouchEnd={(e) => {
+                    console.log('Submenu item touched:', child.key);
+                    e.preventDefault();
+                    if (isMobile) forceCloseSidebar();
+                  }}
                   className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
                     location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600'
                   }`}
+                  style={{ touchAction: 'manipulation' }}
                 >
                   <child.icon className="h-4 w-4" />
                   <span className="text-sm font-medium">{child.label}</span>
@@ -389,27 +431,35 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay - Only rendered when mobile and open */}
       {isMobile && sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          {/* Mobile backdrop with better touch handling */}
+          {/* Mobile backdrop with improved touch handling */}
           <div 
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm cursor-pointer"
             onClick={(e) => {
+              console.log('Backdrop clicked');
               e.preventDefault();
               e.stopPropagation();
-              setSidebarOpen(false);
+              forceCloseSidebar();
+            }}
+            onTouchEnd={(e) => {
+              console.log('Backdrop touched');
+              e.preventDefault();
+              e.stopPropagation();
+              forceCloseSidebar();
             }}
             onTouchStart={(e) => {
+              console.log('Backdrop touch start');
               e.preventDefault();
-              setSidebarOpen(false);
+              forceCloseSidebar();
             }}
+            style={{ touchAction: 'manipulation' }}
           />
           
-          {/* Mobile Sidebar with slide animation */}
-          <aside className={`
-            fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl 
-            flex flex-col z-50 transform transition-transform duration-300 ease-out
-            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-            overflow-hidden
-          `}>
+          {/* Mobile Sidebar - prevent event bubbling */}
+          <aside 
+            className="fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl flex flex-col z-50 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+            onTouchEnd={(e) => e.stopPropagation()}
+          >
             {renderSidebarContent()}
           </aside>
         </div>
