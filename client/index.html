@@ -21,13 +21,28 @@
     <title>KMM Fish Trading - POS System</title>
     
     <style>
-      /* Prevent overscroll bounce effect */
-      html, body {
+      /* Mobile-first responsive design */
+      html {
         height: 100%;
+        -webkit-text-size-adjust: 100%;
+      }
+      
+      body {
+        height: 100vh;
+        height: 100dvh; /* Dynamic viewport height for mobile */
+        margin: 0;
+        padding: 0;
         overflow: hidden;
+        touch-action: manipulation;
+        -webkit-overflow-scrolling: touch;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      
+      /* Prevent bounce effect on iOS while allowing content scroll */
+      body.no-scroll {
         position: fixed;
         width: 100%;
-        touch-action: manipulation;
       }
       
       /* Custom scrollbar for webkit browsers */
@@ -43,10 +58,21 @@
         background: #cbd5e1;
         border-radius: 2px;
       }
+
+      /* Mobile optimization */
+      @media (max-width: 768px) {
+        * {
+          -webkit-tap-highlight-color: transparent;
+        }
+        
+        input, textarea, select {
+          font-size: 16px !important; /* Prevent zoom on iOS */
+        }
+      }
     </style>
   </head>
-  <body class="h-full bg-gray-50 overscroll-none">
-    <div id="root" class="h-full overflow-hidden"></div>
+  <body class="h-full bg-gray-50">
+    <div id="root" class="h-full"></div>
     <script type="module" src="/src/main.tsx"></script>
     <!-- This is a replit script which adds a banner on the top of the page when opened in development mode outside the replit environment -->
     <script type="text/javascript" src="https://replit.com/public/js/replit-dev-banner.js"></script>

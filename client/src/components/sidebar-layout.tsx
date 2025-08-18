@@ -386,32 +386,37 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         {renderSidebarContent()}
       </aside>
       
-      {/* Mobile Sidebar Overlay - Only rendered when mobile */}
+      {/* Mobile Sidebar Overlay - Only rendered when mobile and open */}
       {isMobile && sidebarOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          {/* Mobile backdrop */}
+          {/* Mobile backdrop with better touch handling */}
           <div 
-            className="fixed inset-0 bg-black bg-opacity-50 backdrop-blur-sm"
-            onClick={() => {
-              console.log('Mobile backdrop clicked');
+            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
               setSidebarOpen(false);
             }}
-            onTouchEnd={() => {
-              console.log('Mobile backdrop touched');
+            onTouchStart={(e) => {
+              e.preventDefault();
               setSidebarOpen(false);
             }}
           />
           
-          {/* Mobile Sidebar */}
-          <aside className="fixed left-0 top-0 w-80 bg-white shadow-2xl flex flex-col h-full z-50 transition-transform duration-300 ease-out rounded-r-2xl">
+          {/* Mobile Sidebar with slide animation */}
+          <aside className={`
+            fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl 
+            flex flex-col z-50 transform transition-transform duration-300 ease-out
+            ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+            overflow-hidden
+          `}>
             {renderSidebarContent()}
           </aside>
         </div>
       )}
 
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      {/* Main Content with proper mobile layout */}
+      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Mobile App Header */}
         <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
           <div className="flex items-center justify-between">
@@ -489,11 +494,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           </div>
         </header>
 
-        {/* Page Content */}
-        <div className="flex-1 overflow-auto main-content">
+        {/* Page Content - Mobile optimized scrolling */}
+        <div className="flex-1 overflow-y-auto overflow-x-hidden bg-gray-50" 
+             style={{ 
+               WebkitOverflowScrolling: 'touch',
+               overscrollBehavior: 'contain'
+             }}>
           <div className="min-h-full flex flex-col">
             <div className="flex-1 p-3 lg:p-6 pb-0">
-              <div className="min-w-0 h-full scrollable-content">
+              <div className="min-w-0 w-full">
                 {children}
               </div>
             </div>
