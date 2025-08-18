@@ -441,170 +441,150 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  // Final attempt: Use HTML5 details/summary elements (native browser controls)
+  // Simplest possible mobile sidebar - basic toggle with inline styles
   useEffect(() => {
     if (isMobile) {
-      const addDetailsSidebar = () => {
-        // Remove existing elements
-        document.querySelectorAll('.details-mobile-sidebar, .details-mobile-wrapper').forEach(el => el.remove());
+      let sidebarVisible = false;
+      
+      const addSimplestSidebar = () => {
+        // Remove any existing sidebar elements
+        document.querySelectorAll('[id^="simple-mobile"]').forEach(el => el.remove());
         
-        // Create native details/summary sidebar with checkbox fallback
-        const sidebarHTML = `
-          <input type="checkbox" id="mobile-sidebar-toggle" style="display: none;" />
-          <div class="details-mobile-wrapper" style="
-            position: fixed;
-            top: 20px;
-            left: 20px;
+        // Create the most basic sidebar possible
+        const hamburgerBtn = document.createElement('div');
+        hamburgerBtn.id = 'simple-mobile-hamburger';
+        hamburgerBtn.innerHTML = '☰';
+        hamburgerBtn.style.cssText = `
+          position: fixed;
+          top: 20px;
+          left: 20px;
+          z-index: 1001;
+          width: 60px;
+          height: 60px;
+          background: #8B5CF6;
+          color: white;
+          border: 4px solid white;
+          border-radius: 12px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 28px;
+          font-weight: bold;
+          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+          cursor: pointer;
+        `;
+        
+        const backdrop = document.createElement('div');
+        backdrop.id = 'simple-mobile-backdrop';
+        backdrop.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100vw;
+          height: 100vh;
+          background: rgba(0,0,0,0.5);
+          z-index: 999;
+          display: none;
+        `;
+        
+        const sidebar = document.createElement('div');
+        sidebar.id = 'simple-mobile-sidebar';
+        sidebar.innerHTML = `
+          <div style="padding: 20px; background: #8B5CF6; color: white;">
+            <h2 style="margin: 0; font-size: 18px;">Menu</h2>
+          </div>
+          <div id="simple-close-btn" style="
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            width: 50px;
+            height: 50px;
+            background: #EF4444;
+            color: white;
+            border: 3px solid white;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 24px;
+            font-weight: bold;
             z-index: 1001;
-          ">
-            <details class="details-mobile-sidebar" style="
-              position: relative;
-              background: transparent;
-              border: none;
-              padding: 0;
-              margin: 0;
-            ">
-              <summary style="
-                list-style: none;
-                outline: none;
-                cursor: pointer;
-                width: 60px;
-                height: 60px;
-                background: #059669;
-                color: white;
-                border: 3px solid white;
-                border-radius: 12px;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-                user-select: none;
-                font-size: 24px;
-                font-weight: bold;
-                margin: 0;
-                padding: 0;
-              ">☰</summary>
-              
-              <div id="details-backdrop" style="
-                position: fixed;
-                top: 0;
-                left: 0;
-                width: 100vw;
-                height: 100vh;
-                background: rgba(0,0,0,0.5);
-                z-index: 998;
-              "></div>
-              
-              <div style="
-                position: fixed;
-                top: 0;
-                left: 0;
-                height: 100vh;
-                width: 300px;
-                max-width: 80vw;
-                background: white;
-                box-shadow: 2px 0 10px rgba(0,0,0,0.1);
-                z-index: 999;
-                overflow-y: auto;
-                animation: slideIn 0.3s ease-out;
-              ">
-                <div style="padding: 20px; background: #059669; color: white; display: flex; justify-content: space-between; align-items: center;">
-                  <h2 style="margin: 0; font-size: 18px;">Menu</h2>
-                </div>
-                <label for="mobile-sidebar-toggle" style="
-                  position: absolute;
-                  top: 15px;
-                  right: 15px;
-                  width: 50px;
-                  height: 50px;
-                  background: #dc2626;
-                  color: white;
-                  border: 3px solid white;
-                  border-radius: 50%;
-                  display: flex;
-                  align-items: center;
-                  justify-content: center;
-                  cursor: pointer;
-                  user-select: none;
-                  font-size: 24px;
-                  font-weight: bold;
-                  z-index: 1001;
-                  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-                ">✕</label>
-                <div style="padding: 20px;">
-                  <p>Native HTML5 details/summary sidebar test. This uses browser's built-in expandable element.</p>
-                  <ul style="list-style: none; padding: 0; margin: 20px 0;">
-                    <li style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px; cursor: pointer;">📊 Dashboard</li>
-                    <li style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px; cursor: pointer;">💰 Sales</li>
-                    <li style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px; cursor: pointer;">📦 Products</li>
-                    <li style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px; cursor: pointer;">👥 Customers</li>
-                  </ul>
-                </div>
-              </div>
-            </details>
+          ">✕</div>
+          <div style="padding: 20px;">
+            <p>Ultra-simple sidebar test</p>
+            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">📊 Dashboard</div>
+            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">💰 Sales</div>
+            <div style="margin: 10px 0; padding: 15px; background: #f3f4f6; border-radius: 8px;">📦 Products</div>
           </div>
         `;
-        
-        // Add to DOM
-        document.body.insertAdjacentHTML('beforeend', sidebarHTML);
-        
-        // Add animation CSS with checkbox controls
-        const style = document.createElement('style');
-        style.textContent = `
-          @keyframes slideIn {
-            from { transform: translateX(-100%); }
-            to { transform: translateX(0); }
-          }
-          
-          .details-mobile-sidebar[open] summary {
-            background: #dc2626 !important;
-            transform: scale(0.95);
-          }
-          
-          .details-mobile-sidebar summary::-webkit-details-marker {
-            display: none;
-          }
-          
-          /* Checkbox hack to close details when label is clicked */
-          #mobile-sidebar-toggle:checked ~ .details-mobile-wrapper .details-mobile-sidebar {
-            display: none !important;
-          }
-          
-          @media (min-width: 1024px) {
-            .details-mobile-wrapper {
-              display: none !important;
-            }
-          }
+        sidebar.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: -320px;
+          height: 100vh;
+          width: 300px;
+          background: white;
+          box-shadow: 2px 0 10px rgba(0,0,0,0.1);
+          z-index: 1000;
+          transition: left 0.3s ease;
+          overflow-y: auto;
         `;
-        document.head.appendChild(style);
         
-        // Simple approach: Just ensure backdrop closes sidebar
-        setTimeout(() => {
-          const backdrop = document.getElementById('details-backdrop');
-          const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
-          
-          if (backdrop && detailsElement) {
-            backdrop.onclick = () => {
-              console.log('Backdrop clicked - closing sidebar');
-              detailsElement.open = false;
-              detailsElement.removeAttribute('open');
-            };
-          }
-          
-          console.log('Sidebar setup complete. Red X uses label mechanism, backdrop uses click handler');
-        }, 100);
+        // Add elements to page
+        document.body.appendChild(hamburgerBtn);
+        document.body.appendChild(backdrop);
+        document.body.appendChild(sidebar);
+        
+        // Simple toggle functions
+        const showSidebar = () => {
+          console.log('SHOWING sidebar');
+          sidebarVisible = true;
+          sidebar.style.left = '0px';
+          backdrop.style.display = 'block';
+          hamburgerBtn.style.background = '#7C3AED';
+        };
+        
+        const hideSidebar = () => {
+          console.log('HIDING sidebar');
+          sidebarVisible = false;
+          sidebar.style.left = '-320px';
+          backdrop.style.display = 'none';
+          hamburgerBtn.style.background = '#8B5CF6';
+        };
+        
+        // Add event listeners with multiple event types
+        const addAllListeners = (element: HTMLElement, handler: () => void) => {
+          element.onclick = handler;
+          element.onmousedown = handler;
+          element.ontouchstart = handler;
+          element.ontouchend = handler;
+        };
+        
+        addAllListeners(hamburgerBtn, () => {
+          console.log('Hamburger activated, current state:', sidebarVisible);
+          sidebarVisible ? hideSidebar() : showSidebar();
+        });
+        
+        addAllListeners(backdrop, () => {
+          console.log('Backdrop activated');
+          hideSidebar();
+        });
+        
+        const closeBtn = document.getElementById('simple-close-btn');
+        if (closeBtn) {
+          addAllListeners(closeBtn, () => {
+            console.log('Close button activated');
+            hideSidebar();
+          });
+        }
       };
       
-      addDetailsSidebar();
+      addSimplestSidebar();
       
       return () => {
         // Cleanup
-        document.querySelectorAll('.details-mobile-sidebar, .details-mobile-wrapper').forEach(el => el.remove());
-        document.querySelectorAll('style').forEach(style => {
-          if (style.textContent?.includes('details-mobile-sidebar')) {
-            style.remove();
-          }
-        });
+        document.querySelectorAll('[id^="simple-mobile"]').forEach(el => el.remove());
       };
     }
   }, [isMobile]);
@@ -619,7 +599,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header - with space for mobile hamburger */}
-        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '80px' : '0', paddingTop: isMobile ? '10px' : '12px' }}>
+        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '84px' : '0', paddingTop: isMobile ? '10px' : '12px' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div>
