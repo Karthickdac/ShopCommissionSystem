@@ -448,8 +448,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         // Remove existing elements
         document.querySelectorAll('.details-mobile-sidebar, .details-mobile-wrapper').forEach(el => el.remove());
         
-        // Create native details/summary sidebar
+        // Create native details/summary sidebar with checkbox fallback
         const sidebarHTML = `
+          <input type="checkbox" id="mobile-sidebar-toggle" style="display: none;" />
           <div class="details-mobile-wrapper" style="
             position: fixed;
             top: 20px;
@@ -510,7 +511,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 <div style="padding: 20px; background: #059669; color: white; display: flex; justify-content: space-between; align-items: center;">
                   <h2 style="margin: 0; font-size: 18px;">Menu</h2>
                 </div>
-                <button id="details-close-btn" style="
+                <label for="mobile-sidebar-toggle" style="
                   position: absolute;
                   top: 15px;
                   right: 15px;
@@ -529,7 +530,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                   font-weight: bold;
                   z-index: 1001;
                   box-shadow: 0 2px 8px rgba(0,0,0,0.2);
-                ">✕</button>
+                ">✕</label>
                 <div style="padding: 20px;">
                   <p>Native HTML5 details/summary sidebar test. This uses browser's built-in expandable element.</p>
                   <ul style="list-style: none; padding: 0; margin: 20px 0;">
@@ -547,7 +548,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         // Add to DOM
         document.body.insertAdjacentHTML('beforeend', sidebarHTML);
         
-        // Add animation CSS
+        // Add animation CSS with checkbox controls
         const style = document.createElement('style');
         style.textContent = `
           @keyframes slideIn {
@@ -556,12 +557,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           }
           
           .details-mobile-sidebar[open] summary {
-            background: #047857 !important;
+            background: #dc2626 !important;
             transform: scale(0.95);
           }
           
           .details-mobile-sidebar summary::-webkit-details-marker {
             display: none;
+          }
+          
+          /* Checkbox hack to close details when label is clicked */
+          #mobile-sidebar-toggle:checked ~ .details-mobile-wrapper .details-mobile-sidebar {
+            display: none !important;
           }
           
           @media (min-width: 1024px) {
@@ -572,68 +578,21 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         `;
         document.head.appendChild(style);
         
-        // Add close functionality with multiple attempts
-        const setupCloseHandlers = () => {
-          const closeBtn = document.getElementById('details-close-btn');
+        // Simple approach: Just ensure backdrop closes sidebar
+        setTimeout(() => {
           const backdrop = document.getElementById('details-backdrop');
           const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
           
-          console.log('Setting up close handlers:', { closeBtn: !!closeBtn, backdrop: !!backdrop, details: !!detailsElement });
-          
-          const closeSidebar = (source: string) => {
-            console.log(`CLOSE ATTEMPT from ${source}`);
-            if (detailsElement) {
+          if (backdrop && detailsElement) {
+            backdrop.onclick = () => {
+              console.log('Backdrop clicked - closing sidebar');
               detailsElement.open = false;
               detailsElement.removeAttribute('open');
-              console.log('Sidebar should be closed now');
-            }
-          };
-          
-          // Try multiple ways to bind the close button
-          if (closeBtn) {
-            // Remove existing listeners
-            closeBtn.replaceWith(closeBtn.cloneNode(true));
-            const newCloseBtn = document.getElementById('details-close-btn');
-            
-            if (newCloseBtn) {
-              // Use raw DOM events
-              newCloseBtn.onmousedown = (e) => {
-                console.log('Raw mousedown on close button');
-                e.preventDefault();
-                e.stopPropagation();
-                closeSidebar('raw mousedown');
-              };
-              
-              newCloseBtn.ontouchstart = (e) => {
-                console.log('Raw touchstart on close button');
-                e.preventDefault();
-                e.stopPropagation();
-                closeSidebar('raw touchstart');
-              };
-              
-              newCloseBtn.onclick = (e) => {
-                console.log('Raw click on close button');
-                e.preventDefault();
-                e.stopPropagation();
-                closeSidebar('raw click');
-              };
-            }
-          }
-          
-          // Backdrop close
-          if (backdrop) {
-            backdrop.onclick = (e) => {
-              console.log('Backdrop clicked');
-              e.preventDefault();
-              closeSidebar('backdrop');
             };
           }
-        };
-        
-        // Try setting up handlers multiple times
-        setTimeout(setupCloseHandlers, 50);
-        setTimeout(setupCloseHandlers, 200);
-        setTimeout(setupCloseHandlers, 500);
+          
+          console.log('Sidebar setup complete. Red X uses label mechanism, backdrop uses click handler');
+        }, 100);
       };
       
       addDetailsSidebar();
