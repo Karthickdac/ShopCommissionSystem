@@ -1,15 +1,6 @@
 [build]
 builder = "nixpacks"
-buildCommand = "npm install"
 
 [deploy]
 startCommand = "npm start"
 healthcheckPath = "/api/health"
-healthcheckTimeout = 30
-restartPolicyType = "always"
-
-[environments.production]
-variables = { NODE_ENV = "production" }
-
-[environments.development]
-variables = { NODE_ENV = "development" }

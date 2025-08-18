@@ -1,14 +1,3 @@
+# Simplified nixpacks config for Railway
 [variables]
 NODE_VERSION = "18"
-
-[phases.setup]
-nixPkgs = ["nodejs", "npm"]
-
-[phases.install]
-cmds = ["npm ci"]
-
-[phases.build]
-cmds = ["echo 'Railway auto-detects TypeScript'"]
-
-[start]
-cmd = "npm start"
