@@ -267,26 +267,25 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               {t("Fish Trading POS", "மீன் வியாபார POS")}
             </div>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
+          <button
+            type="button"
             onClick={(e) => {
               console.log('Close button clicked');
               e.preventDefault();
               e.stopPropagation();
               forceCloseSidebar();
             }}
-            onTouchEnd={(e) => {
-              console.log('Close button touched');
+            onTouchStart={(e) => {
+              console.log('Close button touch start');
               e.preventDefault();
               e.stopPropagation();
               forceCloseSidebar();
             }}
-            className="text-white hover:bg-white/20 h-10 w-10 p-0 rounded-full"
-            style={{ touchAction: 'manipulation' }}
+            className="text-white hover:bg-white/20 h-12 w-12 p-0 rounded-full flex items-center justify-center transition-colors active:scale-95"
+            style={{ touchAction: 'manipulation', minWidth: '48px', minHeight: '48px' }}
           >
             <X className="h-6 w-6" />
-          </Button>
+          </button>
         </div>
       </div>
 
@@ -449,6 +448,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             onTouchStart={(e) => {
               console.log('Backdrop touch start');
               e.preventDefault();
+              e.stopPropagation();
               forceCloseSidebar();
             }}
             style={{ touchAction: 'manipulation' }}
@@ -457,8 +457,18 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           {/* Mobile Sidebar - prevent event bubbling */}
           <aside 
             className="fixed left-0 top-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl flex flex-col z-50 overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-            onTouchEnd={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              console.log('Sidebar content clicked, preventing bubble');
+              e.stopPropagation();
+            }}
+            onTouchStart={(e) => {
+              console.log('Sidebar content touched, preventing bubble');
+              e.stopPropagation();
+            }}
+            onTouchEnd={(e) => {
+              console.log('Sidebar content touch end, preventing bubble');
+              e.stopPropagation();
+            }}
           >
             {renderSidebarContent()}
           </aside>
@@ -471,17 +481,25 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
+              <button
+                type="button"
+                onClick={(e) => {
                   console.log('Hamburger menu clicked, current state:', sidebarOpen, 'isMobile:', isMobile);
+                  e.preventDefault();
+                  e.stopPropagation();
                   setSidebarOpen(!sidebarOpen);
                 }}
-                className="lg:hidden p-2 h-10 w-10 hover:bg-gray-100 active:bg-gray-200"
+                onTouchStart={(e) => {
+                  console.log('Hamburger menu touched');
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSidebarOpen(!sidebarOpen);
+                }}
+                className="lg:hidden p-2 h-12 w-12 hover:bg-gray-100 active:bg-gray-200 rounded-lg flex items-center justify-center"
+                style={{ touchAction: 'manipulation', minWidth: '48px', minHeight: '48px' }}
               >
                 <Menu className="h-5 w-5" />
-              </Button>
+              </button>
               <div>
                 <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
                   {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}

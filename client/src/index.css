@@ -585,6 +585,20 @@
     -webkit-overflow-scrolling: touch;
   }
 
+  /* Enhanced touch targets for mobile */
+  button, [role="button"], .mobile-nav-item {
+    min-height: 48px;
+    min-width: 48px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Improve touch responsiveness */
+  button:active, [role="button"]:active, .mobile-nav-item:active {
+    transform: scale(0.95);
+    transition: transform 0.1s ease-out;
+  }
+
   /* Fix mobile sidebar positioning */
   .mobile-sidebar {
     position: fixed;
