@@ -509,7 +509,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               ">
                 <div style="padding: 20px; background: #059669; color: white; display: flex; justify-content: space-between; align-items: center;">
                   <h2 style="margin: 0; font-size: 18px;">Menu</h2>
-                  <button onclick="this.closest('details').removeAttribute('open')" style="
+                  <button id="details-close-btn" style="
                     width: 40px;
                     height: 40px;
                     background: #047857;
@@ -566,6 +566,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           }
         `;
         document.head.appendChild(style);
+        
+        // Add close button functionality
+        const closeBtn = document.getElementById('details-close-btn');
+        const detailsElement = document.querySelector('.details-mobile-sidebar') as HTMLDetailsElement;
+        
+        if (closeBtn && detailsElement) {
+          const closeSidebar = () => {
+            console.log('Details sidebar closing');
+            detailsElement.removeAttribute('open');
+          };
+          
+          closeBtn.addEventListener('click', closeSidebar);
+          closeBtn.addEventListener('touchstart', closeSidebar);
+        }
       };
       
       addDetailsSidebar();
