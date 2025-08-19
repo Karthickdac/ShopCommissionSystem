@@ -441,19 +441,31 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  // Working mobile sidebar using proven touch event approach
+  // Clean mobile sidebar implementation with error handling
   useEffect(() => {
-    if (isMobile) {
-      let sidebarOpen = false;
-      
-      const createWorkingSidebar = () => {
+    if (!isMobile) return;
+    
+    let sidebarOpen = false;
+    let hamburger: HTMLElement | null = null;
+    let backdrop: HTMLElement | null = null;
+    let sidebar: HTMLElement | null = null;
+    
+    const createMobileSidebar = () => {
+      try {
         // Clean up any existing elements
-        document.querySelectorAll('[id^="working-mobile-"]').forEach(el => el.remove());
+        document.querySelectorAll('[id^="mobile-sidebar"]').forEach(el => {
+          try {
+            el.remove();
+          } catch (error) {
+            console.warn('Error removing element:', error);
+          }
+        });
         
-        // Create hamburger button with working touch events
-        const hamburger = document.createElement('button');
-        hamburger.id = 'working-mobile-hamburger';
+        // Create hamburger button
+        hamburger = document.createElement('button');
+        hamburger.id = 'mobile-sidebar-hamburger';
         hamburger.innerHTML = '☰';
+        hamburger.className = 'mobile-hamburger-btn';
         hamburger.style.cssText = `
           position: fixed;
           top: 20px;
@@ -463,7 +475,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           height: 60px;
           background: #10B981;
           color: white;
-          border: 4px solid white;
+          border: 3px solid white;
           border-radius: 12px;
           display: flex;
           align-items: center;
@@ -473,11 +485,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           box-shadow: 0 4px 12px rgba(0,0,0,0.3);
           cursor: pointer;
           touch-action: manipulation;
+          user-select: none;
+          -webkit-user-select: none;
         `;
         
         // Create backdrop
-        const backdrop = document.createElement('div');
-        backdrop.id = 'working-mobile-backdrop';
+        backdrop = document.createElement('div');
+        backdrop.id = 'mobile-sidebar-backdrop';
         backdrop.style.cssText = `
           position: fixed;
           top: 0;
@@ -487,15 +501,32 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           background: rgba(0,0,0,0.5);
           z-index: 999;
           display: none;
+          touch-action: manipulation;
         `;
         
-        // Create sidebar
-        const sidebar = document.createElement('div');
-        sidebar.id = 'working-mobile-sidebar';
+        // Create sidebar with actual menu content
+        sidebar = document.createElement('div');
+        sidebar.id = 'mobile-sidebar-panel';
+        sidebar.style.cssText = `
+          position: fixed;
+          top: 0;
+          left: -320px;
+          height: 100vh;
+          width: 300px;
+          max-width: 85vw;
+          background: white;
+          box-shadow: 2px 0 15px rgba(0,0,0,0.1);
+          z-index: 1000;
+          transition: left 0.3s ease-out;
+          overflow-y: auto;
+          touch-action: manipulation;
+        `;
+        
+        // Add sidebar content
         sidebar.innerHTML = `
           <div style="padding: 20px; background: #10B981; color: white; position: relative;">
-            <h2 style="margin: 0; font-size: 18px;">Fish Trading POS</h2>
-            <button id="working-close-btn" style="
+            <h2 style="margin: 0; font-size: 18px; font-weight: bold;">Fish Trading POS</h2>
+            <button id="mobile-sidebar-close" style="
               position: absolute;
               top: 15px;
               right: 15px;
@@ -509,46 +540,39 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               align-items: center;
               justify-content: center;
               cursor: pointer;
-              font-size: 20px;
+              font-size: 18px;
               font-weight: bold;
               touch-action: manipulation;
+              user-select: none;
+              -webkit-user-select: none;
             ">✕</button>
           </div>
-          <div style="padding: 20px;">
-            <div style="margin-bottom: 20px;">
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">🏠</span> Dashboard
-              </div>
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">💰</span> Sales
-              </div>
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">📦</span> Products
-              </div>
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">👥</span> Customers
-              </div>
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">📊</span> Reports
-              </div>
-              <div style="padding: 12px; background: #f3f4f6; border-radius: 8px; margin: 8px 0; cursor: pointer; display: flex; align-items: center;">
-                <span style="margin-right: 10px;">⚙️</span> Settings
-              </div>
+          <div style="padding: 0;">
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🏠</span>
+              <span style="font-weight: 500;">Dashboard</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🛒</span>
+              <span style="font-weight: 500;">Point of Sale</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📦</span>
+              <span style="font-weight: 500;">Products</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">👥</span>
+              <span style="font-weight: 500;">Customers</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📊</span>
+              <span style="font-weight: 500;">Reports</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">⚙️</span>
+              <span style="font-weight: 500;">Settings</span>
             </div>
           </div>
-        `;
-        sidebar.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: -320px;
-          height: 100vh;
-          width: 300px;
-          max-width: 85vw;
-          background: white;
-          box-shadow: 2px 0 15px rgba(0,0,0,0.1);
-          z-index: 1000;
-          transition: left 0.3s ease-out;
-          overflow-y: auto;
         `;
         
         // Add elements to DOM
@@ -556,59 +580,95 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         document.body.appendChild(backdrop);
         document.body.appendChild(sidebar);
         
-        // Toggle functions
+        // Toggle functions with error handling
         const openSidebar = () => {
-          console.log('Opening sidebar');
-          sidebarOpen = true;
-          sidebar.style.left = '0px';
-          backdrop.style.display = 'block';
-          hamburger.style.background = '#059669';
+          try {
+            sidebarOpen = true;
+            if (sidebar) sidebar.style.left = '0px';
+            if (backdrop) backdrop.style.display = 'block';
+            if (hamburger) hamburger.style.background = '#059669';
+          } catch (error) {
+            console.error('Error opening sidebar:', error);
+          }
         };
         
         const closeSidebar = () => {
-          console.log('Closing sidebar');
-          sidebarOpen = false;
-          sidebar.style.left = '-320px';
-          backdrop.style.display = 'none';
-          hamburger.style.background = '#10B981';
+          try {
+            sidebarOpen = false;
+            if (sidebar) sidebar.style.left = '-320px';
+            if (backdrop) backdrop.style.display = 'none';
+            if (hamburger) hamburger.style.background = '#10B981';
+          } catch (error) {
+            console.error('Error closing sidebar:', error);
+          }
         };
         
-        // Add working touch event handlers (same pattern as test)
-        hamburger.ontouchstart = (e) => {
-          console.log('Hamburger touchstart');
-          e.preventDefault();
-          sidebarOpen ? closeSidebar() : openSidebar();
-        };
+        // Add event handlers with error handling
+        if (hamburger) {
+          hamburger.ontouchstart = (e) => {
+            try {
+              e.preventDefault();
+              e.stopPropagation();
+              sidebarOpen ? closeSidebar() : openSidebar();
+            } catch (error) {
+              console.error('Hamburger touch error:', error);
+            }
+          };
+        }
         
-        backdrop.ontouchstart = (e) => {
-          console.log('Backdrop touchstart');
-          e.preventDefault();
-          closeSidebar();
-        };
-        
-        // Add close button handler after short delay
-        setTimeout(() => {
-          const closeBtn = document.getElementById('working-close-btn');
-          if (closeBtn) {
-            closeBtn.ontouchstart = (e) => {
-              console.log('Close button touchstart');
+        if (backdrop) {
+          backdrop.ontouchstart = (e) => {
+            try {
               e.preventDefault();
               e.stopPropagation();
               closeSidebar();
-            };
+            } catch (error) {
+              console.error('Backdrop touch error:', error);
+            }
+          };
+        }
+        
+        // Add close button handler with error handling
+        setTimeout(() => {
+          try {
+            const closeBtn = document.getElementById('mobile-sidebar-close');
+            if (closeBtn) {
+              closeBtn.ontouchstart = (e) => {
+                try {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  closeSidebar();
+                } catch (error) {
+                  console.error('Close button error:', error);
+                }
+              };
+            }
+          } catch (error) {
+            console.error('Error setting up close button:', error);
           }
         }, 100);
         
-        console.log('Working mobile sidebar created with proven touch events');
-      };
-      
-      createWorkingSidebar();
-      
-      return () => {
-        // Cleanup
-        document.querySelectorAll('[id^="working-mobile-"]').forEach(el => el.remove());
-      };
-    }
+      } catch (error) {
+        console.error('Error creating mobile sidebar:', error);
+      }
+    };
+    
+    createMobileSidebar();
+    
+    return () => {
+      // Safe cleanup
+      try {
+        document.querySelectorAll('[id^="mobile-sidebar"]').forEach(el => {
+          try {
+            el.remove();
+          } catch (error) {
+            console.warn('Cleanup error:', error);
+          }
+        });
+      } catch (error) {
+        console.error('Cleanup error:', error);
+      }
+    };
   }, [isMobile]);
 
   return (
