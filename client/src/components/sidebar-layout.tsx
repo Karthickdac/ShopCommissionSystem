@@ -518,13 +518,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           box-shadow: 2px 0 15px rgba(0,0,0,0.1);
           z-index: 1000;
           transition: left 0.3s ease-out;
-          overflow-y: auto;
+          display: flex;
+          flex-direction: column;
           touch-action: manipulation;
         `;
         
-        // Add sidebar content
+        // Add sidebar content with proper scrolling structure
         sidebar.innerHTML = `
-          <div style="padding: 20px; background: #10B981; color: white; position: relative;">
+          <div style="
+            padding: 20px; 
+            background: #10B981; 
+            color: white; 
+            position: relative;
+            flex-shrink: 0;
+          ">
             <h2 style="margin: 0; font-size: 18px; font-weight: bold;">Fish Trading POS</h2>
             <button id="mobile-sidebar-close" style="
               position: absolute;
@@ -547,7 +554,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               -webkit-user-select: none;
             ">✕</button>
           </div>
-          <div style="padding: 0;">
+          <div style="
+            flex: 1;
+            overflow-y: auto;
+            overflow-x: hidden;
+            -webkit-overflow-scrolling: touch;
+            padding: 0;
+          ">
             <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
               <span style="margin-right: 10px;">🏠</span>
               <span style="font-weight: 500;">Dashboard</span>
@@ -571,6 +584,54 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
               <span style="margin-right: 10px;">⚙️</span>
               <span style="font-weight: 500;">Settings</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">💰</span>
+              <span style="font-weight: 500;">Finance</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📋</span>
+              <span style="font-weight: 500;">Operations</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🗂️</span>
+              <span style="font-weight: 500;">Master Data</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🔧</span>
+              <span style="font-weight: 500;">Administration</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🖨️</span>
+              <span style="font-weight: 500;">Print Bills</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📱</span>
+              <span style="font-weight: 500;">Mobile Settings</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📊</span>
+              <span style="font-weight: 500;">Analytics</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">💳</span>
+              <span style="font-weight: 500;">Payment Methods</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">📞</span>
+              <span style="font-weight: 500;">Contact Support</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">ℹ️</span>
+              <span style="font-weight: 500;">Help & FAQ</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🔄</span>
+              <span style="font-weight: 500;">Sync Data</span>
+            </div>
+            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center; cursor: pointer;">
+              <span style="margin-right: 10px;">🔒</span>
+              <span style="font-weight: 500;">Security Settings</span>
             </div>
           </div>
         `;
