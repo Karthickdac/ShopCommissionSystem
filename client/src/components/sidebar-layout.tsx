@@ -310,7 +310,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 overflow-y-auto">
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="p-4 space-y-1">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
@@ -441,323 +441,40 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  // Clean mobile sidebar implementation with error handling
-  useEffect(() => {
-    if (!isMobile) return;
-    
-    let sidebarOpen = false;
-    let hamburger: HTMLElement | null = null;
-    let backdrop: HTMLElement | null = null;
-    let sidebar: HTMLElement | null = null;
-    
-    const createMobileSidebar = () => {
-      try {
-        // Clean up any existing elements
-        document.querySelectorAll('[id^="mobile-sidebar"]').forEach(el => {
-          try {
-            el.remove();
-          } catch (error) {
-            console.warn('Error removing element:', error);
-          }
-        });
-        
-        // Create hamburger button
-        hamburger = document.createElement('button');
-        hamburger.id = 'mobile-sidebar-hamburger';
-        hamburger.innerHTML = '☰';
-        hamburger.className = 'mobile-hamburger-btn';
-        hamburger.style.cssText = `
-          position: fixed;
-          top: 20px;
-          left: 20px;
-          z-index: 1001;
-          width: 60px;
-          height: 60px;
-          background: #10B981;
-          color: white;
-          border: 3px solid white;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 24px;
-          font-weight: bold;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.3);
-          cursor: pointer;
-          touch-action: manipulation;
-          user-select: none;
-          -webkit-user-select: none;
-        `;
-        
-        // Create backdrop
-        backdrop = document.createElement('div');
-        backdrop.id = 'mobile-sidebar-backdrop';
-        backdrop.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: 0;
-          width: 100vw;
-          height: 100vh;
-          background: rgba(0,0,0,0.5);
-          z-index: 999;
-          display: none;
-          touch-action: manipulation;
-        `;
-        
-        // Create sidebar with actual menu content
-        sidebar = document.createElement('div');
-        sidebar.id = 'mobile-sidebar-panel';
-        sidebar.style.cssText = `
-          position: fixed;
-          top: 0;
-          left: -320px;
-          height: 100vh;
-          width: 300px;
-          max-width: 85vw;
-          background: white;
-          box-shadow: 2px 0 15px rgba(0,0,0,0.1);
-          z-index: 1000;
-          transition: left 0.3s ease-out;
-          display: flex;
-          flex-direction: column;
-          touch-action: none;
-        `;
-        
-        // Add sidebar content with simplified scrolling structure
-        sidebar.innerHTML = `
-          <div style="
-            padding: 20px; 
-            background: #10B981; 
-            color: white; 
-            position: relative;
-            flex-shrink: 0;
-          ">
-            <h2 style="margin: 0; font-size: 18px; font-weight: bold;">Fish Trading POS</h2>
-            <button id="mobile-sidebar-close" style="
-              position: absolute;
-              top: 15px;
-              right: 15px;
-              width: 40px;
-              height: 40px;
-              background: #EF4444;
-              color: white;
-              border: 3px solid white;
-              border-radius: 50%;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              cursor: pointer;
-              font-size: 18px;
-              font-weight: bold;
-              touch-action: manipulation;
-              user-select: none;
-              -webkit-user-select: none;
-            ">✕</button>
-          </div>
-          <div class="mobile-scrollable-menu" style="
-            flex: 1;
-            overflow: auto;
-            -webkit-overflow-scrolling: touch;
-            padding: 0;
-            height: calc(100vh - 80px);
-          ">
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🏠</span>
-              <span style="font-weight: 500;">Dashboard</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🛒</span>
-              <span style="font-weight: 500;">Point of Sale</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📦</span>
-              <span style="font-weight: 500;">Products</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">👥</span>
-              <span style="font-weight: 500;">Customers</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📊</span>
-              <span style="font-weight: 500;">Reports</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">⚙️</span>
-              <span style="font-weight: 500;">Settings</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">💰</span>
-              <span style="font-weight: 500;">Finance</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📋</span>
-              <span style="font-weight: 500;">Operations</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🗂️</span>
-              <span style="font-weight: 500;">Master Data</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🔧</span>
-              <span style="font-weight: 500;">Administration</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🖨️</span>
-              <span style="font-weight: 500;">Print Bills</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📱</span>
-              <span style="font-weight: 500;">Mobile Settings</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📊</span>
-              <span style="font-weight: 500;">Analytics</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">💳</span>
-              <span style="font-weight: 500;">Payment Methods</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📞</span>
-              <span style="font-weight: 500;">Contact Support</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">ℹ️</span>
-              <span style="font-weight: 500;">Help & FAQ</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🔄</span>
-              <span style="font-weight: 500;">Sync Data</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🔒</span>
-              <span style="font-weight: 500;">Security Settings</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🏆</span>
-              <span style="font-weight: 500;">Achievements</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🌟</span>
-              <span style="font-weight: 500;">Premium Features</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">📧</span>
-              <span style="font-weight: 500;">Email Settings</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🔔</span>
-              <span style="font-weight: 500;">Notifications</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🔐</span>
-              <span style="font-weight: 500;">Account Security</span>
-            </div>
-            <div style="padding: 15px; border-bottom: 1px solid #e5e7eb; display: flex; align-items: center;">
-              <span style="margin-right: 10px;">🚪</span>
-              <span style="font-weight: 500;">Logout</span>
-            </div>
-          </div>
-        `;
-        
-        // Add elements to DOM
-        document.body.appendChild(hamburger);
-        document.body.appendChild(backdrop);
-        document.body.appendChild(sidebar);
-        
-        // Toggle functions with error handling
-        const openSidebar = () => {
-          try {
-            sidebarOpen = true;
-            if (sidebar) sidebar.style.left = '0px';
-            if (backdrop) backdrop.style.display = 'block';
-            if (hamburger) hamburger.style.background = '#059669';
-          } catch (error) {
-            console.error('Error opening sidebar:', error);
-          }
-        };
-        
-        const closeSidebar = () => {
-          try {
-            sidebarOpen = false;
-            if (sidebar) sidebar.style.left = '-320px';
-            if (backdrop) backdrop.style.display = 'none';
-            if (hamburger) hamburger.style.background = '#10B981';
-          } catch (error) {
-            console.error('Error closing sidebar:', error);
-          }
-        };
-        
-        // Add event handlers with error handling
-        if (hamburger) {
-          hamburger.ontouchstart = (e) => {
-            try {
-              e.preventDefault();
-              e.stopPropagation();
-              sidebarOpen ? closeSidebar() : openSidebar();
-            } catch (error) {
-              console.error('Hamburger touch error:', error);
-            }
-          };
-        }
-        
-        if (backdrop) {
-          backdrop.ontouchstart = (e) => {
-            try {
-              e.preventDefault();
-              e.stopPropagation();
-              closeSidebar();
-            } catch (error) {
-              console.error('Backdrop touch error:', error);
-            }
-          };
-        }
-        
-        // Add close button handler with error handling
-        setTimeout(() => {
-          try {
-            const closeBtn = document.getElementById('mobile-sidebar-close');
-            if (closeBtn) {
-              closeBtn.ontouchstart = (e) => {
-                try {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  closeSidebar();
-                } catch (error) {
-                  console.error('Close button error:', error);
-                }
-              };
-            }
-          } catch (error) {
-            console.error('Error setting up close button:', error);
-          }
-        }, 100);
-        
-      } catch (error) {
-        console.error('Error creating mobile sidebar:', error);
-      }
-    };
-    
-    createMobileSidebar();
-    
-    return () => {
-      // Safe cleanup
-      try {
-        document.querySelectorAll('[id^="mobile-sidebar"]').forEach(el => {
-          try {
-            el.remove();
-          } catch (error) {
-            console.warn('Cleanup error:', error);
-          }
-        });
-      } catch (error) {
-        console.error('Cleanup error:', error);
-      }
-    };
-  }, [isMobile]);
 
   return (
     <div className="h-screen bg-gray-50 flex overflow-hidden">
+      {/* Mobile Hamburger Button */}
+      {isMobile && (
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg lg:hidden"
+          style={{ touchAction: 'manipulation' }}
+          data-testid="button-open-mobile-menu"
+        >
+          <Menu size={20} />
+        </button>
+      )}
+
+      {/* Mobile Sidebar Overlay */}
+      {isMobile && sidebarOpen && (
+        <div 
+          className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          style={{ touchAction: 'manipulation' }}
+          data-testid="overlay-mobile-sidebar"
+        />
+      )}
+
+      {/* Mobile Sidebar */}
+      <aside className={`
+        lg:hidden fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+        flex flex-col h-full overflow-hidden
+      `}>
+        {renderSidebarContent()}
+      </aside>
+
       {/* Desktop Sidebar - Always visible on large screens */}
       <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
         {renderSidebarContent()}
@@ -765,7 +482,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        {/* Header with space for mobile hamburger */}
+        {/* Header */}
         <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '80px' : '0' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
