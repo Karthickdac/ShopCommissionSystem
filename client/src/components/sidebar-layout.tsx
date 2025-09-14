@@ -289,18 +289,22 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
           <button
+            ref={(el) => {
+              if (el) {
+                el.ontouchstart = (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setSidebarOpen(false);
+                };
+              }
+            }}
             className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white"
             style={{ 
               minWidth: '40px', 
               minHeight: '40px',
               touchAction: 'manipulation'
             }}
-            onMouseDown={() => {
-              console.log('Mobile close mousedown');
-              setSidebarOpen(false);
-            }}
             onClick={() => {
-              console.log('Mobile close click');
               setSidebarOpen(false);
             }}
           >
@@ -372,10 +376,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div key={item.key}>
         {hasChildren ? (
           <button
+            ref={(el) => {
+              if (el) {
+                el.ontouchstart = (e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  handleParentMenuClick();
+                };
+              }
+            }}
             onClick={handleParentMenuClick}
             className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
               isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
             } ${level > 0 ? 'pl-8' : ''}`}
+            style={{ touchAction: 'manipulation' }}
           >
             <div className="flex items-center space-x-3">
               <Icon className="h-5 w-5" />
@@ -386,14 +400,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         ) : (
           <Link href={`/${item.key}`}>
             <button
-              onPointerDown={(e) => {
-                console.log('Menu item POINTER DOWN:', item.key);
-                e.preventDefault();
-                e.stopPropagation();
-                if (isMobile) forceCloseSidebar();
+              ref={(el) => {
+                if (el) {
+                  el.ontouchstart = (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    if (isMobile) forceCloseSidebar();
+                  };
+                }
               }}
               onClick={(e) => {
-                console.log('Menu item CLICK:', item.key);
                 handleMenuItemClick(e);
                 if (isMobile) forceCloseSidebar();
               }}
@@ -415,14 +431,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             {item.children?.map((child) => (
               <Link key={child.key} href={`/${child.key}`}>
                 <button
-                  onClick={(e) => {
-                    console.log('Submenu item clicked:', child.key);
-                    handleMenuItemClick(e);
-                    if (isMobile) forceCloseSidebar();
+                  ref={(el) => {
+                    if (el) {
+                      el.ontouchstart = (e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        if (isMobile) forceCloseSidebar();
+                      };
+                    }
                   }}
-                  onTouchEnd={(e) => {
-                    console.log('Submenu item touched:', child.key);
-                    e.preventDefault();
+                  onClick={(e) => {
+                    handleMenuItemClick(e);
                     if (isMobile) forceCloseSidebar();
                   }}
                   className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
@@ -447,6 +466,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Hamburger Button */}
       {isMobile && (
         <button
+          ref={(el) => {
+            if (el) {
+              el.ontouchstart = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSidebarOpen(true);
+              };
+            }
+          }}
           onClick={() => setSidebarOpen(true)}
           className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg lg:hidden"
           style={{ touchAction: 'manipulation' }}
@@ -459,6 +487,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
         <div 
+          ref={(el) => {
+            if (el) {
+              el.ontouchstart = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSidebarOpen(false);
+              };
+            }
+          }}
           className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
           onClick={() => setSidebarOpen(false)}
           style={{ touchAction: 'manipulation' }}
