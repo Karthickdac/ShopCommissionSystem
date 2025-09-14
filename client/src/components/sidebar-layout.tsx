@@ -51,7 +51,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const { can, canAccessRoute, roleInfo, features } = useRBAC();
   const { t, language } = useLanguage();
   const { shop } = useShop();
-  const [location] = useLocation();
+  const [location, setLocation] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
@@ -392,7 +392,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             <button
               onTouchStart={(e) => {
                 e.preventDefault();
-                if (isMobile) forceCloseSidebar();
+                if (isMobile) {
+                  forceCloseSidebar();
+                  // Navigate using wouter
+                  setTimeout(() => setLocation(`/${item.key}`), 100);
+                }
               }}
               onClick={(e) => {
                 handleMenuItemClick(e);
@@ -418,7 +422,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 <button
                   onTouchStart={(e) => {
                     e.preventDefault();
-                    if (isMobile) forceCloseSidebar();
+                    if (isMobile) {
+                      forceCloseSidebar();
+                      // Navigate using wouter
+                      setTimeout(() => setLocation(`/${child.key}`), 100);
+                    }
                   }}
                   onClick={(e) => {
                     handleMenuItemClick(e);
