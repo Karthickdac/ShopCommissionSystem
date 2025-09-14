@@ -258,7 +258,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="text-lg font-bold">
-              {language === 'tamil' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபாரம்") : (shop?.name || "KMM Fish Trading")}
+              {language === 'ta' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபாரம்") : (shop?.name || "KMM Fish Trading")}
             </div>
             <div className="text-sm text-blue-100 mt-0.5">
               {t("Fish Trading POS", "மீன் வியாபார POS")}
@@ -307,7 +307,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Simplified Footer */}
       <div className="border-t p-4">
         <div className="text-center text-xs text-gray-500">
-          {language === 'tamil' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபார POS") : (shop?.name || "KMM Fish Trading POS")}
+          {language === 'ta' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபார POS") : (shop?.name || "KMM Fish Trading POS")}
         </div>
       </div>
     </>
