@@ -289,14 +289,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
           <button
-            ref={(el) => {
-              if (el) {
-                el.ontouchstart = (e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setSidebarOpen(false);
-                };
-              }
+            onTouchStart={(e) => {
+              e.preventDefault();
+              setSidebarOpen(false);
             }}
             className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white"
             style={{ 
@@ -376,14 +371,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div key={item.key}>
         {hasChildren ? (
           <button
-            ref={(el) => {
-              if (el) {
-                el.ontouchstart = (e) => {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  handleParentMenuClick();
-                };
-              }
+            onTouchStart={(e) => {
+              e.preventDefault();
+              handleParentMenuClick();
             }}
             onClick={handleParentMenuClick}
             className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
@@ -400,14 +390,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         ) : (
           <Link href={`/${item.key}`}>
             <button
-              ref={(el) => {
-                if (el) {
-                  el.ontouchstart = (e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (isMobile) forceCloseSidebar();
-                  };
-                }
+              onTouchStart={(e) => {
+                e.preventDefault();
+                if (isMobile) forceCloseSidebar();
               }}
               onClick={(e) => {
                 handleMenuItemClick(e);
@@ -431,14 +416,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             {item.children?.map((child) => (
               <Link key={child.key} href={`/${child.key}`}>
                 <button
-                  ref={(el) => {
-                    if (el) {
-                      el.ontouchstart = (e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        if (isMobile) forceCloseSidebar();
-                      };
-                    }
+                  onTouchStart={(e) => {
+                    e.preventDefault();
+                    if (isMobile) forceCloseSidebar();
                   }}
                   onClick={(e) => {
                     handleMenuItemClick(e);
@@ -466,14 +446,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Hamburger Button */}
       {isMobile && (
         <button
-          ref={(el) => {
-            if (el) {
-              el.ontouchstart = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setSidebarOpen(true);
-              };
-            }
+          onTouchStart={(e) => {
+            e.preventDefault();
+            setSidebarOpen(true);
           }}
           onClick={() => setSidebarOpen(true)}
           className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg lg:hidden"
@@ -487,14 +462,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
         <div 
-          ref={(el) => {
-            if (el) {
-              el.ontouchstart = (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                setSidebarOpen(false);
-              };
-            }
+          onTouchStart={(e) => {
+            e.preventDefault();
+            setSidebarOpen(false);
           }}
           className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
           onClick={() => setSidebarOpen(false)}
