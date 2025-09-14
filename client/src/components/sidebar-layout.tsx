@@ -265,18 +265,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
           <button
-            onTouchStart={(e) => {
-              e.preventDefault();
-              setSidebarOpen(false);
-            }}
+            onClick={() => setSidebarOpen(false)}
             className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white"
             style={{ 
               minWidth: '40px', 
               minHeight: '40px',
               touchAction: 'manipulation'
-            }}
-            onClick={() => {
-              setSidebarOpen(false);
             }}
           >
             <X size={18} />
@@ -335,10 +329,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div key={item.key}>
         {hasChildren ? (
           <button
-            onTouchStart={(e) => {
-              e.preventDefault();
-              handleParentMenuClick();
-            }}
             onClick={handleParentMenuClick}
             className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
               isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
@@ -403,10 +393,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Hamburger Button */}
       {isMobile && (
         <button
-          onTouchStart={(e) => {
-            e.preventDefault();
-            setSidebarOpen(true);
-          }}
           onClick={() => setSidebarOpen(true)}
           className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg lg:hidden"
           style={{ touchAction: 'manipulation' }}
@@ -419,10 +405,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
         <div 
-          onTouchStart={(e) => {
-            e.preventDefault();
-            setSidebarOpen(false);
-          }}
           className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
           onClick={() => setSidebarOpen(false)}
           style={{ touchAction: 'manipulation' }}
