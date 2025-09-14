@@ -88,26 +88,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     setSidebarOpen(false);
   };
 
-  // Add global click listener for mobile debugging
-  useEffect(() => {
-    const handleGlobalClick = (e: Event) => {
-      console.log('Global click detected:', e.type, e.target);
-    };
-    
-    const handleGlobalTouch = (e: Event) => {
-      console.log('Global touch detected:', e.type, e.target);
-    };
-
-    document.addEventListener('click', handleGlobalClick);
-    document.addEventListener('touchstart', handleGlobalTouch);
-    document.addEventListener('touchend', handleGlobalTouch);
-    
-    return () => {
-      document.removeEventListener('click', handleGlobalClick);
-      document.removeEventListener('touchstart', handleGlobalTouch);
-      document.removeEventListener('touchend', handleGlobalTouch);
-    };
-  }, []);
 
   // Filter menu items based on user permissions
   const getFilteredMenuStructure = (): MenuItem[] => {
@@ -319,13 +299,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div className="border-t p-4 space-y-2">
         <Link href="/print-bills">
           <button 
-            onClick={(e) => {
-              e.preventDefault();
-              if (isMobile) setSidebarOpen(false);
+            onTouchStart={(e) => {
+              if (isMobile) {
+                e.preventDefault();
+                setSidebarOpen(false);
+                setTimeout(() => setLocation("/print-bills"), 200);
+              }
             }}
-            onTouchEnd={(e) => {
-              e.preventDefault();
-              if (isMobile) setSidebarOpen(false);
+            onClick={(e) => {
+              if (isMobile) {
+                setSidebarOpen(false);
+              }
             }}
             className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-colors ${
               location === "/print-bills" ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600 hover:bg-gray-50'
@@ -354,10 +338,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     const isActive = location === `/${item.key}` || currentPage === item.key;
 
     const handleMenuItemClick = (e?: React.MouseEvent) => {
-      e?.preventDefault();
-      e?.stopPropagation();
-      // Close sidebar on mobile when navigating
+      // Only prevent default on mobile, let desktop links work normally
       if (isMobile) {
+        e?.preventDefault();
+        e?.stopPropagation();
         setTimeout(() => setSidebarOpen(false), 100);
       }
     };
@@ -393,9 +377,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               onTouchStart={(e) => {
                 e.preventDefault();
                 if (isMobile) {
-                  forceCloseSidebar();
+                  setSidebarOpen(false);
                   // Navigate using wouter
-                  setTimeout(() => setLocation(`/${item.key}`), 100);
+                  setTimeout(() => setLocation(`/${item.key}`), 200);
                 }
               }}
               onClick={(e) => {
@@ -423,9 +407,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                   onTouchStart={(e) => {
                     e.preventDefault();
                     if (isMobile) {
-                      forceCloseSidebar();
+                      setSidebarOpen(false);
                       // Navigate using wouter
-                      setTimeout(() => setLocation(`/${child.key}`), 100);
+                      setTimeout(() => setLocation(`/${child.key}`), 200);
                     }
                   }}
                   onClick={(e) => {
@@ -500,9 +484,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         {/* Header */}
         <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '80px' : '0' }}>
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <div>
-                <h1 className="text-base font-semibold text-gray-900 truncate max-w-40">
+            <div className="flex items-center space-x-3 flex-1 min-w-0">
+              <div className="flex-1 min-w-0">
+                <h1 className="text-base lg:text-xl font-semibold text-gray-900 truncate">
                   {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
                 </h1>
                 <div className="text-xs text-gray-500 lg:hidden">
@@ -570,9 +554,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                overscrollBehavior: 'contain'
              }}>
           <div className="min-h-full flex flex-col">
-            <div className="flex-1 p-3 lg:p-6 pb-0">
-              <div className="min-w-0 w-full">
-                {children}
+            <div className="flex-1 p-2 sm:p-3 lg:p-6 pb-0">
+              <div className="min-w-0 w-full overflow-x-auto">
+                <div className="min-w-full">
+                  {children}
+                </div>
               </div>
             </div>
             {/* Footer */}
