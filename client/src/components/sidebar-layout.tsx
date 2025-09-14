@@ -83,10 +83,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   }, [location, isMobile, sidebarOpen]);
 
   // Force close sidebar method
-  const forceCloseSidebar = () => {
-    console.log('Force closing sidebar');
-    setSidebarOpen(false);
-  };
 
 
   // Filter menu items based on user permissions
@@ -297,28 +293,20 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Additional Links */}
       <div className="border-t p-4 space-y-2">
-        <Link href="/print-bills">
-          <button 
-            onTouchStart={(e) => {
-              if (isMobile) {
-                e.preventDefault();
-                setSidebarOpen(false);
-                setTimeout(() => setLocation("/print-bills"), 200);
-              }
-            }}
-            onClick={(e) => {
-              if (isMobile) {
-                setSidebarOpen(false);
-              }
-            }}
-            className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-colors ${
-              location === "/print-bills" ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600 hover:bg-gray-50'
-            }`}
-            style={{ touchAction: 'manipulation' }}
-          >
-            <Printer className="h-4 w-4" />
-            <span className="text-sm font-medium">{t("Print Bills", "பில் அச்சிடு")}</span>
-          </button>
+        <Link
+          href="/print-bills"
+          onClick={(e) => {
+            e.preventDefault();
+            setSidebarOpen(false);
+            requestAnimationFrame(() => setLocation("/print-bills"));
+          }}
+          className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 rounded-xl transition-colors ${
+            location === "/print-bills" ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600 hover:bg-gray-50'
+          }`}
+          style={{ touchAction: 'manipulation' }}
+        >
+          <Printer className="h-4 w-4" />
+          <span className="text-sm font-medium">{t("Print Bills", "பில் அச்சிடு")}</span>
         </Link>
       </div>
 
@@ -337,14 +325,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     const hasChildren = item.children && item.children.length > 0;
     const isActive = location === `/${item.key}` || currentPage === item.key;
 
-    const handleMenuItemClick = (e?: React.MouseEvent) => {
-      // Only prevent default on mobile, let desktop links work normally
-      if (isMobile) {
-        e?.preventDefault();
-        e?.stopPropagation();
-        setTimeout(() => setSidebarOpen(false), 100);
-      }
-    };
 
     const handleParentMenuClick = () => {
       // For parent menu items, just toggle - don't close sidebar
@@ -372,58 +352,43 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             {isOpen ? <ChevronDown className="h-5 w-5 text-gray-400" /> : <ChevronRight className="h-5 w-5 text-gray-400" />}
           </button>
         ) : (
-          <Link href={`/${item.key}`}>
-            <button
-              onTouchStart={(e) => {
-                e.preventDefault();
-                if (isMobile) {
-                  setSidebarOpen(false);
-                  // Navigate using wouter
-                  setTimeout(() => setLocation(`/${item.key}`), 200);
-                }
-              }}
-              onClick={(e) => {
-                handleMenuItemClick(e);
-                if (isMobile) forceCloseSidebar();
-              }}
-              className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
-                isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
-              } ${level > 0 ? 'pl-8' : ''}`}
-              style={{ touchAction: 'manipulation' }}
-            >
-              <div className="flex items-center space-x-3">
-                <Icon className="h-5 w-5" />
-                <span className="font-medium text-base">{item.label}</span>
-              </div>
-            </button>
+          <Link
+            href={`/${item.key}`}
+            onClick={(e) => {
+              e.preventDefault();
+              setSidebarOpen(false);
+              requestAnimationFrame(() => setLocation(`/${item.key}`));
+            }}
+            className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
+              isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
+            } ${level > 0 ? 'pl-8' : ''}`}
+            style={{ touchAction: 'manipulation' }}
+          >
+            <div className="flex items-center space-x-3">
+              <Icon className="h-5 w-5" />
+              <span className="font-medium text-base">{item.label}</span>
+            </div>
           </Link>
         )}
         
         {hasChildren && isOpen && (
           <div className="bg-gray-50/50 rounded-lg mt-2 ml-4">
             {item.children?.map((child) => (
-              <Link key={child.key} href={`/${child.key}`}>
-                <button
-                  onTouchStart={(e) => {
-                    e.preventDefault();
-                    if (isMobile) {
-                      setSidebarOpen(false);
-                      // Navigate using wouter
-                      setTimeout(() => setLocation(`/${child.key}`), 200);
-                    }
-                  }}
-                  onClick={(e) => {
-                    handleMenuItemClick(e);
-                    if (isMobile) forceCloseSidebar();
-                  }}
-                  className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
-                    location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600'
-                  }`}
-                  style={{ touchAction: 'manipulation' }}
-                >
-                  <child.icon className="h-4 w-4" />
-                  <span className="text-sm font-medium">{child.label}</span>
-                </button>
+              <Link
+                key={child.key}
+                href={`/${child.key}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setSidebarOpen(false);
+                  requestAnimationFrame(() => setLocation(`/${child.key}`));
+                }}
+                className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
+                  location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600'
+                }`}
+                style={{ touchAction: 'manipulation' }}
+              >
+                <child.icon className="h-4 w-4" />
+                <span className="text-sm font-medium">{child.label}</span>
               </Link>
             ))}
           </div>
