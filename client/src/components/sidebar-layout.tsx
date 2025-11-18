@@ -54,15 +54,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [location, setLocation] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
 
   // Handle responsive behavior and sidebar management
   useEffect(() => {
     const checkMobile = () => {
-      const mobile = window.innerWidth < 1024;
+      const mobile = window.innerWidth < 768;
       setIsMobile(mobile);
       if (!mobile) {
-        setSidebarOpen(false); // Always close sidebar on desktop
+        setSidebarOpen(false); // Always close sidebar on desktop/tablet
       }
     };
 
@@ -394,7 +394,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {isMobile && (
         <button
           onClick={() => setSidebarOpen(true)}
-          className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg lg:hidden"
+          className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg md:hidden"
           style={{ touchAction: 'manipulation' }}
           data-testid="button-open-mobile-menu"
         >
@@ -405,7 +405,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
         <div 
-          className="fixed inset-0 z-40 bg-black bg-opacity-50 lg:hidden"
+          className="fixed inset-0 z-40 bg-black bg-opacity-50 md:hidden"
           onClick={() => setSidebarOpen(false)}
           style={{ touchAction: 'manipulation' }}
           data-testid="overlay-mobile-sidebar"
@@ -414,15 +414,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Mobile Sidebar */}
       <aside className={`
-        lg:hidden fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
+        md:hidden fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         flex flex-col h-full overflow-hidden
       `}>
         {renderSidebarContent()}
       </aside>
 
-      {/* Desktop Sidebar - Always visible on large screens */}
-      <aside className="hidden lg:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
+      {/* Desktop/Tablet Sidebar - Always visible on medium and large screens */}
+      <aside className="hidden md:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
         {renderSidebarContent()}
       </aside>
 
@@ -433,17 +433,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3 flex-1 min-w-0">
               <div className="flex-1 min-w-0">
-                <h1 className="text-base lg:text-xl font-semibold text-gray-900 truncate">
+                <h1 className="text-base md:text-xl font-semibold text-gray-900 truncate">
                   {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
                 </h1>
-                <div className="text-xs text-gray-500 lg:hidden">
+                <div className="text-xs text-gray-500 md:hidden">
                   {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
                 </div>
               </div>
             </div>
 
-            {/* Desktop Header Controls */}
-            <div className="hidden lg:flex items-center space-x-4">
+            {/* Desktop/Tablet Header Controls */}
+            <div className="hidden md:flex items-center space-x-4">
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
@@ -476,7 +476,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
 
             {/* Mobile Header Controls */}
-            <div className="flex lg:hidden items-center space-x-2">
+            <div className="flex md:hidden items-center space-x-2">
               <div className="flex items-center space-x-1 text-xs text-gray-600">
                 <User className="h-3 w-3" />
                 <span className="max-w-16 truncate">{user?.username}</span>
@@ -501,7 +501,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                overscrollBehavior: 'contain'
              }}>
           <div className="min-h-full flex flex-col">
-            <div className="flex-1 p-2 sm:p-3 lg:p-6 pb-0">
+            <div className="flex-1 p-2 sm:p-3 md:p-6 pb-0">
               <div className="min-w-0 w-full overflow-x-auto">
                 <div className="min-w-full">
                   {children}
