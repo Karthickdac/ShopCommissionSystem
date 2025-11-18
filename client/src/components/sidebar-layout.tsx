@@ -259,7 +259,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const renderSidebarContent = (showCloseButton: boolean = false) => (
     <>
       {/* Sidebar Header */}
-      <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white">
+      <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white flex-shrink-0">
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="text-lg font-bold">
@@ -303,14 +303,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
+      <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="p-4 space-y-1">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
       </nav>
 
       {/* Additional Links */}
-      <div className="border-t p-4 space-y-2">
+      <div className="border-t p-4 space-y-2 flex-shrink-0">
         <Link
           href="/print-bills"
           onClick={(e) => {
@@ -329,7 +329,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       </div>
 
       {/* Simplified Footer */}
-      <div className="border-t p-4">
+      <div className="border-t p-4 flex-shrink-0">
         <div className="text-center text-xs text-gray-500">
           {language === 'ta' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபார POS") : (shop?.name || "KMM Fish Trading POS")}
         </div>
