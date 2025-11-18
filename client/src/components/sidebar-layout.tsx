@@ -253,7 +253,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   const renderSidebarContent = () => (
     <>
-      {/* Mobile App Header */}
+      {/* Sidebar Header */}
       <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white">
         <div className="flex items-center justify-between">
           <div className="flex-1">
@@ -264,17 +264,25 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               {t("Fish Trading POS", "மீன் வியாபார POS")}
             </div>
           </div>
-          <button
-            onClick={() => setSidebarOpen(false)}
-            className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white"
-            style={{ 
-              minWidth: '40px', 
-              minHeight: '40px',
-              touchAction: 'manipulation'
-            }}
-          >
-            <X size={18} />
-          </button>
+          {/* Close button only for mobile */}
+          {isMobile && (
+            <button
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setSidebarOpen(false);
+              }}
+              className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white md:hidden"
+              style={{ 
+                minWidth: '40px', 
+                minHeight: '40px',
+                touchAction: 'manipulation'
+              }}
+              data-testid="button-close-sidebar"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
       </div>
 
