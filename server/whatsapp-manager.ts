@@ -89,9 +89,9 @@ export class WhatsAppManager {
       isEnabled: !!(provider === 'mtech' ? mtechInstanceId && mtechAccessToken : gupshupApiKey),
       isTestMode: process.env.NODE_ENV !== 'production',
       defaultLanguage: 'tamil',
-      // MTech config
-      mtechInstanceId: mtechInstanceId || '688C69DADB1E2',
-      mtechAccessToken: mtechAccessToken || '688c6784c9183',
+      // MTech config (no hardcoded defaults - must be configured)
+      mtechInstanceId,
+      mtechAccessToken,
       mtechApiUrl: process.env.MTECH_API_URL || 'https://wa.mtechlivedemo.com/api/send',
       // Gupshup config
       gupshupApiKey,

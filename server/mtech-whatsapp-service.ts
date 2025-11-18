@@ -356,11 +356,12 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     console.log(`MTech WhatsApp - Sending test message to ${mobile}`);
     return await this.sendWhatsApp(mobile, message);
   }
-
-
 }
 
+// Legacy export for backward compatibility - uses environment variables only (no hardcoded defaults)
+// New code should use whatsAppManager instead
 export const mtechWhatsAppService = new MTechWhatsAppService(
-  process.env.MTECH_INSTANCE_ID || '688C69DADB1E2',
-  process.env.MTECH_ACCESS_TOKEN || '688c6784c9183'
+  process.env.MTECH_INSTANCE_ID || '',
+  process.env.MTECH_ACCESS_TOKEN || '',
+  process.env.MTECH_API_URL || 'https://wa.mtechlivedemo.com/api/send'
 );
