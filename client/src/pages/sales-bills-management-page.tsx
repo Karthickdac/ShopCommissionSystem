@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,12 +32,29 @@ export default function SalesBillsManagementPage() {
   const { toast } = useToast();
   
   const [selectedCustomer, setSelectedCustomer] = useState<string>("all");
+  const [customerSearchTerm, setCustomerSearchTerm] = useState<string>("");
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBillForEdit, setSelectedBillForEdit] = useState<SaleBillGroup | null>(null);
   const [editedSales, setEditedSales] = useState<Sale[]>([]);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [selectedBillForPreview, setSelectedBillForPreview] = useState<SaleBillGroup | null>(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
+  const customerDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Click outside handler for customer dropdown
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
+        setShowCustomerDropdown(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
 
   const { data: sales = [], refetch: refetchSales } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
@@ -130,6 +147,31 @@ export default function SalesBillsManagementPage() {
       });
     },
   });
+
+  // Helper function to get customer display name
+  const getCustomerDisplayName = (customer: Customer) => {
+    return `${customer.name} (${customer.englishName})`;
+  };
+
+  // Filter customers based on search term
+  const filteredCustomers = customers.filter(customer => {
+    const displayName = getCustomerDisplayName(customer);
+    return displayName.toLowerCase().includes(customerSearchTerm.toLowerCase());
+  });
+
+  // Handle customer selection
+  const handleCustomerSelect = (customerId: string) => {
+    setSelectedCustomer(customerId);
+    if (customerId === "all") {
+      setCustomerSearchTerm("");
+    } else {
+      const customer = customers.find(c => c.id.toString() === customerId);
+      if (customer) {
+        setCustomerSearchTerm(getCustomerDisplayName(customer));
+      }
+    }
+    setShowCustomerDropdown(false);
+  };
 
   // Group sales by customer and date for consolidated daily bills
   const groupedSales: SaleBillGroup[] = React.useMemo(() => {
@@ -321,23 +363,43 @@ export default function SalesBillsManagementPage() {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
+              <div className="relative" ref={customerDropdownRef}>
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   {t("Customer", "வாடிக்கையாளர்")}
                 </label>
-                <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
-                    {customers.map((customer) => (
-                      <SelectItem key={customer.id} value={customer.id.toString()}>
-                        {customer.name}
-                      </SelectItem>
+                <Input
+                  type="text"
+                  placeholder={t("Type to search customers...", "வாடிக்கையாளர்களைத் தேட டைப் செய்க...")}
+                  value={customerSearchTerm}
+                  onChange={(e) => {
+                    setCustomerSearchTerm(e.target.value);
+                    setShowCustomerDropdown(true);
+                    if (e.target.value === "") {
+                      setSelectedCustomer("all");
+                    }
+                  }}
+                  onFocus={() => setShowCustomerDropdown(true)}
+                  className="w-full"
+                />
+                {showCustomerDropdown && (
+                  <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-auto">
+                    <div
+                      className="px-3 py-2 hover:bg-blue-50 cursor-pointer border-b"
+                      onClick={() => handleCustomerSelect("all")}
+                    >
+                      {t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}
+                    </div>
+                    {filteredCustomers.map((customer) => (
+                      <div
+                        key={customer.id}
+                        className="px-3 py-2 hover:bg-blue-50 cursor-pointer"
+                        onClick={() => handleCustomerSelect(customer.id.toString())}
+                      >
+                        {getCustomerDisplayName(customer)}
+                      </div>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </div>
+                )}
               </div>
               
               <div>
