@@ -232,11 +232,12 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 
     const template = templateStorage.getTemplate('collection_confirmation', language as 'tamil' | 'english');
     const whatsappMessage = templateStorage.processTemplate(template, {
-      customer_name: collectionData.customerName || 'Customer',
+      customer_name: collectionData.customer?.name || collectionData.customer?.englishName || 'Customer',
       amount: collectionData.amount?.toFixed(2) || '0.00',
       payment_type: collectionData.paymentType || 'Cash',
       date: new Date().toLocaleDateString('en-GB'),
-      remaining_balance: collectionData.remainingBalance?.toFixed(2) || '0.00'
+      remaining_balance: collectionData.remainingBalance?.toFixed(2) || '0.00',
+      receipt_no: collectionData.receiptNo || ''
     });
 
     return await this.sendWhatsApp(to, whatsappMessage);
@@ -252,13 +253,30 @@ export class MTechWhatsAppService implements WhatsAppProvider {
       return false;
     }
 
+    // Build items list from billItems
+    const itemsList = billData.billItems?.map((item: any, index: number) => {
+      const productName = language === 'tamil' 
+        ? (item.product?.tamilName || item.product?.englishName || 'Product')
+        : (item.product?.englishName || item.product?.tamilName || 'Product');
+      return `${index + 1}. ${productName} - ${item.quantity} ${item.product?.unit || 'kg'} @ ₹${item.price?.toFixed(2)} = ₹${item.total?.toFixed(2)}`;
+    }).join('\n') || '';
+
+    // Calculate current balance (previous balance + bill total - collections)
+    const previousBalance = billData.previousBalance || 0;
+    const billTotal = billData.total || 0;
+    const totalCollected = billData.totalCollected || 0;
+    const currentBalance = previousBalance + billTotal - totalCollected;
+
     const template = templateStorage.getTemplate('bill_confirmation', language as 'tamil' | 'english');
     const whatsappMessage = templateStorage.processTemplate(template, {
-      customer_name: billData.customerName || 'Customer',
+      customer_name: billData.customer?.name || billData.customer?.englishName || 'Customer',
       bill_no: billData.billNo || 'N/A',
       date: new Date().toLocaleDateString('en-GB'),
-      total_amount: billData.total?.toFixed(2) || '0.00',
-      current_balance: billData.currentBalance?.toFixed(2) || '0.00'
+      items_list: itemsList,
+      total_amount: billTotal.toFixed(2),
+      previous_balance: previousBalance.toFixed(2),
+      current_balance: currentBalance.toFixed(2),
+      today_collections: totalCollected.toFixed(2)
     });
 
     return await this.sendWhatsApp(to, whatsappMessage);
