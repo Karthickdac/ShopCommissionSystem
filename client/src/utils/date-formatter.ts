@@ -5,9 +5,27 @@ export const parseDate = (dateValue: any): Date | null => {
   }
   
   try {
+    // If already a Date object, return it
+    if (dateValue instanceof Date) {
+      return isNaN(dateValue.getTime()) ? null : dateValue;
+    }
+    
+    // If it's a number (timestamp), convert it
+    if (typeof dateValue === 'number') {
+      const dateObj = new Date(dateValue);
+      return isNaN(dateObj.getTime()) ? null : dateObj;
+    }
+    
+    // If it's already formatted as DD/MM/YYYY, parse it
+    if (typeof dateValue === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(dateValue)) {
+      const [day, month, year] = dateValue.split('/');
+      const dateObj = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      return isNaN(dateObj.getTime()) ? null : dateObj;
+    }
+    
     // Handle PostgreSQL timestamp format (YYYY-MM-DD HH:mm:ss)
     let dateString = dateValue;
-    if (typeof dateValue === 'string' && dateValue.includes(' ')) {
+    if (typeof dateValue === 'string' && dateValue.includes(' ') && !dateValue.includes('T')) {
       // Convert PostgreSQL format to ISO format by replacing space with 'T'
       dateString = dateValue.replace(' ', 'T');
     }

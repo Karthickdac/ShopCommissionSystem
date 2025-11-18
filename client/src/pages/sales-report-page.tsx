@@ -10,6 +10,7 @@ import { Download, Eye, TrendingUp, ArrowLeft, Filter } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { formatDate, parseDate } from "@/utils/date-formatter";
 import type { Sale, Customer, Product, Party } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -46,7 +47,10 @@ export default function SalesReportPage() {
 
   const getFilteredSales = () => {
     return sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDateObj = parseDate(sale.saleDate);
+      if (!saleDateObj) return false;
+      
+      const saleDate = saleDateObj.toISOString().split('T')[0];
       const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
       const customerMatch = selectedCustomer === "all" || sale.customerId.toString() === selectedCustomer;
       const partyMatch = selectedParty === "all" || sale.partyId.toString() === selectedParty;
@@ -90,43 +94,9 @@ export default function SalesReportPage() {
         const customer = customers.find(c => c.id === sale.customerId);
         const product = products.find(p => p.id === sale.productId);
         
-        // Debug: Check what we're getting for dates
-        console.log('Sale date debug:', sale.saleDate, typeof sale.saleDate);
-        
-        // Fix date formatting - handle both string and Date objects
-        let formattedDate = '';
-        try {
-          // Handle various date formats
-          let dateObj;
-          if (typeof sale.saleDate === 'string') {
-            // Try parsing the date string directly
-            dateObj = new Date(sale.saleDate);
-          } else if (sale.saleDate instanceof Date) {
-            dateObj = sale.saleDate;
-          } else {
-            // Last resort: try to convert to string then parse
-            dateObj = new Date(String(sale.saleDate));
-          }
-          
-          if (dateObj && !isNaN(dateObj.getTime())) {
-            formattedDate = dateObj.toLocaleDateString('en-GB');
-          } else {
-            // If still invalid, try ISO string format
-            const isoDate = new Date(sale.saleDate + 'T00:00:00Z');
-            if (isoDate && !isNaN(isoDate.getTime())) {
-              formattedDate = isoDate.toLocaleDateString('en-GB');
-            } else {
-              formattedDate = String(sale.saleDate); // Show raw value for debugging
-            }
-          }
-        } catch (error) {
-          console.error('Date parsing error:', error, sale.saleDate);
-          formattedDate = String(sale.saleDate); // Show raw value for debugging
-        }
-        
         return {
           billNo: sale.billNo,
-          saleDate: formattedDate,
+          saleDate: formatDate(sale.saleDate),
           customer: customer?.name || '',
           productTamil: product?.tamilName || '',
           quantity: parseFloat(sale.quantity),
@@ -174,40 +144,9 @@ export default function SalesReportPage() {
         const customer = customers.find(c => c.id === sale.customerId);
         const product = products.find(p => p.id === sale.productId);
         
-        // Fix date formatting for PDF generation too
-        let formattedDate = '';
-        try {
-          // Handle various date formats
-          let dateObj;
-          if (typeof sale.saleDate === 'string') {
-            // Try parsing the date string directly
-            dateObj = new Date(sale.saleDate);
-          } else if (sale.saleDate instanceof Date) {
-            dateObj = sale.saleDate;
-          } else {
-            // Last resort: try to convert to string then parse
-            dateObj = new Date(String(sale.saleDate));
-          }
-          
-          if (dateObj && !isNaN(dateObj.getTime())) {
-            formattedDate = dateObj.toLocaleDateString('en-GB');
-          } else {
-            // If still invalid, try ISO string format
-            const isoDate = new Date(sale.saleDate + 'T00:00:00Z');
-            if (isoDate && !isNaN(isoDate.getTime())) {
-              formattedDate = isoDate.toLocaleDateString('en-GB');
-            } else {
-              formattedDate = String(sale.saleDate); // Show raw value for debugging
-            }
-          }
-        } catch (error) {
-          console.error('Date parsing error:', error, sale.saleDate);
-          formattedDate = String(sale.saleDate); // Show raw value for debugging
-        }
-        
         return {
           'Bill No': sale.billNo,
-          'Date': formattedDate,
+          'Date': formatDate(sale.saleDate),
           'Customer': customer?.name || '',
           'Product Tamil': product?.tamilName || '',
           'Quantity': sale.quantity,

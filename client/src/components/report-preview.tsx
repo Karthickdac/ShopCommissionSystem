@@ -6,6 +6,7 @@ import { Download, X, Printer } from "lucide-react";
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { setupTamilFont, prepareTextWithFont, containsTamilText } from "@/utils/tamil-font";
+import { formatDateShort } from "@/utils/date-formatter";
 
 interface ReportPreviewProps {
   isOpen: boolean;
@@ -26,20 +27,17 @@ export function ReportPreview({
 }: ReportPreviewProps) {
   const { t, language } = useLanguage();
 
-  const formatDate = (date: string | Date) => {
-    const d = new Date(date);
-    return d.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: '2-digit'
-    });
-  };
-
   const formatValue = (value: any, columnKey: string) => {
     if (value === null || value === undefined) return '';
     
+    // Handle dates - check if already formatted (DD/MM/YYYY pattern)
     if (columnKey.toLowerCase().includes('date')) {
-      return formatDate(value);
+      if (typeof value === 'string' && /^\d{2}\/\d{2}\/\d{4}$/.test(value)) {
+        // Already formatted, return as-is
+        return value;
+      }
+      // Use shared formatter for consistency
+      return formatDateShort(value);
     }
     
     if (typeof value === 'number') {

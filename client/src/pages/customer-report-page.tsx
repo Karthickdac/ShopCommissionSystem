@@ -9,6 +9,7 @@ import { Download, Eye, Users, ArrowLeft, Filter } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { formatDate, parseDate } from "@/utils/date-formatter";
 import type { Sale, Collection, Customer, Place } from "@shared/schema";
 import { Link } from "wouter";
 
@@ -65,7 +66,10 @@ export default function CustomerReportPage() {
 
     // Process sales data
     sales.forEach(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDateObj = parseDate(sale.saleDate);
+      if (!saleDateObj) return;
+      
+      const saleDate = saleDateObj.toISOString().split('T')[0];
       if (saleDate >= dateRange.startDate && saleDate <= dateRange.endDate) {
         const customerId = sale.customerId;
         if (customerStats.has(customerId)) {
@@ -73,21 +77,36 @@ export default function CustomerReportPage() {
           stats.totalSalesValue += parseFloat(sale.total || "0");
           stats.totalSalesQty += parseFloat(sale.quantity || "0");
           stats.salesCount += 1;
-          stats.lastSaleDate = new Date(sale.saleDate) > new Date(stats.lastSaleDate || 0) ? sale.saleDate : stats.lastSaleDate;
+          const currentDate = parseDate(sale.saleDate);
+          const lastDate = parseDate(stats.lastSaleDate || 0);
+          if (currentDate && lastDate && currentDate > lastDate) {
+            stats.lastSaleDate = sale.saleDate;
+          } else if (currentDate && !stats.lastSaleDate) {
+            stats.lastSaleDate = sale.saleDate;
+          }
         }
       }
     });
 
     // Process collection data
     collections.forEach(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      const collectionDateObj = parseDate(collection.collectionDate);
+      if (!collectionDateObj) return;
+      
+      const collectionDate = collectionDateObj.toISOString().split('T')[0];
       if (collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate) {
         const customerId = collection.customerId;
         if (customerStats.has(customerId)) {
           const stats = customerStats.get(customerId);
           stats.totalCollections += parseFloat(collection.amount || "0");
           stats.collectionCount += 1;
-          stats.lastCollectionDate = new Date(collection.collectionDate) > new Date(stats.lastCollectionDate || 0) ? collection.collectionDate : stats.lastCollectionDate;
+          const currentDate = parseDate(collection.collectionDate);
+          const lastDate = parseDate(stats.lastCollectionDate || 0);
+          if (currentDate && lastDate && currentDate > lastDate) {
+            stats.lastCollectionDate = collection.collectionDate;
+          } else if (currentDate && !stats.lastCollectionDate) {
+            stats.lastCollectionDate = collection.collectionDate;
+          }
         }
       }
     });
@@ -97,8 +116,8 @@ export default function CustomerReportPage() {
       outstandingAmount: stats.totalSalesValue - stats.totalCollections + stats.currentBalance,
       avgSaleValue: stats.salesCount > 0 ? stats.totalSalesValue / stats.salesCount : 0,
       avgCollectionValue: stats.collectionCount > 0 ? stats.totalCollections / stats.collectionCount : 0,
-      lastSaleDate: stats.lastSaleDate ? new Date(stats.lastSaleDate).toLocaleDateString('en-GB') : '',
-      lastCollectionDate: stats.lastCollectionDate ? new Date(stats.lastCollectionDate).toLocaleDateString('en-GB') : ''
+      lastSaleDate: stats.lastSaleDate ? formatDate(stats.lastSaleDate) : '',
+      lastCollectionDate: stats.lastCollectionDate ? formatDate(stats.lastCollectionDate) : ''
     }));
   };
 
