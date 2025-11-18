@@ -39,12 +39,24 @@ interface Sale {
   createdAt: string;
 }
 
+interface Collection {
+  id: number;
+  shopId: number;
+  customerId: number;
+  amount: string;
+  collectionDate: string;
+  notes?: string;
+  createdAt: string;
+}
+
 interface Customer {
   id: number;
   name: string;
   englishName: string;
   placeId?: number;
   outstandingBalance: string;
+  currentBalance?: string;
+  balance?: string;
 }
 
 interface Party {
@@ -70,7 +82,11 @@ interface CustomerSalesGroup {
   customer: Customer;
   place?: Place;
   sales: (Sale & { party: Party; product: Product })[];
+  collections: Collection[];
   totalAmount: number;
+  totalCollections: number;
+  previousBalance: number;
+  closingBalance: number;
 }
 
 export default function CustomerWiseSalesPage() {
@@ -96,6 +112,10 @@ export default function CustomerWiseSalesPage() {
   // Fetch data
   const { data: sales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"]
+  });
+
+  const { data: collections = [] } = useQuery<Collection[]>({
+    queryKey: ["/api/collections"]
   });
 
   const { data: customers = [] } = useQuery<Customer[]>({
@@ -159,13 +179,31 @@ export default function CustomerWiseSalesPage() {
       product: products.find(p => p.id === sale.productId) || { id: 0, tamilName: "Unknown Product", englishName: "Unknown Product", rate: 0 }
     }));
 
+    // Get collections for this customer in the date range
+    const customerCollections = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collection.customerId === customerId && 
+             collectionDate >= dateRange.startDate && 
+             collectionDate <= dateRange.endDate;
+    });
+
     const totalAmount = enrichedSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
+    const totalCollections = customerCollections.reduce((sum, collection) => sum + Number(collection.amount || 0), 0);
+    
+    // Calculate previous balance (balance before the date range)
+    const currentBalance = parseFloat(customer.currentBalance || customer.balance || "0");
+    const previousBalance = currentBalance - totalAmount + totalCollections;
+    const closingBalance = currentBalance;
 
     customerSalesGroups.push({
       customer,
       place,
       sales: enrichedSales,
-      totalAmount
+      collections: customerCollections,
+      totalAmount,
+      totalCollections,
+      previousBalance,
+      closingBalance
     });
   });
 
