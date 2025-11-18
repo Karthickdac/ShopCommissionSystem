@@ -23,6 +23,7 @@ import {
 import { format } from "date-fns";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { CustomerPosBill } from "@/components/customer-pos-bill";
 
 interface Sale {
   id: number;
@@ -101,6 +102,7 @@ export default function CustomerWiseSalesPage() {
 
   const [previewData, setPreviewData] = useState<CustomerSalesGroup[]>([]);
   const [showPreview, setShowPreview] = useState(false);
+  const [selectedCustomerBill, setSelectedCustomerBill] = useState<CustomerSalesGroup | null>(null);
 
   // Reset customer selection when place changes
   useEffect(() => {
@@ -254,6 +256,10 @@ export default function CustomerWiseSalesPage() {
     setShowPreview(true);
   };
 
+  const handlePrintCustomerBill = (group: CustomerSalesGroup) => {
+    setSelectedCustomerBill(group);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-6">
       <div className="max-w-7xl mx-auto">
@@ -386,7 +392,7 @@ export default function CustomerWiseSalesPage() {
             <Card key={group.customer.id} className="border-l-4 border-l-blue-500">
               <CardHeader>
                 <div className="flex items-center justify-between">
-                  <div>
+                  <div className="flex-1">
                     <CardTitle className="text-xl text-blue-800">
                       {group.customer.name}
                     </CardTitle>
@@ -396,9 +402,21 @@ export default function CustomerWiseSalesPage() {
                       </p>
                     )}
                   </div>
-                  <Badge variant="secondary" className="text-lg px-4 py-2">
-                    ₹{Number(group.totalAmount || 0).toFixed(2)}
-                  </Badge>
+                  <div className="flex items-center gap-3">
+                    <Button
+                      onClick={() => handlePrintCustomerBill(group)}
+                      variant="outline"
+                      size="sm"
+                      className="flex items-center gap-2"
+                      data-testid={`button-print-customer-${group.customer.id}`}
+                    >
+                      <Printer className="h-4 w-4" />
+                      {t("Print", "அச்சிடு")}
+                    </Button>
+                    <Badge variant="secondary" className="text-lg px-4 py-2">
+                      ₹{Number(group.totalAmount || 0).toFixed(2)}
+                    </Badge>
+                  </div>
                 </div>
               </CardHeader>
               <CardContent>
@@ -483,6 +501,22 @@ export default function CustomerWiseSalesPage() {
               </p>
             </CardContent>
           </Card>
+        )}
+
+        {/* Customer POS Bill Modal */}
+        {selectedCustomerBill && (
+          <CustomerPosBill
+            isOpen={!!selectedCustomerBill}
+            onClose={() => setSelectedCustomerBill(null)}
+            customer={selectedCustomerBill.customer}
+            sales={selectedCustomerBill.sales}
+            collections={selectedCustomerBill.collections}
+            previousBalance={selectedCustomerBill.previousBalance}
+            totalSales={selectedCustomerBill.totalAmount}
+            totalCollections={selectedCustomerBill.totalCollections}
+            closingBalance={selectedCustomerBill.closingBalance}
+            dateRange={dateRange}
+          />
         )}
 
         {/* Preview Modal */}
