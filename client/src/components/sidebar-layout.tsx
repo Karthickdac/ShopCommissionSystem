@@ -33,6 +33,7 @@ import {
 import { Link, useLocation } from "wouter";
 import { ShopSelector } from "./shop-selector";
 import { AppFooter } from "./app-footer";
+import { PageHeader } from "./page-header";
 
 interface MenuItem {
   key: string;
@@ -535,6 +536,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             <div className="flex-1 p-2 sm:p-3 md:p-6 pb-0">
               <div className="min-w-0 w-full overflow-x-auto">
                 <div className="min-w-full">
+                  {/* Show back button on all pages except dashboard */}
+                  {location !== "/" && <PageHeader />}
                   {children}
                 </div>
               </div>
