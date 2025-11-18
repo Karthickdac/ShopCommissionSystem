@@ -54,15 +54,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [location, setLocation] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
 
   // Handle responsive behavior and sidebar management
   useEffect(() => {
     const checkMobile = () => {
-      const mobile = window.innerWidth < 768;
+      const mobile = window.innerWidth < 1024;
       setIsMobile(mobile);
       if (!mobile) {
-        setSidebarOpen(false); // Always close sidebar on desktop/tablet
+        setSidebarOpen(false); // Always close sidebar on desktop
       }
     };
 
