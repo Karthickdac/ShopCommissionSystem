@@ -244,11 +244,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const menuStructure = getFilteredMenuStructure();
 
   const toggleMenu = (menuKey: string) => {
-    setOpenMenus(prev => 
-      prev.includes(menuKey) 
-        ? prev.filter(key => key !== menuKey)
-        : [...prev, menuKey]
-    );
+    setOpenMenus(prev => {
+      const isCurrentlyOpen = prev.includes(menuKey);
+      if (isCurrentlyOpen) {
+        // Close this menu
+        return prev.filter(key => key !== menuKey);
+      } else {
+        // Close all other menus and open this one (accordion behavior)
+        return [menuKey];
+      }
+    });
   };
 
   const renderSidebarContent = (showCloseButton: boolean = false) => (
@@ -436,7 +441,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <aside className={`
           fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          flex flex-col h-full overflow-hidden
+          flex flex-col h-screen overflow-hidden
         `}>
           {renderSidebarContent(true)}
         </aside>
@@ -444,7 +449,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Desktop/Tablet Sidebar - Only render on tablet/desktop */}
       {!isMobile && (
-        <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col h-full overflow-hidden">
+        <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col h-screen overflow-hidden">
           {renderSidebarContent(false)}
         </aside>
       )}
