@@ -1025,23 +1025,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Send WhatsApp bill confirmation (legacy endpoint for bill template)
-  app.post("/api/sales/whatsapp-confirmation-legacy", async (req, res) => {
+  app.post("/api/sales/whatsapp-confirmation-legacy", requireAuth, async (req, res) => {
     try {
       const { customer, billItems, total, billNo, language } = req.body;
+      const shopId = req.user?.shopId || 1;
       
       if (!customer || !billItems || !total || !billNo) {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      // Send formatted text message via MTech WhatsApp (legacy endpoint, no image)
-      const success = await mtechWhatsAppService.sendBillConfirmation(
+      // Use whatsAppManager to send bill confirmation with database settings
+      const billData = {
         customer,
         billItems,
         total,
         billNo,
-        language || 'english',
-        0,
-        0 // No collections for legacy endpoint
+        previousBalance: 0,
+        totalCollected: 0
+      };
+      
+      const success = await whatsAppManager.sendBillNotification(
+        shopId,
+        customer.mobile,
+        billData
       );
 
       res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
