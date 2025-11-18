@@ -295,19 +295,70 @@ export function POSSection() {
     setSelectedCustomer(null);
     setSelectedParty(null);
     setBillItems([]);
-    // If cash sale mode, skip customer selection and go directly to party selection
-    setCurrentStep(isCashSale ? 3 : 2);
+    setCurrentStep(2);
   };
 
-  const handleCashSaleToggle = () => {
-    setIsCashSale(!isCashSale);
-    // Reset selections when toggling cash sale mode
-    if (!isCashSale) {
-      setSelectedCustomer(null);
-      setSelectedPlace(null);
+  const handleCashSales = async () => {
+    // Find Dindigul place
+    const dindigulPlace = places.find(p => 
+      p.tamilName.toLowerCase().includes('dindigul') || 
+      p.tamilName.toLowerCase().includes('திண்டுக்கல்')
+    );
+    
+    if (!dindigulPlace) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Dindigul place not found", "திண்டுக்கல் இடம் கிடைக்கவில்லை"),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Set place
+    setSelectedPlace(dindigulPlace);
+    setIsCashSale(true);
+
+    // Find or create Cash Sales customer for Dindigul
+    try {
+      const response = await fetch(`/api/customers?placeId=${dindigulPlace.id}`);
+      const customers = await response.json();
+      
+      let cashCustomer = customers.find((c: Customer) => 
+        c.name === "Cash Sales" || c.englishName === "Cash Sales"
+      );
+
+      if (!cashCustomer) {
+        // Create Cash Sales customer
+        const createResponse = await fetch("/api/customers", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: "Cash Sales",
+            englishName: "Cash Sales",
+            placeId: dindigulPlace.id,
+            mobile: "",
+            creditLimit: "0",
+            openingBalance: "0",
+          }),
+        });
+        cashCustomer = await createResponse.json();
+      }
+
+      setSelectedCustomer(cashCustomer);
       setSelectedParty(null);
       setBillItems([]);
-      setCurrentStep(1);
+      setCurrentStep(3); // Go directly to party selection
+      
+      toast({
+        title: t("Cash Sales Mode", "பண விற்பனை முறை"),
+        description: t("Ready for party selection", "கட்சி தேர்வுக்கு தயார்"),
+      });
+    } catch (error) {
+      toast({
+        title: t("Error", "பிழை"),
+        description: t("Failed to setup cash sales", "பண விற்பனையை அமைக்க முடியவில்லை"),
+        variant: "destructive",
+      });
     }
   };
 
@@ -371,21 +422,14 @@ export function POSSection() {
       {/* Place Selection */}
       {currentStep === 1 && (
         <>
-          {/* Cash Sales Toggle Button - Top Right */}
+          {/* Cash Sales Button - Top Right */}
           <div className="flex justify-end mb-4">
             <button
-              onClick={handleCashSaleToggle}
-              className={`${
-                isCashSale 
-                  ? 'bg-gradient-to-br from-green-500 to-green-700 shadow-lg' 
-                  : 'bg-gradient-to-br from-gray-400 to-gray-600 hover:from-gray-500 hover:to-gray-700'
-              } text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-md hover:shadow-xl active:scale-95 touch-target`}
-              data-testid="button-cash-sales-toggle"
+              onClick={handleCashSales}
+              className="bg-gradient-to-br from-green-500 to-green-700 hover:from-green-600 hover:to-green-800 text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 touch-target"
+              data-testid="button-cash-sales"
             >
-              {isCashSale 
-                ? t("✓ Cash Sales", "✓ பண விற்பனை")
-                : t("Cash Sales", "பண விற்பனை")
-              }
+              {t("Cash Sales", "பண விற்பனை")}
             </button>
           </div>
           
