@@ -116,7 +116,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 💳 *பணம் செலுத்தும் முறை:* {{payment_type}}
 🧾 *ரசீது எண்:* {{receipt_no}}
 📅 *தேதி:* {{date}}
-💸 *மீதமுள்ள இருப்பு:* ₹{{remaining_balance}}
+💸 *தர வேண்டிய பாக்கி தொகை:* ₹{{remaining_balance}}
 
 ✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
 
