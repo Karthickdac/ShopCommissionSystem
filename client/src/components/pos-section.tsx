@@ -29,6 +29,7 @@ export function POSSection() {
   const [showPrintModal, setShowPrintModal] = useState(false);
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [lastBillNo, setLastBillNo] = useState<string | null>(null);
+  const [isCashSale, setIsCashSale] = useState(false);
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
@@ -96,13 +97,47 @@ export function POSSection() {
 
   const saveBillMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedCustomer || !selectedParty || billItems.length === 0) {
+      // For cash sales, we don't need a customer (it will be handled by creating a default cash customer)
+      if (!isCashSale && !selectedCustomer) {
+        throw new Error("Please select a customer");
+      }
+      
+      if (!selectedParty || billItems.length === 0) {
         throw new Error("Please complete all bill details");
+      }
+
+      // For cash sales, find or create a "Cash Sales" customer for the selected place
+      let customerId = selectedCustomer?.id;
+      
+      if (isCashSale && !selectedCustomer) {
+        // Find existing "Cash Sales" customer for this place
+        const cashCustomerResponse = await fetch(`/api/customers?placeId=${selectedPlace?.id}&name=Cash Sales`);
+        const cashCustomers = await cashCustomerResponse.json();
+        
+        if (cashCustomers.length > 0) {
+          customerId = cashCustomers[0].id;
+        } else {
+          // Create a new Cash Sales customer
+          const newCustomerResponse = await fetch("/api/customers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: "Cash Sales",
+              englishName: "Cash Sales",
+              placeId: selectedPlace?.id,
+              mobile: "",
+              creditLimit: "0",
+              openingBalance: "0",
+            }),
+          });
+          const newCustomer = await newCustomerResponse.json();
+          customerId = newCustomer.id;
+        }
       }
 
       const salesPromises = billItems.map((item) => {
         const saleData = {
-          customerId: selectedCustomer.id,
+          customerId: customerId!,
           partyId: selectedParty.id,
           productId: item.productId,
           voucherId: item.voucherId, // Include voucher ID
@@ -251,6 +286,7 @@ export function POSSection() {
     setSelectedPlace(null);
     setSelectedCustomer(null);
     setSelectedParty(null);
+    setIsCashSale(false);
     setCurrentStep(1);
   };
 
@@ -259,7 +295,20 @@ export function POSSection() {
     setSelectedCustomer(null);
     setSelectedParty(null);
     setBillItems([]);
-    setCurrentStep(2);
+    // If cash sale mode, skip customer selection and go directly to party selection
+    setCurrentStep(isCashSale ? 3 : 2);
+  };
+
+  const handleCashSaleToggle = () => {
+    setIsCashSale(!isCashSale);
+    // Reset selections when toggling cash sale mode
+    if (!isCashSale) {
+      setSelectedCustomer(null);
+      setSelectedPlace(null);
+      setSelectedParty(null);
+      setBillItems([]);
+      setCurrentStep(1);
+    }
   };
 
   const handleCustomerSelect = (customer: Customer) => {
@@ -300,7 +349,12 @@ export function POSSection() {
                 {selectedPlace.tamilName}
               </span>
             )}
-            {selectedCustomer && (
+            {isCashSale && currentStep >= 3 && (
+              <span className="bg-emerald-100 text-emerald-800 px-2 py-1 rounded text-sm">
+                {t("Cash Sales", "பண விற்பனை")}
+              </span>
+            )}
+            {selectedCustomer && !isCashSale && (
               <span className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-sm">
                 {selectedCustomer.name}
               </span>
@@ -316,8 +370,27 @@ export function POSSection() {
 
       {/* Place Selection */}
       {currentStep === 1 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
-          {places.map((place, index) => {
+        <>
+          {/* Cash Sales Toggle Button - Top Right */}
+          <div className="flex justify-end mb-4">
+            <button
+              onClick={handleCashSaleToggle}
+              className={`${
+                isCashSale 
+                  ? 'bg-gradient-to-br from-green-500 to-green-700 shadow-lg' 
+                  : 'bg-gradient-to-br from-gray-400 to-gray-600 hover:from-gray-500 hover:to-gray-700'
+              } text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-md hover:shadow-xl active:scale-95 touch-target`}
+              data-testid="button-cash-sales-toggle"
+            >
+              {isCashSale 
+                ? t("✓ Cash Sales", "✓ பண விற்பனை")
+                : t("Cash Sales", "பண விற்பனை")
+              }
+            </button>
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
+            {places.map((place, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
               "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700", 
@@ -342,7 +415,8 @@ export function POSSection() {
               </div>
             );
           })}
-        </div>
+          </div>
+        </>
       )}
 
       {/* Customer Selection */}
@@ -609,7 +683,7 @@ export function POSSection() {
             clearBill();
           }}
           billItems={billItems}
-          customer={selectedCustomer}
+          customer={selectedCustomer || { id: 0, name: t("Cash Sales", "பண விற்பனை"), englishName: "Cash Sales" } as Customer}
           total={getTotalAmount()}
           billNo={lastBillNo || undefined}
         />
