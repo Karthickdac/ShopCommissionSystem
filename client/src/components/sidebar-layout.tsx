@@ -303,7 +303,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch', maxHeight: 'calc(100vh - 240px)' }}>
         <div className="p-4 space-y-1">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
