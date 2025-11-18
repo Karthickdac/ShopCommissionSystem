@@ -260,15 +260,18 @@ export default function SalesBillsManagementPage() {
         });
       }
 
+      // Invalidate queries to ensure fresh data
+      await queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Bill updated successfully", "பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
       });
 
-      // Close dialog and refresh data
+      // Close dialog - data will refresh automatically
       setShowEditDialog(false);
       setSelectedBillForEdit(null);
-      refetchSales();
 
     } catch (error) {
       console.error("Error saving changes:", error);
