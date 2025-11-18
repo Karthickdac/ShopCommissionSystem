@@ -158,18 +158,51 @@ export default function CustomerWiseSalesPage() {
     return true;
   });
 
-  // Group sales by customer
+  // Group sales and collections by customer
   const customerSalesGroups: CustomerSalesGroup[] = [];
   const customerGroups = new Map<number, Sale[]>();
+  const customerIdsWithActivity = new Set<number>();
 
+  // Add customers with sales
   filteredSales.forEach(sale => {
+    customerIdsWithActivity.add(sale.customerId);
     if (!customerGroups.has(sale.customerId)) {
       customerGroups.set(sale.customerId, []);
     }
     customerGroups.get(sale.customerId)?.push(sale);
   });
 
-  customerGroups.forEach((salesList, customerId) => {
+  // Add customers with collections but no sales
+  const filteredCollections = collections.filter(collection => {
+    const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+    return collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
+  });
+
+  filteredCollections.forEach(collection => {
+    customerIdsWithActivity.add(collection.customerId);
+    if (!customerGroups.has(collection.customerId)) {
+      customerGroups.set(collection.customerId, []);
+    }
+  });
+
+  // Apply customer and place filters
+  const filteredCustomerIds = Array.from(customerIdsWithActivity).filter(customerId => {
+    if (selectedCustomer && selectedCustomer !== "all" && customerId !== parseInt(selectedCustomer)) {
+      return false;
+    }
+    
+    if (selectedPlace && selectedPlace !== "all") {
+      const customer = customers.find(c => c.id === customerId);
+      if (!customer || customer.placeId !== parseInt(selectedPlace)) {
+        return false;
+      }
+    }
+    
+    return true;
+  });
+
+  filteredCustomerIds.forEach((customerId) => {
+    const salesList = customerGroups.get(customerId) || [];
     const customer = customers.find(c => c.id === customerId);
     if (!customer) return;
 

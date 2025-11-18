@@ -203,7 +203,7 @@ export function CustomerPosBill({
               <Printer className="h-4 w-4 mr-2" />
               {t("Print", "அச்சிடு")}
             </Button>
-            <Button onClick={onClose} variant="ghost" size="sm">
+            <Button onClick={onClose} variant="ghost" size="sm" data-testid="button-close-customer-bill">
               <X className="h-4 w-4" />
             </Button>
           </div>
@@ -218,8 +218,8 @@ export function CustomerPosBill({
             {currentShop?.address && (
               <div className="text-xs">{currentShop.address}</div>
             )}
-            {currentShop?.mobile && (
-              <div className="text-xs">{currentShop.mobile}</div>
+            {currentShop?.phone && currentShop.phone.length > 0 && (
+              <div className="text-xs">{currentShop.phone[0]}</div>
             )}
             <div className="bill-type text-sm font-bold mt-3">
               {t("CUSTOMER STATEMENT", "வாடிக்கையாளர் அறிக்கை")}
@@ -244,7 +244,7 @@ export function CustomerPosBill({
 
           {/* Previous Balance */}
           <div className="mb-4">
-            <div className="row flex justify-between font-bold text-base">
+            <div className="row flex justify-between font-bold text-base" data-testid="text-previous-balance">
               <span>{t("Previous Balance", "முந்தைய இருப்பு")}:</span>
               <span>₹{previousBalance.toFixed(2)}</span>
             </div>
@@ -270,7 +270,7 @@ export function CustomerPosBill({
                   </div>
                 </div>
               ))}
-              <div className="row flex justify-between font-bold border-t pt-2 mt-2">
+              <div className="row flex justify-between font-bold border-t pt-2 mt-2" data-testid="text-total-sales">
                 <span>{t("Total Sales", "மொத்த விற்பனை")}:</span>
                 <span>₹{totalSales.toFixed(2)}</span>
               </div>
@@ -292,7 +292,7 @@ export function CustomerPosBill({
                   <span className="font-bold">₹{parseFloat(collection.amount).toFixed(2)}</span>
                 </div>
               ))}
-              <div className="row flex justify-between font-bold border-t pt-2 mt-2">
+              <div className="row flex justify-between font-bold border-t pt-2 mt-2" data-testid="text-total-collections">
                 <span>{t("Total Collections", "மொத்த வசூல்")}:</span>
                 <span>₹{totalCollections.toFixed(2)}</span>
               </div>
@@ -313,7 +313,7 @@ export function CustomerPosBill({
               <span>{t("Less: Collections", "குறை: வசூல்")}:</span>
               <span>₹{totalCollections.toFixed(2)}</span>
             </div>
-            <div className="grand-total row flex justify-between text-base font-bold border-t-2 border-b-2 py-2 mt-2">
+            <div className="grand-total row flex justify-between text-base font-bold border-t-2 border-b-2 py-2 mt-2" data-testid="text-closing-balance">
               <span>{t("Closing Balance", "இறுதி இருப்பு")}:</span>
               <span>₹{closingBalance.toFixed(2)}</span>
             </div>
