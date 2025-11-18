@@ -1237,7 +1237,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send WhatsApp collection confirmation
   app.post("/api/collections/whatsapp-confirmation", requireAuth, async (req, res) => {
     try {
-      const { customer, collectionAmount, remainingBalance, language } = req.body;
+      const { customer, collectionAmount, remainingBalance, receiptNo, paymentType, language } = req.body;
       const shopId = req.user?.shopId || customer?.shopId || 1;
       
       if (!customer || !collectionAmount) {
@@ -1248,8 +1248,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer,
         amount: parseFloat(collectionAmount),
         remainingBalance: parseFloat(remainingBalance || 0),
-        paymentType: 'Cash',
-        receiptNo: ''
+        paymentType: paymentType || 'Cash',
+        receiptNo: receiptNo || ''
       };
       const success = await whatsAppManager.sendCollectionConfirmation(shopId, customer.mobile, collectionData);
 
