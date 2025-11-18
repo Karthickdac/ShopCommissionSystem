@@ -424,22 +424,22 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
             </div>
             
             <div className="flex justify-between mb-1 text-xs">
-              <span>{formatDate(new Date(Date.now() - 86400000))} தேதி வரை உள்ள முன் பாக்கி</span>
+              <span>முன் பாக்கி (Previous Balance)</span>
               <span>₹{getPreviousBalance().toFixed(2)}</span>
             </div>
             
             <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
-              <span>மொத்தம்</span>
+              <span>மொத்த பாக்கி (Total Balance)</span>
               <span>₹{parseFloat(customer?.currentBalance || "0").toFixed(2)}</span>
             </div>
             
             <div className="mt-2 text-xs border-t border-black pt-2">
               <div className="flex justify-between mb-1">
-                <span>{formatDate(new Date())} தேதி வந்த வரவு தொகை</span>
+                <span>இன்றைய வசூல் ({formatDate(new Date())})</span>
                 <span>₹{getCurrentDayCollection().toFixed(2)}</span>
               </div>
               <div className="flex justify-between font-bold border-b-2 border-black pb-1">
-                <span>{formatDate(new Date())} தேதி வந்த வரவு நீக்கி பாக்கி</span>
+                <span>வசூல் நீக்கி நிலுவை (Balance after collection)</span>
                 <span>₹{(parseFloat(customer?.currentBalance || "0") - getCurrentDayCollection()).toFixed(2)}</span>
               </div>
             </div>
