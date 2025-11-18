@@ -217,13 +217,13 @@ export default function PrintBillsPage() {
                   <span className="text-sm text-gray-600">
                     {t("Previous Balance", "முந்தைய இருப்பு")}:
                   </span>
-                  <span>₹{parseFloat(group.customer.currentBalance || "0").toFixed(2)}</span>
+                  <span>₹{(parseFloat(group.customer.currentBalance || "0") - group.totalAmount).toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-bold">
                   <span className="text-sm">
                     {t("Grand Total", "மொத்த தொகை")}:
                   </span>
-                  <span>₹{(group.totalAmount + parseFloat(group.customer.currentBalance || "0")).toFixed(2)}</span>
+                  <span>₹{parseFloat(group.customer.currentBalance || "0").toFixed(2)}</span>
                 </div>
                 <Button 
                   onClick={() => handlePrintCustomerBills(group.customer)}
