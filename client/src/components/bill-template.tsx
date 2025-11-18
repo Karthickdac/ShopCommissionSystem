@@ -60,12 +60,30 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
   };
 
   const getPreviousBalance = () => {
-    if (!customer) return 0;
+    if (!customer || !sales || sales.length === 0) return 0;
     
-    // Calculate previous balance: current balance minus current bill total
-    // This gives us the balance before this transaction
+    const today = new Date().toISOString().split('T')[0];
+    
+    // Get today's sales for this customer
+    const todaysSales = sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      return saleDate === today && sale.customerId === customer.id;
+    });
+    
+    // Get today's collections for this customer
+    const todaysCollections = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collectionDate === today && collection.customerId === customer.id;
+    });
+    
+    const todaysSalesTotal = todaysSales.reduce((sum, sale) => sum + parseFloat(sale.total || "0"), 0);
+    const todaysCollectionsTotal = todaysCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
+    
+    // Previous balance = balance at start of today (yesterday's closing balance)
+    // Formula: Current Balance - Today's Sales + Today's Collections
+    // This excludes today's collections from reducing the previous balance
     const currentBalance = parseFloat(customer.currentBalance || "0");
-    return currentBalance - total;
+    return currentBalance - todaysSalesTotal + todaysCollectionsTotal;
   };
 
   const generateBillNo = () => {

@@ -225,8 +225,22 @@ export default function CustomerWiseSalesPage() {
     const totalAmount = enrichedSales.reduce((sum, sale) => sum + Number(sale.total || 0), 0);
     const totalCollections = customerCollections.reduce((sum, collection) => sum + Number(collection.amount || 0), 0);
     
-    // Calculate previous balance (balance before the date range)
+    // Calculate previous balance (balance before the date range, excluding date range transactions)
     const currentBalance = parseFloat(customer.currentBalance || customer.balance || "0");
+    
+    // Get all sales and collections BEFORE the start date
+    const salesBeforeRange = sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      return sale.customerId === customerId && saleDate < dateRange.startDate;
+    });
+    
+    const collectionsBeforeRange = collections.filter(collection => {
+      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      return collection.customerId === customerId && collectionDate < dateRange.startDate;
+    });
+    
+    // Previous balance = current balance - (sales in range) + (collections in range)
+    // This gives us the balance at the start of the date range
     const previousBalance = currentBalance - totalAmount + totalCollections;
     const closingBalance = currentBalance;
 
