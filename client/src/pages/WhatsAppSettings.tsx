@@ -100,7 +100,10 @@ export default function WhatsAppSettings() {
     }
   });
 
-  const handleSaveSettings = (formData: FormData) => {
+  const handleSaveSettings = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    
     const data: Partial<WhatsAppConfig> = {
       provider: formData.get('provider') as 'mtech' | 'gupshup',
       isEnabled: formData.get('isEnabled') === 'on',
@@ -167,7 +170,7 @@ export default function WhatsAppSettings() {
               <CardTitle>WhatsApp Provider Configuration</CardTitle>
             </CardHeader>
             <CardContent>
-              <form action={handleSaveSettings} className="space-y-6">
+              <form onSubmit={handleSaveSettings} className="space-y-6">
                 {/* Basic Settings */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div className="space-y-2">
