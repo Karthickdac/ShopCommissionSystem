@@ -251,7 +251,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     );
   };
 
-  const renderSidebarContent = () => (
+  const renderSidebarContent = (showCloseButton: boolean = false) => (
     <>
       {/* Sidebar Header */}
       <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white">
@@ -264,8 +264,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               {t("Fish Trading POS", "மீன் வியாபார POS")}
             </div>
           </div>
-          {/* Close button only for mobile */}
-          {isMobile && (
+          {/* Close button only for mobile sidebar */}
+          {showCloseButton && (
             <button
               type="button"
               onClick={(e) => {
@@ -280,7 +280,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 console.log('Close button touched!');
                 setSidebarOpen(false);
               }}
-              className="p-2 bg-red-500 hover:bg-red-600 active:bg-red-700 rounded-full text-white border border-white md:hidden flex-shrink-0"
+              className="p-2 bg-red-500 hover:bg-red-600 active:bg-red-700 rounded-full text-white border border-white flex-shrink-0"
               style={{ 
                 minWidth: '40px', 
                 minHeight: '40px',
@@ -437,12 +437,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
         flex flex-col h-full overflow-hidden
       `}>
-        {renderSidebarContent()}
+        {renderSidebarContent(true)}
       </aside>
 
       {/* Desktop/Tablet Sidebar - Always visible on medium and large screens */}
       <aside className="hidden md:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
-        {renderSidebarContent()}
+        {renderSidebarContent(false)}
       </aside>
 
       {/* Main Content */}
