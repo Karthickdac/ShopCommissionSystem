@@ -436,30 +436,24 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
 
           {/* Totals */}
           <div className="totals border-t border-dashed border-black p-2 text-xs">
-            <div className="flex justify-between mb-1 border-b border-black pb-1">
-              <span>பில் தொகை</span>
-              <span className="font-bold">₹{total.toFixed(2)}</span>
-            </div>
-            
             <div className="flex justify-between mb-1 text-xs">
               <span>முன் பாக்கி (Previous Balance)</span>
               <span>₹{getPreviousBalance().toFixed(2)}</span>
             </div>
             
+            <div className="flex justify-between mb-1 border-b border-black pb-1">
+              <span>சேர்: பில் தொகை (Add: Bill Amount)</span>
+              <span className="font-bold">₹{total.toFixed(2)}</span>
+            </div>
+            
+            <div className="flex justify-between mb-1 text-xs">
+              <span>குறை: இன்றைய வசூல் (Less: Today's Collection)</span>
+              <span>₹{getCurrentDayCollection().toFixed(2)}</span>
+            </div>
+            
             <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
               <span>மொத்த பாக்கி (Total Balance)</span>
               <span>₹{parseFloat(customer?.currentBalance || "0").toFixed(2)}</span>
-            </div>
-            
-            <div className="mt-2 text-xs border-t border-black pt-2">
-              <div className="flex justify-between mb-1">
-                <span>இன்றைய வசூல் ({formatDate(new Date())})</span>
-                <span>₹{getCurrentDayCollection().toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between font-bold border-b-2 border-black pb-1">
-                <span>வசூல் நீக்கி நிலுவை (Balance after collection)</span>
-                <span>₹{(parseFloat(customer?.currentBalance || "0") - getCurrentDayCollection()).toFixed(2)}</span>
-              </div>
             </div>
           </div>
         </div>
