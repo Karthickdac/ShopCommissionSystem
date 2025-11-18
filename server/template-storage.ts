@@ -91,15 +91,16 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 🏪 *KMM FISH TRADERS*`
     });
 
-    this.templates.set('collection_receipt', {
+    this.templates.set('collection_confirmation', {
       englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
 🧾 *Payment Receipt*
 
 👤 Dear *{{customer_name}}*,
 
-💰 *Amount Received:* ₹{{amount_received}}
-💳 *Payment Method:* {{payment_method}}
+💰 *Amount Received:* ₹{{amount}}
+💳 *Payment Method:* {{payment_type}}
 🧾 *Receipt No:* {{receipt_no}}
+📅 *Date:* {{date}}
 💸 *Remaining Balance:* ₹{{remaining_balance}}
 
 ✅ Payment received successfully. Thank you!
@@ -111,9 +112,10 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 👤 அன்புள்ள *{{customer_name}}*,
 
-💰 *பெறப்பட்ட தொகை:* ₹{{amount_received}}
-💳 *பணம் செலுத்தும் முறை:* {{payment_method}}
+💰 *பெறப்பட்ட தொகை:* ₹{{amount}}
+💳 *பணம் செலுத்தும் முறை:* {{payment_type}}
 🧾 *ரசீது எண்:* {{receipt_no}}
+📅 *தேதி:* {{date}}
 💸 *மீதமுள்ள இருப்பு:* ₹{{remaining_balance}}
 
 ✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
