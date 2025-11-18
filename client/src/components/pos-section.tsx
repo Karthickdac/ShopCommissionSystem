@@ -316,7 +316,7 @@ export function POSSection() {
 
       {/* Place Selection */}
       {currentStep === 1 && (
-        <div className="grid grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
           {places.map((place, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
@@ -332,9 +332,10 @@ export function POSSection() {
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex items-center justify-center`}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-28 md:h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target`}
+                  data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                  <div className="text-lg md:text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     {place.tamilName}
                   </div>
                 </button>
@@ -346,7 +347,7 @@ export function POSSection() {
 
       {/* Customer Selection */}
       {currentStep === 2 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
           {customers.map((customer, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
@@ -361,10 +362,11 @@ export function POSSection() {
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 w-full h-20 transition-all duration-300 shadow-lg hover:shadow-xl transform hover:-translate-y-1 flex flex-col justify-between`}
+                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-24 md:h-20 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target`}
+                  data-testid={`button-select-customer-${customer.id}`}
                 >
                   <div className="text-center">
-                    <div className="text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
+                    <div className="text-base md:text-sm font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
                   </div>
                   <div className="text-xs text-white/90 text-center">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
@@ -383,7 +385,7 @@ export function POSSection() {
 
       {/* Party Selection */}
       {currentStep === 3 && (
-        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4 mb-6">
           {availableParties.map((party, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-violet-400 to-violet-600 hover:from-violet-500 hover:to-violet-700",
@@ -398,9 +400,10 @@ export function POSSection() {
               <button
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[80px] transition-all duration-300 text-center shadow-lg hover:shadow-xl transform hover:-translate-y-1`}
+                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[100px] md:min-h-[80px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 touch-target`}
+                data-testid={`button-select-party-${party.id}`}
               >
-                <div className="text-xl font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                <div className="text-lg md:text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                   {party.name}
                 </div>
               </button>
@@ -416,7 +419,7 @@ export function POSSection() {
 
       {/* Product Selection */}
       {currentStep === 4 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4 mb-6">
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4 mb-6">
           {availableProducts.map((product, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-emerald-400 to-emerald-600",
@@ -433,11 +436,12 @@ export function POSSection() {
             return (
               <div 
                 key={product.id} 
-                className={`${colorClass} text-white rounded-xl p-4 h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl transform hover:-translate-y-1 transition-all duration-300`}
+                className={`${colorClass} text-white rounded-xl p-3 md:p-4 h-36 md:h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target`}
                 onClick={() => addProduct(product)}
+                data-testid={`button-select-product-${product.id}`}
               >
                 <div className="text-center flex-1 flex items-center justify-center">
-                  <div className="text-lg font-bold text-white leading-tight line-clamp-2">
+                  <div className="text-base md:text-sm font-bold text-white leading-tight line-clamp-2">
                     {product.tamilName}
                   </div>
                 </div>
@@ -447,7 +451,7 @@ export function POSSection() {
                   <Input
                     type="number"
                     defaultValue={product.price}
-                    className="w-20 h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                    className="w-20 h-8 md:h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
                     step="0.01"
                     min="1"
                     onClick={(e) => e.stopPropagation()}
