@@ -914,15 +914,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Get customer's previous balance (before this bill)
       const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
 
-      // Send formatted text message via MTech WhatsApp (no image)
-      const result = await mtechWhatsAppService.sendBillConfirmation(
-        customer, 
+      // Send bill notification via WhatsApp using database settings
+      const shopId = allBillSales[0].shopId;
+      const billData = {
+        customer,
         billItems,
-        totalBillAmount,
-        billNo, 
-        language,
+        total: totalBillAmount,
+        billNo,
         previousBalance,
-        0 // No today's collections for individual bill confirmation
+        totalCollected: 0
+      };
+      const result = await whatsAppManager.sendBillNotification(
+        shopId,
+        customer.mobile,
+        billData
       );
 
       if (result) {
@@ -999,15 +1004,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ? customerDaySales[0].billNo.split('-').slice(0, 2).join('-') 
         : customerDaySales[0].billNo;
 
-      // Send consolidated formatted text message via MTech WhatsApp (no image)
-      const result = await mtechWhatsAppService.sendBillConfirmation(
-        customer, 
+      // Send consolidated bill notification via WhatsApp using database settings
+      const shopId = customerDaySales[0].shopId;
+      const billData = {
+        customer,
         billItems,
-        totalBillAmount,
-        baseBillNo, 
-        language,
+        total: totalBillAmount,
+        billNo: baseBillNo,
         previousBalance,
-        todayCollectionsAmount
+        totalCollected: todayCollectionsAmount
+      };
+      const result = await whatsAppManager.sendBillNotification(
+        shopId,
+        customer.mobile,
+        billData
       );
 
       if (result) {
@@ -1111,14 +1121,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const remainingBalance = parseFloat(customer.currentBalance) - collectionAmount;
           const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
           
-          // Send payment receipt via MTech WhatsApp
-          mtechWhatsAppService.sendCollectionConfirmation(customer, collectionAmount, Math.max(0, remainingBalance), newCollection.paymentType || 'Cash', receiptNo, 'english')
+          // Send payment receipt via WhatsApp using database settings
+          const collectionData = {
+            customer,
+            amount: collectionAmount,
+            remainingBalance: Math.max(0, remainingBalance),
+            paymentType: newCollection.paymentType || 'Cash',
+            receiptNo
+          };
+          whatsAppManager.sendCollectionConfirmation(collectionData.customer.shopId, customer.mobile, collectionData)
             .then(result => {
               if (result) {
-                console.log(`Payment receipt sent via MTech WhatsApp to ${customer.mobile}`);
-                console.log(`Note: Message delivery depends on WhatsApp Business account and recipient status`);
+                console.log(`Payment receipt sent via WhatsApp to ${customer.mobile}`);
               } else {
-                console.log(`Payment receipt failed to send via MTech WhatsApp to ${customer.mobile}`);
+                console.log(`Payment receipt failed to send via WhatsApp to ${customer.mobile}`);
               }
             })
             .catch(error => console.error('Failed to send payment receipt:', error));
@@ -1223,15 +1239,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currentBalance: 875.00
       };
 
-      const result = await mtechWhatsAppService.sendBillConfirmation(
-        testBillData.customer,
-        testBillData.billItems,
-        testBillData.total,
-        testBillData.billNo,
-        'english',
-        testBillData.previousBalance || 0,
-        0 // No collections for test
-      );
+      const billData = {
+        customer: testBillData.customer,
+        billItems: testBillData.billItems,
+        total: testBillData.total,
+        billNo: testBillData.billNo,
+        previousBalance: testBillData.previousBalance || 0,
+        totalCollected: 0
+      };
+      const result = await whatsAppManager.sendBillNotification(1, testBillData.customer.mobile, billData);
 
       res.json({ 
         success: result, 
@@ -1248,22 +1264,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Send WhatsApp collection confirmation
-  app.post("/api/collections/whatsapp-confirmation", async (req, res) => {
+  app.post("/api/collections/whatsapp-confirmation", requireAuth, async (req, res) => {
     try {
       const { customer, collectionAmount, remainingBalance, language } = req.body;
+      const shopId = req.user?.shopId || customer?.shopId || 1;
       
       if (!customer || !collectionAmount) {
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      const success = await mtechWhatsAppService.sendCollectionConfirmation(
+      const collectionData = {
         customer,
-        parseFloat(collectionAmount),
-        parseFloat(remainingBalance || 0),
-        'Cash',
-        '',
-        language || 'english'
-      );
+        amount: parseFloat(collectionAmount),
+        remainingBalance: parseFloat(remainingBalance || 0),
+        paymentType: 'Cash',
+        receiptNo: ''
+      };
+      const success = await whatsAppManager.sendCollectionConfirmation(shopId, customer.mobile, collectionData);
 
       res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
     } catch (error) {
@@ -1287,15 +1304,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
+      const shopId = req.user?.shopId || customer.shopId || 1;
       
-      // Send payment reminder via Gupshup WhatsApp Only
-      const result = await mtechWhatsAppService.sendPaymentReminder(customer, outstandingAmount, 0, language);
+      // Send payment reminder via WhatsApp using database settings
+      const result = await whatsAppManager.sendCustomMessage(
+        shopId,
+        customer.mobile,
+        `Payment Reminder: Outstanding balance ₹${outstandingAmount.toFixed(2)}`
+      );
 
       res.json({ 
         success: result, 
         message: result ? 
-          `Payment reminder sent via Gupshup WhatsApp` : 
-          "Failed to send payment reminder via Gupshup WhatsApp",
+          `Payment reminder sent via WhatsApp` : 
+          "Failed to send payment reminder via WhatsApp",
         details: { whatsapp: result }
       });
     } catch (error) {
@@ -1305,9 +1327,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Send WhatsApp payment reminder
-  app.post("/api/customers/payment-reminder", async (req, res) => {
+  app.post("/api/customers/payment-reminder", requireAuth, async (req, res) => {
     try {
       const { customerId, language } = req.body;
+      const shopId = req.user?.shopId || 1;
       
       if (!customerId) {
         return res.status(400).json({ error: "Customer ID is required" });
@@ -1318,11 +1341,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Customer not found" });
       }
 
-      const success = await mtechWhatsAppService.sendPaymentReminder(
-        customer,
-        parseFloat(customer.currentBalance || '0'),
-        0,
-        language || 'english'
+      const outstandingAmount = parseFloat(customer.currentBalance || '0');
+      const success = await whatsAppManager.sendCustomMessage(
+        shopId,
+        customer.mobile,
+        `Payment Reminder: Outstanding balance ₹${outstandingAmount.toFixed(2)}`
       );
 
       res.json({ success, message: success ? "Payment reminder sent" : "Failed to send payment reminder" });
@@ -1352,16 +1375,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         currentBalance: amount
       };
 
-      // Test the Gupshup WhatsApp service
-      const result = await mtechWhatsAppService.sendPaymentReminder(testCustomer, amount, 0, 'english');
+      // Test WhatsApp reminder using database settings
+      const result = await whatsAppManager.sendCustomMessage(
+        1,
+        phoneNumber,
+        `Test Payment Reminder: Outstanding balance ₹${amount.toFixed(2)}`
+      );
 
       res.json({ 
         success: result, 
         message: result ? 
           `WhatsApp reminder sent successfully to ${phoneNumber}` : 
           "Failed to send WhatsApp reminder",
-        testCustomer,
-        mtechConfigured: !!(process.env.MTECH_INSTANCE_ID && process.env.MTECH_ACCESS_TOKEN)
+        testCustomer
       });
     } catch (error) {
       console.error("Test WhatsApp reminder error:", error);
@@ -1415,18 +1441,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Send bulk payment reminders via Gupshup WhatsApp Only
-      // Bulk send payment reminders using MTech WhatsApp
+      // Send bulk payment reminders via WhatsApp using database settings
+      const shopId = req.user?.shopId || 1;
       let successCount = 0;
       let failedCount = 0;
       
       for (const customerData of customers) {
         try {
-          const result = await mtechWhatsAppService.sendPaymentReminder(
-            customerData.customer, 
-            customerData.amount, 
-            customerData.daysOverdue, 
-            language
+          const result = await whatsAppManager.sendCustomMessage(
+            shopId,
+            customerData.customer.mobile,
+            `Payment Reminder: Outstanding balance ₹${customerData.amount.toFixed(2)}`
           );
           if (result) {
             successCount++;
@@ -1480,21 +1505,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const allCustomers = await storage.getAllCustomers();
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
-      // Send daily report via Gupshup WhatsApp Only
-      // MTech WhatsApp does not support bulk reporting - send simple message
+      // Send daily report via WhatsApp using database settings
+      const shopId = req.user?.shopId || 1;
       const reportMessage = `📊 Daily Report for ${today.toLocaleDateString()}
       
 Sales Today: ${todaySales.length} (₹${totalSales.toFixed(2)})
 Collections: ${todayCollections.length} (₹${totalCollections.toFixed(2)})
 Outstanding: ₹${totalOutstanding.toFixed(2)}`;
 
-      const result = await mtechWhatsAppService.sendTest(adminMobile, reportMessage);
+      const result = await whatsAppManager.sendCustomMessage(shopId, adminMobile, reportMessage);
 
       res.json({ 
         success: result, 
         message: result ? 
-          `Daily report sent via Gupshup WhatsApp` : 
-          "Failed to send daily report via Gupshup WhatsApp",
+          `Daily report sent via WhatsApp` : 
+          "Failed to send daily report via WhatsApp",
         details: { whatsapp: result }
       });
     } catch (error) {
@@ -1546,8 +1571,9 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
       // Process template using template storage
       const processedTemplate = templateStorage.processTemplate(template, testData || {});
 
-      // Send test message
-      const result = await mtechWhatsAppService.sendTest(mobile, processedTemplate);
+      // Send test message using database settings
+      const shopId = req.user?.shopId || 1;
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, processedTemplate);
 
       res.json({ 
         success: result, 
@@ -1572,20 +1598,18 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
 
       console.log(`Testing WhatsApp template with mobile: ${mobile}`);
 
-      // Test Gupshup WhatsApp Template (payment_reminder)
-      const result = await mtechWhatsAppService.sendTest(mobile, message);
+      // Test WhatsApp message using database settings
+      const shopId = req.user?.shopId || 1;
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, message);
       
       res.json({ 
         success: result, 
         message: result ? 
-          `Test WhatsApp template 'payment_reminder' submitted via Gupshup. Check your WhatsApp for delivery!` : 
-          "Failed to submit test WhatsApp template via Gupshup",
+          `Test WhatsApp message sent successfully. Check your WhatsApp for delivery!` : 
+          "Failed to send test WhatsApp message",
         mobile: mobile,
         details: { 
-          whatsapp: result,
-          template: "payment_reminder",
-          parameters: "name, amount",
-          note: "Template message submitted to Gupshup. Should deliver if template is approved."
+          whatsapp: result
         }
       });
     } catch (error) {
