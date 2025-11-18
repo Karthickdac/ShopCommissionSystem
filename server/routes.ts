@@ -2216,13 +2216,16 @@ Please respond with a JSON object in this format:
   app.post("/api/test-whatsapp", requireAuth, async (req, res) => {
     try {
       const { mobile, message } = req.body;
+      const shopId = req.user?.shopId || 1;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
       const testMessage = message || "🐟 *KMM FISH TRADERS* 🐟\n\nTest message - WhatsApp service is working!\n\n📞 Contact: 7010923391\n🏪 KMM FISH TRADERS";
-      const success = await mtechWhatsAppService.sendTest(mobile, testMessage);
+      
+      // Use whatsAppManager to get the configured provider
+      const success = await whatsAppManager.sendCustomMessage(shopId, mobile, testMessage);
 
       res.json({ 
         success, 

@@ -6,9 +6,12 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/use-auth';
 import { Loader2, MessageCircle, Phone, CheckCircle, XCircle } from 'lucide-react';
 
 export default function WhatsAppTestPage() {
+  const { user } = useAuth();
   const [mobile, setMobile] = useState('');
   const [message, setMessage] = useState('🐟 *KMM FISH TRADERS* 🐟\n\nTest message from Fish Trading System!\n\n📞 Contact: 9994646156, 7358337470\n🏪 KMM FISH TRADERS');
   const [isImageTestLoading, setIsImageTestLoading] = useState(false);
@@ -20,6 +23,16 @@ export default function WhatsAppTestPage() {
     error?: string;
   }>>([]);
   const { toast } = useToast();
+
+  // Fetch WhatsApp settings
+  const { data: settings } = useQuery({
+    queryKey: ['whatsapp-settings', user?.shopId],
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/settings/${user?.shopId}`);
+      if (!res.ok) return null;
+      return res.json();
+    }
+  });
 
   const sendTestMessage = async () => {
     if (!mobile.trim()) {
@@ -315,16 +328,22 @@ export default function WhatsAppTestPage() {
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div>
-              <strong>Instance ID:</strong> 688C69DADB1E2
+              <strong>Instance ID:</strong> {settings?.mtechInstanceId || 'Not configured'}
             </div>
             <div>
-              <strong>API Endpoint:</strong> wa.mtechlivedemo.com
+              <strong>API Endpoint:</strong> {settings?.mtechApiUrl ? new URL(settings.mtechApiUrl).host : 'Not configured'}
             </div>
             <div>
               <strong>Message Format:</strong> Text messages with Unicode support
             </div>
             <div>
               <strong>Rate Limiting:</strong> 5 seconds between messages to same number
+            </div>
+            <div>
+              <strong>Status:</strong> {settings?.isEnabled ? <span className="text-green-600">Enabled</span> : <span className="text-red-600">Disabled</span>}
+            </div>
+            <div>
+              <strong>Provider:</strong> {settings?.provider?.toUpperCase() || 'Not configured'}
             </div>
           </div>
           
