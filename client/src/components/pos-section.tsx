@@ -449,16 +449,25 @@ export function POSSection() {
                 <div className="flex items-center justify-center space-x-1">
                   <span className="text-sm text-white/80">₹</span>
                   <Input
-                    type="number"
-                    defaultValue={product.price}
-                    className="w-20 h-8 md:h-7 text-sm text-center bg-white/20 border-white/30 text-white placeholder-white/60"
-                    step="0.01"
-                    min="1"
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={(e) => {
-                      const newPrice = parseFloat(e.target.value) || parseFloat(product.price);
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    defaultValue={Math.floor(parseFloat(product.price))}
+                    className="w-20 h-10 md:h-9 text-lg md:text-base font-bold text-center bg-white/20 border-white/30 text-white placeholder-white/60"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      (e.target as HTMLInputElement).select();
+                    }}
+                    onBlur={(e) => {
+                      const value = e.target.value.replace(/[^0-9]/g, '');
+                      const newPrice = parseInt(value) || Math.floor(parseFloat(product.price));
+                      e.target.value = newPrice.toString();
                       product.price = newPrice.toString();
                     }}
+                    onChange={(e) => {
+                      e.target.value = e.target.value.replace(/[^0-9]/g, '');
+                    }}
+                    data-testid={`input-price-${product.id}`}
                   />
                 </div>
               </div>
@@ -483,56 +492,55 @@ export function POSSection() {
           </h4>
           <div className="space-y-2 mb-4">
             {billItems.map((item) => (
-              <div key={item.productId} className="bg-white border border-gray-200 rounded p-3">
-                <div className="flex justify-between items-start">
+              <div key={`${item.productId}-${item.voucherId}`} className="bg-white border border-gray-200 rounded p-3">
+                <div className="flex justify-between items-center">
                   <div className="flex-1">
-                    <div className="font-medium text-sm">
+                    <div className="font-medium text-base">
                       {item.product.tamilName}
                     </div>
-                    <div className="text-xs text-gray-600">
+                    <div className="text-sm text-gray-600">
                       {item.product.englishName}
                     </div>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <span className="text-sm text-gray-500">{t("Qty", "அளவு")}</span>
+                    <Input
+                      type="text"
+                      inputMode="decimal"
+                      pattern="[0-9]*\.?[0-9]*"
+                      value={item.quantity || ''}
+                      onClick={(e) => {
+                        (e.target as HTMLInputElement).select();
+                      }}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[^0-9.]/g, '');
+                        const numValue = parseFloat(value) || 0;
+                        updateQuantity(item.productId, numValue, item.voucherId);
+                      }}
+                      onBlur={(e) => {
+                        const value = parseFloat(e.target.value);
+                        if (!value || value <= 0) {
+                          updateQuantity(item.productId, 0.01, item.voucherId);
+                        }
+                      }}
+                      className="w-24 h-12 text-xl font-bold text-center"
+                      placeholder="0"
+                      data-testid={`input-quantity-${item.productId}`}
+                    />
+                    <span className="text-sm text-gray-500">{t("kg", "கிலோ")}</span>
                   </div>
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => removeItem(item.productId)}
+                    onClick={() => removeItem(item.productId, item.voucherId)}
                     className="text-red-500 hover:text-red-700 ml-2"
+                    data-testid={`button-remove-${item.productId}`}
                   >
-                    <Trash2 className="h-4 w-4" />
+                    <Trash2 className="h-5 w-5" />
                   </Button>
                 </div>
-                <div className="flex justify-between items-center mt-2">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs text-gray-500">{t("Qty:", "அளவு:")}</span>
-                    <Input
-                      type="number"
-                      value={item.quantity}
-                      onChange={(e) =>
-                        updateQuantity(item.productId, Math.max(0, parseFloat(e.target.value) || 0), item.voucherId)
-                      }
-                      className="w-20 h-8 text-sm text-center"
-                      min="0"
-                      step="0.01"
-                    />
-                    <span className="text-xs text-gray-500">{item.product.unit}</span>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs">₹</span>
-                    <Input
-                      type="number"
-                      value={item.price}
-                      onChange={(e) =>
-                        updatePrice(item.productId, parseFloat(e.target.value) || 0)
-                      }
-                      className="w-20 h-8 text-sm"
-                      min="1"
-                    />
-                    <span className="text-xs">/ {item.product.unit}</span>
-                  </div>
-                  <div className="font-medium text-sm">
-                    ₹{item.total.toFixed(2)}
-                  </div>
+                <div className="flex justify-end mt-2 text-sm text-gray-600">
+                  ₹{item.price} × {item.quantity} {t("kg", "கிலோ")} = <span className="font-bold ml-1">₹{item.total.toFixed(2)}</span>
                 </div>
               </div>
             ))}
