@@ -11,12 +11,14 @@ import {
   Filter
 } from "lucide-react";
 import { BillTemplate } from "@/components/bill-template";
-import type { Customer, Sale, Product, Party, Place } from "@shared/schema";
+import type { Customer, Sale, Product, Party, Place, Collection } from "@shared/schema";
 
 interface GroupedSale {
   customer: Customer;
   sales: Sale[];
   totalAmount: number;
+  totalCollections: number;
+  previousBalance: number;
 }
 
 export default function PrintBillsPage() {
@@ -57,6 +59,10 @@ export default function PrintBillsPage() {
     queryKey: ["/api/places"],
   });
 
+  const { data: collections = [] } = useQuery<Collection[]>({
+    queryKey: ["/api/collections"],
+  });
+
   const getFilteredSales = () => {
     return sales.filter(sale => {
       const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
@@ -77,10 +83,22 @@ export default function PrintBillsPage() {
       if (!acc[customerId]) {
         const customer = customers.find(c => c.id === customerId);
         if (customer) {
+          // Get collections for this customer in the date range
+          const customerCollections = collections.filter(collection => {
+            const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+            return collection.customerId === customerId && 
+                   collectionDate >= dateRange.startDate && 
+                   collectionDate <= dateRange.endDate;
+          });
+          
+          const totalCollections = customerCollections.reduce((sum, c) => sum + parseFloat(c.amount || "0"), 0);
+          
           acc[customerId] = {
             customer,
             sales: [],
             totalAmount: 0,
+            totalCollections: totalCollections,
+            previousBalance: 0, // Will be calculated after totalAmount is known
           };
         }
       }
@@ -92,6 +110,14 @@ export default function PrintBillsPage() {
       
       return acc;
     }, {} as Record<number, GroupedSale>);
+
+    // Calculate previous balance for each customer
+    Object.values(grouped).forEach(group => {
+      const currentBalance = parseFloat(group.customer.currentBalance || "0");
+      // Previous Balance = Current Balance - Sales in Range + Collections in Range
+      // This gives us the balance at the start of the date range
+      group.previousBalance = currentBalance - group.totalAmount + group.totalCollections;
+    });
 
     return Object.values(grouped);
   };
@@ -217,7 +243,7 @@ export default function PrintBillsPage() {
                   <span className="text-sm text-gray-600">
                     {t("Previous Balance", "முந்தைய இருப்பு")}:
                   </span>
-                  <span>₹{(parseFloat(group.customer.currentBalance || "0") - group.totalAmount).toFixed(2)}</span>
+                  <span>₹{group.previousBalance.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between font-bold">
                   <span className="text-sm">
