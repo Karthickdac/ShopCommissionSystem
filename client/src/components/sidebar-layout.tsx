@@ -104,12 +104,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         posChildren.push({ key: "pos", icon: ScanBarcode, label: t("Manual Entry", "கைமுறை நுழைவு") });
         posChildren.push({ key: "individual-sale", icon: ShoppingCart, label: t("Individual Sale", "தனி விற்பனை") });
       }
-      if (can('sales.voice_pos')) {
-        posChildren.push({ key: "voice", icon: Mic, label: t("Voice Entry", "குரல் நுழைவு") });
-      }
-      if (can('sales.ocr_sales')) {
-        posChildren.push({ key: "ocr", icon: FileImage, label: t("Bill Scan", "பில் ஸ்கேன்") });
-      }
+      // Hidden: Voice Entry
+      // if (can('sales.voice_pos')) {
+      //   posChildren.push({ key: "voice", icon: Mic, label: t("Voice Entry", "குரல் நுழைவு") });
+      // }
+      // Hidden: Bill Scan
+      // if (can('sales.ocr_sales')) {
+      //   posChildren.push({ key: "ocr", icon: FileImage, label: t("Bill Scan", "பில் ஸ்கேன்") });
+      // }
       if (can('sales.combined_sales')) {
         posChildren.push({ key: "combined-sales", icon: Receipt, label: t("Bulk Entry", "மொத்த நுழைவு") });
       }
@@ -132,9 +134,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         procurementChildren.push({ key: "purchase-voucher", icon: FileText, label: t("New Voucher", "புதிய வௌச்சர்") });
         procurementChildren.push({ key: "purchase-voucher-management", icon: Database, label: t("Manage Vouchers", "வௌச்சர் மேலாண்மை") });
       }
-      if (can('inventory.ocr_purchase')) {
-        procurementChildren.push({ key: "ocr-purchase", icon: FileImage, label: t("Scan Bills", "பில் ஸ்கேன்") });
-      }
+      // Hidden: Scan Bills
+      // if (can('inventory.ocr_purchase')) {
+      //   procurementChildren.push({ key: "ocr-purchase", icon: FileImage, label: t("Scan Bills", "பில் ஸ்கேன்") });
+      // }
       if (can('inventory.purchase')) {
         procurementChildren.push({ key: "supplier-bill", icon: Receipt, label: t("Supplier Bills", "விநியோகஸ்தர் பில்") });
         procurementChildren.push({ key: "purchase", icon: ShoppingCart, label: t("Manual Purchase", "கைமுறை கொள்முதல்") });
