@@ -356,6 +356,12 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     console.log(`MTech WhatsApp - Sending test message to ${mobile}`);
     return await this.sendWhatsApp(mobile, message);
   }
+
+  // Generic message sending method
+  async sendMessage(mobile: string, message: string): Promise<boolean> {
+    console.log(`MTech WhatsApp - Sending message to ${mobile}`);
+    return await this.sendWhatsApp(mobile, message);
+  }
 }
 
 // Legacy export for backward compatibility - uses environment variables only (no hardcoded defaults)
