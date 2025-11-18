@@ -123,7 +123,13 @@ export default function PrintBillsPage() {
   };
 
   const handlePrintCustomerBills = (customer: Customer) => {
-    const customerSales = sales.filter(sale => sale.customerId === customer.id);
+    // Filter sales by customer AND date range
+    const customerSales = sales.filter(sale => {
+      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
+      return sale.customerId === customer.id && dateInRange;
+    });
+    
     const items = customerSales.map(sale => {
       const product = products.find(p => p.id === sale.productId);
       return {
