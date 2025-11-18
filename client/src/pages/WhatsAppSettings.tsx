@@ -20,8 +20,10 @@ interface WhatsAppConfig {
   defaultLanguage: 'tamil' | 'english';
   // MTech config
   mtechInstanceId?: string;
+  mtechAccessToken?: string;
   mtechApiUrl?: string;
   // Gupshup config
+  gupshupApiKey?: string;
   gupshupAppName?: string;
   gupshupSource?: string;
   gupshupWabaId?: string;
@@ -109,14 +111,14 @@ export default function WhatsAppSettings() {
     // Add provider-specific fields
     if (data.provider === 'mtech') {
       data.mtechInstanceId = formData.get('mtechInstanceId') as string;
+      data.mtechAccessToken = formData.get('mtechAccessToken') as string;
       data.mtechApiUrl = formData.get('mtechApiUrl') as string;
-      // Note: Access token should be handled securely on backend
     } else if (data.provider === 'gupshup') {
+      data.gupshupApiKey = formData.get('gupshupApiKey') as string;
       data.gupshupAppName = formData.get('gupshupAppName') as string;
       data.gupshupSource = formData.get('gupshupSource') as string;
       data.gupshupWabaId = formData.get('gupshupWabaId') as string;
       data.gupshupBmId = formData.get('gupshupBmId') as string;
-      // Note: API key should be handled securely on backend
     }
 
     saveSettingsMutation.mutate(data);
@@ -220,6 +222,16 @@ export default function WhatsAppSettings() {
                       />
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="mtechAccessToken">Access Token / API Key</Label>
+                      <Input 
+                        name="mtechAccessToken" 
+                        type="password"
+                        defaultValue={settings?.mtechAccessToken}
+                        placeholder="Enter your MTech access token"
+                      />
+                      <p className="text-xs text-muted-foreground">Keep this secure - it's encrypted in the database</p>
+                    </div>
+                    <div className="space-y-2">
                       <Label htmlFor="mtechApiUrl">API URL</Label>
                       <Input 
                         name="mtechApiUrl" 
@@ -234,6 +246,16 @@ export default function WhatsAppSettings() {
                 <div className="space-y-4">
                   <h3 className="text-lg font-semibold">Gupshup Configuration</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="gupshupApiKey">API Key</Label>
+                      <Input 
+                        name="gupshupApiKey" 
+                        type="password"
+                        defaultValue={settings?.gupshupApiKey}
+                        placeholder="Enter your Gupshup API key"
+                      />
+                      <p className="text-xs text-muted-foreground">Keep this secure - it's encrypted in the database</p>
+                    </div>
                     <div className="space-y-2">
                       <Label htmlFor="gupshupAppName">App Name</Label>
                       <Input 
