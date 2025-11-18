@@ -5,7 +5,14 @@ export const parseDate = (dateValue: any): Date | null => {
   }
   
   try {
-    const dateObj = new Date(dateValue);
+    // Handle PostgreSQL timestamp format (YYYY-MM-DD HH:mm:ss)
+    let dateString = dateValue;
+    if (typeof dateValue === 'string' && dateValue.includes(' ')) {
+      // Convert PostgreSQL format to ISO format by replacing space with 'T'
+      dateString = dateValue.replace(' ', 'T');
+    }
+    
+    const dateObj = new Date(dateString);
     
     // Check if date is valid
     if (isNaN(dateObj.getTime())) {

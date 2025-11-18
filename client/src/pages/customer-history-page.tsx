@@ -115,22 +115,25 @@ export default function CustomerHistoryPage() {
     
     console.log('Debug: Customer collections filtered:', customerCollections);
 
-    // Group sales by bill number and date
-    const salesByBill = new Map<string, Sale[]>();
+    // Group sales by bill number and date - using Map with composite key
+    const salesByBill = new Map<string, { billNo: string; saleDate: any; items: Sale[] }>();
     customerSales.forEach(sale => {
-      const key = `${sale.billNo}-${sale.saleDate}`;
+      const key = `${sale.billNo}::${sale.id}`; // Use :: as separator and include ID for uniqueness
       if (!salesByBill.has(key)) {
-        salesByBill.set(key, []);
+        salesByBill.set(key, {
+          billNo: sale.billNo,
+          saleDate: sale.saleDate,
+          items: []
+        });
       }
-      salesByBill.get(key)!.push(sale);
+      salesByBill.get(key)!.items.push(sale);
     });
 
     // Add sales transactions
-    salesByBill.forEach((billSales, key) => {
-      const [billNo, date] = key.split('-');
-      const totalAmount = billSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
+    salesByBill.forEach((billData) => {
+      const totalAmount = billData.items.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       
-      const saleProducts = billSales.map(sale => {
+      const saleProducts = billData.items.map(sale => {
         const product = products.find(p => p.id === sale.productId);
         return {
           name: product ? product.tamilName : 'Unknown Product',
@@ -146,10 +149,10 @@ export default function CustomerHistoryPage() {
       ).join(', ');
 
       transactions.push({
-        date: date,
+        date: billData.saleDate,
         type: 'sale',
         description,
-        billNo,
+        billNo: billData.billNo,
         amount: totalAmount,
         balance: 0, // Will be calculated later
         products: saleProducts
