@@ -6,9 +6,11 @@ import { Redirect, Route } from "wouter";
 export function ProtectedRoute({
   path,
   component: Component,
+  fullScreen = false,
 }: {
   path: string;
   component: () => React.JSX.Element;
+  fullScreen?: boolean;
 }) {
   const { user, isLoading } = useAuth();
 
@@ -32,9 +34,13 @@ export function ProtectedRoute({
 
   return (
     <Route path={path}>
-      <SidebarLayout>
+      {fullScreen ? (
         <Component />
-      </SidebarLayout>
+      ) : (
+        <SidebarLayout>
+          <Component />
+        </SidebarLayout>
+      )}
     </Route>
   );
 }

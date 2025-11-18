@@ -74,7 +74,7 @@ function Router() {
       <ProtectedRoute path="/whatsapp-settings" component={WhatsAppSettings} />
       <ProtectedRoute path="/online-payment-collection" component={OnlinePaymentCollectionPage} />
       <ProtectedRoute path="/" component={DashboardPage} />
-      <ProtectedRoute path="/pos" component={POSPage} />
+      <ProtectedRoute path="/pos" component={POSPage} fullScreen={true} />
       <ProtectedRoute path="/voice" component={VoicePOSPage} />
       <ProtectedRoute path="/individual-sale" component={IndividualSaleEntryPage} />
       <ProtectedRoute path="/ocr" component={OCRSalesPage} />
