@@ -12,11 +12,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { formatDate } from "@/utils/date-formatter";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
 
 interface CustomerTransaction {
-  date: string;
+  date: any; // Can be string, Date, or timestamp from database
   type: 'sale' | 'collection';
   description: string;
   billNo?: string;
@@ -144,14 +145,8 @@ export default function CustomerHistoryPage() {
         `${p.name} - ${p.quantity} ${t('kg', 'கிலோ')} (${p.rate})`
       ).join(', ');
 
-      // Parse date safely
-      const parsedDate = new Date(date);
-      const formattedDate = isNaN(parsedDate.getTime()) ? 
-        new Date().toISOString().split('T')[0] : 
-        parsedDate.toISOString().split('T')[0];
-
       transactions.push({
-        date: formattedDate,
+        date: date,
         type: 'sale',
         description,
         billNo,
@@ -163,14 +158,8 @@ export default function CustomerHistoryPage() {
 
     // Add collection transactions
     customerCollections.forEach(collection => {
-      // Parse date safely
-      const parsedDate = new Date(collection.collectionDate);
-      const formattedDate = isNaN(parsedDate.getTime()) ? 
-        new Date().toISOString().split('T')[0] : 
-        parsedDate.toISOString().split('T')[0];
-
       transactions.push({
-        date: formattedDate,
+        date: collection.collectionDate,
         type: 'collection',
         description: t('Cash Collection', 'பண வசூல்'),
         amount: -parseFloat(collection.amount), // Negative because it reduces balance
@@ -215,7 +204,7 @@ export default function CustomerHistoryPage() {
 
       // Prepare data for English PDF
       const reportData = transactions.map(txn => ({
-        'Date': new Date(txn.date).toLocaleDateString('en-GB'),
+        'Date': formatDate(txn.date),
         'Type': txn.type === 'sale' ? 'Sale' : 'Payment',
         'Description': txn.description,
         'Bill No': txn.billNo || '-',
@@ -338,9 +327,9 @@ export default function CustomerHistoryPage() {
         
         <div class="info-section">
           <div class="info-item"><strong>Customer:</strong> ${selectedCustomer.name}</div>
-          <div class="info-item"><strong>Report Period:</strong> ${new Date(dateRange.startDate + 'T00:00:00').toLocaleDateString('en-GB')} - ${new Date(dateRange.endDate + 'T00:00:00').toLocaleDateString('en-GB')}</div>
+          <div class="info-item"><strong>Report Period:</strong> ${formatDate(dateRange.startDate)} - ${formatDate(dateRange.endDate)}</div>
           <div class="info-item"><strong>Place:</strong> ${placeName}</div>
-          <div class="info-item"><strong>Generated On:</strong> ${new Date().toLocaleDateString('en-GB')}</div>
+          <div class="info-item"><strong>Generated On:</strong> ${formatDate(new Date())}</div>
         </div>
 
         <table>
@@ -354,7 +343,7 @@ export default function CustomerHistoryPage() {
               
               return `
                 <tr style="background-color: ${index % 2 === 0 ? '#ffffff' : '#f9fafb'}">
-                  <td>${new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}</td>
+                  <td>${formatDate(transaction.date)}</td>
                   <td>${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}</td>
                   <td class="text-right debit">${debit ? `₹${debit}` : ''}</td>
                   <td class="text-right credit">${credit ? `₹${credit}` : ''}</td>
@@ -649,7 +638,7 @@ export default function CustomerHistoryPage() {
                     {transactions.map((transaction, index) => (
                       <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                         <td className="border border-gray-300 p-2">
-                          {new Date(transaction.date + 'T00:00:00').toLocaleDateString('en-GB')}
+                          {formatDate(transaction.date)}
                         </td>
                         <td className="border border-gray-300 p-2 text-sm">
                           {transaction.billNo && `B/f ${transaction.billNo} - `}

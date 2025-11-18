@@ -1,19 +1,33 @@
-// Utility function to handle various date formats safely
-export const formatCollectionDate = (dateValue: any): string => {
+// Utility function to safely parse any date value into a Date object
+export const parseDate = (dateValue: any): Date | null => {
   if (!dateValue) {
-    return '—';
+    return null;
   }
   
   try {
-    // Convert to Date object
     const dateObj = new Date(dateValue);
     
     // Check if date is valid
     if (isNaN(dateObj.getTime())) {
-      return '—';
+      return null;
     }
     
-    // Return formatted date
+    return dateObj;
+  } catch (error) {
+    console.error('Date parsing error:', error, dateValue);
+    return null;
+  }
+};
+
+// Format date in DD/MM/YYYY format (British format)
+export const formatDate = (dateValue: any): string => {
+  const dateObj = parseDate(dateValue);
+  
+  if (!dateObj) {
+    return '—';
+  }
+  
+  try {
     return dateObj.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: '2-digit',
@@ -24,3 +38,26 @@ export const formatCollectionDate = (dateValue: any): string => {
     return '—';
   }
 };
+
+// Format date in short format (DD-MMM-YY)
+export const formatDateShort = (dateValue: any): string => {
+  const dateObj = parseDate(dateValue);
+  
+  if (!dateObj) {
+    return '—';
+  }
+  
+  try {
+    return dateObj.toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: '2-digit'
+    });
+  } catch (error) {
+    console.error('Date formatting error:', error, dateValue);
+    return '—';
+  }
+};
+
+// Legacy name for backward compatibility
+export const formatCollectionDate = formatDate;
