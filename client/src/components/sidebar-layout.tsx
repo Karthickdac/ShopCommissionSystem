@@ -431,19 +431,23 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         />
       )}
 
-      {/* Mobile Sidebar */}
-      <aside className={`
-        md:hidden fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-        flex flex-col h-full overflow-hidden
-      `}>
-        {renderSidebarContent(true)}
-      </aside>
+      {/* Mobile Sidebar - Only render on mobile devices */}
+      {isMobile && (
+        <aside className={`
+          fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
+          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+          flex flex-col h-full overflow-hidden
+        `}>
+          {renderSidebarContent(true)}
+        </aside>
+      )}
 
-      {/* Desktop/Tablet Sidebar - Always visible on medium and large screens */}
-      <aside className="hidden md:flex w-64 bg-white shadow-lg border-r no-print flex-col h-full overflow-hidden">
-        {renderSidebarContent(false)}
-      </aside>
+      {/* Desktop/Tablet Sidebar - Only render on tablet/desktop */}
+      {!isMobile && (
+        <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col h-full overflow-hidden">
+          {renderSidebarContent(false)}
+        </aside>
+      )}
 
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
