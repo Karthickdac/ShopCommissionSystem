@@ -233,14 +233,19 @@ export default function SalesBillsManagementPage() {
         originalSale => !remainingSaleIds.includes(originalSale.id)
       );
 
-      // Delete removed sales
+      // Delete removed sales (ignore errors if sale already deleted)
       for (const deletedSale of deletedSales) {
-        await new Promise((resolve, reject) => {
-          deleteSaleMutation.mutate(deletedSale.id, {
-            onSuccess: resolve,
-            onError: reject
+        try {
+          await new Promise((resolve, reject) => {
+            deleteSaleMutation.mutate(deletedSale.id, {
+              onSuccess: resolve,
+              onError: reject
+            });
           });
-        });
+        } catch (error) {
+          console.warn(`Failed to delete sale ${deletedSale.id}, may already be deleted:`, error);
+          // Continue with other deletions even if one fails
+        }
       }
 
       // Update each remaining sale
