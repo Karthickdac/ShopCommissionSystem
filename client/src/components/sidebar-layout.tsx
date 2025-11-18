@@ -76,11 +76,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   // Auto-close sidebar on route change (mobile only)
   useEffect(() => {
-    if (isMobile && sidebarOpen) {
+    if (isMobile) {
       console.log('Route changed, closing mobile sidebar');
       setSidebarOpen(false);
     }
-  }, [location, isMobile, sidebarOpen]);
+  }, [location, isMobile]);
 
   // Force close sidebar method
 
