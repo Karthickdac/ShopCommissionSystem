@@ -77,112 +77,220 @@ export function CustomerPosBill({
   };
 
   const printBill = () => {
-    const printContent = document.getElementById('customer-pos-bill-content');
-    if (printContent) {
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <title>Customer Bill - ${customer.name}</title>
-              <style>
-                @page {
-                  size: 80mm auto;
-                  margin: 0;
-                }
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      // Generate HTML with proper Tamil support
+      const shopName = currentShop?.tamilName || currentShop?.name || "Fish Trading POS";
+      const customerName = language === 'ta' ? customer.name : customer.englishName;
+      
+      // Generate sales items HTML
+      const salesItemsHTML = sales.map(sale => `
+        <div class="item">
+          <div class="item-name">${language === 'ta' ? sale.product.tamilName : sale.product.englishName}</div>
+          <div class="item-details">
+            <span>${parseFloat(sale.quantity).toFixed(2)} kg @ ₹${parseFloat(sale.price).toFixed(2)}</span>
+            <span style="font-weight: bold;">₹${parseFloat(sale.total).toFixed(2)}</span>
+          </div>
+          <div style="font-size: 11px; padding-left: 10px; color: #666;">
+            ${sale.billNo} - ${new Date(sale.saleDate).toLocaleDateString('en-GB')}
+          </div>
+        </div>
+      `).join('');
+      
+      // Generate collections HTML
+      const collectionsHTML = collections.map(collection => `
+        <div class="row">
+          <span style="font-size: 11px;">
+            ${new Date(collection.collectionDate).toLocaleDateString('en-GB')}
+            ${collection.notes ? ` - ${collection.notes}` : ''}
+          </span>
+          <span style="font-weight: bold;">₹${parseFloat(collection.amount).toFixed(2)}</span>
+        </div>
+      `).join('');
+      
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="UTF-8">
+            <title>${language === 'ta' ? 'வாடிக்கையாளர் பில்' : 'Customer Bill'} - ${customerName}</title>
+            <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
+            <style>
+              @page {
+                size: 80mm auto;
+                margin: 0;
+              }
+              body {
+                font-family: 'Noto Sans Tamil', 'Courier New', monospace;
+                font-size: 12px;
+                line-height: 1.4;
+                margin: 0;
+                padding: 10mm;
+                width: 80mm;
+                box-sizing: border-box;
+              }
+              .header {
+                text-align: center;
+                margin-bottom: 10px;
+                border-bottom: 2px dashed #000;
+                padding-bottom: 10px;
+              }
+              .shop-name {
+                font-size: 16px;
+                font-weight: bold;
+                margin-bottom: 5px;
+              }
+              .bill-type {
+                font-size: 14px;
+                font-weight: bold;
+                margin: 5px 0;
+              }
+              .customer-info {
+                margin: 10px 0;
+                border-bottom: 1px dashed #000;
+                padding-bottom: 10px;
+              }
+              .row {
+                display: flex;
+                justify-content: space-between;
+                margin: 3px 0;
+              }
+              .section-title {
+                font-weight: bold;
+                margin: 10px 0 5px 0;
+                border-bottom: 1px solid #000;
+                padding-bottom: 3px;
+              }
+              .item {
+                margin: 5px 0;
+              }
+              .item-name {
+                font-weight: bold;
+              }
+              .item-details {
+                display: flex;
+                justify-content: space-between;
+                font-size: 11px;
+                padding-left: 10px;
+              }
+              .totals {
+                border-top: 2px dashed #000;
+                margin-top: 10px;
+                padding-top: 10px;
+              }
+              .grand-total {
+                font-size: 14px;
+                font-weight: bold;
+                border-top: 2px solid #000;
+                border-bottom: 2px solid #000;
+                padding: 5px 0;
+                margin-top: 5px;
+              }
+              .footer {
+                text-align: center;
+                margin-top: 15px;
+                border-top: 2px dashed #000;
+                padding-top: 10px;
+                font-size: 11px;
+              }
+              @media print {
                 body {
-                  font-family: 'Courier New', monospace;
-                  font-size: 12px;
-                  line-height: 1.4;
-                  margin: 0;
-                  padding: 10mm;
                   width: 80mm;
-                  box-sizing: border-box;
                 }
-                .header {
-                  text-align: center;
-                  margin-bottom: 10px;
-                  border-bottom: 2px dashed #000;
-                  padding-bottom: 10px;
-                }
-                .shop-name {
-                  font-size: 16px;
-                  font-weight: bold;
-                  margin-bottom: 5px;
-                }
-                .bill-type {
-                  font-size: 14px;
-                  font-weight: bold;
-                  margin: 5px 0;
-                }
-                .customer-info {
-                  margin: 10px 0;
-                  border-bottom: 1px dashed #000;
-                  padding-bottom: 10px;
-                }
-                .row {
-                  display: flex;
-                  justify-content: space-between;
-                  margin: 3px 0;
-                }
-                .section-title {
-                  font-weight: bold;
-                  margin: 10px 0 5px 0;
-                  border-bottom: 1px solid #000;
-                  padding-bottom: 3px;
-                }
-                .item {
-                  margin: 5px 0;
-                }
-                .item-name {
-                  font-weight: bold;
-                }
-                .item-details {
-                  display: flex;
-                  justify-content: space-between;
-                  font-size: 11px;
-                  padding-left: 10px;
-                }
-                .totals {
-                  border-top: 2px dashed #000;
-                  margin-top: 10px;
-                  padding-top: 10px;
-                }
-                .grand-total {
-                  font-size: 14px;
-                  font-weight: bold;
-                  border-top: 2px solid #000;
-                  border-bottom: 2px solid #000;
-                  padding: 5px 0;
-                  margin-top: 5px;
-                }
-                .footer {
-                  text-align: center;
-                  margin-top: 15px;
-                  border-top: 2px dashed #000;
-                  padding-top: 10px;
-                  font-size: 11px;
-                }
-                @media print {
-                  body {
-                    width: 80mm;
-                  }
-                }
-              </style>
-            </head>
-            <body>
-              ${printContent.innerHTML}
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => {
-          printWindow.print();
-          printWindow.close();
-        }, 250);
-      }
+              }
+            </style>
+          </head>
+          <body>
+            <!-- Header -->
+            <div class="header">
+              <div class="shop-name">${shopName}</div>
+              ${currentShop?.address ? `<div style="font-size: 10px;">${currentShop.address}</div>` : ''}
+              ${currentShop?.phone && currentShop.phone.length > 0 ? `<div style="font-size: 10px;">${currentShop.phone[0]}</div>` : ''}
+              <div class="bill-type">${language === 'ta' ? 'வாடிக்கையாளர் அறிக்கை' : 'CUSTOMER STATEMENT'}</div>
+            </div>
+
+            <!-- Customer Info -->
+            <div class="customer-info">
+              <div class="row">
+                <span style="font-weight: bold;">${language === 'ta' ? 'வாடிக்கையாளர்' : 'Customer'}:</span>
+                <span>${customerName}</span>
+              </div>
+              <div class="row">
+                <span style="font-weight: bold;">${language === 'ta' ? 'தேதி' : 'Date'}:</span>
+                <span>${formatDate(new Date())}</span>
+              </div>
+              <div class="row">
+                <span style="font-weight: bold;">${language === 'ta' ? 'காலம்' : 'Period'}:</span>
+                <span>${dateRange.startDate} ${language === 'ta' ? 'முதல்' : 'to'} ${dateRange.endDate}</span>
+              </div>
+            </div>
+
+            <!-- Previous Balance -->
+            <div style="margin-bottom: 10px;">
+              <div class="row" style="font-weight: bold; font-size: 14px;">
+                <span>${language === 'ta' ? 'முந்தைய இருப்பு' : 'Previous Balance'}:</span>
+                <span>₹${previousBalance.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <!-- Sales Section -->
+            ${sales.length > 0 ? `
+              <div style="margin-bottom: 10px;">
+                <div class="section-title">${language === 'ta' ? 'விற்பனை விவரங்கள்' : 'Sales Details'}</div>
+                ${salesItemsHTML}
+                <div class="row" style="font-weight: bold; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px;">
+                  <span>${language === 'ta' ? 'மொத்த விற்பனை' : 'Total Sales'}:</span>
+                  <span>₹${totalSales.toFixed(2)}</span>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Collections Section -->
+            ${collections.length > 0 ? `
+              <div style="margin-bottom: 10px;">
+                <div class="section-title">${language === 'ta' ? 'வசூல் விவரங்கள்' : 'Collection Details'}</div>
+                ${collectionsHTML}
+                <div class="row" style="font-weight: bold; border-top: 1px solid #000; padding-top: 5px; margin-top: 5px;">
+                  <span>${language === 'ta' ? 'மொத்த வசூல்' : 'Total Collections'}:</span>
+                  <span>₹${totalCollections.toFixed(2)}</span>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Totals -->
+            <div class="totals">
+              <div class="row">
+                <span>${language === 'ta' ? 'முந்தைய இருப்பு' : 'Previous Balance'}:</span>
+                <span>₹${previousBalance.toFixed(2)}</span>
+              </div>
+              <div class="row">
+                <span>${language === 'ta' ? 'சேர்: விற்பனை' : 'Add: Sales'}:</span>
+                <span>₹${totalSales.toFixed(2)}</span>
+              </div>
+              <div class="row">
+                <span>${language === 'ta' ? 'குறை: வசூல்' : 'Less: Collections'}:</span>
+                <span>₹${totalCollections.toFixed(2)}</span>
+              </div>
+              <div class="grand-total row">
+                <span>${language === 'ta' ? 'இறுதி இருப்பு' : 'Closing Balance'}:</span>
+                <span>₹${closingBalance.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <!-- Footer -->
+            <div class="footer">
+              <div style="margin-bottom: 5px;">${language === 'ta' ? 'உங்கள் வியாபாரத்திற்கு நன்றி!' : 'Thank you for your business!'}</div>
+              <div>${language === 'ta' ? 'மீண்டும் வாருங்கள்' : 'Visit Again'}</div>
+            </div>
+          </body>
+        </html>
+      `);
+      printWindow.document.close();
+      printWindow.focus();
+      setTimeout(() => {
+        printWindow.print();
+        printWindow.close();
+      }, 250);
     }
   };
 
