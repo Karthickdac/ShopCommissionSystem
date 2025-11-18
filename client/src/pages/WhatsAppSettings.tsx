@@ -40,17 +40,19 @@ export default function WhatsAppSettings() {
   // Get current WhatsApp settings
   const { data: settings, isLoading } = useQuery({
     queryKey: ['whatsapp-settings', user?.shopId],
-    queryFn: () => apiRequest(`/api/whatsapp/settings/${user?.shopId}`)
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/settings/${user?.shopId}`);
+      if (!res.ok) throw new Error('Failed to fetch settings');
+      return res.json();
+    }
   });
 
   // Save settings mutation
   const saveSettingsMutation = useMutation({
-    mutationFn: (data: Partial<WhatsAppConfig>) => 
-      apiRequest(`/api/whatsapp/settings/${user?.shopId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      }),
+    mutationFn: async (data: Partial<WhatsAppConfig>) => {
+      const res = await apiRequest('POST', `/api/whatsapp/settings/${user?.shopId}`, data);
+      return res.json();
+    },
     onSuccess: () => {
       toast({ description: 'WhatsApp settings saved successfully!' });
       queryClient.invalidateQueries({ queryKey: ['whatsapp-settings'] });
@@ -65,8 +67,11 @@ export default function WhatsAppSettings() {
 
   // Test connection mutation
   const testConnectionMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/whatsapp/test/${user?.shopId}`, { method: 'POST' }),
-    onSuccess: (data) => {
+    mutationFn: async () => {
+      const res = await apiRequest('POST', `/api/whatsapp/test/${user?.shopId}`);
+      return res.json();
+    },
+    onSuccess: (data: any) => {
       toast({ 
         variant: data.success ? 'default' : 'destructive',
         description: data.message 
@@ -76,13 +81,11 @@ export default function WhatsAppSettings() {
 
   // Send test message mutation
   const sendTestMessageMutation = useMutation({
-    mutationFn: (data: { mobile: string; message: string }) => 
-      apiRequest(`/api/whatsapp/send-message/${user?.shopId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      }),
-    onSuccess: (data) => {
+    mutationFn: async (data: { mobile: string; message: string }) => {
+      const res = await apiRequest('POST', `/api/whatsapp/send-message/${user?.shopId}`, data);
+      return res.json();
+    },
+    onSuccess: (data: any) => {
       toast({ 
         variant: data.success ? 'default' : 'destructive',
         description: data.message 
@@ -94,7 +97,10 @@ export default function WhatsAppSettings() {
 
   // Clear cache mutation
   const clearCacheMutation = useMutation({
-    mutationFn: () => apiRequest(`/api/whatsapp/clear-cache/${user?.shopId}`, { method: 'POST' }),
+    mutationFn: async () => {
+      const res = await apiRequest('POST', `/api/whatsapp/clear-cache/${user?.shopId}`);
+      return res.json();
+    },
     onSuccess: () => {
       toast({ description: 'WhatsApp cache cleared successfully!' });
     }
