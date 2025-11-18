@@ -1112,37 +1112,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const collection = insertCollectionSchema.parse(collectionData);
       const newCollection = await storage.createCollection(collection);
       
-      // Send SMS payment receipt notification
-      try {
-        const customer = await storage.getCustomer(newCollection.customerId);
-        
-        if (customer) {
-          const collectionAmount = parseFloat(newCollection.amount);
-          const remainingBalance = parseFloat(customer.currentBalance) - collectionAmount;
-          const receiptNo = `RCP-${newCollection.id.toString().padStart(6, '0')}`;
-          
-          // Send payment receipt via WhatsApp using database settings
-          const collectionData = {
-            customer,
-            amount: collectionAmount,
-            remainingBalance: Math.max(0, remainingBalance),
-            paymentType: newCollection.paymentType || 'Cash',
-            receiptNo
-          };
-          whatsAppManager.sendCollectionConfirmation(collectionData.customer.shopId, customer.mobile, collectionData)
-            .then(result => {
-              if (result) {
-                console.log(`Payment receipt sent via WhatsApp to ${customer.mobile}`);
-              } else {
-                console.log(`Payment receipt failed to send via WhatsApp to ${customer.mobile}`);
-              }
-            })
-            .catch(error => console.error('Failed to send payment receipt:', error));
-        }
-      } catch (error) {
-        console.error("Error sending payment receipt notification:", error);
-        // Don't fail the collection creation if notification fails
-      }
+      // WhatsApp notification is now sent manually from the frontend via /api/collections/whatsapp-confirmation
+      // This was removed to prevent duplicate messages
       
       res.status(201).json(newCollection);
     } catch (error) {
