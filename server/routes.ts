@@ -2492,7 +2492,9 @@ Please respond with a JSON object in this format:
   app.post("/api/whatsapp/settings/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
-      const settings = insertWhatsappSettingsSchema.parse(req.body);
+      // Add shopId to the request body for validation
+      const settingsData = { ...req.body, shopId };
+      const settings = insertWhatsappSettingsSchema.parse(settingsData);
       
       await whatsAppManager.saveWhatsAppSettings(shopId, settings);
       

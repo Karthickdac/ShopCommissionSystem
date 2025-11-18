@@ -251,55 +251,6 @@ export default function WhatsAppSettings() {
                   </div>
                 </div>
 
-                {/* Gupshup Configuration */}
-                <div className="space-y-4">
-                  <h3 className="text-lg font-semibold">Gupshup Configuration</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="gupshupApiKey">API Key</Label>
-                      <Input 
-                        name="gupshupApiKey" 
-                        type="password"
-                        defaultValue={settings?.gupshupApiKey}
-                        placeholder="Enter your Gupshup API key"
-                      />
-                      <p className="text-xs text-muted-foreground">Keep this secure - it's encrypted in the database</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="gupshupAppName">App Name</Label>
-                      <Input 
-                        name="gupshupAppName" 
-                        defaultValue={settings?.gupshupAppName}
-                        placeholder="Your Gupshup App Name"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="gupshupSource">Source Number</Label>
-                      <Input 
-                        name="gupshupSource" 
-                        defaultValue={settings?.gupshupSource}
-                        placeholder="919876543210"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="gupshupWabaId">WABA ID</Label>
-                      <Input 
-                        name="gupshupWabaId" 
-                        defaultValue={settings?.gupshupWabaId}
-                        placeholder="WhatsApp Business Account ID"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="gupshupBmId">Business Manager ID</Label>
-                      <Input 
-                        name="gupshupBmId" 
-                        defaultValue={settings?.gupshupBmId}
-                        placeholder="Business Manager ID"
-                      />
-                    </div>
-                  </div>
-                </div>
-
                 <Button 
                   type="submit" 
                   disabled={saveSettingsMutation.isPending}
