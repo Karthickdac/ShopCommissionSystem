@@ -267,20 +267,31 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           {/* Close button only for mobile */}
           {isMobile && (
             <button
+              type="button"
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
+                console.log('Close button clicked!');
                 setSidebarOpen(false);
               }}
-              className="p-2 bg-red-500 hover:bg-red-600 rounded-full text-white border border-white md:hidden"
+              onTouchEnd={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                console.log('Close button touched!');
+                setSidebarOpen(false);
+              }}
+              className="p-2 bg-red-500 hover:bg-red-600 active:bg-red-700 rounded-full text-white border border-white md:hidden flex-shrink-0"
               style={{ 
                 minWidth: '40px', 
                 minHeight: '40px',
-                touchAction: 'manipulation'
+                touchAction: 'manipulation',
+                cursor: 'pointer',
+                zIndex: 100,
+                pointerEvents: 'auto'
               }}
               data-testid="button-close-sidebar"
             >
-              <X size={18} />
+              <X size={18} className="pointer-events-none" />
             </button>
           )}
         </div>
