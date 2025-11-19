@@ -862,7 +862,55 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const sale = insertSaleSchema.parse(saleData);
       const newSale = await storage.createSale(sale);
       
-      // No automatic WhatsApp sending - only send manually like payment reminders
+      // Automatically send WhatsApp bill notification if customer has phone number
+      try {
+        const customer = await storage.getCustomer(newSale.customerId);
+        
+        if (customer && customer.mobile) {
+          // Get all sales for this bill
+          const allBillSales = await storage.getSalesByBillNo(billNo);
+          
+          // Build bill items
+          const billItems = await Promise.all(
+            allBillSales.map(async (s) => {
+              const product = await storage.getProduct(s.productId);
+              return {
+                product,
+                quantity: parseFloat(s.quantity),
+                price: parseFloat(s.price),
+                total: parseFloat(s.total)
+              };
+            })
+          );
+          
+          // Calculate totals
+          const totalBillAmount = allBillSales.reduce((sum, s) => sum + parseFloat(s.total), 0);
+          const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
+          
+          // Send WhatsApp notification in background (don't wait for it)
+          const billData = {
+            customer,
+            billItems,
+            total: totalBillAmount,
+            billNo,
+            previousBalance,
+            totalCollected: 0
+          };
+          
+          whatsAppManager.sendBillNotification(
+            newSale.shopId,
+            billData,
+            'tamil'
+          ).catch(error => {
+            console.error('WhatsApp bill notification failed (non-blocking):', error.message);
+          });
+          
+          console.log(`WhatsApp bill notification queued for ${customer.name} (${customer.mobile})`);
+        }
+      } catch (whatsappError) {
+        // Don't fail the sale if WhatsApp fails
+        console.error('WhatsApp notification error (non-blocking):', whatsappError);
+      }
       
       res.status(201).json(newSale);
     } catch (error) {
