@@ -282,6 +282,19 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     return await this.sendWhatsApp(to, whatsappMessage);
   }
 
+  // Helper to generate properly URL-encoded UPI payment link
+  private generateUPILink(customerName: string, amount: number): string {
+    const upiId = 'kmmtradersdgl-2@okhdfcbank';
+    const merchantName = 'KMM FISH TRADERS';
+    
+    // URL encode the parameters properly
+    const encodedMerchant = encodeURIComponent(merchantName);
+    const encodedCustomer = encodeURIComponent(customerName);
+    const encodedAmount = amount.toFixed(2);
+    
+    return `upi://pay?pa=${upiId}&pn=${encodedMerchant}&am=${encodedAmount}&cu=INR&tn=Payment for ${encodedCustomer}`;
+  }
+
   async sendPaymentReminder(
     to: string,
     customerName: string,
@@ -293,12 +306,23 @@ export class MTechWhatsAppService implements WhatsAppProvider {
       return false;
     }
 
+    // Generate properly encoded UPI link
+    const upiLink = this.generateUPILink(customerName, outstandingAmount);
+
     const template = templateStorage.getTemplate('payment_reminder', language as 'tamil' | 'english');
-    const whatsappMessage = templateStorage.processTemplate(template, {
+    
+    // Replace the template UPI URL with the properly encoded one
+    let whatsappMessage = templateStorage.processTemplate(template, {
       customer_name: customerName,
       outstanding_amount: outstandingAmount.toFixed(2),
       date: new Date().toLocaleDateString('en-GB')
     });
+
+    // Replace the UPI URL in the template with the properly encoded version
+    whatsappMessage = whatsappMessage.replace(
+      /upi:\/\/pay\?pa=[^\s\n]+/,
+      upiLink
+    );
 
     return await this.sendWhatsApp(to, whatsappMessage);
   }
