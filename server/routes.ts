@@ -1311,7 +1311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send SMS payment reminder
   app.post("/api/customers/sms-payment-reminder", requireAuth, async (req, res) => {
     try {
-      const { customerId, language = 'english' } = req.body;
+      const { customerId, language = 'tamil' } = req.body;
       
       if (!customerId) {
         return res.status(400).json({ error: "Customer ID is required" });
@@ -1325,11 +1325,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
       const shopId = req.user?.shopId || customer.shopId || 1;
       
-      // Send payment reminder via WhatsApp using database settings
-      const result = await whatsAppManager.sendCustomMessage(
+      // Send payment reminder via WhatsApp using proper template
+      const result = await whatsAppManager.sendPaymentReminder(
         shopId,
         customer.mobile,
-        `Payment Reminder: Outstanding balance ₹${outstandingAmount.toFixed(2)}`
+        customer.name,
+        outstandingAmount,
+        language
       );
 
       res.json({ 
@@ -1348,7 +1350,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send WhatsApp payment reminder
   app.post("/api/customers/payment-reminder", requireAuth, async (req, res) => {
     try {
-      const { customerId, language } = req.body;
+      const { customerId, language = 'tamil' } = req.body;
       const shopId = req.user?.shopId || 1;
       
       if (!customerId) {
@@ -1361,10 +1363,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
-      const success = await whatsAppManager.sendCustomMessage(
+      const success = await whatsAppManager.sendPaymentReminder(
         shopId,
         customer.mobile,
-        `Payment Reminder: Outstanding balance ₹${outstandingAmount.toFixed(2)}`
+        customer.name,
+        outstandingAmount,
+        language
       );
 
       res.json({ success, message: success ? "Payment reminder sent" : "Failed to send payment reminder" });

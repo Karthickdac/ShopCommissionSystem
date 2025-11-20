@@ -282,6 +282,27 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     return await this.sendWhatsApp(to, whatsappMessage);
   }
 
+  async sendPaymentReminder(
+    to: string,
+    customerName: string,
+    outstandingAmount: number,
+    language: string = 'tamil'
+  ): Promise<boolean> {
+    if (!to) {
+      console.log('Customer has no mobile number for MTech WhatsApp payment reminder');
+      return false;
+    }
+
+    const template = templateStorage.getTemplate('payment_reminder', language as 'tamil' | 'english');
+    const whatsappMessage = templateStorage.processTemplate(template, {
+      customer_name: customerName,
+      outstanding_amount: outstandingAmount.toFixed(2),
+      date: new Date().toLocaleDateString('en-GB')
+    });
+
+    return await this.sendWhatsApp(to, whatsappMessage);
+  }
+
   async testConnection(): Promise<{ success: boolean; message: string }> {
     try {
       if (!this.isConfigured()) {

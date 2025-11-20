@@ -9,6 +9,7 @@ export interface WhatsAppProvider {
   sendMessage(to: string, message: string): Promise<boolean>;
   sendBillNotification(to: string, billData: any, language: string): Promise<boolean>;
   sendCollectionConfirmation(to: string, collectionData: any, language: string): Promise<boolean>;
+  sendPaymentReminder(to: string, customerName: string, outstandingAmount: number, language: string): Promise<boolean>;
   testConnection(): Promise<{ success: boolean; message: string }>;
 }
 
@@ -256,6 +257,23 @@ export class WhatsAppManager {
       return await provider.sendCollectionConfirmation(mobile, collectionData, config.defaultLanguage);
     } catch (error) {
       console.error('Error sending collection confirmation:', error);
+      return false;
+    }
+  }
+
+  async sendPaymentReminder(shopId: number, mobile: string, customerName: string, outstandingAmount: number, language: string = 'tamil'): Promise<boolean> {
+    try {
+      const provider = await this.getWhatsAppProvider(shopId);
+      const config = await this.getWhatsAppConfig(shopId);
+      
+      if (!provider || !config) {
+        console.log('WhatsApp provider not available for shop:', shopId);
+        return false;
+      }
+
+      return await provider.sendPaymentReminder(mobile, customerName, outstandingAmount, language);
+    } catch (error) {
+      console.error('Error sending payment reminder:', error);
       return false;
     }
   }
