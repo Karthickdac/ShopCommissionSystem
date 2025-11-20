@@ -382,5 +382,5 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 export const mtechWhatsAppService = new MTechWhatsAppService(
   process.env.MTECH_INSTANCE_ID || '',
   process.env.MTECH_ACCESS_TOKEN || '',
-  process.env.MTECH_API_URL || 'https://wa.mtechlivedemo.com/api/send'
+  process.env.MTECH_API_URL || 'https://api.mtalkz.com/api/send'
 );
