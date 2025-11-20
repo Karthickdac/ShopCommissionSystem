@@ -365,32 +365,6 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);
   }
 
-  async sendPaymentReminder(
-    customer: Customer,
-    outstandingAmount: number,
-    daysOverdue: number = 0,
-    language: 'english' | 'tamil' = 'english'
-  ): Promise<boolean> {
-    if (!customer.mobile) {
-      console.log('Customer has no mobile number for MTech WhatsApp payment reminder');
-      return false;
-    }
-
-    console.log(`Sending payment reminder to ${customer.name} (${customer.mobile}) for amount ₹${outstandingAmount}`);
-
-    // Get template from storage and process variables
-    const template = templateStorage.getTemplate('payment_reminder', language);
-    const whatsappMessage = templateStorage.processTemplate(template, {
-      customer_id: customer.id?.toString() || 'N/A',
-      customer_name: customer.name,
-      customer_english_name: customer.englishName || customer.name,
-      outstanding_amount: outstandingAmount.toFixed(2),
-      days_overdue: daysOverdue > 0 ? daysOverdue.toString() : ''
-    });
-
-    return await this.sendWhatsApp(customer.mobile, whatsappMessage);
-  }
-
   async sendTest(mobile: string, message: string = "Hello! This is a test message from KMM Fish Trading System."): Promise<boolean> {
     console.log(`MTech WhatsApp - Sending test message to ${mobile}`);
     return await this.sendWhatsApp(mobile, message);
