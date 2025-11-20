@@ -4,7 +4,7 @@ import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Trash2, Save, Printer } from "lucide-react";
+import { Plus, Trash2, Save, Printer, Search } from "lucide-react";
 import { queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
@@ -30,6 +30,8 @@ export function POSSection() {
   const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
   const [lastBillNo, setLastBillNo] = useState<string | null>(null);
   const [isCashSale, setIsCashSale] = useState(false);
+  const [placeSearchTerm, setPlaceSearchTerm] = useState("");
+  const [customerSearchTerm, setCustomerSearchTerm] = useState("");
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
@@ -76,9 +78,9 @@ export function POSSection() {
   
   // For display purposes, show unique products (but track voucher internally)
   const availableProducts = availableVoucherProducts
-    .reduce((unique, item) => {
-      if (!unique.find(u => u.product.id === item.product.id)) {
-        unique.push(item);
+    .reduce<Array<{ product: Product; voucher: any; key: string }>>((unique, item) => {
+      if (!unique.find(u => u.product.id === item!.product.id)) {
+        unique.push(item!);
       }
       return unique;
     }, [])
@@ -93,6 +95,10 @@ export function POSSection() {
       return response.json();
     },
     enabled: !!selectedPlace,
+  });
+
+  const { data: sales = [] } = useQuery<Sale[]>({
+    queryKey: ["/api/sales"],
   });
 
   const saveBillMutation = useMutation({
@@ -288,6 +294,74 @@ export function POSSection() {
     setSelectedParty(null);
     setIsCashSale(false);
     setCurrentStep(1);
+    setPlaceSearchTerm("");
+    setCustomerSearchTerm("");
+  };
+
+  // Filter places by search term
+  const getFilteredPlaces = () => {
+    if (!placeSearchTerm) return places;
+    
+    const searchTermLower = placeSearchTerm.toLowerCase();
+    return places.filter(place => {
+      const tamilName = (place.tamilName || "").toLowerCase();
+      const englishName = (place.englishName || "").toLowerCase();
+      return tamilName.includes(searchTermLower) || englishName.includes(searchTermLower);
+    });
+  };
+
+  // Get customer activity score (based on recent sales)
+  const getCustomerActivityScore = (customerId: number) => {
+    const customerSales = sales.filter(sale => sale.customerId === customerId);
+    if (customerSales.length === 0) return 0;
+
+    // Sort sales by date (most recent first)
+    const sortedSales = [...customerSales].sort((a, b) => 
+      new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime()
+    );
+
+    // Calculate score: recent sales count more than older ones
+    let score = 0;
+    const now = new Date().getTime();
+    sortedSales.forEach((sale, index) => {
+      const daysAgo = (now - new Date(sale.saleDate).getTime()) / (1000 * 60 * 60 * 24);
+      // Recent sales (last 7 days) get 10 points, declining over time
+      const recencyBonus = Math.max(0, 10 - (daysAgo / 7));
+      // Frequency: each sale adds 1 point
+      score += recencyBonus + 1;
+    });
+
+    return score;
+  };
+
+  // Filter and sort customers by search term and recent activity
+  const getFilteredAndSortedCustomers = () => {
+    let filtered = customers;
+
+    // Apply search filter
+    if (customerSearchTerm) {
+      const searchTermLower = customerSearchTerm.toLowerCase();
+      filtered = customers.filter(customer => {
+        const customerName = (customer.name || "").toLowerCase();
+        const englishName = (customer.englishName || "").toLowerCase();
+        return customerName.includes(searchTermLower) || englishName.includes(searchTermLower);
+      });
+    }
+
+    // Sort by activity score (highest first), then by name
+    return filtered.sort((a, b) => {
+      const scoreA = getCustomerActivityScore(a.id);
+      const scoreB = getCustomerActivityScore(b.id);
+      
+      if (scoreB !== scoreA) {
+        return scoreB - scoreA; // Higher activity score first
+      }
+      
+      // If same activity, sort alphabetically
+      const nameA = a.name || a.englishName || '';
+      const nameB = b.name || b.englishName || '';
+      return nameA.localeCompare(nameB);
+    });
   };
 
   const handlePlaceSelect = (place: Place) => {
@@ -295,6 +369,7 @@ export function POSSection() {
     setSelectedCustomer(null);
     setSelectedParty(null);
     setBillItems([]);
+    setCustomerSearchTerm(""); // Clear customer search when changing place
     setCurrentStep(2);
   };
 
@@ -422,11 +497,20 @@ export function POSSection() {
       {/* Place Selection */}
       {currentStep === 1 && (
         <>
-          {/* Cash Sales Button - Top Right */}
-          <div className="flex justify-end mb-4">
+          {/* Search and Cash Sales Button */}
+          <div className="flex flex-col sm:flex-row gap-3 mb-4">
+            <div className="relative flex-1">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                value={placeSearchTerm}
+                onChange={(e) => setPlaceSearchTerm(e.target.value)}
+                placeholder={t("Search place by name...", "பெயரின் மூலம் இடத்தைத் தேடுங்கள்...")}
+                className="pl-10"
+              />
+            </div>
             <button
               onClick={handleCashSales}
-              className="bg-gradient-to-br from-green-500 to-green-700 hover:from-green-600 hover:to-green-800 text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 touch-target"
+              className="bg-gradient-to-br from-green-500 to-green-700 hover:from-green-600 hover:to-green-800 text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 touch-target whitespace-nowrap"
               data-testid="button-cash-sales"
             >
               {t("Cash Sales", "பண விற்பனை")}
@@ -434,7 +518,7 @@ export function POSSection() {
           </div>
           
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
-            {places.map((place, index) => {
+            {getFilteredPlaces().map((place, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
               "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700", 
@@ -465,8 +549,22 @@ export function POSSection() {
 
       {/* Customer Selection */}
       {currentStep === 2 && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
-          {customers.map((customer, index) => {
+        <>
+          {/* Customer Search */}
+          <div className="mb-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                value={customerSearchTerm}
+                onChange={(e) => setCustomerSearchTerm(e.target.value)}
+                placeholder={t("Search customer by name...", "பெயரின் மூலம் வாடிக்கையாளரைத் தேடுங்கள்...")}
+                className="pl-10"
+              />
+            </div>
+          </div>
+          
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
+            {getFilteredAndSortedCustomers().map((customer, index) => {
             const colorClasses = [
               "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
               "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
@@ -493,12 +591,13 @@ export function POSSection() {
               </div>
             );
           })}
-          {customers.length === 0 && (
+          {getFilteredAndSortedCustomers().length === 0 && (
             <div className="col-span-full text-center py-8 text-gray-500">
-              {t("No customers found for this place", "இந்த இடத்தில் வாடிக்கையாளர்கள் இல்லை")}
+              {t("No customers found", "வாடிக்கையாளர்கள் கிடைக்கவில்லை")}
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* Party Selection */}
