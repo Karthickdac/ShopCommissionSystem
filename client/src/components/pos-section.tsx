@@ -519,24 +519,14 @@ export function POSSection() {
           
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
             {getFilteredPlaces().map((place, index) => {
-            const colorClasses = [
-              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
-              "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700", 
-              "bg-gradient-to-br from-purple-400 to-purple-600 hover:from-purple-500 hover:to-purple-700",
-              "bg-gradient-to-br from-orange-400 to-orange-600 hover:from-orange-500 hover:to-orange-700",
-              "bg-gradient-to-br from-pink-400 to-pink-600 hover:from-pink-500 hover:to-pink-700",
-              "bg-gradient-to-br from-teal-400 to-teal-600 hover:from-teal-500 hover:to-teal-700"
-            ];
-            const colorClass = colorClasses[index % colorClasses.length];
-            
             return (
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-28 md:h-24 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target`}
+                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-32 md:h-28 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
                   data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="text-lg md:text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                  <div className="text-2xl md:text-xl font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     {place.tamilName}
                   </div>
                 </button>
@@ -565,26 +555,17 @@ export function POSSection() {
           
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
             {getFilteredAndSortedCustomers().map((customer, index) => {
-            const colorClasses = [
-              "bg-gradient-to-br from-indigo-400 to-indigo-600 hover:from-indigo-500 hover:to-indigo-700",
-              "bg-gradient-to-br from-emerald-400 to-emerald-600 hover:from-emerald-500 hover:to-emerald-700",
-              "bg-gradient-to-br from-rose-400 to-rose-600 hover:from-rose-500 hover:to-rose-700",
-              "bg-gradient-to-br from-amber-400 to-amber-600 hover:from-amber-500 hover:to-amber-700",
-              "bg-gradient-to-br from-cyan-400 to-cyan-600 hover:from-cyan-500 hover:to-cyan-700"
-            ];
-            const colorClass = colorClasses[index % colorClasses.length];
-            
             return (
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-24 md:h-20 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target`}
+                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-28 md:h-24 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target"
                   data-testid={`button-select-customer-${customer.id}`}
                 >
-                  <div className="text-center">
-                    <div className="text-base md:text-sm font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
+                  <div className="text-center flex-1 flex items-center justify-center">
+                    <div className="text-xl md:text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
                   </div>
-                  <div className="text-xs text-white/90 text-center">
+                  <div className="text-sm md:text-xs text-white/90 text-center font-semibold">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
                   </div>
                 </button>
@@ -604,23 +585,14 @@ export function POSSection() {
       {currentStep === 3 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4 mb-6">
           {availableParties.map((party, index) => {
-            const colorClasses = [
-              "bg-gradient-to-br from-violet-400 to-violet-600 hover:from-violet-500 hover:to-violet-700",
-              "bg-gradient-to-br from-red-400 to-red-600 hover:from-red-500 hover:to-red-700",
-              "bg-gradient-to-br from-blue-400 to-blue-600 hover:from-blue-500 hover:to-blue-700",
-              "bg-gradient-to-br from-green-400 to-green-600 hover:from-green-500 hover:to-green-700",
-              "bg-gradient-to-br from-yellow-400 to-yellow-600 hover:from-yellow-500 hover:to-yellow-700"
-            ];
-            const colorClass = colorClasses[index % colorClasses.length];
-            
             return (
               <button
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
-                className={`${colorClass} text-white border-2 border-transparent rounded-xl p-4 min-h-[100px] md:min-h-[80px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 touch-target`}
+                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 min-h-[110px] md:min-h-[90px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
                 data-testid={`button-select-party-${party.id}`}
               >
-                <div className="text-lg md:text-base font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                <div className="text-xl md:text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                   {party.name}
                 </div>
               </button>
@@ -638,27 +610,15 @@ export function POSSection() {
       {currentStep === 4 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4 mb-6">
           {availableProducts.map((product, index) => {
-            const colorClasses = [
-              "bg-gradient-to-br from-emerald-400 to-emerald-600",
-              "bg-gradient-to-br from-blue-400 to-blue-600",
-              "bg-gradient-to-br from-purple-400 to-purple-600",
-              "bg-gradient-to-br from-pink-400 to-pink-600",
-              "bg-gradient-to-br from-indigo-400 to-indigo-600",
-              "bg-gradient-to-br from-teal-400 to-teal-600",
-              "bg-gradient-to-br from-orange-400 to-orange-600",
-              "bg-gradient-to-br from-red-400 to-red-600"
-            ];
-            const colorClass = colorClasses[index % colorClasses.length];
-            
             return (
               <div 
                 key={product.id} 
-                className={`${colorClass} text-white rounded-xl p-3 md:p-4 h-36 md:h-32 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target`}
+                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white rounded-xl p-3 md:p-4 h-40 md:h-36 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target"
                 onClick={() => addProduct(product)}
                 data-testid={`button-select-product-${product.id}`}
               >
                 <div className="text-center flex-1 flex items-center justify-center">
-                  <div className="text-base md:text-sm font-bold text-white leading-tight line-clamp-2">
+                  <div className="text-xl md:text-lg font-bold text-white leading-tight line-clamp-2">
                     {product.tamilName}
                   </div>
                 </div>
