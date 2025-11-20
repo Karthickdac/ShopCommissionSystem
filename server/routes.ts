@@ -899,8 +899,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           whatsAppManager.sendBillNotification(
             newSale.shopId,
-            billData,
-            'tamil'
+            customer.mobile,
+            billData
           ).catch(error => {
             console.error('WhatsApp bill notification failed (non-blocking):', error.message);
           });
