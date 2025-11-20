@@ -28,10 +28,13 @@ export function CollectionSection() {
   
   // Place and customer search states
   const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null);
+  const [placeSearchTerm, setPlaceSearchTerm] = useState("");
+  const [showPlaceDropdown, setShowPlaceDropdown] = useState(false);
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
   const customerDropdownRef = useRef<HTMLDivElement>(null);
+  const placeDropdownRef = useRef<HTMLDivElement>(null);
 
   const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ["/api/customers"],
@@ -84,11 +87,14 @@ export function CollectionSection() {
     mode: "onChange",
   });
 
-  // Close dropdown when clicking outside
+  // Close dropdowns when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (customerDropdownRef.current && !customerDropdownRef.current.contains(event.target as Node)) {
         setShowCustomerDropdown(false);
+      }
+      if (placeDropdownRef.current && !placeDropdownRef.current.contains(event.target as Node)) {
+        setShowPlaceDropdown(false);
       }
     };
 
@@ -360,16 +366,51 @@ export function CollectionSection() {
     return customer.name || customer.englishName;
   };
 
-  // Get customers filtered by selected place
+  // Get customers filtered by selected place, sorted by balance (highest first)
   const getCustomersForSelectedPlace = () => {
     if (!selectedPlaceId) return [];
     
     return customers.filter(customer => customer.placeId === selectedPlaceId)
       .sort((a, b) => {
+        // Sort by balance (highest first), then alphabetically by name
+        const balanceA = parseFloat(a.currentBalance || '0');
+        const balanceB = parseFloat(b.currentBalance || '0');
+        if (balanceB !== balanceA) {
+          return balanceB - balanceA; // Higher balance first
+        }
         const customerNameA = a.name || a.englishName || '';
         const customerNameB = b.name || b.englishName || '';
         return customerNameA.localeCompare(customerNameB);
       });
+  };
+
+  // Get filtered places based on search term
+  const getFilteredPlaces = () => {
+    if (!placeSearchTerm) return places;
+    
+    const searchTermLower = placeSearchTerm.toLowerCase();
+    return places.filter(place => {
+      const tamilName = (place.tamilName || "").toLowerCase();
+      const englishName = (place.englishName || "").toLowerCase();
+      return tamilName.includes(searchTermLower) || englishName.includes(searchTermLower);
+    });
+  };
+
+  // Handle place search and selection
+  const handlePlaceSearch = (value: string) => {
+    setPlaceSearchTerm(value);
+    setShowPlaceDropdown(value.length > 0 || places.length > 0);
+    if (value.length === 0) {
+      setSelectedPlaceId(null);
+    }
+  };
+
+  const handlePlaceSelect = (place: Place) => {
+    setSelectedPlaceId(place.id);
+    setPlaceSearchTerm(place.tamilName ? `${place.tamilName} (${place.englishName})` : place.englishName);
+    setShowPlaceDropdown(false);
+    form.setValue("placeId", place.id);
+    form.trigger("placeId");
   };
 
   // Filter customers based on search term within selected place
@@ -469,27 +510,45 @@ export function CollectionSection() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>{t("Place", "இடம்")}</FormLabel>
-                      <Select 
-                        value={field.value?.toString() || ""} 
-                        onValueChange={(value) => {
-                          const placeId = value ? parseInt(value) : null;
-                          field.onChange(placeId);
-                          setSelectedPlaceId(placeId);
-                        }}
-                      >
+                      <div className="relative" ref={placeDropdownRef}>
                         <FormControl>
-                          <SelectTrigger>
-                            <SelectValue placeholder={t("Select place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")} />
-                          </SelectTrigger>
+                          <div className="relative">
+                            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                            <Input
+                              value={placeSearchTerm}
+                              onChange={(e) => handlePlaceSearch(e.target.value)}
+                              placeholder={t("Search place by name...", "பெயரின் மூலம் இடத்தைத் தேடுங்கள்...")}
+                              className="pl-10 pr-10"
+                              onFocus={() => setShowPlaceDropdown(true)}
+                            />
+                            <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                          </div>
                         </FormControl>
-                        <SelectContent>
-                          {places.map((place) => (
-                            <SelectItem key={place.id} value={place.id.toString()}>
-                              {place.tamilName} ({place.englishName})
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        
+                        {/* Place Dropdown */}
+                        {showPlaceDropdown && getFilteredPlaces().length > 0 && (
+                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
+                            {getFilteredPlaces().map((place) => (
+                              <div
+                                key={place.id}
+                                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
+                                onClick={() => handlePlaceSelect(place)}
+                              >
+                                <div className="font-medium text-gray-900">
+                                  {place.tamilName} ({place.englishName})
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                        
+                        {/* No results message */}
+                        {showPlaceDropdown && placeSearchTerm && getFilteredPlaces().length === 0 && (
+                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-gray-500">
+                            {t("No places found", "இடங்கள் கிடைக்கவில்லை")}
+                          </div>
+                        )}
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}
