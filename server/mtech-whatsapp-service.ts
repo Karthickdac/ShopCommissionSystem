@@ -308,6 +308,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 
     // Generate properly encoded UPI link
     const upiLink = this.generateUPILink(customerName, outstandingAmount);
+    console.log('Generated UPI link:', upiLink);
 
     const template = templateStorage.getTemplate('payment_reminder', language as 'tamil' | 'english');
     
@@ -318,11 +319,13 @@ export class MTechWhatsAppService implements WhatsAppProvider {
       date: new Date().toLocaleDateString('en-GB')
     });
 
-    // Replace the UPI URL in the template with the properly encoded version
-    whatsappMessage = whatsappMessage.replace(
-      /upi:\/\/pay\?pa=[^\s\n]+/,
-      upiLink
-    );
+    // Find and replace the UPI URL - match more broadly
+    const upiRegex = /upi:\/\/pay\?[^\s\n]+/;
+    const match = whatsappMessage.match(upiRegex);
+    console.log('UPI URL found in template:', match ? match[0].substring(0, 100) : 'NOT FOUND');
+    
+    whatsappMessage = whatsappMessage.replace(upiRegex, upiLink);
+    console.log('UPI URL after replacement:', whatsappMessage.match(upiRegex)?.[0].substring(0, 100));
 
     return await this.sendWhatsApp(to, whatsappMessage);
   }
