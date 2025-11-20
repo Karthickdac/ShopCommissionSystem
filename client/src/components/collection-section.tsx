@@ -139,6 +139,11 @@ export function CollectionSection() {
         const placeToSet = editingCollection.placeId || customer?.placeId;
         if (placeToSet) {
           setSelectedPlaceId(placeToSet);
+          // Also set the place search term for display
+          const place = places.find(p => p.id === placeToSet);
+          if (place) {
+            setPlaceSearchTerm(place.tamilName ? `${place.tamilName} (${place.englishName})` : place.englishName);
+          }
         }
         
         // Set customer selection
@@ -185,6 +190,9 @@ export function CollectionSection() {
       setSelectedCustomerId(null);
       setCustomerSearchTerm("");
       setSelectedPlaceId(null);
+      setPlaceSearchTerm(""); // Clear place search term
+      setShowPlaceDropdown(false);
+      setShowCustomerDropdown(false);
       form.reset({
         placeId: null as number | null,
         customerId: 0,
@@ -261,6 +269,8 @@ export function CollectionSection() {
         setCustomerSearchTerm("");
         setShowCustomerDropdown(false);
         setSelectedPlaceId(null);
+        setPlaceSearchTerm(""); // Clear place search term
+        setShowPlaceDropdown(false);
         console.log("Form reset completed");
       }, 100);
       
@@ -409,8 +419,7 @@ export function CollectionSection() {
     setSelectedPlaceId(place.id);
     setPlaceSearchTerm(place.tamilName ? `${place.tamilName} (${place.englishName})` : place.englishName);
     setShowPlaceDropdown(false);
-    form.setValue("placeId", place.id);
-    form.trigger("placeId");
+    form.setValue("placeId", place.id, { shouldValidate: true });
   };
 
   // Filter customers based on search term within selected place

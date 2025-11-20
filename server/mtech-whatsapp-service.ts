@@ -18,7 +18,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
   constructor(
     private instanceId: string,
     private accessToken: string,
-    private apiUrl: string = 'https://wa.mtechlivedemo.com/api/send'
+    private apiUrl: string = 'https://api.mtalkz.com/api/send'
   ) {}
 
   private isConfigured(): boolean {
