@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/hooks/use-auth';
@@ -22,8 +22,21 @@ export function SMSNotifications() {
   
   const [selectedCustomers, setSelectedCustomers] = useState<number[]>([]);
   const [adminMobile, setAdminMobile] = useState('');
-  const [language, setLanguage] = useState<'english' | 'tamil'>('english');
+  const [language, setLanguage] = useState<'english' | 'tamil'>('tamil'); // Default to tamil
   const [minOutstanding, setMinOutstanding] = useState(100);
+
+  // Fetch WhatsApp settings to get default language
+  const { data: whatsappSettings } = useQuery({
+    queryKey: ['/api/whatsapp/settings', user?.shopId],
+    enabled: !!user?.shopId,
+  });
+
+  // Update language when WhatsApp settings load
+  useEffect(() => {
+    if (whatsappSettings?.defaultLanguage) {
+      setLanguage(whatsappSettings.defaultLanguage);
+    }
+  }, [whatsappSettings]);
 
   // Fetch customers
   const { data: customers = [] } = useQuery<Customer[]>({
