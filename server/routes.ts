@@ -1464,22 +1464,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Send bulk payment reminders via WhatsApp using database settings
+      // Send bulk payment reminders via WhatsApp using proper template
       const shopId = req.user?.shopId || 1;
       let successCount = 0;
       let failedCount = 0;
       
       for (const customerData of customers) {
         try {
-          const result = await whatsAppManager.sendCustomMessage(
+          const result = await whatsAppManager.sendPaymentReminder(
             shopId,
             customerData.customer.mobile,
-            `Payment Reminder: Outstanding balance ₹${customerData.amount.toFixed(2)}`
+            customerData.customer.name,
+            customerData.amount,
+            language
           );
           if (result) {
             successCount++;
+            console.log(`✅ Sent payment reminder to ${customerData.customer.name}`);
           } else {
             failedCount++;
+            console.log(`❌ Failed to send reminder to ${customerData.customer.name}`);
           }
         } catch (error) {
           console.error(`Failed to send reminder to ${customerData.customer.name}:`, error);
