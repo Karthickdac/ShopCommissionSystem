@@ -11,8 +11,8 @@ export function useRBAC() {
   // Memoize permissions to avoid recalculation - combine role and custom permissions
   const permissions = useMemo(() => {
     if (!userRole) return [];
-    const rolePermissions = getUserPermissions(userRole);
-    const customPermissions = userCustomPermissions as Permission[];
+    const rolePermissions = getUserPermissions(userRole) || [];
+    const customPermissions = Array.isArray(userCustomPermissions) ? userCustomPermissions as Permission[] : [];
     // Combine and deduplicate permissions
     return [...new Set([...rolePermissions, ...customPermissions])];
   }, [userRole, userCustomPermissions]);
@@ -76,7 +76,9 @@ export function useRBAC() {
     isAdmin: userRole === 'admin',
     isAccountant: userRole === 'accountant',
     isCashier: userRole === 'cashier',
-    isSalesman: userRole === 'salesman'
+    isSalesman: userRole === 'salesman',
+    isSuperAdmin: userRole === 'super_admin',
+    isManager: userRole === 'manager'
   };
 }
 

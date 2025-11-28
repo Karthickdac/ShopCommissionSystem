@@ -1,7 +1,7 @@
 // Role-Based Access Control (RBAC) System
 // Defines permissions and access levels for different user roles
 
-export type UserRole = 'admin' | 'cashier' | 'accountant' | 'salesman';
+export type UserRole = 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
 
 export type Permission = 
   // Sales permissions
@@ -56,6 +56,22 @@ export type Permission =
 
 // Role definitions with their permissions
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
+  super_admin: [
+    // Full access to everything including system administration
+    'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
+    'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
+    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'finance.collections', 'finance.reports', 'finance.view_all_financial',
+    'finance.supplier_payments', 'finance.customer_statements',
+    'admin.users', 'admin.shop_settings', 'admin.system_config',
+    'admin.backup_restore', 'admin.view_logs',
+    'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
+    'masters.create', 'masters.update', 'masters.delete',
+    'reports.sales', 'reports.purchase', 'reports.financial',
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+  ],
+  
   admin: [
     // Full access to everything
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
@@ -72,13 +88,19 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
   ],
   
-  cashier: [
-    // Sales focused with limited access
-    'sales.create', 'sales.read', 'sales.voice_pos', 'sales.combined_sales',
-    'inventory.masters', // Read-only masters access
-    'finance.collections', // Can record collections
-    'masters.customers', // Can view customers
-    'reports.sales', 'reports.customer_wise', 'reports.export_pdf'
+  manager: [
+    // Manager has most permissions except system config
+    'sales.create', 'sales.read', 'sales.update', 'sales.view_all',
+    'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
+    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'finance.collections', 'finance.reports', 'finance.view_all_financial',
+    'finance.supplier_payments', 'finance.customer_statements',
+    'admin.users', 'admin.shop_settings',
+    'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
+    'masters.create', 'masters.update',
+    'reports.sales', 'reports.purchase', 'reports.financial',
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
   ],
   
   accountant: [
@@ -91,6 +113,15 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'masters.create', 'masters.update',
     'reports.sales', 'reports.purchase', 'reports.financial',
     'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+  ],
+  
+  cashier: [
+    // Sales focused with limited access
+    'sales.create', 'sales.read', 'sales.voice_pos', 'sales.combined_sales',
+    'inventory.masters', // Read-only masters access
+    'finance.collections', // Can record collections
+    'masters.customers', // Can view customers
+    'reports.sales', 'reports.customer_wise', 'reports.export_pdf'
   ],
   
   salesman: [
@@ -117,7 +148,7 @@ export function hasAllPermissions(userRole: UserRole, permissions: Permission[])
 }
 
 export function getUserPermissions(userRole: UserRole): Permission[] {
-  return ROLE_PERMISSIONS[userRole];
+  return ROLE_PERMISSIONS[userRole] || [];
 }
 
 // Route-based permissions mapping
