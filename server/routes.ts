@@ -2313,7 +2313,8 @@ Please respond with a JSON object in this format:
 
       try {
         // Use pdf-parse to extract text from PDF
-        const pdfParse = require('pdf-parse');
+        const pdfModule = await import('pdf-parse');
+        const pdfParse = pdfModule.default;
         const pdfData = await pdfParse(req.file.buffer);
         const text = pdfData?.text || '';
 
