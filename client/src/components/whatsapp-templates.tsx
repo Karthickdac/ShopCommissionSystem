@@ -17,7 +17,7 @@ import { MessageSquare, Save, Eye, Send, FileText, DollarSign, Bell, Calendar, S
 interface WhatsAppTemplate {
   id: string;
   name: string;
-  category: 'bill_confirmation' | 'payment_reminder' | 'collection_receipt' | 'daily_report';
+  category: 'bill_confirmation' | 'payment_reminder' | 'collection_receipt' | 'daily_report' | 'supplier_bill' | 'supplier_payment_reminder';
   englishTemplate: string;
   tamilTemplate: string;
   variables: string[];
@@ -174,6 +174,104 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
 
 📞 *தொடர்பு:* {{shop_phone}}
 🏪 *{{shop_name}}*`
+  },
+  {
+    id: 'supplier_bill',
+    name: 'Supplier Bill',
+    category: 'supplier_bill',
+    description: 'Sent to suppliers with their bill details after sales',
+    variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
+📋 *Supplier Bill*
+
+👤 Dear *{{supplier_name}}*,
+
+📄 *Bill No:* {{bill_number}}
+📅 *Date:* {{date}}
+
+🛒 *Items Sold:*
+{{items_list}}
+
+💰 *Sales Total:* ₹{{sales_total}}
+
+📊 *Deductions:*
+• Commission ({{commission_percent}}%): ₹{{commission_amount}}
+• Market Fee: ₹{{market_fee}}
+• Transport: ₹{{transport}}
+• Ice Charges: ₹{{ice_charges}}
+• Box Charges: ₹{{box_charges}}
+
+✅ *Net Amount Payable:* ₹{{net_amount}}
+
+🙏 Thank you for your business!
+
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
+📋 *சப்ளையர் பில்*
+
+👤 அன்புள்ள *{{supplier_name}}*,
+
+📄 *பில் எண்:* {{bill_number}}
+📅 *தேதி:* {{date}}
+
+🛒 *விற்கப்பட்ட பொருட்கள்:*
+{{items_list}}
+
+💰 *விற்பனை மொத்தம்:* ₹{{sales_total}}
+
+📊 *கழிவுகள்:*
+• கமிஷன் ({{commission_percent}}%): ₹{{commission_amount}}
+• சந்தை கட்டணம்: ₹{{market_fee}}
+• போக்குவரத்து: ₹{{transport}}
+• ஐஸ் கட்டணம்: ₹{{ice_charges}}
+• பெட்டி கட்டணம்: ₹{{box_charges}}
+
+✅ *செலுத்த வேண்டிய நிகர தொகை:* ₹{{net_amount}}
+
+🙏 உங்கள் வியாபாரத்திற்கு நன்றி!
+
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
+  },
+  {
+    id: 'supplier_payment_reminder',
+    name: 'Supplier Payment Reminder',
+    category: 'supplier_payment_reminder',
+    description: 'Sent to suppliers to remind about pending payments',
+    variables: ['supplier_name', 'total_purchases', 'payments_made', 'balance_due', 'last_bill_date', 'last_bill_number', 'shop_name', 'shop_phone'],
+    englishTemplate: `🐟 *{{shop_name}}* 🐟
+💰 *Payment Update*
+
+👤 Dear *{{supplier_name}}*,
+
+📊 *Account Summary:*
+• Total Purchases: ₹{{total_purchases}}
+• Payments Made: ₹{{payments_made}}
+• Balance Due: ₹{{balance_due}}
+
+📅 *Last Bill:* {{last_bill_number}} ({{last_bill_date}})
+
+We will process your payment shortly. Thank you for your continued partnership.
+
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+    tamilTemplate: `🐟 *{{shop_name}}* 🐟
+💰 *பணம் செலுத்துதல் புதுப்பிப்பு*
+
+👤 அன்புள்ள *{{supplier_name}}*,
+
+📊 *கணக்கு சுருக்கம்:*
+• மொத்த கொள்முதல்: ₹{{total_purchases}}
+• செலுத்திய பணம்: ₹{{payments_made}}
+• நிலுவைத் தொகை: ₹{{balance_due}}
+
+📅 *கடைசி பில்:* {{last_bill_number}} ({{last_bill_date}})
+
+உங்கள் பணம் விரைவில் செலுத்தப்படும். உங்கள் தொடர்ச்சியான கூட்டாண்மைக்கு நன்றி.
+
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
   }
 ];
 
@@ -204,7 +302,22 @@ export function WhatsAppTemplates() {
     total_sales: '8500.00',
     collections_count: '8',
     total_collections: '6200.00',
-    total_outstanding: '12300.00'
+    total_outstanding: '12300.00',
+    supplier_name: 'ராஜன்',
+    bill_number: 'SUP-001234',
+    sales_total: '5000.00',
+    commission_percent: '10',
+    commission_amount: '500.00',
+    market_fee: '50.00',
+    transport: '100.00',
+    ice_charges: '75.00',
+    box_charges: '25.00',
+    net_amount: '4250.00',
+    total_purchases: '15000.00',
+    payments_made: '10000.00',
+    balance_due: '5000.00',
+    last_bill_date: new Date().toLocaleDateString(),
+    last_bill_number: 'SUP-001233'
   });
 
   // Load default language from localStorage
