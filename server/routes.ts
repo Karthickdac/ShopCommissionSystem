@@ -2357,49 +2357,23 @@ Please respond with a JSON object in this format:
       }
 
       try {
-        // Try to extract text from PDF using a more robust approach
+        // Extract text directly from PDF buffer by looking for readable ASCII text
         let text = '';
-        try {
-          const fs = require('fs').promises;
-          const path = require('path');
-          const { execSync } = require('child_process');
-          const os = require('os');
-          
-          // Write buffer to temp file
-          const tmpDir = os.tmpdir();
-          const tmpFile = path.join(tmpDir, `pdf_${Date.now()}.pdf`);
-          const txtFile = path.join(tmpDir, `pdf_${Date.now()}.txt`);
-          
-          await fs.writeFile(tmpFile, req.file.buffer);
-          
-          try {
-            // Try to use pdftotext (Linux/Mac command)
-            execSync(`pdftotext "${tmpFile}" "${txtFile}"`, { timeout: 5000 });
-            text = (await fs.readFile(txtFile, 'utf-8')).trim();
-          } catch (e) {
-            // Fallback: extract readable ASCII/printable chars from buffer
-            console.log('pdftotext not available, using buffer extraction');
-            // Extract printable characters while preserving structure
-            let rawText = '';
-            for (let i = 0; i < req.file.buffer.length; i++) {
-              const byte = req.file.buffer[i];
-              // Include printable ASCII, common extended ASCII, and control chars for structure
-              if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
-                rawText += String.fromCharCode(byte);
-              }
-            }
-            text = rawText.trim();
+        
+        // Extract printable ASCII characters and preserve structure
+        let rawText = '';
+        for (let i = 0; i < req.file.buffer.length; i++) {
+          const byte = req.file.buffer[i];
+          // Include printable ASCII (32-126) and newline/carriage return for structure
+          if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
+            rawText += String.fromCharCode(byte);
           }
-          
-          // Clean up temp files
-          try {
-            await fs.unlink(tmpFile);
-            if (text) await fs.unlink(txtFile);
-          } catch (e) {}
-        } catch (e) {
-          console.log('All PDF extraction methods failed');
-          throw e;
         }
+        text = rawText.trim();
+        
+        console.log('Raw text extracted from PDF');
+        console.log('Text length:', text.length);
+        console.log('First 500 chars:', text.substring(0, 500));
 
         if (!text || text.trim().length === 0) {
           return res.status(400).json({ 
