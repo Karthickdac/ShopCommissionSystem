@@ -42,24 +42,29 @@ function extractTransactionsFromText(text: string) {
       console.log(`Found pymt pattern on line ${i}: ${line.substring(0, 100)}`);
       const customerName = pymtMatch[1].trim();
       
-      // Try to find amount on the same line
+      // Try to find amount on the same line - look for any decimal number
       let amount = null;
-      let amountMatch = line.match(/(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)\s*$/);
-      
-      if (!amountMatch) {
-        const allAmounts = line.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/g);
-        if (allAmounts && allAmounts.length > 0) {
-          amount = allAmounts[allAmounts.length - 1];
+      // Match any number pattern: integer, decimal, or with commas
+      const allAmounts = line.match(/\d+(?:[.,]\d+)*/g);
+      if (allAmounts && allAmounts.length > 0) {
+        // For amounts, we typically want the smaller number (5.00 not 8,219.82)
+        // Sort by numeric value and take the first reasonable amount (assuming not too large)
+        const validAmounts = allAmounts
+          .map(a => ({ str: a, num: parseFloat(a.replace(/,/g, '')) }))
+          .filter(a => a.num > 0 && a.num < 1000000); // Reasonable amount range
+        
+        if (validAmounts.length > 0) {
+          // Take the smallest valid amount (usually the payment, not the balance)
+          validAmounts.sort((a, b) => a.num - b.num);
+          amount = validAmounts[0].str;
         }
-      } else {
-        amount = amountMatch[1];
       }
       
       if (!amount && i + 1 < lines.length) {
         const nextLine = lines[i + 1];
-        const nextAmountMatch = nextLine.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/);
-        if (nextAmountMatch) {
-          amount = nextAmountMatch[0];
+        const nextAmounts = nextLine.match(/\d+(?:[.,]\d+)*/g);
+        if (nextAmounts && nextAmounts.length > 0) {
+          amount = nextAmounts[0];
         }
       }
       
@@ -128,12 +133,13 @@ function parseCSVToTransactions(csvText: string) {
     
     // Find amount in the line - look for any numeric value
     let amount = null;
-    for (const part of parts) {
-      const numMatch = part.match(/^[\d,\.]+$/);
-      if (numMatch) {
-        amount = numMatch[0];
-        break;
-      }
+    const numericParts = parts.filter(p => /^[\d,\.]+$/.test(p));
+    
+    if (numericParts.length > 0) {
+      // If multiple amounts, take the smallest (payment, not balance)
+      const parsed = numericParts.map(p => ({ str: p, num: parseFloat(p.replace(/,/g, '')) }));
+      parsed.sort((a, b) => a.num - b.num);
+      amount = parsed[0].str;
     }
     
     if (!amount) {
@@ -141,7 +147,7 @@ function parseCSVToTransactions(csvText: string) {
       continue;
     }
     
-    const cleanAmount = amount.replace(/[,]/g, '');
+    const cleanAmount = amount.replace(/,/g, '');
     
     // Look for date
     let date = new Date().toISOString().split('T')[0];
