@@ -523,10 +523,10 @@ export function POSSection() {
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-32 md:h-28 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
+                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-36 md:h-32 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
                   data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="text-2xl md:text-xl font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                  <div className="text-3xl md:text-2xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                     {place.tamilName}
                   </div>
                 </button>
@@ -559,13 +559,13 @@ export function POSSection() {
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-28 md:h-24 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target"
+                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-32 md:h-28 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target"
                   data-testid={`button-select-customer-${customer.id}`}
                 >
                   <div className="text-center flex-1 flex items-center justify-center">
-                    <div className="text-xl md:text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
+                    <div className="text-2xl md:text-xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
                   </div>
-                  <div className="text-sm md:text-xs text-white/90 text-center font-semibold">
+                  <div className="text-base md:text-sm text-white/90 text-center font-bold">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
                   </div>
                 </button>
@@ -589,10 +589,10 @@ export function POSSection() {
               <button
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
-                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 min-h-[110px] md:min-h-[90px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
+                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 min-h-[120px] md:min-h-[100px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
                 data-testid={`button-select-party-${party.id}`}
               >
-                <div className="text-xl md:text-lg font-bold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                <div className="text-2xl md:text-xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                   {party.name}
                 </div>
               </button>
@@ -613,12 +613,12 @@ export function POSSection() {
             return (
               <div 
                 key={product.id} 
-                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white rounded-xl p-3 md:p-4 h-40 md:h-36 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target"
+                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white rounded-xl p-3 md:p-4 h-44 md:h-40 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target"
                 onClick={() => addProduct(product)}
                 data-testid={`button-select-product-${product.id}`}
               >
                 <div className="text-center flex-1 flex items-center justify-center">
-                  <div className="text-xl md:text-lg font-bold text-white leading-tight line-clamp-2">
+                  <div className="text-2xl md:text-xl font-extrabold text-white leading-tight line-clamp-2">
                     {product.tamilName}
                   </div>
                 </div>
