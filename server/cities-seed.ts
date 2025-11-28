@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { cities } from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export const tamilNaduCities = [
   { name: "Chennai", tamilName: "சென்னை" },
@@ -47,16 +48,22 @@ export const tamilNaduCities = [
 
 export async function seedCitiesForShop(shopId: number) {
   try {
-    for (const city of tamilNaduCities) {
-      await db
-        .insert(cities)
-        .values({
-          shopId,
-          name: city.name,
-          tamilName: city.tamilName,
-        })
-        .onConflictDoNothing();
+    // Check if cities already exist for this shop
+    const existingCities = await db.select().from(cities).where(eq(cities.shopId, shopId));
+    
+    if (existingCities.length > 0) {
+      console.log(`✓ Tamil Nadu cities already exist for shop ${shopId}`);
+      return;
     }
+    
+    // Only seed if no cities exist
+    await db.insert(cities).values(
+      tamilNaduCities.map(city => ({
+        shopId,
+        name: city.name,
+        tamilName: city.tamilName,
+      }))
+    );
     console.log(`✓ Seeded ${tamilNaduCities.length} Tamil Nadu cities for shop ${shopId}`);
   } catch (error) {
     console.error("Error seeding cities:", error);
