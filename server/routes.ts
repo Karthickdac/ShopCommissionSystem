@@ -27,36 +27,47 @@ import multer from 'multer';
 // Function to extract transactions from text (works for both PDF and CSV)
 function extractTransactionsFromText(text: string) {
   const transactions = [];
+  const allLines = text.split('\n');
   
-  // Filter out binary garbage - keep only lines with mostly printable ASCII
-  const lines = text.split('\n')
-    .filter(line => {
-      const printableCount = (line.match(/[\x20-\x7E]/g) || []).length;
-      return printableCount > 10; // At least 10 printable characters
-    });
+  console.log("=== TEXT EXTRACTION START ===");
+  console.log("Total lines before filtering:", allLines.length);
+  console.log("Text preview (first 500 chars):", text.substring(0, 500));
   
-  console.log("Text extraction - Valid lines after filtering:", lines.length);
+  // Keep ALL lines with at least some content, don't filter too aggressively
+  const lines = allLines.filter(line => line.trim().length > 0);
+  
+  console.log("Lines after removing empty:", lines.length);
+  
+  // Count lines with "pymt"
+  const pymtLines = lines.filter(l => l.toLowerCase().includes('pymt'));
+  console.log(`Lines containing 'pymt': ${pymtLines.length}`);
+  if (pymtLines.length > 0) {
+    pymtLines.slice(0, 3).forEach((l, i) => console.log(`  Sample ${i}: ${l.substring(0, 100)}`));
+  }
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     
-    // Look for "pymt" followed by customer name anywhere in line
-    let pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
+    // Look for "pymt" followed by customer name
+    const pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
     
     if (pymtMatch) {
-      console.log(`Found pymt on line ${i}: ${line.substring(0, 80)}`);
+      console.log(`Found pymt on line ${i}: ${line.substring(0, 100)}`);
       const customerName = pymtMatch[1].trim();
+      console.log(`  Customer name: "${customerName}"`);
       
-      // Extract all amounts from the line (separate by spaces/tabs)
+      // Extract all numbers from the line
       const parts = line.split(/\s+/);
-      let amount = null;
+      console.log(`  Parts: ${parts.length}, first 5: ${parts.slice(0, 5).join(' | ')}`);
       
-      // Look for numeric amounts - find the first small amount (payment, not balance)
+      let amount = null;
       const amounts = [];
+      
       for (const part of parts) {
         const cleaned = part.replace(/[,]/g, '');
         if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
           const num = parseFloat(cleaned);
+          console.log(`    Found number: ${cleaned} (parsed: ${num})`);
           if (num > 0 && num < 1000000) {
             amounts.push({ str: cleaned, num });
           }
@@ -64,24 +75,11 @@ function extractTransactionsFromText(text: string) {
       }
       
       if (amounts.length > 0) {
-        // Sort by size and take the smallest (payment amount, not balance)
         amounts.sort((a, b) => a.num - b.num);
         amount = amounts[0].str;
-      }
-      
-      // If still no amount, try next line
-      if (!amount && i + 1 < lines.length) {
-        const nextParts = lines[i + 1].split(/\s+/);
-        for (const part of nextParts) {
-          const cleaned = part.replace(/[,]/g, '');
-          if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
-            const num = parseFloat(cleaned);
-            if (num > 0 && num < 1000000) {
-              amount = cleaned;
-              break;
-            }
-          }
-        }
+        console.log(`  Selected amount: ${amount}`);
+      } else {
+        console.log(`  No valid amounts found`);
       }
       
       if (amount) {
@@ -91,7 +89,7 @@ function extractTransactionsFromText(text: string) {
           date = dateMatch[1];
         }
         
-        console.log(`✓ Transaction: ${customerName} - ₹${amount} - ${date}`);
+        console.log(`✓ SAVED: ${customerName} | ₹${amount} | ${date}`);
         transactions.push({
           transactionDate: date,
           transactionTime: '',
@@ -100,13 +98,11 @@ function extractTransactionsFromText(text: string) {
           bankReference: `${Date.now()}-pymt${customerName}-${amount}`,
           paymentMode: 'upi'
         });
-      } else {
-        console.log(`✗ No amount found for: ${customerName}`);
       }
     }
   }
   
-  console.log("Total extracted:", transactions.length);
+  console.log(`\n=== EXTRACTION COMPLETE: ${transactions.length} transactions ===`);
   return transactions;
 }
 
