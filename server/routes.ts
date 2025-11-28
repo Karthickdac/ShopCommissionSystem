@@ -568,7 +568,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Cities routes
   app.get("/api/cities", async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      // Super admin sees all cities, regular users see only their shop's cities
+      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
       const citiesList = await storage.getAllCities(shopId);
       res.json(citiesList);
     } catch (error) {
