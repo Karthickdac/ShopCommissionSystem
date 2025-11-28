@@ -223,7 +223,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
   async sendCollectionConfirmation(
     to: string,
     collectionData: any,
-    language: string = 'tamil'
+    language: string = 'english'
   ): Promise<boolean> {
     if (!to) {
       console.log('Customer has no mobile number for MTech WhatsApp collection confirmation');
@@ -246,7 +246,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
   async sendBillNotification(
     to: string,
     billData: any,
-    language: string = 'tamil'
+    language: string = 'english'
   ): Promise<boolean> {
     if (!to) {
       console.log('Customer has no mobile number for MTech WhatsApp bill notification');
@@ -286,7 +286,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     to: string,
     customerName: string,
     outstandingAmount: number,
-    language: string = 'tamil'
+    language: string = 'english'
   ): Promise<boolean> {
     if (!to) {
       console.log('Customer has no mobile number for MTech WhatsApp payment reminder');
