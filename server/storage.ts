@@ -182,11 +182,7 @@ export class MemStorage implements IStorage {
     return user;
   }
 
-  // Place methods
-  async getAllPlaces(): Promise<Place[]> {
-    return Array.from(this.places.values());
-  }
-
+  // Place methods - Using PostgreSQL version below
   async getPlace(id: number): Promise<Place | undefined> {
     return this.places.get(id);
   }
@@ -210,11 +206,7 @@ export class MemStorage implements IStorage {
     return this.places.delete(id);
   }
 
-  // Party methods
-  async getAllParties(): Promise<Party[]> {
-    return Array.from(this.parties.values());
-  }
-
+  // Party methods - Using PostgreSQL version below
   async getParty(id: number): Promise<Party | undefined> {
     return this.parties.get(id);
   }
@@ -238,11 +230,7 @@ export class MemStorage implements IStorage {
     return this.parties.delete(id);
   }
 
-  // Customer methods
-  async getAllCustomers(): Promise<Customer[]> {
-    return Array.from(this.customers.values());
-  }
-
+  // Customer methods - Using PostgreSQL version below
   async getCustomer(id: number): Promise<Customer | undefined> {
     return this.customers.get(id);
   }
@@ -287,11 +275,7 @@ export class MemStorage implements IStorage {
     return customer;
   }
 
-  // Product methods
-  async getAllProducts(): Promise<Product[]> {
-    return Array.from(this.products.values());
-  }
-
+  // Product methods - Using PostgreSQL version below
   async getProduct(id: number): Promise<Product | undefined> {
     return this.products.get(id);
   }
