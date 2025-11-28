@@ -2327,23 +2327,31 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Shop ID required" });
       }
 
-      // Parse PDF content using dynamic import
-      const pdfParse = await import('pdf-parse');
-      const pdf = pdfParse.default;
-      const pdfData = await pdf(req.file.buffer);
-      const text = pdfData.text;
+      try {
+        // Parse PDF content using require
+        const pdf = require('pdf-parse');
+        const pdfData = await pdf(req.file.buffer);
+        const text = pdfData.text;
 
-      // Extract transaction data from PDF text
-      const transactions = extractTransactionsFromPDFText(text);
+        // Extract transaction data from PDF text
+        const transactions = extractTransactionsFromPDFText(text);
 
-      res.json({ 
-        success: true,
-        message: "PDF parsed successfully",
-        transactions 
-      });
+        res.json({ 
+          success: true,
+          message: "PDF parsed successfully",
+          transactions 
+        });
+      } catch (pdfError) {
+        // If PDF parsing fails, return helpful error message
+        console.error("PDF parsing error:", pdfError);
+        res.status(400).json({ 
+          error: "Failed to parse PDF. Please ensure the file is a valid PDF document with text content.",
+          hint: "Try uploading as CSV or text format instead"
+        });
+      }
     } catch (error) {
-      console.error("Error parsing PDF:", error);
-      res.status(500).json({ error: "Failed to parse PDF file" });
+      console.error("Error processing PDF upload:", error);
+      res.status(500).json({ error: "Failed to process PDF file" });
     }
   });
 
