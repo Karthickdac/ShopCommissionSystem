@@ -30,45 +30,47 @@ function extractTransactionsFromPDFText(text: string) {
   const lines = text.split('\n');
   
   for (const line of lines) {
-    // Look for patterns that match UPI transactions with customer format
-    // Common patterns: date amount description
-    const upiMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2})\s+.*?(\d+(?:\.\d{2})?)\s+.*?(\d+-[A-Za-z\s]+)/);
+    // Look for "pymt" + customer name pattern (e.g., "pymtkambili" or "pymt kambili")
+    const pymtMatch = line.match(/pymt\s*([a-zA-Z\s]+)\s*(\d+(?:\.\d{2})?)/i);
     
-    if (upiMatch) {
-      const [, date, amount, description] = upiMatch;
-      
-      // Clean and format the data
+    if (pymtMatch) {
+      const [, customerName, amount] = pymtMatch;
       const cleanAmount = amount.replace(/[^\d.-]/g, '');
-      const cleanDescription = description.trim();
+      const cleanCustomerName = customerName.trim();
       
-      if (cleanAmount && cleanDescription) {
+      // Extract date from line if available
+      const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{4})/);
+      const date = dateMatch ? dateMatch[1] : new Date().toISOString().split('T')[0];
+      
+      if (cleanAmount && cleanCustomerName) {
         transactions.push({
           transactionDate: date,
           transactionTime: '',
           amount: cleanAmount,
-          transactionNote: cleanDescription,
-          bankReference: `PDF/${Date.now()}/${cleanDescription}`,
+          transactionNote: `pymt${cleanCustomerName}`,
+          bankReference: `PDF/${Date.now()}/pymt${cleanCustomerName}/${cleanAmount}`,
           paymentMode: 'upi'
         });
       }
     }
     
-    // Alternative pattern for different PDF formats
-    const altMatch = line.match(/(\d+-[A-Za-z\s]+).*?(\d+(?:\.\d{2})?)/);
-    if (altMatch && !upiMatch) {
-      const [, description, amount] = altMatch;
-      const cleanAmount = amount.replace(/[^\d.-]/g, '');
-      const cleanDescription = description.trim();
-      
-      if (cleanAmount && cleanDescription) {
-        transactions.push({
-          transactionDate: new Date().toISOString().split('T')[0], // Use current date if not found
-          transactionTime: '',
-          amount: cleanAmount,
-          transactionNote: cleanDescription,
-          bankReference: `PDF/${Date.now()}/${cleanDescription}`,
-          paymentMode: 'upi'
-        });
+    // Fallback: Look for alternative date + amount + customer name pattern
+    if (transactions.length === 0) {
+      const altMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{4})\s+.*?(\d+(?:\.\d{2})?)\s+.*?(pymt[A-Za-z\s]+)/i);
+      if (altMatch) {
+        const [, date, amount, customerDesc] = altMatch;
+        const cleanAmount = amount.replace(/[^\d.-]/g, '');
+        
+        if (cleanAmount && customerDesc) {
+          transactions.push({
+            transactionDate: date,
+            transactionTime: '',
+            amount: cleanAmount,
+            transactionNote: customerDesc.trim(),
+            bankReference: `PDF/${Date.now()}/${customerDesc.trim()}`,
+            paymentMode: 'upi'
+          });
+        }
       }
     }
   }
@@ -2396,20 +2398,25 @@ Please respond with a JSON object in this format:
       const createdTransactions = [];
       
       for (const transaction of transactions) {
-        // Extract customer ID and name from transaction note
-        const match = transaction.transactionNote.match(/^(\d+)-(.+)$/);
+        // Extract customer name from transaction note (pymt format)
+        const pymtMatch = transaction.transactionNote.match(/pymt\s*(.+)/i);
         let extractedCustomerId = null;
         let extractedCustomerName = null;
         
-        if (match) {
-          extractedCustomerId = parseInt(match[1]);
-          extractedCustomerName = match[2];
+        if (pymtMatch) {
+          const nameToSearch = pymtMatch[1].trim().toLowerCase();
+          extractedCustomerName = pymtMatch[1].trim();
           
-          // Verify customer exists
-          const customer = await storage.getCustomer(extractedCustomerId);
-          if (!customer) {
-            extractedCustomerId = null;
-            extractedCustomerName = null;
+          // Get all customers for this shop and find by name match
+          const allCustomers = await storage.getAllCustomers(shopId);
+          const matchedCustomer = allCustomers.find(c => 
+            (c.name && c.name.toLowerCase().includes(nameToSearch)) ||
+            (c.englishName && c.englishName.toLowerCase().includes(nameToSearch))
+          );
+          
+          if (matchedCustomer) {
+            extractedCustomerId = matchedCustomer.id;
+            extractedCustomerName = matchedCustomer.englishName || matchedCustomer.name;
           }
         }
 
