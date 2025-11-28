@@ -806,11 +806,7 @@ export class DatabaseStorage implements IStorage {
   async createPlace(insertPlace: InsertPlace): Promise<Place> {
     const [place] = await db
       .insert(places)
-      .values({
-        ...insertPlace,
-        address: insertPlace.address || null,
-        mobile: insertPlace.mobile || null
-      })
+      .values(insertPlace)
       .returning();
     return place;
   }
