@@ -23,6 +23,11 @@ export function requirePermission(permission: Permission) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
+    // Super admin has unrestricted access to all permissions
+    if (req.user.role === 'super_admin') {
+      return next();
+    }
+
     if (!hasPermission(req.user.role, req.user.permissions || [], permission)) {
       return res.status(403).json({ error: 'Insufficient permissions' });
     }
@@ -81,6 +86,11 @@ export function requireRole(roles: string | string[]) {
   return (req: Request, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
+    }
+
+    // Super admin has unrestricted access to all roles
+    if (req.user.role === 'super_admin') {
+      return next();
     }
 
     if (!allowedRoles.includes(req.user.role)) {

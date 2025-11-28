@@ -6,6 +6,11 @@ export function requireRole(allowedRoles: string[]) {
       return res.status(401).json({ message: "Authentication required" });
     }
 
+    // Super admin has unrestricted access to all roles
+    if (req.user.role === 'super_admin') {
+      return next();
+    }
+
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({ message: "Insufficient permissions" });
     }
