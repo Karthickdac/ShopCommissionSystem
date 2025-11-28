@@ -47,10 +47,19 @@ export const users = pgTable("users", {
   unique("users_username_shop_unique").on(table.username, table.shopId),
 ]);
 
-export const places = pgTable("places", {
+// Cities table - shop contains cities
+export const cities = pgTable("cities", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
-  city: text("city").notNull(),
+  name: text("name").notNull(),
+  tamilName: text("tamil_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+// Places table - city contains places
+export const places = pgTable("places", {
+  id: serial("id").primaryKey(),
+  cityId: integer("city_id").references(() => cities.id).notNull(),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
@@ -92,7 +101,7 @@ export const shopPrintHeaders = pgTable("shop_print_headers", {
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
-  city: text("city").notNull(),
+  cityId: integer("city_id").references(() => cities.id).notNull(),
   name: text("name").notNull(),
   englishName: text("english_name"),
   placeId: integer("place_id").references(() => places.id),
