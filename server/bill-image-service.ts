@@ -10,15 +10,28 @@ export interface BillImageData {
   previousBalance?: number;
   currentBalance?: number;
   todayCollections?: number;
-  shopName?: string;
-  shopPhone?: string;
+  shop?: {
+    name?: string;
+    tamilName?: string;
+    phone?: string;
+    address?: string;
+    email?: string;
+    proprietorName?: string;
+    gstNumber?: string;
+  };
 }
 
 export class BillImageService {
   
   // Generate bill HTML for image capture
   private generateBillHTML(data: BillImageData): string {
-    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0, shopName = 'Fish Trading', shopPhone = 'Contact' } = data;
+    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0 } = data;
+    const shopName = data.shop?.name || 'Fish Trading';
+    const shopAddress = data.shop?.address || '';
+    const shopPhone = data.shop?.phone ? data.shop.phone.split(',')[0].trim() : 'Contact';
+    const shopEmail = data.shop?.email || '';
+    const proprietor = data.shop?.proprietorName || '';
+    const gstNumber = data.shop?.gstNumber || '';
     
     const itemsHTML = billItems.map(item => `
       <tr>
@@ -169,12 +182,16 @@ export class BillImageService {
         <div class="header">
           <div class="company-name">🐟 ${shopName} 🐟</div>
           <div class="bill-title">Sales Bill / விற்பனை பில்</div>
+          ${proprietor ? `<div style="font-size: 12px; margin-top: 5px;">Proprietor: ${proprietor}</div>` : ''}
+          ${shopAddress ? `<div style="font-size: 11px; color: #666;">${shopAddress}</div>` : ''}
+          ${gstNumber ? `<div style="font-size: 11px;">GST: ${gstNumber}</div>` : ''}
         </div>
         
         <div class="bill-info">
           <div><strong>Bill No:</strong> ${billNo}</div>
           <div><strong>Date:</strong> ${date}</div>
         </div>
+        ${shopEmail || shopPhone ? `<div class="bill-info"><div>${shopPhone}</div><div>${shopEmail}</div></div>` : ''}
         
         <div class="customer-info">
           <div class="customer-name">👤 ${customer.name}</div>

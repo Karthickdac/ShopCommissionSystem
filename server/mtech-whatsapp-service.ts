@@ -158,7 +158,8 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     billNo: string,
     language: 'english' | 'tamil' = 'english',
     previousBalance: number = 0,
-    todayCollections: number = 0
+    todayCollections: number = 0,
+    shop?: any
   ): Promise<boolean> {
     if (!customer.mobile) {
       console.log('Customer has no mobile number for MTech WhatsApp bill confirmation');
@@ -182,6 +183,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 
     // Get template from storage and process variables
     const template = templateStorage.getTemplate('bill_confirmation', language);
+    const shopPhone = shop?.phone ? shop.phone.split(',')[0].trim() : '9994646156';
     const whatsappMessage = templateStorage.processTemplate(template, {
       customer_name: customer.name,
       bill_no: billNo,
@@ -192,7 +194,10 @@ export class MTechWhatsAppService implements WhatsAppProvider {
       current_balance: finalOutstandingBalance.toFixed(2),
       balance_after_purchase: balanceAfterPurchase.toFixed(2),
       today_collections: todayCollections.toFixed(2),
-      final_outstanding_balance: finalOutstandingBalance.toFixed(2)
+      final_outstanding_balance: finalOutstandingBalance.toFixed(2),
+      shop_name: shop?.name || 'Fish Trading',
+      shop_phone: shopPhone,
+      shop_address: shop?.address || ''
     });
 
     return await this.sendWhatsApp(customer.mobile, whatsappMessage);

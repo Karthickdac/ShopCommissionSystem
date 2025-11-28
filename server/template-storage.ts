@@ -35,6 +35,7 @@ class TemplateStorage {
 🙏 Thank you for your business!
 
 📞 *Contact:* {{shop_phone}}
+📍 *Address:* {{shop_address}}
 🏪 *{{shop_name}}*`,
       tamilTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *பில் உறுதிப்படுத்தல்*
@@ -54,6 +55,7 @@ class TemplateStorage {
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
 📞 *தொடர்பு:* {{shop_phone}}
+📍 *முகவரி:* {{shop_address}}
 🏪 *{{shop_name}}*`
     });
 
