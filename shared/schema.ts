@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -32,7 +32,7 @@ export const shops = pgTable("shops", {
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
-  username: text("username").notNull().unique(),
+  username: text("username").notNull(),
   password: text("password").notNull(),
   shopId: integer("shop_id").references(() => shops.id),
   role: text("role", { enum: ["super_admin", "admin", "manager", "accountant", "cashier", "salesman"] }).notNull().default("cashier"),
@@ -42,7 +42,10 @@ export const users = pgTable("users", {
   isActive: boolean("is_active").default(true).notNull(),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  // Username unique per shop
+  unique("users_username_shop_unique").on(table.username, table.shopId),
+]);
 
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
