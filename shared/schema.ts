@@ -8,7 +8,7 @@ export const shops = pgTable("shops", {
   tamilName: text("tamil_name").notNull(),
   proprietorName: text("proprietor_name"),
   address: text("address").notNull(),
-  phone: text("phone").array(), // Array for multiple phone numbers
+  phone: text("phone"),
   email: text("email"),
   gstNumber: text("gst_number"),
   businessType: text("business_type").default("fish_trading").notNull(),
