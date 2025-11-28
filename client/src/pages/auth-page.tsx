@@ -33,9 +33,6 @@ export default function AuthPage() {
   useEffect(() => {
     const validShops = Array.isArray(shopsData) ? shopsData : [];
     setShops(validShops);
-    if (validShops.length > 0 && !loginForm.shopId) {
-      setLoginForm(prev => ({ ...prev, shopId: String(validShops[0].id) }));
-    }
   }, [shopsData]);
 
   // Redirect if already logged in
@@ -45,14 +42,14 @@ export default function AuthPage() {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginForm.shopId) {
-      alert("Please select a shop");
+    if (!loginForm.username || !loginForm.password) {
+      alert("Please enter username and password");
       return;
     }
     loginMutation.mutate({
       username: loginForm.username,
       password: loginForm.password,
-      shopId: parseInt(loginForm.shopId),
+      shopId: loginForm.shopId ? parseInt(loginForm.shopId) : undefined,
     });
   };
 
@@ -92,11 +89,11 @@ export default function AuthPage() {
             <form onSubmit={handleLogin} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="shop" className="text-sm font-medium">
-                  {t("Select Shop", "கடை தேர்ந்தெடுக்கவும்")}
+                  {t("Select Shop (Optional for Super Admin)", "கடை தேர்ந்தெடுக்கவும் (சூப்பர் அட்மினுக்கு விரும்பிய)")}
                 </Label>
                 <Select value={loginForm.shopId} onValueChange={(value) => setLoginForm(prev => ({ ...prev, shopId: value }))}>
                   <SelectTrigger className="h-12">
-                    <SelectValue placeholder={t("Choose a shop", "ஒரு கடையைத் தேர்ந்தெடுக்கவும்")} />
+                    <SelectValue placeholder={t("Choose a shop (optional)", "ஒரு கடையைத் தேர்ந்தெடுக்கவும் (விரும்பிய)")} />
                   </SelectTrigger>
                   <SelectContent>
                     {shops.map(shop => (

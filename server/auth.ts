@@ -109,8 +109,12 @@ export function setupAuth(app: Express) {
       if (!user) return res.status(401).json({ error: "Invalid credentials" });
       
       // Store selected shop in session
+      // Super admin can login without shopId, regular users require it
       if (shopId) {
         (req.session as any).selectedShopId = parseInt(shopId);
+      } else if (user.role === 'super_admin') {
+        // Super admin can login without selecting a shop
+        (req.session as any).selectedShopId = null;
       } else if (user.shopId) {
         (req.session as any).selectedShopId = user.shopId;
       }
