@@ -46,7 +46,6 @@ export const users = pgTable("users", {
 
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
-  shopId: integer("shop_id").references(() => shops.id).notNull(),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
@@ -54,7 +53,6 @@ export const places = pgTable("places", {
 
 export const parties = pgTable("parties", {
   id: serial("id").primaryKey(),
-  shopId: integer("shop_id").references(() => shops.id).notNull(),
   name: text("name").notNull(),
   mobile: text("mobile"),
   address: text("address"),
@@ -64,18 +62,37 @@ export const parties = pgTable("parties", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Shop-specific customer opening balances
+export const customerOpeningBalances = pgTable("customer_opening_balances", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  customerId: integer("customer_id").references(() => customers.id).notNull(),
+  openingBalance: numeric("opening_balance", { precision: 10, scale: 2 }).default("0").notNull(),
+  currentBalance: numeric("current_balance", { precision: 10, scale: 2 }).default("0").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Shop-specific print headers for bill printing
+export const shopPrintHeaders = pgTable("shop_print_headers", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  headerText: text("header_text"), // HTML/formatted text for bill header
+  footerText: text("footer_text"), // HTML/formatted text for bill footer
+  logoUrl: text("logo_url"), // URL to shop logo
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   englishName: text("english_name"),
-  shopId: integer("shop_id").references(() => shops.id).notNull(),
   placeId: integer("place_id").references(() => places.id),
   aadhaar: text("aadhaar"),
   mobile: text("mobile"),
   address: text("address"),
   referredBy: text("referred_by"),
-  openingBalance: numeric("opening_balance", { precision: 10, scale: 2 }).default("0"),
-  currentBalance: numeric("current_balance", { precision: 10, scale: 2 }).default("0"),
   creditLimit: numeric("credit_limit", { precision: 10, scale: 2 }).default("0"),
   // Photo and document fields
   profilePhoto: text("profile_photo"), // Base64 encoded photo
@@ -260,6 +277,18 @@ export const insertPlaceSchema = createInsertSchema(places).omit({
   createdAt: true,
 });
 
+export const insertCustomerOpeningBalanceSchema = createInsertSchema(customerOpeningBalances).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertShopPrintHeaderSchema = createInsertSchema(shopPrintHeaders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
 export const insertPartySchema = createInsertSchema(parties).omit({
   id: true,
   createdAt: true,
@@ -372,3 +401,9 @@ export type InsertBillCounter = z.infer<typeof insertBillCounterSchema>;
 
 export type BankStatementTransaction = typeof bankStatementTransactions.$inferSelect;
 export type InsertBankStatementTransaction = z.infer<typeof insertBankStatementTransactionSchema>;
+
+export type CustomerOpeningBalance = typeof customerOpeningBalances.$inferSelect;
+export type InsertCustomerOpeningBalance = z.infer<typeof insertCustomerOpeningBalanceSchema>;
+
+export type ShopPrintHeader = typeof shopPrintHeaders.$inferSelect;
+export type InsertShopPrintHeader = z.infer<typeof insertShopPrintHeaderSchema>;
