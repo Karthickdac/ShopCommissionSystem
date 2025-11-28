@@ -2327,14 +2327,32 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Shop ID required" });
       }
 
-      // Return a user-friendly response suggesting CSV format
-      // PDF parsing can be unreliable - recommend CSV/text format instead
-      return res.status(400).json({ 
-        error: "PDF format is not supported",
-        hint: "Please upload your bank statement as CSV or text file. Most banks allow you to export statements in CSV format.",
-        supportedFormats: [".csv", ".txt", ".xlsx (export as CSV)"]
-      });
+      try {
+        // Dynamically import pdf-parse with proper ESM handling
+        const pdfParseModule = await import('pdf-parse/legacy/index.js').catch(async () => {
+          // Fallback to main export if legacy doesn't exist
+          return await import('pdf-parse');
+        });
+        
+        const pdf = pdfParseModule.default || pdfParseModule;
+        const pdfData = await pdf(req.file.buffer);
+        const text = pdfData.text || '';
 
+        // Extract transaction data from PDF text
+        const transactions = extractTransactionsFromPDFText(text);
+
+        res.json({ 
+          success: true,
+          message: "PDF parsed successfully",
+          transactions 
+        });
+      } catch (pdfError) {
+        console.error("PDF parsing error:", pdfError);
+        res.status(400).json({ 
+          error: "Failed to parse PDF file. Please ensure the file contains readable text.",
+          details: (pdfError as any)?.message || "PDF parsing error"
+        });
+      }
     } catch (error) {
       console.error("Error processing PDF upload:", error);
       res.status(500).json({ error: "Failed to process file" });

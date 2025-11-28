@@ -251,11 +251,11 @@ export default function OnlinePaymentCollectionPage() {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileUpload}
-                  accept=".csv,.txt"
+                  accept=".pdf"
                   className="mt-1"
                 />
                 <p className="text-sm text-muted-foreground mt-1">
-                  Supported formats: CSV, Text files. Export your bank statement from your bank app in CSV format.
+                  Supported format: PDF files. Upload your bank statement PDF directly.
                 </p>
               </div>
               
