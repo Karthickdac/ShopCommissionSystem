@@ -146,7 +146,7 @@ export default function ShopManagementPage() {
 
   const editShop = (shop: Shop) => {
     setEditingShop(shop);
-    const phones = shop.phone || [""];
+    const phones = shop.phone ? shop.phone.split(",").map(p => p.trim()) : [""];
     setPhoneNumbers(phones);
     form.reset({
       name: shop.name,
@@ -167,7 +167,7 @@ export default function ShopManagementPage() {
       tamilName: data.tamilName,
       proprietorName: data.proprietorName || null,
       address: data.address,
-      phone: data.phoneNumbers.filter(p => p.trim() !== ""),
+      phone: data.phoneNumbers.filter(p => p.trim() !== "").join(",") || null,
       email: data.email || null,
       gstNumber: data.gstNumber || null,
       isActive: data.isActive,
