@@ -27,81 +27,86 @@ import multer from 'multer';
 // Function to extract transactions from text (works for both PDF and CSV)
 function extractTransactionsFromText(text: string) {
   const transactions = [];
-  const lines = text.split('\n');
   
-  console.log("Text extraction - Total lines:", lines.length);
-  console.log("Looking for 'pymt' pattern in text");
+  // Filter out binary garbage - keep only lines with mostly printable ASCII
+  const lines = text.split('\n')
+    .filter(line => {
+      const printableCount = (line.match(/[\x20-\x7E]/g) || []).length;
+      return printableCount > 10; // At least 10 printable characters
+    });
+  
+  console.log("Text extraction - Valid lines after filtering:", lines.length);
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     
-    // Look for "pymt" followed by customer name - handles cases like "PYMTKAMBILI" at end of line
-    let pymtMatch = line.match(/pymt\s*([a-zA-Z]+(?:\s+[a-zA-Z]+)*)/i);
+    // Look for "pymt" followed by customer name anywhere in line
+    let pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
     
     if (pymtMatch) {
-      console.log(`Found pymt pattern on line ${i}: ${line.substring(0, 100)}`);
+      console.log(`Found pymt on line ${i}: ${line.substring(0, 80)}`);
       const customerName = pymtMatch[1].trim();
       
-      // Try to find amount on the same line - look for any decimal number
+      // Extract all amounts from the line (separate by spaces/tabs)
+      const parts = line.split(/\s+/);
       let amount = null;
-      // Match any number pattern: integer, decimal, or with commas
-      const allAmounts = line.match(/\d+(?:[.,]\d+)*/g);
-      if (allAmounts && allAmounts.length > 0) {
-        // For amounts, we typically want the smaller number (5.00 not 8,219.82)
-        // Sort by numeric value and take the first reasonable amount (assuming not too large)
-        const validAmounts = allAmounts
-          .map(a => ({ str: a, num: parseFloat(a.replace(/,/g, '')) }))
-          .filter(a => a.num > 0 && a.num < 1000000); // Reasonable amount range
-        
-        if (validAmounts.length > 0) {
-          // Take the smallest valid amount (usually the payment, not the balance)
-          validAmounts.sort((a, b) => a.num - b.num);
-          amount = validAmounts[0].str;
+      
+      // Look for numeric amounts - find the first small amount (payment, not balance)
+      const amounts = [];
+      for (const part of parts) {
+        const cleaned = part.replace(/[,]/g, '');
+        if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
+          const num = parseFloat(cleaned);
+          if (num > 0 && num < 1000000) {
+            amounts.push({ str: cleaned, num });
+          }
         }
       }
       
+      if (amounts.length > 0) {
+        // Sort by size and take the smallest (payment amount, not balance)
+        amounts.sort((a, b) => a.num - b.num);
+        amount = amounts[0].str;
+      }
+      
+      // If still no amount, try next line
       if (!amount && i + 1 < lines.length) {
-        const nextLine = lines[i + 1];
-        const nextAmounts = nextLine.match(/\d+(?:[.,]\d+)*/g);
-        if (nextAmounts && nextAmounts.length > 0) {
-          amount = nextAmounts[0];
+        const nextParts = lines[i + 1].split(/\s+/);
+        for (const part of nextParts) {
+          const cleaned = part.replace(/[,]/g, '');
+          if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
+            const num = parseFloat(cleaned);
+            if (num > 0 && num < 1000000) {
+              amount = cleaned;
+              break;
+            }
+          }
         }
       }
       
       if (amount) {
-        const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
-        
         let date = new Date().toISOString().split('T')[0];
         const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
         if (dateMatch) {
           date = dateMatch[1];
-        } else if (i > 0) {
-          const prevDateMatch = lines[i - 1].match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
-          if (prevDateMatch) {
-            date = prevDateMatch[1];
-          }
         }
         
-        if (cleanAmount && customerName && parseFloat(cleanAmount) > 0) {
-          console.log(`Found pymt transaction: "${customerName}" - Amount: ${cleanAmount} - Date: ${date}`);
-          transactions.push({
-            transactionDate: date,
-            transactionTime: '',
-            amount: cleanAmount,
-            transactionNote: `pymt${customerName}`,
-            bankReference: `${Date.now()}-pymt${customerName}-${cleanAmount}`,
-            paymentMode: 'upi'
-          });
-        } else {
-          console.log(`Pymt match but no valid amount: "${customerName}", amount: "${amount}"`);
-        }
+        console.log(`✓ Transaction: ${customerName} - ₹${amount} - ${date}`);
+        transactions.push({
+          transactionDate: date,
+          transactionTime: '',
+          amount,
+          transactionNote: `pymt${customerName}`,
+          bankReference: `${Date.now()}-pymt${customerName}-${amount}`,
+          paymentMode: 'upi'
+        });
       } else {
-        console.log(`Pymt match but no amount found on line ${i}`);
+        console.log(`✗ No amount found for: ${customerName}`);
       }
     }
   }
   
-  console.log("Total transactions extracted:", transactions.length);
+  console.log("Total extracted:", transactions.length);
   return transactions;
 }
 
@@ -2449,27 +2454,27 @@ Please respond with a JSON object in this format:
           console.log('Processing Excel file');
           transactions = await parseExcelToTransactions(req.file.buffer);
         } else {
-          // Assume PDF or text file
-          console.log('Processing PDF/text file');
+          // Assume PDF or text file - extract all printable ASCII
+          console.log('Processing as text/PDF file');
           let text = '';
           
-          // Extract printable ASCII characters
-          let rawText = '';
           for (let i = 0; i < req.file.buffer.length; i++) {
             const byte = req.file.buffer[i];
-            if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
-              rawText += String.fromCharCode(byte);
+            // Include printable ASCII and line breaks
+            if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13 || byte === 9) {
+              text += String.fromCharCode(byte);
             }
           }
-          text = rawText.trim();
+          text = text.trim();
           
-          if (!text || text.trim().length === 0) {
+          if (!text || text.length === 0) {
             return res.status(400).json({ 
               error: "File is empty or contains no readable text.",
-              hint: "Please upload a CSV, XLS, XLSX, or text-based PDF file containing 'pymt' entries."
+              hint: "Please upload a CSV, XLS, XLSX file or a text-based PDF containing 'pymt' entries."
             });
           }
           
+          console.log(`Extracted ${text.length} characters, first 200: ${text.substring(0, 200)}`);
           transactions = extractTransactionsFromText(text);
         }
 
