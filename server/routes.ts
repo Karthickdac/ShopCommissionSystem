@@ -32,19 +32,28 @@ function extractTransactionsFromPDFText(text: string) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
-    // Pattern 1: Look for "pymt" + customer name pattern (e.g., "pymtkambili" or "pymt kambili")
-    const pymtMatch = line.match(/pymt\s*([a-zA-Z\s]+)\s*(\d+(?:\.\d{2})?)/i);
+    // Pattern 1: Look for "pymt" + customer name pattern (handles PYMTKAMBILI, pymt kambili, etc.)
+    // First try: word boundary + pymt followed by letters and optional amount
+    let pymtMatch = line.match(/\bpymt[\s]*([a-zA-Z]+)[\s]*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
+    
+    // If no match, try without word boundary (for cases like "PYMTKAMBILI" concatenated)
+    if (!pymtMatch) {
+      pymtMatch = line.match(/pymt([a-zA-Z]+)[\s]*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
+    }
     
     if (pymtMatch) {
-      const [, customerName, amount] = pymtMatch;
-      const cleanAmount = amount.replace(/[^\d.-]/g, '');
+      let customerName = pymtMatch[1];
+      let amount = pymtMatch[2];
+      
+      // Clean up: remove commas from amount
+      const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
       const cleanCustomerName = customerName.trim();
       
       // Extract date from line if available
       const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{4})/);
       const date = dateMatch ? dateMatch[1] : new Date().toISOString().split('T')[0];
       
-      if (cleanAmount && cleanCustomerName) {
+      if (cleanAmount && cleanCustomerName && parseFloat(cleanAmount) > 0) {
         transactions.push({
           transactionDate: date,
           transactionTime: '',
