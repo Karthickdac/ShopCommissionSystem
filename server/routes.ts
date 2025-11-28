@@ -617,18 +617,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/places", async (req, res) => {
     try {
-      // Get the shop's assigned city
-      const shop = await storage.getShop(req.user?.shopId || 1);
-      const cities = await storage.getAllCities(req.user?.shopId || 1);
-      const shopCity = cities.find((c: any) => c.name === shop?.city);
+      let cityId = req.body.cityId;
       
-      if (!shopCity) {
-        return res.status(400).json({ message: "Shop city not assigned" });
+      // If cityId not provided, try to get it from shop's city field
+      if (!cityId) {
+        const shop = await storage.getShop(req.user?.shopId || 1);
+        const cities = await storage.getAllCities(req.user?.shopId || 1);
+        const shopCity = cities.find((c: any) => c.name === shop?.city);
+        
+        if (shopCity) {
+          cityId = shopCity.id;
+        }
       }
 
       const place = insertPlaceSchema.parse({
         ...req.body,
-        cityId: shopCity.id
+        cityId: cityId
       });
       const newPlace = await storage.createPlace(place);
       res.status(201).json(newPlace);
