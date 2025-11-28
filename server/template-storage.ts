@@ -150,6 +150,100 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
     });
+
+    // Supplier Bill Template - for sending bills to suppliers (English only)
+    this.templates.set('supplier_bill', {
+      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📋 *Supplier Bill*
+
+👤 Dear *{{supplier_name}}*,
+
+📋 *Bill No:* {{bill_number}}
+📅 *Date:* {{date}}
+
+🐟 *Items Sold:*
+{{items_list}}
+
+💰 *Sales Total:* ₹{{sales_total}}
+📊 *Commission ({{commission_percent}}%):* ₹{{commission_amount}}
+🏪 *Market Fee:* ₹{{market_fee}}
+🚚 *Transport:* ₹{{transport}}
+❄️ *Ice Charges:* ₹{{ice_charges}}
+📦 *Box Charges:* ₹{{box_charges}}
+
+✅ *Net Amount Payable:* ₹{{net_amount}}
+
+📎 Please find attached bill PDF for your records.
+
+📞 *Contact:* 9994646156, 7358337470
+🏪 *KMM FISH TRADERS*`,
+      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📋 *Supplier Bill*
+
+👤 Dear *{{supplier_name}}*,
+
+📋 *Bill No:* {{bill_number}}
+📅 *Date:* {{date}}
+
+🐟 *Items Sold:*
+{{items_list}}
+
+💰 *Sales Total:* ₹{{sales_total}}
+📊 *Commission ({{commission_percent}}%):* ₹{{commission_amount}}
+🏪 *Market Fee:* ₹{{market_fee}}
+🚚 *Transport:* ₹{{transport}}
+❄️ *Ice Charges:* ₹{{ice_charges}}
+📦 *Box Charges:* ₹{{box_charges}}
+
+✅ *Net Amount Payable:* ₹{{net_amount}}
+
+📎 Please find attached bill PDF for your records.
+
+📞 *Contact:* 9994646156, 7358337470
+🏪 *KMM FISH TRADERS*`
+    });
+
+    // Supplier Payment Reminder Template - for reminding suppliers about balance to pay
+    this.templates.set('supplier_payment_reminder', {
+      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+💰 *Payment Due Notification*
+
+👤 Dear *{{supplier_name}}*,
+
+📊 *Account Summary:*
+━━━━━━━━━━━━━━━━━
+💵 *Total Purchases:* ₹{{total_purchases}}
+💳 *Payments Made:* ₹{{payments_made}}
+━━━━━━━━━━━━━━━━━
+💰 *Balance to Pay:* ₹{{balance_due}}
+
+📅 *Last Bill Date:* {{last_bill_date}}
+📋 *Last Bill No:* {{last_bill_number}}
+
+🙏 We will process your payment soon. Thank you for your business partnership!
+
+📞 *Contact:* 9994646156, 7358337470
+🏪 *KMM FISH TRADERS*`,
+      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+💰 *பணம் செலுத்த வேண்டிய அறிவிப்பு*
+
+👤 அன்புள்ள *{{supplier_name}}*,
+
+📊 *கணக்கு சுருக்கம்:*
+━━━━━━━━━━━━━━━━━
+💵 *மொத்த கொள்முதல்:* ₹{{total_purchases}}
+💳 *செலுத்திய தொகை:* ₹{{payments_made}}
+━━━━━━━━━━━━━━━━━
+💰 *செலுத்த வேண்டிய இருப்பு:* ₹{{balance_due}}
+
+📅 *கடைசி பில் தேதி:* {{last_bill_date}}
+📋 *கடைசி பில் எண்:* {{last_bill_number}}
+
+🙏 உங்கள் பணத்தை விரைவில் செலுத்துவோம். உங்கள் வணிக கூட்டுறவுக்கு நன்றி!
+
+📞 *தொடர்பு:* 9994646156, 7358337470
+🏪 *KMM FISH TRADERS*`
+    });
   }
 
   getTemplate(templateId: string, language: 'english' | 'tamil'): string {
@@ -207,6 +301,20 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
         category: 'daily_report',
         description: 'Sent daily to admin with sales summary',
         variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding']
+      },
+      {
+        id: 'supplier_bill',
+        name: 'Supplier Bill',
+        category: 'supplier_bill',
+        description: 'Sent to suppliers with bill details and PDF attachment (English only)',
+        variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount']
+      },
+      {
+        id: 'supplier_payment_reminder',
+        name: 'Supplier Payment Reminder',
+        category: 'supplier_payment_reminder',
+        description: 'Sent to suppliers with payment due details and balance',
+        variables: ['supplier_name', 'total_purchases', 'payments_made', 'balance_due', 'last_bill_date', 'last_bill_number']
       }
     ];
 

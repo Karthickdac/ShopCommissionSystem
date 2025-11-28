@@ -2603,6 +2603,124 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Supplier WhatsApp Bill Sending
+  app.post("/api/whatsapp/send-supplier-bill", requireAuth, async (req, res) => {
+    try {
+      const { partyId, billNumber, items, salesTotal, commissionPercent, commissionAmount, 
+              marketFee, transport, iceCharges, boxCharges, netAmount, date } = req.body;
+
+      // Get party info
+      const party = await storage.getParty(partyId);
+      if (!party) {
+        return res.status(404).json({ error: "Supplier not found" });
+      }
+
+      if (!party.mobile) {
+        return res.status(400).json({ error: "Supplier does not have a mobile number" });
+      }
+
+      // Get product info for items
+      const itemsList = await Promise.all(items.map(async (item: any) => {
+        const product = await storage.getProduct(item.productId);
+        return `• ${product?.englishName || 'Unknown'}: ${item.quantity} x ₹${parseFloat(item.price).toFixed(2)} = ₹${parseFloat(item.total).toFixed(2)}`;
+      }));
+
+      // Get the supplier bill template
+      const template = templateStorage.getTemplate('supplier_bill', 'english');
+      
+      // Process the template with variables
+      const message = templateStorage.processTemplate(template, {
+        supplier_name: party.name,
+        bill_number: billNumber,
+        date: date,
+        items_list: itemsList.join('\n'),
+        sales_total: parseFloat(salesTotal).toFixed(2),
+        commission_percent: commissionPercent,
+        commission_amount: parseFloat(commissionAmount).toFixed(2),
+        market_fee: parseFloat(marketFee).toFixed(2),
+        transport: parseFloat(transport).toFixed(2),
+        ice_charges: parseFloat(iceCharges).toFixed(2),
+        box_charges: parseFloat(boxCharges).toFixed(2),
+        net_amount: parseFloat(netAmount).toFixed(2)
+      });
+
+      // Get user's shop
+      const userShop = await storage.getUserShop(req.user!.id);
+      const shopId = userShop?.shopId || 1;
+
+      // Send WhatsApp message
+      const result = await whatsAppManager.sendCustomMessage(shopId, party.mobile, message);
+
+      if (result) {
+        res.json({ success: true, message: "Supplier bill sent successfully via WhatsApp" });
+      } else {
+        res.status(500).json({ error: "Failed to send WhatsApp message" });
+      }
+    } catch (error) {
+      console.error("Error sending supplier bill via WhatsApp:", error);
+      res.status(500).json({ error: "Failed to send supplier bill" });
+    }
+  });
+
+  // Supplier Payment Reminder WhatsApp
+  app.post("/api/whatsapp/send-supplier-payment-reminder", requireAuth, async (req, res) => {
+    try {
+      const { partyId } = req.body;
+
+      // Get party info
+      const party = await storage.getParty(partyId);
+      if (!party) {
+        return res.status(404).json({ error: "Supplier not found" });
+      }
+
+      if (!party.mobile) {
+        return res.status(400).json({ error: "Supplier does not have a mobile number" });
+      }
+
+      // Calculate supplier balance
+      const purchases = await storage.getPurchasesByParty(partyId);
+      const supplierPayments = await storage.getSupplierPaymentsByParty(partyId);
+
+      const totalPurchases = purchases.reduce((sum, p) => sum + parseFloat(p.netAmount || p.total), 0);
+      const totalPayments = supplierPayments.reduce((sum, p) => sum + parseFloat(p.amount), 0);
+      const balanceDue = totalPurchases - totalPayments;
+
+      // Get the last bill info
+      const lastBill = purchases.sort((a, b) => 
+        new Date(b.purchaseDate || 0).getTime() - new Date(a.purchaseDate || 0).getTime()
+      )[0];
+
+      // Get the supplier payment reminder template
+      const template = templateStorage.getTemplate('supplier_payment_reminder', 'english');
+      
+      // Process the template with variables
+      const message = templateStorage.processTemplate(template, {
+        supplier_name: party.name,
+        total_purchases: totalPurchases.toFixed(2),
+        payments_made: totalPayments.toFixed(2),
+        balance_due: balanceDue.toFixed(2),
+        last_bill_date: lastBill ? new Date(lastBill.purchaseDate || Date.now()).toLocaleDateString('en-GB') : 'N/A',
+        last_bill_number: lastBill?.billNumber || 'N/A'
+      });
+
+      // Get user's shop
+      const userShop = await storage.getUserShop(req.user!.id);
+      const shopId = userShop?.shopId || 1;
+
+      // Send WhatsApp message
+      const result = await whatsAppManager.sendCustomMessage(shopId, party.mobile, message);
+
+      if (result) {
+        res.json({ success: true, message: "Payment reminder sent successfully via WhatsApp" });
+      } else {
+        res.status(500).json({ error: "Failed to send WhatsApp message" });
+      }
+    } catch (error) {
+      console.error("Error sending supplier payment reminder:", error);
+      res.status(500).json({ error: "Failed to send payment reminder" });
+    }
+  });
+
   // Shop Information API
   app.get("/api/shop/:shopId", requireAuth, requireShopAccess, async (req, res) => {
     try {

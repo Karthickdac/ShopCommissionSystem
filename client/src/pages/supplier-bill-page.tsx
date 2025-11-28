@@ -708,11 +708,22 @@ export default function SupplierBillPage() {
               <Receipt className="h-5 w-5" />
               <span>{t("Post-Sale Supplier Bill", "விற்பனைக்குப் பிந்தைய விநியோகஸ்தர் பில்")}</span>
             </div>
-            {isEditingBill && (
-              <div className="bg-orange-100 text-orange-800 px-3 py-1 rounded-full text-sm font-medium">
-                {t("Editing Existing Bill", "இருக்கும் பில் திருத்துதல்")}
-              </div>
-            )}
+            <div className="flex items-center space-x-2">
+              {isEditingBill && (
+                <div className="bg-orange-100 text-orange-800 px-3 py-1 rounded-full text-sm font-medium">
+                  {t("Editing Existing Bill", "இருக்கும் பில் திருத்துதல்")}
+                </div>
+              )}
+              <Button 
+                variant="outline" 
+                size="sm"
+                onClick={() => window.location.href = '/supplier-bills-management'}
+                data-testid="button-view-all-bills"
+              >
+                <FileText className="h-4 w-4 mr-2" />
+                {t("View All Bills", "அனைத்து பில்களையும் காண்க")}
+              </Button>
+            </div>
           </CardTitle>
         </CardHeader>
         <CardContent>
