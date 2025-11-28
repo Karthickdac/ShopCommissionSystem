@@ -191,7 +191,69 @@ async function parseExcelToTransactions(buffer: Buffer) {
   return parseCSVToTransactions(data);
 }
 
+// Initialize super admin and super shop on startup
+async function initializeSuperAdmin() {
+  try {
+    // Check if Super shop exists
+    const existingSuperShop = await db.select().from(shops).where(sql`name = 'Super'`).limit(1);
+    
+    if (existingSuperShop.length === 0) {
+      // Create Super shop
+      const [superShop] = await db.insert(shops).values({
+        name: 'Super',
+        tamilName: 'சூப்பர்',
+        address: 'System Admin Shop',
+        phone: '',
+        email: '',
+        proprietorName: 'System',
+        businessType: 'fish_trading',
+        subscriptionType: 'enterprise',
+        isActive: true,
+      }).returning();
+      
+      console.log('Created Super shop with ID:', superShop.id);
+      
+      // Create or update superadmin user linked to Super shop
+      const existingUser = await storage.getUserByUsername('superadmin');
+      if (!existingUser) {
+        // Hash password using the same method as auth
+        const bcrypt = require('bcryptjs');
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash('Kathir@143', salt);
+        
+        await storage.createUser({
+          username: 'superadmin',
+          password: hashedPassword,
+          shopId: superShop.id,
+          role: 'super_admin',
+          isActive: true,
+          permissions: []
+        });
+        console.log('Created superadmin user linked to Super shop');
+      } else if (!existingUser.shopId || existingUser.shopId === 0) {
+        // Update existing superadmin to link to Super shop
+        await storage.updateUser(existingUser.id, { shopId: superShop.id });
+        console.log('Updated superadmin user to link to Super shop');
+      }
+    } else {
+      // Super shop exists, ensure superadmin is linked to it
+      const superShop = existingSuperShop[0];
+      const superAdminUser = await storage.getUserByUsername('superadmin');
+      
+      if (superAdminUser && (!superAdminUser.shopId || superAdminUser.shopId === 0)) {
+        await storage.updateUser(superAdminUser.id, { shopId: superShop.id });
+        console.log('Updated superadmin user to link to existing Super shop');
+      }
+    }
+  } catch (error) {
+    console.error('Error initializing super admin:', error);
+  }
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Initialize super admin and super shop on startup
+  await initializeSuperAdmin();
+  
   // Health check endpoint for Render and monitoring
   app.get("/api/health", (req, res) => {
     res.status(200).json({ 
