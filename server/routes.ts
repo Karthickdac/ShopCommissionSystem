@@ -2465,6 +2465,7 @@ Please respond with a JSON object in this format:
     try {
       const transactionId = parseInt(req.params.id);
       const shopId = req.user?.shopId;
+      const { customerId, placeId } = req.body; // Allow overriding customer/place
       
       // Get the transaction
       const [transaction] = await db.select()
@@ -2482,32 +2483,43 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Transaction already processed" });
       }
       
-      if (!transaction.extractedCustomerId) {
+      // Use provided customerId or extracted one
+      const finalCustomerId = customerId || transaction.extractedCustomerId;
+      if (!finalCustomerId) {
         return res.status(400).json({ error: "No customer identified for this transaction" });
       }
       
-      // Double-check for duplicate collection before processing
+      // Verify customer exists
+      const customer = await storage.getCustomer(finalCustomerId);
+      if (!customer) {
+        return res.status(400).json({ error: "Customer not found" });
+      }
+      
+      // Double-check for duplicate collection before processing - validate by amount AND date
+      const transactionAmount = parseFloat(transaction.amount.toString());
+      const transactionDate = transaction.transactionDate;
+      
       const existingCollection = await db.select()
         .from(collections)
         .where(and(
           eq(collections.shopId, shopId!),
-          eq(collections.customerId, transaction.extractedCustomerId),
-          eq(collections.paymentType, transaction.paymentMode),
+          eq(collections.customerId, finalCustomerId),
           eq(collections.amount, transaction.amount),
-          sql`DATE(${collections.collectionDate}) = DATE(${transaction.transactionDate})`
+          sql`DATE(${collections.collectionDate}) = DATE(${transactionDate})`
         ))
         .limit(1);
 
       if (existingCollection.length > 0) {
         return res.status(400).json({ 
-          error: "Collection already exists for this customer on the same date with same payment type and amount" 
+          error: "Duplicate payment: Collection already exists for this customer on the same date with same amount" 
         });
       }
       
-      // Create collection entry
+      // Create collection entry with optional place override
       const collection = await storage.createCollection({
         shopId: shopId!,
-        customerId: transaction.extractedCustomerId,
+        customerId: finalCustomerId,
+        placeId: placeId || customer.placeId || undefined,
         amount: transaction.amount.toString(),
         paymentType: transaction.paymentMode,
         collectionDate: new Date(transaction.transactionDate),
@@ -2516,15 +2528,16 @@ Please respond with a JSON object in this format:
       
       // Update customer balance
       await storage.updateCustomerBalance(
-        transaction.extractedCustomerId, 
-        -parseFloat(transaction.amount.toString())
+        finalCustomerId, 
+        -transactionAmount
       );
       
       // Mark transaction as processed
       await db.update(bankStatementTransactions)
         .set({ 
           isProcessed: true,
-          collectionId: collection.id 
+          collectionId: collection.id,
+          extractedCustomerId: finalCustomerId // Update if overridden
         })
         .where(eq(bankStatementTransactions.id, transactionId));
       

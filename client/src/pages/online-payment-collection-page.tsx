@@ -9,12 +9,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Upload, FileSpreadsheet, CheckCircle, Clock, AlertCircle, Eye } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import type { BankStatementTransaction } from "@shared/schema";
+import type { BankStatementTransaction, Customer, Place } from "@shared/schema";
 import { format } from "date-fns";
 // Layout component import temporarily removed for implementation
 
@@ -74,6 +75,8 @@ export default function OnlinePaymentCollectionPage() {
   const [parsedTransactions, setParsedTransactions] = useState<ParsedTransaction[]>([]);
   const [selectedTransaction, setSelectedTransaction] = useState<BankStatementTransaction | null>(null);
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(null);
+  const [selectedPlaceId, setSelectedPlaceId] = useState<number | null>(null);
 
   // Fetch existing bank statement transactions
   const { data: transactions = [], isLoading: transactionsLoading, refetch: refetchTransactions } = useQuery<BankStatementTransaction[]>({
@@ -81,9 +84,15 @@ export default function OnlinePaymentCollectionPage() {
     enabled: !!user?.shopId,
   });
 
-  // Fetch customers for validation
-  const { data: customers = [] } = useQuery({
+  // Fetch customers for validation and dropdown
+  const { data: customers = [] } = useQuery<Customer[]>({
     queryKey: ['/api/customers'],
+    enabled: !!user?.shopId,
+  });
+
+  // Fetch places for dropdown
+  const { data: places = [] } = useQuery<Place[]>({
+    queryKey: ['/api/places'],
     enabled: !!user?.shopId,
   });
 
@@ -137,14 +146,22 @@ export default function OnlinePaymentCollectionPage() {
     }
   });
 
-  // Process individual transaction
+  // Process individual transaction with optional customer/place override
   const processMutation = useMutation({
-    mutationFn: async (transactionId: number) => {
-      return apiRequest(`/api/bank-statement-transactions/${transactionId}/process`, 'POST');
+    mutationFn: async (data: { transactionId: number; customerId?: number; placeId?: number }) => {
+      return apiRequest(`/api/bank-statement-transactions/${data.transactionId}/process`, {
+        method: 'POST',
+        body: JSON.stringify({
+          customerId: data.customerId,
+          placeId: data.placeId
+        }),
+      });
     },
     onSuccess: () => {
       refetchTransactions();
       setShowConfirmDialog(false);
+      setSelectedCustomerId(null);
+      setSelectedPlaceId(null);
       toast({
         title: "Transaction Processed",
         description: "Collection entry created successfully",
@@ -169,13 +186,25 @@ export default function OnlinePaymentCollectionPage() {
 
   const handleProcessTransaction = (transaction: BankStatementTransaction) => {
     setSelectedTransaction(transaction);
+    setSelectedCustomerId(transaction.extractedCustomerId || null);
+    setSelectedPlaceId(null);
     setShowConfirmDialog(true);
   };
 
   const confirmProcessTransaction = () => {
     if (selectedTransaction) {
-      processMutation.mutate(selectedTransaction.id);
+      processMutation.mutate({
+        transactionId: selectedTransaction.id,
+        customerId: selectedCustomerId || undefined,
+        placeId: selectedPlaceId || undefined,
+      });
     }
+  };
+
+  const getCustomerPlace = (customerId: number | null) => {
+    if (!customerId) return null;
+    const customer = customers.find(c => c.id === customerId);
+    return customer?.placeId || null;
   };
 
   const getStatusBadge = (transaction: BankStatementTransaction) => {
@@ -372,7 +401,7 @@ Transactions:
 
         {/* Confirmation Dialog */}
         <Dialog open={showConfirmDialog} onOpenChange={setShowConfirmDialog}>
-          <DialogContent>
+          <DialogContent className="max-w-md">
             <DialogHeader>
               <DialogTitle>Confirm Collection Entry</DialogTitle>
             </DialogHeader>
@@ -381,42 +410,70 @@ Transactions:
                 <Alert>
                   <AlertCircle className="h-4 w-4" />
                   <AlertDescription>
-                    This will create a collection entry for the selected transaction.
+                    Review and confirm payment details before creating collection entry.
                   </AlertDescription>
                 </Alert>
                 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-2 gap-4 text-sm">
                   <div>
-                    <Label>Date</Label>
+                    <Label className="text-xs">Date</Label>
                     <p className="font-medium">{selectedTransaction.transactionDate}</p>
                   </div>
                   <div>
-                    <Label>Amount</Label>
+                    <Label className="text-xs">Amount</Label>
                     <p className="font-medium">{formatAmount(selectedTransaction.amount)}</p>
                   </div>
-                  <div>
-                    <Label>Customer</Label>
-                    <p className="font-medium">{selectedTransaction.extractedCustomerName}</p>
-                  </div>
-                  <div>
-                    <Label>Payment Mode</Label>
-                    <p className="font-medium capitalize">{selectedTransaction.paymentMode}</p>
-                  </div>
                 </div>
-                
+
+                <div className="border-t pt-4 space-y-3">
+                  <div>
+                    <Label htmlFor="customer-select" className="text-sm">Customer *</Label>
+                    <Select value={selectedCustomerId?.toString() || ""} onValueChange={(val) => setSelectedCustomerId(val ? parseInt(val) : null)}>
+                      <SelectTrigger id="customer-select" className="mt-1">
+                        <SelectValue placeholder="Select customer" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {customers.map(customer => (
+                          <SelectItem key={customer.id} value={customer.id.toString()}>
+                            {customer.englishName || customer.name} (ID: {customer.id})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  {selectedCustomerId && (
+                    <div>
+                      <Label htmlFor="place-select" className="text-sm">Place (Location)</Label>
+                      <Select value={selectedPlaceId?.toString() || getCustomerPlace(selectedCustomerId)?.toString() || ""} onValueChange={(val) => setSelectedPlaceId(val ? parseInt(val) : null)}>
+                        <SelectTrigger id="place-select" className="mt-1">
+                          <SelectValue placeholder="Select place" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {places.map(place => (
+                            <SelectItem key={place.id} value={place.id.toString()}>
+                              {place.englishName}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  )}
+                </div>
+
                 <div>
-                  <Label>Transaction Note</Label>
-                  <p className="font-mono text-sm bg-gray-50 p-2 rounded mt-1">
+                  <Label className="text-xs">Transaction Note</Label>
+                  <p className="font-mono text-xs bg-gray-50 p-2 rounded mt-1">
                     {selectedTransaction.transactionNote}
                   </p>
                 </div>
                 
-                <div className="flex justify-end gap-2">
-                  <Button variant="outline" onClick={() => setShowConfirmDialog(false)}>
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button variant="outline" onClick={() => setShowConfirmDialog(false)} size="sm">
                     Cancel
                   </Button>
-                  <Button onClick={confirmProcessTransaction} disabled={processMutation.isPending}>
-                    {processMutation.isPending ? "Processing..." : "Confirm & Create Collection"}
+                  <Button onClick={confirmProcessTransaction} disabled={processMutation.isPending || !selectedCustomerId} size="sm">
+                    {processMutation.isPending ? "Processing..." : "Confirm"}
                   </Button>
                 </div>
               </div>
