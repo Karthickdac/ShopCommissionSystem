@@ -109,14 +109,20 @@ export default function OnlinePaymentCollectionPage() {
         const response = await fetch('/api/bank-statement-transactions/parse-pdf', {
           method: 'POST',
           body: formData,
+          credentials: 'include',
         });
         
         if (!response.ok) {
-          throw new Error('Failed to parse PDF file');
+          const errorData = await response.json().catch(() => ({}));
+          throw new Error(errorData.error || 'Failed to parse PDF file');
         }
         
         const result = await response.json();
         transactions = result.transactions || [];
+        
+        if (!transactions || transactions.length === 0) {
+          throw new Error('No transactions found in PDF. Ensure the PDF contains "pymt" entries.');
+        }
       } else {
         // Parse CSV/text files locally
         const text = await file.text();
@@ -124,9 +130,14 @@ export default function OnlinePaymentCollectionPage() {
       }
       
       // Send parsed transactions to backend
-      return apiRequest('/api/bank-statement-transactions/upload', {
+      return fetch('/api/bank-statement-transactions/upload', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ transactions }),
+        credentials: 'include',
+      }).then(res => {
+        if (!res.ok) throw new Error('Failed to upload transactions');
+        return res.json();
       });
     },
     onSuccess: (data) => {
