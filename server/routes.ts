@@ -292,7 +292,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/shops/:id", requireRole(["super_admin", "admin", "manager"]), async (req, res) => {
+  app.get("/api/shops/:id", requireRole(["superadmin", "super_admin", "admin", "manager"]), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const shop = await storage.getShop(id);
@@ -306,7 +306,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/shops", requireRole(["super_admin", "admin"]), async (req, res) => {
+  app.post("/api/shops", requireRole(["superadmin", "super_admin", "admin"]), async (req, res) => {
     try {
       const shop = insertShopSchema.parse(req.body);
       const newShop = await storage.createShop(shop);
@@ -317,7 +317,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/shops/:id", requireRole(["super_admin", "admin"]), async (req, res) => {
+  app.put("/api/shops/:id", requireRole(["superadmin", "super_admin", "admin"]), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const shop = await storage.updateShop(id, req.body);

@@ -61,8 +61,10 @@ export default function ShopManagementPage() {
     queryKey: ["/api/shops"],
   });
 
-  // Filter to show only the current user's shop (admin only sees their own shop)
-  const shops = user?.shopId ? allShops.filter(shop => shop.id === user.shopId) : [];
+  // Super admin sees all shops, regular admin sees only their own shop
+  const shops = (user?.role === "superadmin" || user?.role === "super_admin") 
+    ? allShops 
+    : (user?.shopId ? allShops.filter(shop => shop.id === user.shopId) : []);
 
   const { data: cities = [] } = useQuery<any[]>({
     queryKey: ["/api/cities"],
