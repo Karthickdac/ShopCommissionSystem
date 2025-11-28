@@ -29,8 +29,10 @@ function extractTransactionsFromPDFText(text: string) {
   const transactions = [];
   const lines = text.split('\n');
   
-  for (const line of lines) {
-    // Look for "pymt" + customer name pattern (e.g., "pymtkambili" or "pymt kambili")
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    
+    // Pattern 1: Look for "pymt" + customer name pattern (e.g., "pymtkambili" or "pymt kambili")
     const pymtMatch = line.match(/pymt\s*([a-zA-Z\s]+)\s*(\d+(?:\.\d{2})?)/i);
     
     if (pymtMatch) {
@@ -51,26 +53,43 @@ function extractTransactionsFromPDFText(text: string) {
           bankReference: `PDF/${Date.now()}/pymt${cleanCustomerName}/${cleanAmount}`,
           paymentMode: 'upi'
         });
+        continue;
       }
     }
     
-    // Fallback: Look for alternative date + amount + customer name pattern
-    if (transactions.length === 0) {
-      const altMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{4})\s+.*?(\d+(?:\.\d{2})?)\s+.*?(pymt[A-Za-z\s]+)/i);
-      if (altMatch) {
-        const [, date, amount, customerDesc] = altMatch;
-        const cleanAmount = amount.replace(/[^\d.-]/g, '');
-        
-        if (cleanAmount && customerDesc) {
-          transactions.push({
-            transactionDate: date,
-            transactionTime: '',
-            amount: cleanAmount,
-            transactionNote: customerDesc.trim(),
-            bankReference: `PDF/${Date.now()}/${customerDesc.trim()}`,
-            paymentMode: 'upi'
-          });
-        }
+    // Pattern 2: Bank statement format - look for date + UPI/IMPS entries with amounts
+    // Example: "01/11/25      UPI-RAJENDRAN ... 3,000.00" (Deposit) or "13,900.00" (Withdrawal)
+    const bankMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2})\s+.*?(UPI|IMPS|NEFT|RTGS)-([A-Za-z\s]+)/i);
+    const amountMatch = line.match(/(\d+,\d+\.\d{2})\s+(\d+,\d+\.\d{2})?/);
+    
+    if (bankMatch && amountMatch) {
+      const [, date, txnType, customerName] = bankMatch;
+      let amount = '';
+      
+      // Look for amount - first number is withdrawal, second is deposit
+      if (amountMatch) {
+        // If there are two amounts, second is deposit, first is withdrawal
+        amount = amountMatch[2] || amountMatch[1];
+      }
+      
+      // Clean amount (remove commas, convert to plain number)
+      const cleanAmount = amount.replace(/[,]/g, '');
+      const cleanCustomerName = customerName.trim();
+      
+      // Format date to standard format
+      const [d, m, y] = date.split('/');
+      const fullYear = `20${y}`;
+      const formattedDate = `${m}/${d}/${fullYear}`;
+      
+      if (cleanAmount && cleanCustomerName && parseFloat(cleanAmount) > 0) {
+        transactions.push({
+          transactionDate: formattedDate,
+          transactionTime: '',
+          amount: cleanAmount,
+          transactionNote: `${txnType}-${cleanCustomerName}`,
+          bankReference: `PDF/${Date.now()}/${txnType}${cleanCustomerName}/${cleanAmount}`,
+          paymentMode: 'upi'
+        });
       }
     }
   }
@@ -2331,32 +2350,16 @@ Please respond with a JSON object in this format:
 
       try {
         // Use pdf-parse to extract text from PDF
-        let pdfData;
-        try {
-          const pdfParse = require('pdf-parse/lib/pdf-parse.js');
-          pdfData = await pdfParse(req.file.buffer);
-        } catch (e1) {
-          try {
-            // Try alternate import
-            const pdfModule = require('pdf-parse');
-            pdfData = await pdfModule(req.file.buffer);
-          } catch (e2) {
-            // Last resort: try to extract text manually from buffer
-            const text = req.file.buffer.toString('utf-8', 0, Math.min(10000, req.file.buffer.length));
-            if (!text.includes('PDF') && !text.includes('pymt')) {
-              throw new Error('Could not extract text from PDF. File may be corrupted or encrypted.');
-            }
-            // Parse the text directly
-            const transactions = extractTransactionsFromPDFText(text);
-            return res.json({ 
-              success: true,
-              message: "PDF parsed successfully",
-              transactions 
-            });
-          }
-        }
-        
+        const pdfParse = require('pdf-parse');
+        const pdfData = await pdfParse(req.file.buffer);
         const text = pdfData?.text || '';
+
+        if (!text || text.trim().length === 0) {
+          return res.status(400).json({ 
+            error: "PDF file is empty or contains no readable text.",
+            hint: "Ensure the PDF contains transaction data with readable text."
+          });
+        }
 
         // Extract transaction data from PDF text
         const transactions = extractTransactionsFromPDFText(text);
@@ -2367,10 +2370,10 @@ Please respond with a JSON object in this format:
           transactions 
         });
       } catch (pdfError) {
-        console.error("PDF parsing error:", pdfError);
+        console.error("PDF parsing error details:", (pdfError as any)?.message, (pdfError as any)?.stack);
         res.status(400).json({ 
-          error: "Failed to parse PDF file. Ensure the file is a valid PDF with readable text content.",
-          details: (pdfError as any)?.message || "PDF parsing failed"
+          error: "Failed to parse PDF file.",
+          hint: "Ensure the file is a valid PDF with readable text content containing transaction data."
         });
       }
     } catch (error) {
