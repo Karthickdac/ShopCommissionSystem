@@ -276,28 +276,33 @@ export default function ShopManagementPage() {
                 <FormField
                   control={form.control}
                   name="city"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>
-                        {language === "tamil" ? "நகரம்" : "City"}
-                      </FormLabel>
-                      <Select value={field.value || ""} onValueChange={field.onChange}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-city">
-                            <SelectValue placeholder={language === "tamil" ? "நகரத்தைத் தேர்ந்தெடுக்கவும்" : "Select a city"} />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {cities.map((city) => (
-                            <SelectItem key={city.id} value={city.name} data-testid={`city-option-${city.id}`}>
-                              {language === "tamil" ? city.tamilName : city.name}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
+                  render={({ field }) => {
+                    const selectedCity = cities.find(c => c.name === field.value);
+                    return (
+                      <FormItem>
+                        <FormLabel>
+                          {language === "tamil" ? "நகரம்" : "City"}
+                        </FormLabel>
+                        <Select value={field.value || ""} onValueChange={field.onChange}>
+                          <FormControl>
+                            <SelectTrigger data-testid="select-city">
+                              <SelectValue placeholder={language === "tamil" ? "நகரத்தைத் தேர்ந்தெடுக்கவும்" : "Select a city"}>
+                                {selectedCity && (language === "tamil" ? selectedCity.tamilName : selectedCity.name)}
+                              </SelectValue>
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {cities.map((city) => (
+                              <SelectItem key={city.id} value={city.name} data-testid={`city-option-${city.id}`}>
+                                {language === "tamil" ? city.tamilName : city.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    );
+                  }}
                 />
 
                 <FormField
