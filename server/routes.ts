@@ -24,23 +24,15 @@ import { db } from "./db";
 import { eq, and, sql } from "drizzle-orm";
 import multer from 'multer';
 
-// Function to extract transactions from PDF text
-function extractTransactionsFromPDFText(text: string) {
+// Function to extract transactions from text (works for both PDF and CSV)
+function extractTransactionsFromText(text: string) {
   const transactions = [];
   const lines = text.split('\n');
   
-  // Debug logging
-  console.log("PDF text extraction - Total lines:", lines.length);
-  const pymtLines = lines.filter(l => l.toLowerCase().includes('pymt'));
-  console.log("Lines containing 'pymt':", pymtLines.length);
-  if (pymtLines.length > 0) {
-    console.log("Sample pymt lines:", pymtLines.slice(0, 5));
-  }
-  
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = lines[i].trim();
     
-    // Look for "pymt" followed by customer name (flexible, can be on same line or with amount nearby)
+    // Look for "pymt" followed by customer name
     let pymtMatch = line.match(/pymt\s*([a-zA-Z]+(?:\s+[a-zA-Z]+)*)/i);
     
     if (pymtMatch) {
@@ -50,19 +42,15 @@ function extractTransactionsFromPDFText(text: string) {
       let amount = null;
       let amountMatch = line.match(/(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)\s*$/);
       
-      // If no amount at end of line, look elsewhere in line
       if (!amountMatch) {
-        // Look for any amount in the line
         const allAmounts = line.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/g);
         if (allAmounts && allAmounts.length > 0) {
-          // Take the last (usually rightmost) amount
           amount = allAmounts[allAmounts.length - 1];
         }
       } else {
         amount = amountMatch[1];
       }
       
-      // If still no amount, try looking at next line
       if (!amount && i + 1 < lines.length) {
         const nextLine = lines[i + 1];
         const nextAmountMatch = nextLine.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/);
@@ -74,7 +62,6 @@ function extractTransactionsFromPDFText(text: string) {
       if (amount) {
         const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
         
-        // Try to find date in current or next line
         let date = new Date().toISOString().split('T')[0];
         const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
         if (dateMatch) {
@@ -93,7 +80,7 @@ function extractTransactionsFromPDFText(text: string) {
             transactionTime: '',
             amount: cleanAmount,
             transactionNote: `pymt${customerName}`,
-            bankReference: `PDF/${Date.now()}/pymt${customerName}/${cleanAmount}`,
+            bankReference: `${Date.now()}-pymt${customerName}-${cleanAmount}`,
             paymentMode: 'upi'
           });
         }
@@ -103,6 +90,72 @@ function extractTransactionsFromPDFText(text: string) {
   
   console.log("Total transactions extracted:", transactions.length);
   return transactions;
+}
+
+// Function to parse CSV data
+function parseCSVToTransactions(csvText: string) {
+  const lines = csvText.split('\n').filter(l => l.trim());
+  const transactions = [];
+  
+  // Skip header rows if they exist
+  const dataLines = lines.filter(l => l.toLowerCase().includes('pymt'));
+  
+  for (const line of dataLines) {
+    const parts = line.split(',').map(p => p.trim());
+    
+    // Look for pymt entry
+    const pymtPart = parts.find(p => p.toLowerCase().includes('pymt'));
+    if (!pymtPart) continue;
+    
+    // Extract customer name from pymt entry
+    const pymtMatch = pymtPart.match(/pymt\s*(.+)/i);
+    if (!pymtMatch) continue;
+    
+    const customerName = pymtMatch[1].trim();
+    
+    // Find amount in the line
+    let amount = null;
+    for (const part of parts) {
+      const numMatch = part.match(/^[\d,\.]+$/);
+      if (numMatch) {
+        amount = numMatch[0];
+        break;
+      }
+    }
+    
+    if (!amount) continue;
+    
+    const cleanAmount = amount.replace(/[,]/g, '');
+    
+    // Look for date
+    let date = new Date().toISOString().split('T')[0];
+    const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
+    if (dateMatch) {
+      date = dateMatch[1];
+    }
+    
+    transactions.push({
+      transactionDate: date,
+      transactionTime: '',
+      amount: cleanAmount,
+      transactionNote: `pymt${customerName}`,
+      bankReference: `${Date.now()}-pymt${customerName}-${cleanAmount}`,
+      paymentMode: 'upi'
+    });
+  }
+  
+  return transactions;
+}
+
+// Function to parse Excel file
+async function parseExcelToTransactions(buffer: Buffer) {
+  const XLSX = require('xlsx');
+  const workbook = XLSX.read(buffer, { type: 'buffer' });
+  const sheetName = workbook.SheetNames[0];
+  const sheet = workbook.Sheets[sheetName];
+  const data = XLSX.utils.sheet_to_csv(sheet);
+  
+  return parseCSVToTransactions(data);
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -2344,7 +2397,7 @@ Please respond with a JSON object in this format:
     }
   });
 
-  // PDF parsing endpoint for bank statements
+  // File parsing endpoint for bank statements (PDF, CSV, XLS)
   app.post("/api/bank-statement-transactions/parse-pdf", requireAuth, upload.single('file'), async (req, res) => {
     try {
       if (!req.file) {
@@ -2357,48 +2410,65 @@ Please respond with a JSON object in this format:
       }
 
       try {
-        // Extract text directly from PDF buffer by looking for readable ASCII text
-        let text = '';
-        
-        // Extract printable ASCII characters and preserve structure
-        let rawText = '';
-        for (let i = 0; i < req.file.buffer.length; i++) {
-          const byte = req.file.buffer[i];
-          // Include printable ASCII (32-126) and newline/carriage return for structure
-          if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
-            rawText += String.fromCharCode(byte);
-          }
-        }
-        text = rawText.trim();
-        
-        console.log('Raw text extracted from PDF');
-        console.log('Text length:', text.length);
-        console.log('First 500 chars:', text.substring(0, 500));
+        const fileName = req.file.originalname || '';
+        const fileExt = fileName.toLowerCase().split('.').pop();
+        let transactions = [];
 
-        if (!text || text.trim().length === 0) {
+        if (fileExt === 'csv') {
+          // Parse CSV file
+          console.log('Processing CSV file');
+          const csvText = req.file.buffer.toString('utf-8');
+          transactions = parseCSVToTransactions(csvText);
+        } else if (fileExt === 'xlsx' || fileExt === 'xls') {
+          // Parse Excel file
+          console.log('Processing Excel file');
+          transactions = await parseExcelToTransactions(req.file.buffer);
+        } else {
+          // Assume PDF or text file
+          console.log('Processing PDF/text file');
+          let text = '';
+          
+          // Extract printable ASCII characters
+          let rawText = '';
+          for (let i = 0; i < req.file.buffer.length; i++) {
+            const byte = req.file.buffer[i];
+            if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
+              rawText += String.fromCharCode(byte);
+            }
+          }
+          text = rawText.trim();
+          
+          if (!text || text.trim().length === 0) {
+            return res.status(400).json({ 
+              error: "File is empty or contains no readable text.",
+              hint: "Please upload a CSV, XLS, XLSX, or text-based PDF file containing 'pymt' entries."
+            });
+          }
+          
+          transactions = extractTransactionsFromText(text);
+        }
+
+        if (!transactions || transactions.length === 0) {
           return res.status(400).json({ 
-            error: "PDF file is empty or contains no readable text.",
-            hint: "Ensure the PDF contains transaction data with readable text."
+            error: "No transactions found in file.",
+            hint: "Ensure the file contains entries in format 'pymtCUSTOMERNAME' with amounts and dates."
           });
         }
 
-        // Extract transaction data from PDF text
-        const transactions = extractTransactionsFromPDFText(text);
-
         res.json({ 
           success: true,
-          message: "PDF parsed successfully",
+          message: `Parsed ${transactions.length} transactions`,
           transactions 
         });
-      } catch (pdfError) {
-        console.error("PDF parsing error details:", (pdfError as any)?.message);
+      } catch (parseError) {
+        console.error("File parsing error:", (parseError as any)?.message);
         res.status(400).json({ 
-          error: "Failed to parse PDF file.",
-          hint: "Ensure the file is a valid PDF with readable text content containing 'pymt' entries."
+          error: "Failed to parse file.",
+          hint: "Ensure the file is a valid CSV, XLS, XLSX, or PDF with 'pymt' entries."
         });
       }
     } catch (error) {
-      console.error("Error processing PDF upload:", error);
+      console.error("Error processing file upload:", error);
       res.status(500).json({ error: "Failed to process file" });
     }
   });
