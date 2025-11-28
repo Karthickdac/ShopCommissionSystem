@@ -25,16 +25,24 @@ interface User {
   id: number;
   username: string;
   role: UserRole;
+  shopId?: number;
   isActive: boolean;
   permissions: Permission[];
   lastLoginAt: string | null;
   createdAt: string;
 }
 
+interface Shop {
+  id: number;
+  name: string;
+  tamilName: string;
+}
+
 interface CreateUserData {
   username: string;
   password: string;
   role: UserRole;
+  shopId?: number;
 }
 
 interface EditUserData {
@@ -53,7 +61,8 @@ export default function UserManagementPage() {
   const [createForm, setCreateForm] = useState<CreateUserData>({
     username: "",
     password: "",
-    role: "cashier"
+    role: "cashier",
+    shopId: undefined
   });
   const [editForm, setEditForm] = useState<EditUserData>({
     role: "cashier",
@@ -61,10 +70,20 @@ export default function UserManagementPage() {
     permissions: []
   });
 
-  // Fetch users
+  // Fetch users and shops
   const { data: users = [], isLoading } = useQuery<User[]>({
     queryKey: ['/api/users']
   });
+
+  const { data: shops = [] } = useQuery<Shop[]>({
+    queryKey: ['/api/shops']
+  });
+  
+  const getShopName = (shopId?: number) => {
+    if (!shopId) return 'Unknown';
+    const shop = shops.find(s => s.id === shopId);
+    return shop ? shop.name : 'Unknown';
+  };
 
   // Create user mutation
   const createUserMutation = useMutation({
@@ -81,7 +100,7 @@ export default function UserManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/users'] });
       setIsCreateDialogOpen(false);
-      setCreateForm({ username: "", password: "", role: "cashier" });
+      setCreateForm({ username: "", password: "", role: "cashier", shopId: undefined });
       toast({
         title: t("Success", "வெற்றி"),
         description: t("User created successfully", "பயனர் வெற்றிகரமாக உருவாக்கப்பட்டார்")
@@ -140,11 +159,11 @@ export default function UserManagementPage() {
 
   const handleCreateUser = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createForm.username || !createForm.password) {
+    if (!createForm.username || !createForm.password || !createForm.shopId) {
       toast({
         variant: "destructive",
         title: t("Error", "பிழை"),
-        description: t("Please fill in all fields", "அனைத்து புலங்களையும் நிரப்பவும்")
+        description: t("Please fill in all required fields", "அனைத்து தேவையான புலங்களையும் நிரப்பவும்")
       });
       return;
     }
@@ -263,6 +282,25 @@ export default function UserManagementPage() {
                     required
                   />
                 </div>
+
+                <div>
+                  <Label htmlFor="shop">{t("Shop", "கடை")}</Label>
+                  <Select 
+                    value={createForm.shopId?.toString() || ""} 
+                    onValueChange={(value) => setCreateForm(prev => ({ ...prev, shopId: parseInt(value) }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder={t("Select a shop", "கடை தேர்ந்தெடு")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {shops.map((shop) => (
+                        <SelectItem key={shop.id} value={shop.id.toString()}>
+                          {shop.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
                 
                 <div>
                   <Label htmlFor="role">{t("Role", "பதவி")}</Label>
@@ -276,6 +314,7 @@ export default function UserManagementPage() {
                     <SelectContent>
                       <SelectItem value="cashier">{t("Cashier", "காசாளர்")}</SelectItem>
                       <SelectItem value="salesman">{t("Salesman", "விற்பனையாளர்")}</SelectItem>
+                      <SelectItem value="manager">{t("Manager", "மேலாளர்")}</SelectItem>
                       <SelectItem value="accountant">{t("Accountant", "கணக்காளர்")}</SelectItem>
                       <SelectItem value="admin">{t("Administrator", "நிர்வாகி")}</SelectItem>
                     </SelectContent>
@@ -319,6 +358,7 @@ export default function UserManagementPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("Username", "பயனர் பெயர்")}</TableHead>
+                    <TableHead>{t("Shop", "கடை")}</TableHead>
                     <TableHead>{t("Role", "பதவி")}</TableHead>
                     <TableHead>{t("Status", "நிலை")}</TableHead>
                     <TableHead>{t("Last Login", "கடைசி உள்நுழைவு")}</TableHead>
@@ -330,6 +370,7 @@ export default function UserManagementPage() {
                   {users.map((user) => (
                     <TableRow key={user.id}>
                       <TableCell className="font-medium">{user.username}</TableCell>
+                      <TableCell className="text-sm">{getShopName(user.shopId)}</TableCell>
                       <TableCell>
                         <Badge className={getRoleBadgeColor(user.role)}>
                           {t(ROLE_INFO[user.role]?.label, ROLE_INFO[user.role]?.labelTamil)}
