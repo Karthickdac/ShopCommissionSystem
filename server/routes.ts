@@ -29,23 +29,26 @@ function extractTransactionsFromPDFText(text: string) {
   const transactions = [];
   const lines = text.split('\n');
   
+  // Debug logging
+  console.log("PDF text extraction - Total lines:", lines.length);
+  const pymtLines = lines.filter(l => l.toLowerCase().includes('pymt'));
+  console.log("Lines containing 'pymt':", pymtLines.length);
+  if (pymtLines.length > 0) {
+    console.log("Sample pymt lines:", pymtLines.slice(0, 3));
+  }
+  
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
-    // Pattern 1: Look for "pymt" + customer name pattern (handles PYMTKAMBILI, pymt kambili, etc.)
-    // First try: word boundary + pymt followed by letters and optional amount
-    let pymtMatch = line.match(/\bpymt[\s]*([a-zA-Z]+)[\s]*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
-    
-    // If no match, try without word boundary (for cases like "PYMTKAMBILI" concatenated)
-    if (!pymtMatch) {
-      pymtMatch = line.match(/pymt([a-zA-Z]+)[\s]*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
-    }
+    // Pattern: Look for "pymt" followed by customer name and amount
+    // This pattern is flexible to handle various spacing and formatting
+    let pymtMatch = line.match(/pymt\s*([a-zA-Z\s]+?)\s*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
     
     if (pymtMatch) {
       let customerName = pymtMatch[1];
       let amount = pymtMatch[2];
       
-      // Clean up: remove commas from amount
+      // Clean up: remove extra spaces and commas from amount
       const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
       const cleanCustomerName = customerName.trim();
       
@@ -54,6 +57,7 @@ function extractTransactionsFromPDFText(text: string) {
       const date = dateMatch ? dateMatch[1] : new Date().toISOString().split('T')[0];
       
       if (cleanAmount && cleanCustomerName && parseFloat(cleanAmount) > 0) {
+        console.log(`Found pymt transaction: ${cleanCustomerName} - ${cleanAmount}`);
         transactions.push({
           transactionDate: date,
           transactionTime: '',
@@ -66,6 +70,7 @@ function extractTransactionsFromPDFText(text: string) {
     }
   }
   
+  console.log("Total transactions extracted:", transactions.length);
   return transactions;
 }
 
