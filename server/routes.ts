@@ -372,9 +372,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
 
       res.status(201).json(safeUser);
-    } catch (error) {
+    } catch (error: any) {
       console.error("Error creating user:", error);
-      res.status(500).json({ message: "Failed to create user" });
+      
+      // Handle specific database errors
+      if (error.code === '23505') {
+        // Unique constraint violation
+        if (error.detail?.includes('username')) {
+          return res.status(400).json({ message: "Username already exists. Please use a different username" });
+        }
+      }
+      
+      res.status(500).json({ message: "Failed to create user. Please try again" });
     }
   });
 

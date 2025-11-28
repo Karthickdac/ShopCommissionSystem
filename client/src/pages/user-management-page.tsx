@@ -94,7 +94,10 @@ export default function UserManagementPage() {
         body: JSON.stringify(userData),
         credentials: 'include'
       });
-      if (!response.ok) throw new Error('Failed to create user');
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to create user');
+      }
       return response.json();
     },
     onSuccess: () => {
