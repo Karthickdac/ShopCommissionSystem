@@ -29,13 +29,17 @@ function extractTransactionsFromText(text: string) {
   const transactions = [];
   const lines = text.split('\n');
   
+  console.log("Text extraction - Total lines:", lines.length);
+  console.log("Looking for 'pymt' pattern in text");
+  
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     
-    // Look for "pymt" followed by customer name
+    // Look for "pymt" followed by customer name - handles cases like "PYMTKAMBILI" at end of line
     let pymtMatch = line.match(/pymt\s*([a-zA-Z]+(?:\s+[a-zA-Z]+)*)/i);
     
     if (pymtMatch) {
+      console.log(`Found pymt pattern on line ${i}: ${line.substring(0, 100)}`);
       const customerName = pymtMatch[1].trim();
       
       // Try to find amount on the same line
@@ -83,7 +87,11 @@ function extractTransactionsFromText(text: string) {
             bankReference: `${Date.now()}-pymt${customerName}-${cleanAmount}`,
             paymentMode: 'upi'
           });
+        } else {
+          console.log(`Pymt match but no valid amount: "${customerName}", amount: "${amount}"`);
         }
+      } else {
+        console.log(`Pymt match but no amount found on line ${i}`);
       }
     }
   }
@@ -97,8 +105,11 @@ function parseCSVToTransactions(csvText: string) {
   const lines = csvText.split('\n').filter(l => l.trim());
   const transactions = [];
   
+  console.log("CSV parsing - Total lines:", lines.length);
+  
   // Skip header rows if they exist
   const dataLines = lines.filter(l => l.toLowerCase().includes('pymt'));
+  console.log("CSV lines containing 'pymt':", dataLines.length);
   
   for (const line of dataLines) {
     const parts = line.split(',').map(p => p.trim());
@@ -107,13 +118,15 @@ function parseCSVToTransactions(csvText: string) {
     const pymtPart = parts.find(p => p.toLowerCase().includes('pymt'));
     if (!pymtPart) continue;
     
+    console.log(`Found pymt part in CSV: ${pymtPart}`);
+    
     // Extract customer name from pymt entry
     const pymtMatch = pymtPart.match(/pymt\s*(.+)/i);
     if (!pymtMatch) continue;
     
     const customerName = pymtMatch[1].trim();
     
-    // Find amount in the line
+    // Find amount in the line - look for any numeric value
     let amount = null;
     for (const part of parts) {
       const numMatch = part.match(/^[\d,\.]+$/);
@@ -123,7 +136,10 @@ function parseCSVToTransactions(csvText: string) {
       }
     }
     
-    if (!amount) continue;
+    if (!amount) {
+      console.log(`CSV: No amount found for customer: ${customerName}`);
+      continue;
+    }
     
     const cleanAmount = amount.replace(/[,]/g, '');
     
@@ -133,6 +149,8 @@ function parseCSVToTransactions(csvText: string) {
     if (dateMatch) {
       date = dateMatch[1];
     }
+    
+    console.log(`CSV: Parsed transaction - ${customerName}, Amount: ${cleanAmount}, Date: ${date}`);
     
     transactions.push({
       transactionDate: date,
@@ -144,6 +162,7 @@ function parseCSVToTransactions(csvText: string) {
     });
   }
   
+  console.log("CSV total transactions parsed:", transactions.length);
   return transactions;
 }
 
