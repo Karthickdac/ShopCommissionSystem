@@ -3,7 +3,6 @@ import { whatsappSettings, shops } from "../shared/schema";
 import { eq } from "drizzle-orm";
 import { EncryptionService } from "./encryption";
 import { MTechWhatsAppService } from "./mtech-whatsapp-service";
-import { GupshupWhatsAppService } from "./gupshup-whatsapp-service";
 
 export interface WhatsAppProvider {
   sendMessage(to: string, message: string): Promise<boolean>;
@@ -14,17 +13,11 @@ export interface WhatsAppProvider {
 }
 
 export interface WhatsAppConfig {
-  provider: 'mtech' | 'gupshup';
+  provider: 'mtech';
   // MTech config
   mtechInstanceId?: string;
   mtechAccessToken?: string;
   mtechApiUrl?: string;
-  // Gupshup config  
-  gupshupApiKey?: string;
-  gupshupAppName?: string;
-  gupshupSource?: string;
-  gupshupWabaId?: string;
-  gupshupBmId?: string;
   // Common settings
   isEnabled: boolean;
   isTestMode: boolean;
@@ -47,20 +40,14 @@ export class WhatsAppManager {
       if (settings.length > 0) {
         const setting = settings[0];
         const config: WhatsAppConfig = {
-          provider: setting.provider,
-          isEnabled: setting.isEnabled,
-          isTestMode: setting.isTestMode,
-          defaultLanguage: setting.defaultLanguage,
+          provider: 'mtech',
+          isEnabled: setting.isEnabled ?? false,
+          isTestMode: setting.isTestMode ?? true,
+          defaultLanguage: setting.defaultLanguage ?? 'tamil',
           // MTech config
           mtechInstanceId: setting.mtechInstanceId || undefined,
           mtechAccessToken: setting.mtechAccessToken ? this.encryption.decrypt(setting.mtechAccessToken) : undefined,
           mtechApiUrl: setting.mtechApiUrl || undefined,
-          // Gupshup config
-          gupshupApiKey: setting.gupshupApiKey ? this.encryption.decrypt(setting.gupshupApiKey) : undefined,
-          gupshupAppName: setting.gupshupAppName || undefined,
-          gupshupSource: setting.gupshupSource || undefined,
-          gupshupWabaId: setting.gupshupWabaId || undefined,
-          gupshupBmId: setting.gupshupBmId || undefined,
         };
         return config;
       }
@@ -77,29 +64,16 @@ export class WhatsAppManager {
   private getEnvironmentConfig(): WhatsAppConfig {
     const mtechInstanceId = process.env.MTECH_INSTANCE_ID;
     const mtechAccessToken = process.env.MTECH_ACCESS_TOKEN;
-    const gupshupApiKey = process.env.GUPSHUP_API_KEY;
-
-    // Determine provider based on available env vars
-    let provider: 'mtech' | 'gupshup' = 'mtech';
-    if (gupshupApiKey && !mtechInstanceId) {
-      provider = 'gupshup';
-    }
 
     return {
-      provider,
-      isEnabled: !!(provider === 'mtech' ? mtechInstanceId && mtechAccessToken : gupshupApiKey),
+      provider: 'mtech',
+      isEnabled: !!(mtechInstanceId && mtechAccessToken),
       isTestMode: process.env.NODE_ENV !== 'production',
       defaultLanguage: 'tamil',
-      // MTech config (no hardcoded defaults - must be configured)
+      // MTech config
       mtechInstanceId,
       mtechAccessToken,
-      mtechApiUrl: process.env.MTECH_API_URL || 'https://wa.mtechlivedemo.com/api/send',
-      // Gupshup config
-      gupshupApiKey,
-      gupshupAppName: process.env.GUPSHUP_APP_NAME,
-      gupshupSource: process.env.GUPSHUP_SOURCE,
-      gupshupWabaId: process.env.GUPSHUP_WABA_ID,
-      gupshupBmId: process.env.GUPSHUP_BM_ID,
+      mtechApiUrl: process.env.MTECH_API_URL || 'https://api.mtalkz.com/api/send',
     };
   }
 
@@ -114,25 +88,11 @@ export class WhatsAppManager {
       return null;
     }
 
-    let provider: WhatsAppProvider;
-
-    if (config.provider === 'mtech') {
-      provider = new MTechWhatsAppService(
-        config.mtechInstanceId!,
-        config.mtechAccessToken!,
-        config.mtechApiUrl!
-      );
-    } else if (config.provider === 'gupshup') {
-      provider = new GupshupWhatsAppService(
-        config.gupshupApiKey!,
-        config.gupshupAppName!,
-        config.gupshupSource!,
-        config.gupshupWabaId,
-        config.gupshupBmId
-      );
-    } else {
-      return null;
-    }
+    const provider: WhatsAppProvider = new MTechWhatsAppService(
+      config.mtechInstanceId!,
+      config.mtechAccessToken!,
+      config.mtechApiUrl!
+    );
 
     // Cache the provider
     this.providerInstances.set(shopId, provider);
@@ -144,20 +104,14 @@ export class WhatsAppManager {
       // Encrypt sensitive data
       const encryptedSettings = {
         shopId,
-        provider: settings.provider || 'mtech',
+        provider: 'mtech' as const,
         isEnabled: settings.isEnabled ?? false,
         isTestMode: settings.isTestMode ?? true,
         defaultLanguage: settings.defaultLanguage || 'tamil',
         // MTech config
         mtechInstanceId: settings.mtechInstanceId || null,
         mtechAccessToken: settings.mtechAccessToken ? this.encryption.encrypt(settings.mtechAccessToken) : null,
-        mtechApiUrl: settings.mtechApiUrl || 'https://wa.mtechlivedemo.com/api/send',
-        // Gupshup config
-        gupshupApiKey: settings.gupshupApiKey ? this.encryption.encrypt(settings.gupshupApiKey) : null,
-        gupshupAppName: settings.gupshupAppName || null,
-        gupshupSource: settings.gupshupSource || null,
-        gupshupWabaId: settings.gupshupWabaId || null,
-        gupshupBmId: settings.gupshupBmId || null,
+        mtechApiUrl: settings.mtechApiUrl || 'https://api.mtalkz.com/api/send',
         billNotificationEnabled: true,
         collectionConfirmationEnabled: true,
         updatedAt: new Date(),

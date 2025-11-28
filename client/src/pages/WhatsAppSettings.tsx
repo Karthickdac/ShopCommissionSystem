@@ -14,7 +14,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { Shield, MessageSquare, Settings, TestTube, Smartphone } from 'lucide-react';
 
 interface WhatsAppConfig {
-  provider: 'mtech' | 'gupshup';
+  provider: 'mtech';
   isEnabled: boolean;
   isTestMode: boolean;
   defaultLanguage: 'tamil' | 'english';
@@ -22,12 +22,6 @@ interface WhatsAppConfig {
   mtechInstanceId?: string;
   mtechAccessToken?: string;
   mtechApiUrl?: string;
-  // Gupshup config
-  gupshupApiKey?: string;
-  gupshupAppName?: string;
-  gupshupSource?: string;
-  gupshupWabaId?: string;
-  gupshupBmId?: string;
 }
 
 export default function WhatsAppSettings() {
@@ -111,24 +105,14 @@ export default function WhatsAppSettings() {
     const formData = new FormData(e.currentTarget);
     
     const data: Partial<WhatsAppConfig> = {
-      provider: formData.get('provider') as 'mtech' | 'gupshup',
+      provider: 'mtech',
       isEnabled: formData.get('isEnabled') === 'on',
       isTestMode: formData.get('isTestMode') === 'on',
       defaultLanguage: formData.get('defaultLanguage') as 'tamil' | 'english',
+      mtechInstanceId: formData.get('mtechInstanceId') as string,
+      mtechAccessToken: formData.get('mtechAccessToken') as string,
+      mtechApiUrl: formData.get('mtechApiUrl') as string,
     };
-
-    // Add provider-specific fields
-    if (data.provider === 'mtech') {
-      data.mtechInstanceId = formData.get('mtechInstanceId') as string;
-      data.mtechAccessToken = formData.get('mtechAccessToken') as string;
-      data.mtechApiUrl = formData.get('mtechApiUrl') as string;
-    } else if (data.provider === 'gupshup') {
-      data.gupshupApiKey = formData.get('gupshupApiKey') as string;
-      data.gupshupAppName = formData.get('gupshupAppName') as string;
-      data.gupshupSource = formData.get('gupshupSource') as string;
-      data.gupshupWabaId = formData.get('gupshupWabaId') as string;
-      data.gupshupBmId = formData.get('gupshupBmId') as string;
-    }
 
     saveSettingsMutation.mutate(data);
   };
@@ -179,19 +163,6 @@ export default function WhatsAppSettings() {
               <form onSubmit={handleSaveSettings} className="space-y-6">
                 {/* Basic Settings */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="provider">Provider</Label>
-                    <Select name="provider" defaultValue={settings?.provider || 'mtech'}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="mtech">MTech WhatsApp</SelectItem>
-                        <SelectItem value="gupshup">Gupshup</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
                   <div className="space-y-2">
                     <Label htmlFor="defaultLanguage">Default Language</Label>
                     <Select name="defaultLanguage" defaultValue={settings?.defaultLanguage || 'tamil'}>

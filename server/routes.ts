@@ -1496,8 +1496,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ 
         success: result.success > 0,
         message: result.success > 0 ? 
-          `Sent ${result.success} WhatsApp reminders via Gupshup` :
-          `Failed to send WhatsApp reminders via Gupshup`,
+          `Sent ${result.success} WhatsApp reminders successfully` :
+          `Failed to send WhatsApp reminders`,
         details: {
           total: { success: result.success, failed: result.failed }
         }
@@ -2536,10 +2536,6 @@ Please respond with a JSON object in this format:
         defaultLanguage: config.defaultLanguage,
         mtechInstanceId: config.mtechInstanceId,
         mtechApiUrl: config.mtechApiUrl,
-        gupshupAppName: config.gupshupAppName,
-        gupshupSource: config.gupshupSource,
-        gupshupWabaId: config.gupshupWabaId,
-        gupshupBmId: config.gupshupBmId,
       };
       
       res.json(sanitizedConfig);
