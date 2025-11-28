@@ -482,8 +482,8 @@ export default function ShopManagementPage() {
                       {t("Phone Numbers", "தொலைபேசி எண்கள்")}
                     </h4>
                     <div className="space-y-1">
-                      {shop.phone.map((phoneNumber, index) => (
-                        <p key={index} className="text-sm">{phoneNumber}</p>
+                      {shop.phone.split(",").map((phoneNumber, index) => (
+                        <p key={index} className="text-sm">{phoneNumber.trim()}</p>
                       ))}
                     </div>
                   </div>
