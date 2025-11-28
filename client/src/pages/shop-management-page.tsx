@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Plus, Building2, Phone, Mail, User, Edit3, X, Users } from "lucide-react";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -62,6 +63,10 @@ export default function ShopManagementPage() {
 
   // Filter to show only the current user's shop (admin only sees their own shop)
   const shops = user?.shopId ? allShops.filter(shop => shop.id === user.shopId) : [];
+
+  const { data: cities = [] } = useQuery<any[]>({
+    queryKey: ["/api/cities"],
+  });
 
   const createShopMutation = useMutation({
     mutationFn: async (shop: InsertShop) => {
@@ -274,9 +279,20 @@ export default function ShopManagementPage() {
                       <FormLabel>
                         {language === "tamil" ? "நகரம்" : "City"}
                       </FormLabel>
-                      <FormControl>
-                        <Input placeholder={language === "tamil" ? "நகரப் பெயர்" : "City name"} {...field} value={field.value || ""} />
-                      </FormControl>
+                      <Select value={field.value || ""} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-city">
+                            <SelectValue placeholder={language === "tamil" ? "நகரத்தைத் தேர்ந்தெடுக்கவும்" : "Select a city"} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {cities.map((city) => (
+                            <SelectItem key={city.id} value={city.name} data-testid={`city-option-${city.id}`}>
+                              {language === "tamil" ? city.tamilName : city.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}
