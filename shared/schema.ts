@@ -297,7 +297,6 @@ export const insertPartySchema = createInsertSchema(parties).omit({
 export const insertCustomerSchema = createInsertSchema(customers).omit({
   id: true,
   createdAt: true,
-  currentBalance: true,
 });
 
 export const insertProductSchema = createInsertSchema(products).omit({
