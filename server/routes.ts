@@ -1326,13 +1326,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
       const shopId = req.user?.shopId || customer.shopId || 1;
       
+      // Get place's English name
+      let placeEnglishName = '';
+      if (customer.placeId) {
+        const place = await storage.getPlace(customer.placeId);
+        placeEnglishName = place?.englishName || '';
+      }
+
       // Send payment reminder via WhatsApp using proper template
       const result = await whatsAppManager.sendPaymentReminder(
         shopId,
         customer.mobile,
         customer.name,
         customer.englishName || customer.name,
-        customer.place || '',
+        placeEnglishName,
         outstandingAmount,
         language
       );
@@ -1366,12 +1373,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
+      
+      // Get place's English name
+      let placeEnglishName = '';
+      if (customer.placeId) {
+        const place = await storage.getPlace(customer.placeId);
+        placeEnglishName = place?.englishName || '';
+      }
+
       const success = await whatsAppManager.sendPaymentReminder(
         shopId,
         customer.mobile,
         customer.name,
         customer.englishName || customer.name,
-        customer.place || '',
+        placeEnglishName,
         outstandingAmount,
         language
       );

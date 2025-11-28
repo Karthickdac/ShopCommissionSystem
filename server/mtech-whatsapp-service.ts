@@ -287,7 +287,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     to: string,
     customerName: string,
     customerEnglishName: string,
-    place: string,
+    placeEnglishName: string,
     outstandingAmount: number,
     language: string = 'tamil'
   ): Promise<boolean> {
@@ -300,7 +300,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     const whatsappMessage = templateStorage.processTemplate(template, {
       customer_name: customerName,
       customer_english_name: customerEnglishName,
-      place: place,
+      place_english_name: placeEnglishName,
       outstanding_amount: outstandingAmount.toFixed(2),
       date: new Date().toLocaleDateString('en-GB')
     });

@@ -9,7 +9,7 @@ export interface WhatsAppProvider {
   sendMediaMessage(to: string, message: string, mediaUrl: string, filename?: string): Promise<boolean>;
   sendBillNotification(to: string, billData: any, language: string): Promise<boolean>;
   sendCollectionConfirmation(to: string, collectionData: any, language: string): Promise<boolean>;
-  sendPaymentReminder(to: string, customerName: string, customerEnglishName: string, place: string, outstandingAmount: number, language: string): Promise<boolean>;
+  sendPaymentReminder(to: string, customerName: string, customerEnglishName: string, placeEnglishName: string, outstandingAmount: number, language: string): Promise<boolean>;
   testConnection(): Promise<{ success: boolean; message: string }>;
 }
 
@@ -216,7 +216,7 @@ export class WhatsAppManager {
     }
   }
 
-  async sendPaymentReminder(shopId: number, mobile: string, customerName: string, customerEnglishName: string, place: string, outstandingAmount: number, language: string = 'tamil'): Promise<boolean> {
+  async sendPaymentReminder(shopId: number, mobile: string, customerName: string, customerEnglishName: string, placeEnglishName: string, outstandingAmount: number, language: string = 'tamil'): Promise<boolean> {
     try {
       const provider = await this.getWhatsAppProvider(shopId);
       const config = await this.getWhatsAppConfig(shopId);
@@ -226,7 +226,7 @@ export class WhatsAppManager {
         return false;
       }
 
-      return await provider.sendPaymentReminder(mobile, customerName, customerEnglishName, place, outstandingAmount, language);
+      return await provider.sendPaymentReminder(mobile, customerName, customerEnglishName, placeEnglishName, outstandingAmount, language);
     } catch (error) {
       console.error('Error sending payment reminder:', error);
       return false;
