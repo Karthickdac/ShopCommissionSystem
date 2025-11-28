@@ -617,14 +617,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/places", async (req, res) => {
     try {
+      // Get the shop's assigned city
+      const shop = await storage.getShop(req.user?.shopId || 1);
+      const cities = await storage.getAllCities(req.user?.shopId || 1);
+      const shopCity = cities.find((c: any) => c.name === shop?.city);
+      
+      if (!shopCity) {
+        return res.status(400).json({ message: "Shop city not assigned" });
+      }
+
       const place = insertPlaceSchema.parse({
         ...req.body,
-        shopId: req.user?.shopId || 1
+        cityId: shopCity.id
       });
       const newPlace = await storage.createPlace(place);
       res.status(201).json(newPlace);
     } catch (error) {
-      res.status(400).json({ message: "Invalid place data" });
+      console.error("Error creating place:", error);
+      res.status(400).json({ message: "Invalid place data", error: error instanceof Error ? error.message : String(error) });
     }
   });
 
