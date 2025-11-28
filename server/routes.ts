@@ -568,9 +568,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Cities routes
   app.get("/api/cities", async (req, res) => {
     try {
-      // Super admin sees all cities, regular users see only their shop's cities
-      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
-      const citiesList = await storage.getAllCities(shopId);
+      // For shop management page, always return all cities so admins can assign cities to their shop
+      // Super admin sees all cities, regular admins see all cities too for assignment purposes
+      const citiesList = await storage.getAllCities();
       res.json(citiesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch cities" });
