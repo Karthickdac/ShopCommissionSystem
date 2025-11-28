@@ -268,7 +268,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="text-lg font-bold">
-              {language === 'ta' ? (shop?.tamilName || "கே.எம்.எம் மீன் வியாபாரம்") : (shop?.name || "KMM Fish Trading")}
+              {language === 'ta' ? (shop?.tamilName || shop?.name || "Fish Trading") : (shop?.name || "Fish Trading")}
             </div>
             <div className="text-sm text-blue-100 mt-0.5">
               {t("Fish Trading POS", "மீன் வியாபார POS")}
