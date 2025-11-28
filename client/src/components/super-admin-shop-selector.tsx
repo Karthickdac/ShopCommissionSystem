@@ -20,7 +20,7 @@ interface Shop {
 export function SuperAdminShopSelector() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const [selectedShopId, setSelectedShopId] = useState<string>('');
+  const [selectedShopId, setSelectedShopId] = useState<string>('all');
 
   // Fetch all shops
   const { data: allShops = [] } = useQuery({
@@ -40,7 +40,7 @@ export function SuperAdminShopSelector() {
   const handleShopChange = (shopId: string) => {
     setSelectedShopId(shopId);
     // Store selected shop in session/local storage for use in API calls
-    localStorage.setItem('superAdminSelectedShop', shopId);
+    localStorage.setItem('superAdminSelectedShop', shopId === 'all' ? '' : shopId);
     // Reload page to apply shop context to all requests
     window.location.reload();
   };
@@ -53,7 +53,7 @@ export function SuperAdminShopSelector() {
           <SelectValue placeholder={t('Select Shop to Act As', 'கடையைத் தேர்ந்தெடுக்கவும்')} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="">
+          <SelectItem value="all">
             <span>{t('All Shops', 'அனைத்து கடைகள்')}</span>
           </SelectItem>
           {shops.map(shop => (
