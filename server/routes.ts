@@ -2357,28 +2357,48 @@ Please respond with a JSON object in this format:
       }
 
       try {
-        // Try to extract text from PDF using pdfjs-dist
+        // Try to extract text from PDF using a more robust approach
         let text = '';
         try {
-          const pdfjsLib = require('pdfjs-dist');
-          const pdf = await pdfjsLib.getDocument({ data: req.file.buffer }).promise;
-          const pageTexts: string[] = [];
+          const fs = require('fs').promises;
+          const path = require('path');
+          const { execSync } = require('child_process');
+          const os = require('os');
           
-          for (let i = 1; i <= pdf.numPages; i++) {
-            const page = await pdf.getPage(i);
-            const textContent = await page.getTextContent();
-            const pageText = textContent.items.map((item: any) => item.str).join(' ');
-            pageTexts.push(pageText);
+          // Write buffer to temp file
+          const tmpDir = os.tmpdir();
+          const tmpFile = path.join(tmpDir, `pdf_${Date.now()}.pdf`);
+          const txtFile = path.join(tmpDir, `pdf_${Date.now()}.txt`);
+          
+          await fs.writeFile(tmpFile, req.file.buffer);
+          
+          try {
+            // Try to use pdftotext (Linux/Mac command)
+            execSync(`pdftotext "${tmpFile}" "${txtFile}"`, { timeout: 5000 });
+            text = (await fs.readFile(txtFile, 'utf-8')).trim();
+          } catch (e) {
+            // Fallback: extract readable ASCII/printable chars from buffer
+            console.log('pdftotext not available, using buffer extraction');
+            // Extract printable characters while preserving structure
+            let rawText = '';
+            for (let i = 0; i < req.file.buffer.length; i++) {
+              const byte = req.file.buffer[i];
+              // Include printable ASCII, common extended ASCII, and control chars for structure
+              if ((byte >= 32 && byte <= 126) || byte === 10 || byte === 13) {
+                rawText += String.fromCharCode(byte);
+              }
+            }
+            text = rawText.trim();
           }
           
-          text = pageTexts.join('\n');
-        } catch (pdfjsError) {
-          // Fallback: Extract text from buffer directly, preserving more characters
-          console.log('PDFjs parsing failed, trying buffer extraction');
-          // Use latin1 encoding which preserves more text, then clean selectively
-          let bufferText = req.file.buffer.toString('latin1', 0, Math.min(100000, req.file.buffer.length));
-          // Keep alphanumeric, spaces, newlines, and common punctuation
-          text = bufferText.replace(/[^\x20-\x7E\n\r]/g, ' ').replace(/\s+/g, ' ');
+          // Clean up temp files
+          try {
+            await fs.unlink(tmpFile);
+            if (text) await fs.unlink(txtFile);
+          } catch (e) {}
+        } catch (e) {
+          console.log('All PDF extraction methods failed');
+          throw e;
         }
 
         if (!text || text.trim().length === 0) {
