@@ -18,7 +18,7 @@ import {
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
   insertCollectionSchema, insertSupplierPaymentSchema,
-  bankStatementTransactions, collections
+  bankStatementTransactions, collections, shops
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and, sql } from "drizzle-orm";
@@ -209,11 +209,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
   });
 
-  // Shop routes with multi-shop support
-  app.get("/api/shops", requireAuth, requirePermission('shop.view'), async (req, res) => {
+  // Get all shops (for login page shop selection - MUST come before any filtered routes)
+  app.get("/api/shops", async (req, res) => {
     try {
-      const shops = await storage.getAllShops();
-      res.json(shops);
+      const allShops = await db.select().from(shops);
+      res.json(allShops);
     } catch (error) {
       console.error("Error fetching shops:", error);
       res.status(500).json({ message: "Failed to fetch shops" });
@@ -222,8 +222,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/shops/user", requireAuth, async (req, res) => {
     try {
-      const shops = await storage.getShopsForUser(req.user!.id);
-      res.json(shops);
+      const userShops = await storage.getShopsForUser(req.user!.id);
+      res.json(userShops);
     } catch (error) {
       console.error("Error fetching user shops:", error);
       res.status(500).json({ message: "Failed to fetch user shops" });
@@ -296,16 +296,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get all shops (for login page shop selection)
-  app.get("/api/shops", async (req, res) => {
-    try {
-      const allShops = await db.select().from(shops);
-      res.json(allShops);
-    } catch (error) {
-      console.error("Error fetching shops:", error);
-      res.status(500).json({ message: "Failed to fetch shops" });
-    }
-  });
 
   // User management routes (Admin only)
   app.get("/api/users", requireAuth, async (req, res) => {
