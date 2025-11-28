@@ -296,6 +296,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all shops (for login page shop selection)
+  app.get("/api/shops", async (req, res) => {
+    try {
+      const allShops = await db.select().from(shops);
+      res.json(allShops);
+    } catch (error) {
+      console.error("Error fetching shops:", error);
+      res.status(500).json({ message: "Failed to fetch shops" });
+    }
+  });
+
   // User management routes (Admin only)
   app.get("/api/users", requireAuth, async (req, res) => {
     try {

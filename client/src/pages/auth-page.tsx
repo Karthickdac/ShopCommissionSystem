@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
 import { Redirect } from "wouter";
@@ -6,14 +6,37 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeSelector } from "@/components/theme-selector";
 import { Fish } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+
+interface Shop {
+  id: number;
+  name: string;
+  tamilName: string;
+}
 
 export default function AuthPage() {
   const { user, loginMutation } = useAuth();
   const { t } = useLanguage();
-  const [loginForm, setLoginForm] = useState({ username: "", password: "" });
+  const [loginForm, setLoginForm] = useState({ username: "", password: "", shopId: "" });
+  const [shops, setShops] = useState<Shop[]>([]);
+
+  // Fetch available shops
+  const { data: shopsData = [] } = useQuery({
+    queryKey: ['/api/shops'],
+    queryFn: () => fetch('/api/shops').then(r => r.json()).catch(() => []),
+  });
+
+  useEffect(() => {
+    const validShops = Array.isArray(shopsData) ? shopsData : [];
+    setShops(validShops);
+    if (validShops.length > 0 && !loginForm.shopId) {
+      setLoginForm(prev => ({ ...prev, shopId: String(validShops[0].id) }));
+    }
+  }, [shopsData]);
 
   // Redirect if already logged in
   if (user) {
@@ -22,7 +45,15 @@ export default function AuthPage() {
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
-    loginMutation.mutate(loginForm);
+    if (!loginForm.shopId) {
+      alert("Please select a shop");
+      return;
+    }
+    loginMutation.mutate({
+      username: loginForm.username,
+      password: loginForm.password,
+      shopId: parseInt(loginForm.shopId),
+    });
   };
 
   return (
@@ -59,6 +90,24 @@ export default function AuthPage() {
           </CardHeader>
           <CardContent className="space-y-6">
             <form onSubmit={handleLogin} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="shop" className="text-sm font-medium">
+                  {t("Select Shop", "கடை தேர்ந்தெடுக்கவும்")}
+                </Label>
+                <Select value={loginForm.shopId} onValueChange={(value) => setLoginForm(prev => ({ ...prev, shopId: value }))}>
+                  <SelectTrigger className="h-12">
+                    <SelectValue placeholder={t("Choose a shop", "ஒரு கடையைத் தேர்ந்தெடுக்கவும்")} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {shops.map(shop => (
+                      <SelectItem key={shop.id} value={String(shop.id)}>
+                        <span>{shop.name}</span>
+                        {shop.tamilName && <span className="ml-2 text-sm text-muted-foreground">({shop.tamilName})</span>}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-2">
                 <Label htmlFor="username" className="text-sm font-medium">
                   {t("Username", "பயனர் பெயர்")}

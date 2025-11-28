@@ -101,8 +101,25 @@ export function setupAuth(app: Express) {
     });
   });
 
-  app.post("/api/login", passport.authenticate("local"), (req, res) => {
-    res.status(200).json(req.user);
+  app.post("/api/login", (req, res, next) => {
+    const { shopId } = req.body;
+    
+    passport.authenticate("local", (err: any, user: any, info: any) => {
+      if (err) return next(err);
+      if (!user) return res.status(401).json({ error: "Invalid credentials" });
+      
+      // Store selected shop in session
+      if (shopId) {
+        (req.session as any).selectedShopId = parseInt(shopId);
+      } else if (user.shopId) {
+        (req.session as any).selectedShopId = user.shopId;
+      }
+      
+      req.login(user, (err) => {
+        if (err) return next(err);
+        res.status(200).json({ ...user, selectedShopId: (req.session as any).selectedShopId });
+      });
+    })(req, res, next);
   });
 
   app.post("/api/logout", (req, res, next) => {
