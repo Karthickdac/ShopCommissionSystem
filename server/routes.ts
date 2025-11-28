@@ -591,10 +591,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
-      const places = await storage.getAllPlaces(shopId);
+      // Get shop's city ID to fetch only relevant places
+      let cityId: number | undefined;
+      
+      if (req.user?.shopId) {
+        const shop = await storage.getShop(req.user.shopId);
+        if (shop?.city) {
+          // Find city ID from city name
+          const cities = await storage.getAllCities(req.user.shopId);
+          const city = cities.find((c: any) => c.name === shop.city);
+          if (city) {
+            cityId = city.id;
+          }
+        }
+      }
+      
+      // Fetch places by city
+      const places = cityId ? await storage.getPlacesByCity(cityId) : [];
       res.json(places);
     } catch (error) {
+      console.error("Error fetching places:", error);
       res.status(500).json({ message: "Failed to fetch places" });
     }
   });
