@@ -38,8 +38,8 @@ export default function ShopManagementPage() {
   const { toast } = useToast();
   const { user } = useAuth();
   
-  // Check if user is admin
-  if (!user || user.role !== "admin") {
+  // Check if user is admin or superadmin
+  if (!user || (user.role !== "admin" && user.role !== "superadmin" && user.role !== "super_admin")) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
