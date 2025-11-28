@@ -374,28 +374,29 @@ export function POSSection() {
   };
 
   const handleCashSales = async () => {
-    // Find Dindigul place
-    const dindigulPlace = places.find(p => 
-      p.tamilName.toLowerCase().includes('dindigul') || 
-      p.tamilName.toLowerCase().includes('திண்டுக்கல்')
-    );
+    // Use selected place or first available place
+    let targetPlace = selectedPlace;
     
-    if (!dindigulPlace) {
+    if (!targetPlace && places.length > 0) {
+      targetPlace = places[0];
+    }
+    
+    if (!targetPlace) {
       toast({
         title: t("Error", "பிழை"),
-        description: t("Dindigul place not found", "திண்டுக்கல் இடம் கிடைக்கவில்லை"),
+        description: t("No place available", "இடம் கிடைக்கவில்லை"),
         variant: "destructive",
       });
       return;
     }
 
     // Set place
-    setSelectedPlace(dindigulPlace);
+    setSelectedPlace(targetPlace);
     setIsCashSale(true);
 
-    // Find or create Cash Sales customer for Dindigul
+    // Find or create Cash Sales customer for the selected place
     try {
-      const response = await fetch(`/api/customers?placeId=${dindigulPlace.id}`);
+      const response = await fetch(`/api/customers?placeId=${targetPlace.id}`);
       const customers = await response.json();
       
       let cashCustomer = customers.find((c: Customer) => 
@@ -410,7 +411,7 @@ export function POSSection() {
           body: JSON.stringify({
             name: "Cash Sales",
             englishName: "Cash Sales",
-            placeId: dindigulPlace.id,
+            placeId: targetPlace.id,
             mobile: "",
             creditLimit: "0",
             openingBalance: "0",
