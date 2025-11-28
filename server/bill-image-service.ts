@@ -10,13 +10,15 @@ export interface BillImageData {
   previousBalance?: number;
   currentBalance?: number;
   todayCollections?: number;
+  shopName?: string;
+  shopPhone?: string;
 }
 
 export class BillImageService {
   
   // Generate bill HTML for image capture
   private generateBillHTML(data: BillImageData): string {
-    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0 } = data;
+    const { customer, billItems, total, billNo, date, previousBalance = 0, currentBalance = 0, shopName = 'Fish Trading', shopPhone = 'Contact' } = data;
     
     const itemsHTML = billItems.map(item => `
       <tr>
@@ -165,7 +167,7 @@ export class BillImageService {
     <body>
       <div class="bill-container">
         <div class="header">
-          <div class="company-name">🐟 KMM FISH TRADERS 🐟</div>
+          <div class="company-name">🐟 ${shopName} 🐟</div>
           <div class="bill-title">Sales Bill / விற்பனை பில்</div>
         </div>
         

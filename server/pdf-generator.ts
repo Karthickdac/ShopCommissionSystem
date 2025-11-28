@@ -58,6 +58,8 @@ export const generateTamilPDF = async (htmlContent: string, filename: string = '
 export const createNetBalanceReportHTML = (data: any) => {
   const customers = data.customers || [];
   const summary = data.summary || {};
+  const shopName = data.shopName || 'Fish Trading';
+  const shopPhone = data.shopPhone || 'Contact';
   
   return `
 <!DOCTYPE html>

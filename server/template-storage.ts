@@ -6,13 +6,18 @@ interface TemplateData {
   tamilTemplate: string;
 }
 
+interface ShopInfo {
+  name: string;
+  phone?: string;
+}
+
 class TemplateStorage {
   private templates: Map<string, TemplateData> = new Map();
 
   constructor() {
-    // Initialize with default templates
+    // Initialize with default templates (placeholders for shop data)
     this.templates.set('bill_confirmation', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Bill Confirmation*
 
 👤 Dear *{{customer_name}}*,
@@ -29,9 +34,9 @@ class TemplateStorage {
 
 🙏 Thank you for your business!
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *பில் உறுதிப்படுத்தல்*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -48,12 +53,12 @@ class TemplateStorage {
 
 🙏 எங்கள் சேவையைப் பயன்படுத்தியதற்கு நன்றி!
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
     });
 
     this.templates.set('payment_reminder', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 ⏰ *Payment Reminder*
 
 👤 Dear *{{customer_name}}*,
@@ -67,11 +72,11 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 
 💳 *Quick UPI Payment:*
 Click here to pay instantly:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
+upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 ⏰ *பணம் செலுத்துதல் நினைவூட்டல்*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -85,14 +90,14 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 💳 *உடனடி UPI பணம் செலுத்துதல்:*
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
+upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
     });
 
     this.templates.set('collection_confirmation', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Payment Receipt*
 
 👤 Dear *{{customer_name}}*,
@@ -105,9 +110,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ Payment received successfully. Thank you!
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *பணம் செலுத்துதல் ரசீது*
 
 👤 அன்புள்ள *{{customer_name}}*,
@@ -120,12 +125,12 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 ✅ பணம் வெற்றிகரமாக பெறப்பட்டது. நன்றி!
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
     });
 
     this.templates.set('daily_report', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 📊 *Daily Sales Report*
 
 📅 *Date:* {{date}}
@@ -135,9 +140,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • Collections: {{collections_count}} payments (₹{{total_collections}})
 • Outstanding: ₹{{total_outstanding}}
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 📊 *தினசரி விற்பனை அறிக்கை*
 
 📅 *தேதி:* {{date}}
@@ -147,13 +152,13 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 • வசூல்: {{collections_count}} பணம் செலுத்துதல் (₹{{total_collections}})
 • நிலுவை: ₹{{total_outstanding}}
 
-📞 *தொடர்பு:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *தொடர்பு:* {{shop_phone}}
+🏪 *{{shop_name}}*`
     });
 
     // Supplier Bill Template - for sending bills to suppliers (English only)
     this.templates.set('supplier_bill', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 📋 *Supplier Bill*
 
 👤 Dear *{{supplier_name}}*,
@@ -175,9 +180,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 📎 Please find attached bill PDF for your records.
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 📋 *Supplier Bill*
 
 👤 Dear *{{supplier_name}}*,
@@ -199,13 +204,13 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 📎 Please find attached bill PDF for your records.
 
-📞 *Contact:* 9994646156, 7358337470
-🏪 *KMM FISH TRADERS*`
+📞 *Contact:* {{shop_phone}}
+🏪 *{{shop_name}}*`
     });
 
     // Supplier Payment Reminder Template - for reminding suppliers about balance to pay
     this.templates.set('supplier_payment_reminder', {
-      englishTemplate: `🐟 *KMM FISH TRADERS* 🐟
+      englishTemplate: `🐟 *{{shop_name}}* 🐟
 💰 *Payment Due Notification*
 
 👤 Dear *{{supplier_name}}*,
@@ -222,7 +227,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 🙏 We will process your payment soon. Thank you for your business partnership!
 
-📞 *Contact:* 9994646156, 7358337470
+📞 *Contact:* {{shop_phone}}
 🏪 *KMM FISH TRADERS*`,
       tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
 💰 *பணம் செலுத்த வேண்டிய அறிவிப்பு*
