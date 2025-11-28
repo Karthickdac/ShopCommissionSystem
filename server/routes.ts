@@ -282,9 +282,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Alias for current-shop endpoint
+  // Alias for current-shop endpoint - allows super admin to select any shop
   app.get("/api/current-shop", requireAuth, async (req, res) => {
     try {
+      // Super admin can access any shop - check query parameter
+      const selectedShopId = req.query.shopId ? parseInt(req.query.shopId as string) : null;
+      
+      if (req.user!.role === 'super_admin' && selectedShopId) {
+        // Super admin selecting a specific shop
+        const shop = await storage.getShop(selectedShopId);
+        if (!shop) {
+          return res.status(404).json({ message: "Shop not found" });
+        }
+        return res.json(shop);
+      }
+      
+      // Regular users get their assigned shop
       const shop = await storage.getUserShop(req.user!.id);
       if (!shop) {
         return res.status(404).json({ message: "Shop not found" });

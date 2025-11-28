@@ -46,7 +46,8 @@ export function requireShopAccess(req: Request, res: Response, next: NextFunctio
     return res.status(400).json({ error: 'Shop ID required' });
   }
 
-  if (!canAccessShop(req.user, shopId)) {
+  // Super admin can access any shop
+  if (req.user.role !== 'super_admin' && !canAccessShop(req.user, shopId)) {
     return res.status(403).json({ error: 'Access denied to this shop' });
   }
 
