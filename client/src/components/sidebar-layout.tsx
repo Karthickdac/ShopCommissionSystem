@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopSelector } from "./shop-selector";
+import { SuperAdminShopSelector } from "./super-admin-shop-selector";
 import { AppFooter } from "./app-footer";
 import { PageHeader } from "./page-header";
 
@@ -480,6 +481,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
+              
+              {/* Super Admin Shop Selector */}
+              {user?.role === 'super_admin' && <SuperAdminShopSelector />}
               
               {/* User Info in Header */}
               <div className="flex items-center space-x-3 px-3 py-2 bg-gray-50 rounded-lg">

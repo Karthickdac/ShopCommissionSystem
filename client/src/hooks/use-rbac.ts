@@ -17,9 +17,11 @@ export function useRBAC() {
     return [...new Set([...rolePermissions, ...customPermissions])];
   }, [userRole, userCustomPermissions]);
   
-  // Check if user has a specific permission (role-based OR custom assigned)
+  // Check if user has a specific permission (role-based OR custom assigned) - super admin has all
   const can = useMemo(() => (permission: Permission): boolean => {
     if (!userRole) return false;
+    // Super admin has all permissions
+    if (userRole === 'super_admin') return true;
     // Check both role-based permissions and custom assigned permissions
     const roleHasPermission = hasPermission(userRole, permission);
     const customHasPermission = userCustomPermissions.includes(permission);
@@ -46,17 +48,30 @@ export function useRBAC() {
     return canAny(requiredPermissions);
   }, [userRole, canAny]);
   
-  // Feature-based permission checks
-  const features = useMemo(() => ({
-    canViewAllSales: canAll([...FEATURE_PERMISSIONS.canViewAllSales]),
-    canDeleteSales: canAll([...FEATURE_PERMISSIONS.canDeleteSales]),
-    canManageUsers: canAll([...FEATURE_PERMISSIONS.canManageUsers]),
-    canExportPDF: canAll([...FEATURE_PERMISSIONS.canExportPDF]),
-    canManageMasters: canAll([...FEATURE_PERMISSIONS.canManageMasters]),
-    canViewFinancialReports: canAll([...FEATURE_PERMISSIONS.canViewFinancialReports]),
-    canManageSupplierPayments: canAll([...FEATURE_PERMISSIONS.canManageSupplierPayments]),
-    canAccessAdminFeatures: canAll([...FEATURE_PERMISSIONS.canAccessAdminFeatures]),
-  }), [canAll]);
+  // Feature-based permission checks - super admin always gets everything
+  const features = useMemo(() => {
+    const superAdminFeatures = {
+      canViewAllSales: true,
+      canDeleteSales: true,
+      canManageUsers: true,
+      canExportPDF: true,
+      canManageMasters: true,
+      canViewFinancialReports: true,
+      canManageSupplierPayments: true,
+      canAccessAdminFeatures: true,
+    };
+    if (userRole === 'super_admin') return superAdminFeatures;
+    return {
+      canViewAllSales: canAll([...FEATURE_PERMISSIONS.canViewAllSales]),
+      canDeleteSales: canAll([...FEATURE_PERMISSIONS.canDeleteSales]),
+      canManageUsers: canAll([...FEATURE_PERMISSIONS.canManageUsers]),
+      canExportPDF: canAll([...FEATURE_PERMISSIONS.canExportPDF]),
+      canManageMasters: canAll([...FEATURE_PERMISSIONS.canManageMasters]),
+      canViewFinancialReports: canAll([...FEATURE_PERMISSIONS.canViewFinancialReports]),
+      canManageSupplierPayments: canAll([...FEATURE_PERMISSIONS.canManageSupplierPayments]),
+      canAccessAdminFeatures: canAll([...FEATURE_PERMISSIONS.canAccessAdminFeatures]),
+    };
+  }, [userRole, canAll]);
   
   // Role information
   const roleInfo = useMemo(() => {
