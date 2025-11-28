@@ -242,11 +242,21 @@ export const whatsappSettings = pgTable("whatsapp_settings", {
   // Template Settings
   billNotificationEnabled: boolean("bill_notification_enabled").default(true),
   collectionConfirmationEnabled: boolean("collection_confirmation_enabled").default(true),
-  customTemplates: text("custom_templates"), // JSON string of custom templates
   // Connection Status
   lastConnectionTest: timestamp("last_connection_test"),
   connectionStatus: text("connection_status", { enum: ["connected", "failed", "untested"] }).default("untested"),
   lastError: text("last_error"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// Shop-specific WhatsApp templates
+export const whatsappTemplates = pgTable("whatsapp_templates", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  templateId: text("template_id").notNull(), // e.g., 'bill_confirmation', 'payment_reminder'
+  englishTemplate: text("english_template").notNull(),
+  tamilTemplate: text("tamil_template").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -264,6 +274,12 @@ export const insertWhatsappSettingsSchema = createInsertSchema(whatsappSettings)
   lastConnectionTest: true,
   connectionStatus: true,
   lastError: true,
+});
+
+export const insertWhatsappTemplateSchema = createInsertSchema(whatsappTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({
@@ -406,3 +422,6 @@ export type InsertCustomerOpeningBalance = z.infer<typeof insertCustomerOpeningB
 
 export type ShopPrintHeader = typeof shopPrintHeaders.$inferSelect;
 export type InsertShopPrintHeader = z.infer<typeof insertShopPrintHeaderSchema>;
+
+export type WhatsappTemplate = typeof whatsappTemplates.$inferSelect;
+export type InsertWhatsappTemplate = z.infer<typeof insertWhatsappTemplateSchema>;
