@@ -58,6 +58,7 @@ export interface IStorage {
   // Place methods
   getAllPlaces(shopId?: number): Promise<Place[]>;
   getPlace(id: number): Promise<Place | undefined>;
+  getPlacesByCity(cityId: number): Promise<Place[]>;
   createPlace(place: InsertPlace): Promise<Place>;
   deletePlace(id: number): Promise<boolean>;
   
@@ -826,6 +827,10 @@ export class DatabaseStorage implements IStorage {
   async deletePlace(id: number): Promise<boolean> {
     const result = await db.delete(places).where(eq(places.id, id));
     return result.rowCount ? result.rowCount > 0 : false;
+  }
+
+  async getPlacesByCity(cityId: number): Promise<Place[]> {
+    return await db.select().from(places).where(eq(places.cityId, cityId));
   }
 
   // Party methods
