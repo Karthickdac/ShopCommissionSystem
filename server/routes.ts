@@ -1331,6 +1331,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shopId,
         customer.mobile,
         customer.name,
+        customer.englishName || customer.name,
         customer.place || '',
         outstandingAmount,
         language
@@ -1369,6 +1370,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shopId,
         customer.mobile,
         customer.name,
+        customer.englishName || customer.name,
         customer.place || '',
         outstandingAmount,
         language

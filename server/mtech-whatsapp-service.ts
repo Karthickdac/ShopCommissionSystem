@@ -286,6 +286,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
   async sendPaymentReminder(
     to: string,
     customerName: string,
+    customerEnglishName: string,
     place: string,
     outstandingAmount: number,
     language: string = 'tamil'
@@ -298,6 +299,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     const template = templateStorage.getTemplate('payment_reminder', language as 'tamil' | 'english');
     const whatsappMessage = templateStorage.processTemplate(template, {
       customer_name: customerName,
+      customer_english_name: customerEnglishName,
       place: place,
       outstanding_amount: outstandingAmount.toFixed(2),
       date: new Date().toLocaleDateString('en-GB')
