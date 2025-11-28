@@ -53,43 +53,6 @@ function extractTransactionsFromPDFText(text: string) {
           bankReference: `PDF/${Date.now()}/pymt${cleanCustomerName}/${cleanAmount}`,
           paymentMode: 'upi'
         });
-        continue;
-      }
-    }
-    
-    // Pattern 2: Bank statement format - look for date + UPI/IMPS entries with amounts
-    // Example: "01/11/25      UPI-RAJENDRAN ... 3,000.00" (Deposit) or "13,900.00" (Withdrawal)
-    const bankMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2})\s+.*?(UPI|IMPS|NEFT|RTGS)-([A-Za-z\s]+)/i);
-    const amountMatch = line.match(/(\d+,\d+\.\d{2})\s+(\d+,\d+\.\d{2})?/);
-    
-    if (bankMatch && amountMatch) {
-      const [, date, txnType, customerName] = bankMatch;
-      let amount = '';
-      
-      // Look for amount - first number is withdrawal, second is deposit
-      if (amountMatch) {
-        // If there are two amounts, second is deposit, first is withdrawal
-        amount = amountMatch[2] || amountMatch[1];
-      }
-      
-      // Clean amount (remove commas, convert to plain number)
-      const cleanAmount = amount.replace(/[,]/g, '');
-      const cleanCustomerName = customerName.trim();
-      
-      // Format date to standard format
-      const [d, m, y] = date.split('/');
-      const fullYear = `20${y}`;
-      const formattedDate = `${m}/${d}/${fullYear}`;
-      
-      if (cleanAmount && cleanCustomerName && parseFloat(cleanAmount) > 0) {
-        transactions.push({
-          transactionDate: formattedDate,
-          transactionTime: '',
-          amount: cleanAmount,
-          transactionNote: `${txnType}-${cleanCustomerName}`,
-          bankReference: `PDF/${Date.now()}/${txnType}${cleanCustomerName}/${cleanAmount}`,
-          paymentMode: 'upi'
-        });
       }
     }
   }
