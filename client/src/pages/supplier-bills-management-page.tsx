@@ -59,7 +59,10 @@ export default function SupplierBillsManagementPage() {
     
     purchases.forEach(purchase => {
       if (purchase.billNumber) {
-        const key = `${purchase.billNumber}-${purchase.partyId}`;
+        const purchaseDate = purchase.purchaseDate ? 
+          new Date(purchase.purchaseDate).toISOString().split('T')[0] : 
+          new Date().toISOString().split('T')[0];
+        const key = `${purchase.billNumber}-${purchase.partyId}-${purchaseDate}`;
         if (!billGroups.has(key)) {
           billGroups.set(key, []);
         }
