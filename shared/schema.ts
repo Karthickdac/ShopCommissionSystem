@@ -60,6 +60,7 @@ export const cities = pgTable("cities", {
 // Places table - city contains places
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
+  cityId: integer("city_id").references(() => cities.id),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
