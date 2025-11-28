@@ -995,7 +995,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send consolidated WhatsApp bill confirmation for daily customer sales
   app.post("/api/sales/whatsapp-confirmation-consolidated", async (req, res) => {
     try {
-      const { customerId, date, language = 'english' } = req.body;
+      const { customerId, date, language = 'tamil' } = req.body;
       
       if (!customerId || !date) {
         return res.status(400).json({ success: false, error: "Customer ID and date are required" });
@@ -1311,7 +1311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send SMS payment reminder
   app.post("/api/customers/sms-payment-reminder", requireAuth, async (req, res) => {
     try {
-      const { customerId, language = 'english' } = req.body;
+      const { customerId, language = 'tamil' } = req.body;
       
       if (!customerId) {
         return res.status(400).json({ error: "Customer ID is required" });
@@ -1350,7 +1350,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Send WhatsApp payment reminder
   app.post("/api/customers/payment-reminder", requireAuth, async (req, res) => {
     try {
-      const { customerId, language = 'english' } = req.body;
+      const { customerId, language = 'tamil' } = req.body;
       const shopId = req.user?.shopId || 1;
       
       if (!customerId) {
