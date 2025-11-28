@@ -630,8 +630,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      const { englishName, tamilName } = req.body;
+      console.log("Creating place with:", { englishName, tamilName, cityId });
+      
       const place = insertPlaceSchema.parse({
-        ...req.body,
+        englishName,
+        tamilName,
         cityId: cityId
       });
       const newPlace = await storage.createPlace(place);
