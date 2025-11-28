@@ -140,7 +140,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       //   procurementChildren.push({ key: "ocr-purchase", icon: FileImage, label: t("Scan Bills", "பில் ஸ்கேன்") });
       // }
       if (can('inventory.purchase')) {
-        procurementChildren.push({ key: "supplier-bill", icon: Receipt, label: t("Supplier Bills", "விநியோகஸ்தர் பில்") });
+        procurementChildren.push({ key: "supplier-bill", icon: Receipt, label: t("Create Supplier Bill", "சப்ளையர் பில் உருவாக்கு") });
+        procurementChildren.push({ key: "supplier-bills-management", icon: FileText, label: t("Manage Supplier Bills", "சப்ளையர் பில் மேலாண்மை") });
         procurementChildren.push({ key: "purchase", icon: ShoppingCart, label: t("Manual Purchase", "கைமுறை கொள்முதல்") });
       }
 
