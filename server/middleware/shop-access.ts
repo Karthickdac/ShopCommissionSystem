@@ -23,8 +23,8 @@ export function requirePermission(permission: Permission) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    // Super admin has unrestricted access to all permissions
-    if (req.user.role === 'super_admin') {
+    // Super admin and superadmin have unrestricted access to all permissions
+    if (req.user.role === 'super_admin' || req.user.role === 'superadmin') {
       return next();
     }
 
@@ -51,8 +51,8 @@ export function requireShopAccess(req: Request, res: Response, next: NextFunctio
     return res.status(400).json({ error: 'Shop ID required' });
   }
 
-  // Super admin can access any shop
-  if (req.user.role !== 'super_admin' && !canAccessShop(req.user, shopId)) {
+  // Super admin and superadmin can access any shop
+  if (req.user.role !== 'super_admin' && req.user.role !== 'superadmin' && !canAccessShop(req.user, shopId)) {
     return res.status(403).json({ error: 'Access denied to this shop' });
   }
 
@@ -88,8 +88,8 @@ export function requireRole(roles: string | string[]) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
-    // Super admin has unrestricted access to all roles
-    if (req.user.role === 'super_admin') {
+    // Super admin and superadmin have unrestricted access to all roles
+    if (req.user.role === 'super_admin' || req.user.role === 'superadmin') {
       return next();
     }
 

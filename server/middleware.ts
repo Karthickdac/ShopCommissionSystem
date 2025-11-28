@@ -6,8 +6,8 @@ export function requireRole(allowedRoles: string[]) {
       return res.status(401).json({ message: "Authentication required" });
     }
 
-    // Super admin has unrestricted access to all roles
-    if (req.user.role === 'super_admin') {
+    // Super admin and superadmin have unrestricted access to all roles
+    if (req.user.role === 'super_admin' || req.user.role === 'superadmin') {
       return next();
     }
 

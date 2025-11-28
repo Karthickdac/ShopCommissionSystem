@@ -1,7 +1,7 @@
 // Role-Based Access Control (RBAC) System
 // Defines permissions and access levels for different user roles
 
-export type UserRole = 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
+export type UserRole = 'superadmin' | 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
 
 export type Permission = 
   // Sales permissions
@@ -56,6 +56,22 @@ export type Permission =
 
 // Role definitions with their permissions
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
+  superadmin: [
+    // Super Admin - Highest level access with all permissions across all shops
+    'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
+    'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
+    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'finance.collections', 'finance.reports', 'finance.view_all_financial',
+    'finance.supplier_payments', 'finance.customer_statements',
+    'admin.users', 'admin.shop_settings', 'admin.system_config',
+    'admin.backup_restore', 'admin.view_logs',
+    'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
+    'masters.create', 'masters.update', 'masters.delete',
+    'reports.sales', 'reports.purchase', 'reports.financial',
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+  ],
+
   super_admin: [
     // Full access to everything including system administration
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
@@ -224,5 +240,26 @@ export const ROLE_INFO: Record<UserRole, {
     description: 'Sales and customer management',
     descriptionTamil: 'விற்பனை மற்றும் வாடிக்கையாளர் நிர்வாகம்',
     color: 'bg-yellow-100 text-yellow-800'
+  },
+  superadmin: {
+    label: 'Super Admin',
+    labelTamil: 'சூப்பர் ஆட்மின்',
+    description: 'Complete system administration and all shop access',
+    descriptionTamil: 'முழு அமைப்பு நிர்வாகம் மற்றும் அனைத்து கடை அணுகல்',
+    color: 'bg-purple-100 text-purple-800'
+  },
+  super_admin: {
+    label: 'Super Administrator',
+    labelTamil: 'சூப்பர் நிர்வாகி',
+    description: 'Full system access and management',
+    descriptionTamil: 'முழு அமைப்பு அணுகல் மற்றும் நிர்வாகம்',
+    color: 'bg-indigo-100 text-indigo-800'
+  },
+  manager: {
+    label: 'Manager',
+    labelTamil: 'மேலாளர்',
+    description: 'Shop management and operations',
+    descriptionTamil: 'கடை நிர்வாகம் மற்றும் செயல்பாடுகள்',
+    color: 'bg-orange-100 text-orange-800'
   }
 };

@@ -17,11 +17,11 @@ export function useRBAC() {
     return [...new Set([...rolePermissions, ...customPermissions])];
   }, [userRole, userCustomPermissions]);
   
-  // Check if user has a specific permission (role-based OR custom assigned) - super admin has all
+  // Check if user has a specific permission (role-based OR custom assigned) - super admin/superadmin has all
   const can = useMemo(() => (permission: Permission): boolean => {
     if (!userRole) return false;
-    // Super admin has all permissions
-    if (userRole === 'super_admin') return true;
+    // Super admin and superadmin roles have all permissions
+    if (userRole === 'super_admin' || userRole === 'superadmin') return true;
     // Check both role-based permissions and custom assigned permissions
     const roleHasPermission = hasPermission(userRole, permission);
     const customHasPermission = userCustomPermissions.includes(permission);
@@ -48,7 +48,7 @@ export function useRBAC() {
     return canAny(requiredPermissions);
   }, [userRole, canAny]);
   
-  // Feature-based permission checks - super admin always gets everything
+  // Feature-based permission checks - super admin and superadmin always get everything
   const features = useMemo(() => {
     const superAdminFeatures = {
       canViewAllSales: true,
@@ -60,7 +60,7 @@ export function useRBAC() {
       canManageSupplierPayments: true,
       canAccessAdminFeatures: true,
     };
-    if (userRole === 'super_admin') return superAdminFeatures;
+    if (userRole === 'super_admin' || userRole === 'superadmin') return superAdminFeatures;
     return {
       canViewAllSales: canAll([...FEATURE_PERMISSIONS.canViewAllSales]),
       canDeleteSales: canAll([...FEATURE_PERMISSIONS.canDeleteSales]),
@@ -92,7 +92,7 @@ export function useRBAC() {
     isAccountant: userRole === 'accountant',
     isCashier: userRole === 'cashier',
     isSalesman: userRole === 'salesman',
-    isSuperAdmin: userRole === 'super_admin',
+    isSuperAdmin: userRole === 'super_admin' || userRole === 'superadmin',
     isManager: userRole === 'manager'
   };
 }

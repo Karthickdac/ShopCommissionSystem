@@ -35,7 +35,7 @@ export const users = pgTable("users", {
   username: text("username").notNull(),
   password: text("password").notNull(),
   shopId: integer("shop_id").references(() => shops.id),
-  role: text("role", { enum: ["super_admin", "admin", "manager", "accountant", "cashier", "salesman"] }).notNull().default("cashier"),
+  role: text("role", { enum: ["superadmin", "super_admin", "admin", "manager", "accountant", "cashier", "salesman"] }).notNull().default("cashier"),
   permissions: text("permissions").array().default([]).notNull(), // JSON array of permissions
   canAccessMultipleShops: boolean("can_access_multiple_shops").default(false).notNull(),
   accessibleShopIds: integer("accessible_shop_ids").array().default([]).notNull(), // Array of shop IDs user can access
