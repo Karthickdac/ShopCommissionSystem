@@ -4,7 +4,7 @@ import connectPg from "connect-pg-simple";
 import { db, pool } from "./db";
 import { eq, sql, and, gte, lt } from "drizzle-orm";
 import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters, bankStatementTransactions
+  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters, bankStatementTransactions, cities
 } from "@shared/schema";
 import {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
@@ -49,11 +49,16 @@ export interface IStorage {
   grantShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
   revokeShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
   
+  // City methods
+  getAllCities(shopId?: number): Promise<any[]>;
+  getCity(id: number): Promise<any | undefined>;
+  createCity(shopId: number, name: string, tamilName: string): Promise<any>;
+  updatePlace(id: number, cityId: number): Promise<Place | undefined>;
+
   // Place methods
   getAllPlaces(shopId?: number): Promise<Place[]>;
   getPlace(id: number): Promise<Place | undefined>;
   createPlace(place: InsertPlace): Promise<Place>;
-  updatePlace(id: number, place: Partial<InsertPlace>): Promise<Place | undefined>;
   deletePlace(id: number): Promise<boolean>;
   
   // Party methods
@@ -1391,6 +1396,27 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return counter;
+  }
+
+  // City management methods
+  async getAllCities(shopId?: number): Promise<any[]> {
+    if (shopId) {
+      return await db.select().from(cities).where(eq(cities.shopId, shopId));
+    }
+    return await db.select().from(cities);
+  }
+
+  async getCity(id: number): Promise<any | undefined> {
+    const [city] = await db.select().from(cities).where(eq(cities.id, id));
+    return city || undefined;
+  }
+
+  async createCity(shopId: number, name: string, tamilName: string): Promise<any> {
+    const [city] = await db
+      .insert(cities)
+      .values({ shopId, name, tamilName })
+      .returning();
+    return city;
   }
 
   // Shop management methods

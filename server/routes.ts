@@ -565,6 +565,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Cities routes
+  app.get("/api/cities", async (req, res) => {
+    try {
+      const shopId = req.user?.shopId;
+      const citiesList = await storage.getAllCities(shopId);
+      res.json(citiesList);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch cities" });
+    }
+  });
+
+  app.post("/api/cities", async (req, res) => {
+    try {
+      const { name, tamilName } = req.body;
+      const shopId = req.user?.shopId || 1;
+      const city = await storage.createCity(shopId, name, tamilName);
+      res.status(201).json(city);
+    } catch (error) {
+      res.status(400).json({ message: "Failed to create city" });
+    }
+  });
+
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
