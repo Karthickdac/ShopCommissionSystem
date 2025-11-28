@@ -58,6 +58,9 @@ export const parties = pgTable("parties", {
   name: text("name").notNull(),
   mobile: text("mobile"),
   address: text("address"),
+  bankName: text("bank_name"),
+  accountNumber: text("account_number"),
+  ifscCode: text("ifsc_code"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

@@ -217,7 +217,7 @@ export function MastersSection({ type }: MastersSectionProps) {
       case "places":
         return { tamilName: "", englishName: "" };
       case "parties":
-        return { name: "", mobile: "", address: "" };
+        return { name: "", mobile: "", address: "", bankName: "", accountNumber: "", ifscCode: "" };
       case "customers":
         return { 
           name: "", 
@@ -483,6 +483,111 @@ export function MastersSection({ type }: MastersSectionProps) {
                     onChange={(value) => setFormData({ ...formData, address: value })}
                     placeholder={t("Enter address", "முகவரியை உள்ளிடவும்")}
                   />
+                </div>
+                
+                {/* Bank Details Section */}
+                <div className="border-t pt-4 mt-4">
+                  <h3 className="font-semibold text-sm mb-3 text-blue-700">{t("Bank Details", "வங்கி விவரங்கள்")}</h3>
+                  
+                  <div className="space-y-3">
+                    <div>
+                      <Label htmlFor="bankName">{t("Bank Name", "வங்கி பெயர்")}</Label>
+                      <Select
+                        value={formData.bankName || ""}
+                        onValueChange={(value) => setFormData({ ...formData, bankName: value })}
+                      >
+                        <SelectTrigger data-testid="select-bank-name">
+                          <SelectValue placeholder={t("Select Bank", "வங்கியைத் தேர்ந்தெடுக்கவும்")} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="State Bank of India">State Bank of India (SBI)</SelectItem>
+                          <SelectItem value="HDFC Bank">HDFC Bank</SelectItem>
+                          <SelectItem value="ICICI Bank">ICICI Bank</SelectItem>
+                          <SelectItem value="Axis Bank">Axis Bank</SelectItem>
+                          <SelectItem value="Kotak Mahindra Bank">Kotak Mahindra Bank</SelectItem>
+                          <SelectItem value="Punjab National Bank">Punjab National Bank (PNB)</SelectItem>
+                          <SelectItem value="Bank of Baroda">Bank of Baroda</SelectItem>
+                          <SelectItem value="Canara Bank">Canara Bank</SelectItem>
+                          <SelectItem value="Union Bank of India">Union Bank of India</SelectItem>
+                          <SelectItem value="Indian Bank">Indian Bank</SelectItem>
+                          <SelectItem value="Bank of India">Bank of India</SelectItem>
+                          <SelectItem value="Central Bank of India">Central Bank of India</SelectItem>
+                          <SelectItem value="Indian Overseas Bank">Indian Overseas Bank (IOB)</SelectItem>
+                          <SelectItem value="UCO Bank">UCO Bank</SelectItem>
+                          <SelectItem value="Bank of Maharashtra">Bank of Maharashtra</SelectItem>
+                          <SelectItem value="Punjab and Sind Bank">Punjab and Sind Bank</SelectItem>
+                          <SelectItem value="IDBI Bank">IDBI Bank</SelectItem>
+                          <SelectItem value="Yes Bank">Yes Bank</SelectItem>
+                          <SelectItem value="IndusInd Bank">IndusInd Bank</SelectItem>
+                          <SelectItem value="Federal Bank">Federal Bank</SelectItem>
+                          <SelectItem value="South Indian Bank">South Indian Bank</SelectItem>
+                          <SelectItem value="Karur Vysya Bank">Karur Vysya Bank</SelectItem>
+                          <SelectItem value="City Union Bank">City Union Bank</SelectItem>
+                          <SelectItem value="Tamilnad Mercantile Bank">Tamilnad Mercantile Bank</SelectItem>
+                          <SelectItem value="Lakshmi Vilas Bank">Lakshmi Vilas Bank</SelectItem>
+                          <SelectItem value="Dhanlaxmi Bank">Dhanlaxmi Bank</SelectItem>
+                          <SelectItem value="RBL Bank">RBL Bank</SelectItem>
+                          <SelectItem value="Bandhan Bank">Bandhan Bank</SelectItem>
+                          <SelectItem value="IDFC First Bank">IDFC First Bank</SelectItem>
+                          <SelectItem value="AU Small Finance Bank">AU Small Finance Bank</SelectItem>
+                          <SelectItem value="Equitas Small Finance Bank">Equitas Small Finance Bank</SelectItem>
+                          <SelectItem value="Ujjivan Small Finance Bank">Ujjivan Small Finance Bank</SelectItem>
+                          <SelectItem value="Jana Small Finance Bank">Jana Small Finance Bank</SelectItem>
+                          <SelectItem value="Fincare Small Finance Bank">Fincare Small Finance Bank</SelectItem>
+                          <SelectItem value="Suryoday Small Finance Bank">Suryoday Small Finance Bank</SelectItem>
+                          <SelectItem value="Other">Other</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="accountNumber">{t("Account Number", "கணக்கு எண்")}</Label>
+                      <Input
+                        id="accountNumber"
+                        value={formData.accountNumber || ""}
+                        onChange={(e) => setFormData({ ...formData, accountNumber: e.target.value.replace(/\D/g, '') })}
+                        placeholder={t("Enter account number", "கணக்கு எண்ணை உள்ளிடவும்")}
+                        maxLength={18}
+                        data-testid="input-account-number"
+                      />
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="confirmAccountNumber">{t("Confirm Account Number", "கணக்கு எண்ணை உறுதிப்படுத்தவும்")}</Label>
+                      <Input
+                        id="confirmAccountNumber"
+                        value={formData.confirmAccountNumber || ""}
+                        onChange={(e) => setFormData({ ...formData, confirmAccountNumber: e.target.value.replace(/\D/g, '') })}
+                        placeholder={t("Re-enter account number", "கணக்கு எண்ணை மீண்டும் உள்ளிடவும்")}
+                        maxLength={18}
+                        data-testid="input-confirm-account-number"
+                      />
+                      {formData.accountNumber && formData.confirmAccountNumber && formData.accountNumber !== formData.confirmAccountNumber && (
+                        <p className="text-red-500 text-xs mt-1">{t("Account numbers do not match", "கணக்கு எண்கள் பொருந்தவில்லை")}</p>
+                      )}
+                      {formData.accountNumber && formData.confirmAccountNumber && formData.accountNumber === formData.confirmAccountNumber && (
+                        <p className="text-green-500 text-xs mt-1">{t("Account numbers match", "கணக்கு எண்கள் பொருந்துகின்றன")}</p>
+                      )}
+                    </div>
+                    
+                    <div>
+                      <Label htmlFor="ifscCode">{t("IFSC Code", "IFSC குறியீடு")}</Label>
+                      <Input
+                        id="ifscCode"
+                        value={formData.ifscCode || ""}
+                        onChange={(e) => setFormData({ ...formData, ifscCode: e.target.value.toUpperCase() })}
+                        placeholder={t("Enter IFSC code (e.g., SBIN0001234)", "IFSC குறியீட்டை உள்ளிடவும்")}
+                        maxLength={11}
+                        data-testid="input-ifsc-code"
+                      />
+                      {formData.ifscCode && formData.ifscCode.length === 11 && /^[A-Z]{4}0[A-Z0-9]{6}$/.test(formData.ifscCode) && (
+                        <p className="text-green-500 text-xs mt-1">{t("Valid IFSC format", "சரியான IFSC வடிவம்")}</p>
+                      )}
+                      {formData.ifscCode && formData.ifscCode.length > 0 && formData.ifscCode.length < 11 && (
+                        <p className="text-orange-500 text-xs mt-1">{t("IFSC code must be 11 characters", "IFSC குறியீடு 11 எழுத்துக்கள் இருக்க வேண்டும்")}</p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </>
             )}
