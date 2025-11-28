@@ -12,6 +12,7 @@ import { billImageService } from "./bill-image-service";
 import { shopService } from "./shop-service";
 import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML, createSupplierBillHTML } from "./pdf-generator";
 import { objectStorageService } from "./objectStorage";
+import { generateSupplierBillPDF } from "./pdfmake-generator";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
 import { 
@@ -2604,7 +2605,7 @@ Please respond with a JSON object in this format:
     }
   });
 
-  // Supplier WhatsApp Bill Sending
+  // Supplier WhatsApp Bill Sending with PDF attachment
   app.post("/api/whatsapp/send-supplier-bill", requireAuth, async (req, res) => {
     try {
       const { partyId, billNumber, items, salesTotal, commissionPercent, commissionAmount, 
@@ -2623,15 +2624,55 @@ Please respond with a JSON object in this format:
       // Get user's shop info
       const userShop = await storage.getUserShop(req.user!.id);
       const shopId = userShop?.shopId || 1;
+      const shop = await storage.getShop(shopId);
+      const shopName = shop?.name || 'KMM FISH TRADERS';
+      const shopContact = shop?.contactPhone || '9994646156, 7358337470';
 
       // Get product info for items
-      const itemsList = await Promise.all(items.map(async (item: any) => {
+      const itemsWithDetails = await Promise.all(items.map(async (item: any) => {
         const product = await storage.getProduct(item.productId);
-        return `• ${product?.englishName || 'Unknown'}: ${item.quantity} x ₹${parseFloat(item.price).toFixed(2)} = ₹${parseFloat(item.total).toFixed(2)}`;
+        return {
+          productName: product?.englishName || 'Unknown',
+          quantity: item.quantity,
+          price: item.price,
+          total: item.total
+        };
       }));
+
+      // Generate PDF
+      console.log('Generating supplier bill PDF with pdfmake...');
+      const pdfBuffer = await generateSupplierBillPDF({
+        billNumber,
+        supplierName: party.name,
+        supplierMobile: party.mobile,
+        date,
+        items: itemsWithDetails,
+        salesTotal,
+        commissionPercent,
+        commissionAmount,
+        marketFee,
+        transport,
+        iceCharges,
+        boxCharges,
+        netAmount,
+        shopName,
+        shopContact
+      });
+
+      // Upload PDF to object storage
+      console.log('Uploading supplier bill PDF to object storage...');
+      const pdfUrl = await objectStorageService.uploadSupplierBillPdf(
+        pdfBuffer,
+        billNumber,
+        party.name
+      );
+      console.log('PDF uploaded successfully:', pdfUrl);
 
       // Get the supplier bill template
       const template = templateStorage.getTemplate('supplier_bill', 'english');
+      const itemsList = itemsWithDetails.map(item => 
+        `• ${item.productName}: ${item.quantity} x ₹${parseFloat(item.price).toFixed(2)} = ₹${parseFloat(item.total).toFixed(2)}`
+      );
       
       // Process the template with variables
       const message = templateStorage.processTemplate(template, {
@@ -2649,13 +2690,14 @@ Please respond with a JSON object in this format:
         net_amount: parseFloat(netAmount).toFixed(2)
       });
 
-      // Send WhatsApp message
-      const result = await whatsAppManager.sendCustomMessage(shopId, party.mobile, message);
+      // Send WhatsApp message with PDF attachment
+      const pdfFilename = `SupplierBill_${billNumber}_${party.name.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      const result = await whatsAppManager.sendMediaMessage(shopId, party.mobile, message, pdfUrl, pdfFilename);
 
       if (result) {
-        res.json({ success: true, message: "Supplier bill sent successfully via WhatsApp" });
+        res.json({ success: true, message: "Supplier bill with PDF sent successfully via WhatsApp" });
       } else {
-        res.status(500).json({ error: "Failed to send WhatsApp message" });
+        res.status(500).json({ error: "Failed to send WhatsApp message with PDF" });
       }
     } catch (error) {
       console.error("Error sending supplier bill via WhatsApp:", error);
