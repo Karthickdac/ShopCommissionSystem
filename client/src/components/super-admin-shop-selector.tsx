@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/use-auth';
 import { useLanguage } from '@/lib/language-context';
 import {
@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Building2 } from 'lucide-react';
+import { apiRequest } from '@/lib/queryClient';
 
 interface Shop {
   id: number;
@@ -20,7 +21,7 @@ interface Shop {
 export function SuperAdminShopSelector() {
   const { user } = useAuth();
   const { t } = useLanguage();
-  const [selectedShopId, setSelectedShopId] = useState<string>('all');
+  const [selectedShopId, setSelectedShopId] = useState<string>(user?.selectedShopId ? String(user.selectedShopId) : 'all');
 
   // Fetch all shops
   const { data: allShops = [] } = useQuery({
@@ -32,6 +33,23 @@ export function SuperAdminShopSelector() {
     return Array.isArray(allShops) ? (allShops as Shop[]) : [];
   }, [allShops]);
 
+  // Mutation to select shop
+  const selectShopMutation = useMutation({
+    mutationFn: async (shopId: string) => {
+      const response = await apiRequest('/api/select-shop', {
+        method: 'POST',
+        body: JSON.stringify({
+          shopId: shopId === 'all' ? null : parseInt(shopId)
+        })
+      });
+      return response;
+    },
+    onSuccess: () => {
+      // Reload page to apply shop context
+      window.location.reload();
+    }
+  });
+
   // Only show for super admin
   if (user?.role !== 'super_admin') {
     return null;
@@ -39,16 +57,13 @@ export function SuperAdminShopSelector() {
 
   const handleShopChange = (shopId: string) => {
     setSelectedShopId(shopId);
-    // Store selected shop in session/local storage for use in API calls
-    localStorage.setItem('superAdminSelectedShop', shopId === 'all' ? '' : shopId);
-    // Reload page to apply shop context to all requests
-    window.location.reload();
+    selectShopMutation.mutate(shopId);
   };
 
   return (
     <div className="flex items-center space-x-2 px-3 py-2 bg-blue-50 rounded-lg border border-blue-200">
       <Building2 className="h-4 w-4 text-blue-600" />
-      <Select value={selectedShopId} onValueChange={handleShopChange}>
+      <Select value={selectedShopId} onValueChange={handleShopChange} disabled={selectShopMutation.isPending}>
         <SelectTrigger className="w-48 h-8 text-sm border-0 bg-transparent">
           <SelectValue placeholder={t('Select Shop to Act As', 'கடையைத் தேர்ந்தெடுக்கவும்')} />
         </SelectTrigger>

@@ -135,6 +135,26 @@ export function setupAuth(app: Express) {
 
   app.get("/api/user", (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    res.json(req.user);
+    res.json({ ...req.user, selectedShopId: (req.session as any).selectedShopId });
+  });
+
+  // Endpoint for super admin to select a shop
+  app.post("/api/select-shop", (req, res) => {
+    if (!req.isAuthenticated()) return res.sendStatus(401);
+    if (req.user?.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can select shops' });
+    
+    const { shopId } = req.body;
+    if (shopId) {
+      (req.session as any).selectedShopId = parseInt(shopId);
+    } else {
+      (req.session as any).selectedShopId = null;
+    }
+    
+    req.session.save((err) => {
+      if (err) {
+        return res.status(500).json({ error: 'Failed to save session' });
+      }
+      res.json({ selectedShopId: (req.session as any).selectedShopId });
+    });
   });
 }
