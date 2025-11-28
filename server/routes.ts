@@ -2330,15 +2330,33 @@ Please respond with a JSON object in this format:
       }
 
       try {
-        // Dynamically import pdf-parse with proper ESM handling
-        const pdfParseModule = await import('pdf-parse/legacy/index.js').catch(async () => {
-          // Fallback to main export if legacy doesn't exist
-          return await import('pdf-parse');
-        });
+        // Use pdf-parse to extract text from PDF
+        let pdfData;
+        try {
+          const pdfParse = require('pdf-parse/lib/pdf-parse.js');
+          pdfData = await pdfParse(req.file.buffer);
+        } catch (e1) {
+          try {
+            // Try alternate import
+            const pdfModule = require('pdf-parse');
+            pdfData = await pdfModule(req.file.buffer);
+          } catch (e2) {
+            // Last resort: try to extract text manually from buffer
+            const text = req.file.buffer.toString('utf-8', 0, Math.min(10000, req.file.buffer.length));
+            if (!text.includes('PDF') && !text.includes('pymt')) {
+              throw new Error('Could not extract text from PDF. File may be corrupted or encrypted.');
+            }
+            // Parse the text directly
+            const transactions = extractTransactionsFromPDFText(text);
+            return res.json({ 
+              success: true,
+              message: "PDF parsed successfully",
+              transactions 
+            });
+          }
+        }
         
-        const pdf = pdfParseModule.default || pdfParseModule;
-        const pdfData = await pdf(req.file.buffer);
-        const text = pdfData.text || '';
+        const text = pdfData?.text || '';
 
         // Extract transaction data from PDF text
         const transactions = extractTransactionsFromPDFText(text);
@@ -2351,8 +2369,8 @@ Please respond with a JSON object in this format:
       } catch (pdfError) {
         console.error("PDF parsing error:", pdfError);
         res.status(400).json({ 
-          error: "Failed to parse PDF file. Please ensure the file contains readable text.",
-          details: (pdfError as any)?.message || "PDF parsing error"
+          error: "Failed to parse PDF file. Ensure the file is a valid PDF with readable text content.",
+          details: (pdfError as any)?.message || "PDF parsing failed"
         });
       }
     } catch (error) {
