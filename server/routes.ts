@@ -2525,6 +2525,19 @@ Please respond with a JSON object in this format:
           paymentMode: sanitizeString(transaction.paymentMode)
         };
         
+        // Validate required fields
+        if (!cleanTransaction.amount || !cleanTransaction.transactionNote || !cleanTransaction.bankReference) {
+          console.log('Skipping transaction with missing required fields:', cleanTransaction);
+          continue;
+        }
+        
+        // Validate amount is a valid number
+        const amountNum = parseFloat(cleanTransaction.amount);
+        if (isNaN(amountNum) || amountNum <= 0) {
+          console.log('Skipping transaction with invalid amount:', cleanTransaction.amount);
+          continue;
+        }
+        
         // Extract customer name from transaction note (pymt format)
         const pymtMatch = cleanTransaction.transactionNote.match(/pymt\s*(.+)/i);
         let extractedCustomerId = null;
