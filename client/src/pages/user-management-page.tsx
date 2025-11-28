@@ -315,9 +315,13 @@ export default function UserManagementPage() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
+                      <SelectItem value="superadmin">{t("Super Admin", "சூப்பர் ஆட்மின்")}</SelectItem>
+                      <SelectItem value="super_admin">{t("Super Administrator", "சூப்பர் நிர்வாகி")}</SelectItem>
+                      <SelectItem value="admin">{t("Administrator", "நிர்வாகி")}</SelectItem>
+                      <SelectItem value="manager">{t("Manager", "மேலாளர்")}</SelectItem>
+                      <SelectItem value="accountant">{t("Accountant", "கணக்காளர்")}</SelectItem>
                       <SelectItem value="cashier">{t("Cashier", "காசாளர்")}</SelectItem>
                       <SelectItem value="salesman">{t("Salesman", "விற்பனையாளர்")}</SelectItem>
-                      <SelectItem value="manager">{t("Manager", "மேலாளர்")}</SelectItem>
                       <SelectItem value="accountant">{t("Accountant", "கணக்காளர்")}</SelectItem>
                       <SelectItem value="admin">{t("Administrator", "நிர்வாகி")}</SelectItem>
                     </SelectContent>
