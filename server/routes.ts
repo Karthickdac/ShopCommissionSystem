@@ -48,38 +48,45 @@ function extractTransactionsFromText(text: string) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     
-    // Look for "pymt" followed by customer name
-    const pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
+    // Look for "pymt" or "PYMT" followed directly by customer name (no space required)
+    // Handle formats like: PYMTKAMBILI, pymt KAMBILI, pymt-KAMBILI, etc.
+    let pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
     
     if (pymtMatch) {
       console.log(`Found pymt on line ${i}: ${line.substring(0, 100)}`);
       const customerName = pymtMatch[1].trim();
       console.log(`  Customer name: "${customerName}"`);
       
-      // Extract all numbers from the line
-      const parts = line.split(/\s+/);
-      console.log(`  Parts: ${parts.length}, first 5: ${parts.slice(0, 5).join(' | ')}`);
-      
+      // Extract amounts: look for decimal numbers (handles both "5.00" and "8,219.82" formats)
       let amount = null;
-      const amounts = [];
       
-      for (const part of parts) {
-        const cleaned = part.replace(/[,]/g, '');
-        if (/^\d+(?:\.\d+)?$/.test(cleaned)) {
-          const num = parseFloat(cleaned);
-          console.log(`    Found number: ${cleaned} (parsed: ${num})`);
-          if (num > 0 && num < 1000000) {
-            amounts.push({ str: cleaned, num });
-          }
+      // Match all numbers including decimals and comma separators
+      // Matches: 5.00, 5, 8,219.82, 8219.82, etc.
+      const amountMatches = line.match(/\d+(?:[.,]\d+)*/g) || [];
+      console.log(`  Found numbers: ${amountMatches.join(' | ')}`);
+      
+      if (amountMatches.length > 0) {
+        // Parse and filter valid amounts
+        const amounts = amountMatches
+          .map(m => {
+            const cleaned = m.replace(/,/g, '');
+            const num = parseFloat(cleaned);
+            return { str: cleaned, num };
+          })
+          .filter(a => a.num > 0 && a.num < 1000000);
+        
+        console.log(`  Valid amounts: ${amounts.map(a => a.num).join(' | ')}`);
+        
+        if (amounts.length > 0) {
+          // Sort and take smallest (payment, not balance)
+          amounts.sort((a, b) => a.num - b.num);
+          amount = amounts[0].str;
+          console.log(`  Selected amount: ${amount}`);
         }
       }
       
-      if (amounts.length > 0) {
-        amounts.sort((a, b) => a.num - b.num);
-        amount = amounts[0].str;
-        console.log(`  Selected amount: ${amount}`);
-      } else {
-        console.log(`  No valid amounts found`);
+      if (!amount) {
+        console.log(`  No valid amounts found in: ${line}`);
       }
       
       if (amount) {
