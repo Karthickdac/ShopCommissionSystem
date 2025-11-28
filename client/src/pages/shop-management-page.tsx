@@ -268,6 +268,22 @@ export default function ShopManagementPage() {
 
                 <FormField
                   control={form.control}
+                  name="city"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {language === "tamil" ? "நகரம்" : "City"}
+                      </FormLabel>
+                      <FormControl>
+                        <Input placeholder={language === "tamil" ? "நகரப் பெயர்" : "City name"} {...field} value={field.value || ""} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
                   name="address"
                   render={({ field }) => (
                     <FormItem>

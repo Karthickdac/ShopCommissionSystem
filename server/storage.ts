@@ -793,9 +793,7 @@ export class DatabaseStorage implements IStorage {
 
   // Place methods
   async getAllPlaces(shopId?: number): Promise<Place[]> {
-    if (shopId) {
-      return await db.select().from(places).where(eq(places.shopId, shopId));
-    }
+    // Places are filtered by cityId, not shopId. Get all places by default.
     return await db.select().from(places);
   }
 
@@ -832,9 +830,7 @@ export class DatabaseStorage implements IStorage {
 
   // Party methods
   async getAllParties(shopId?: number): Promise<Party[]> {
-    if (shopId) {
-      return await db.select().from(parties).where(eq(parties.shopId, shopId));
-    }
+    // Return all parties (not filtered by shop)
     return await db.select().from(parties);
   }
 
@@ -871,6 +867,7 @@ export class DatabaseStorage implements IStorage {
 
   // Customer methods
   async getAllCustomers(shopId?: number): Promise<Customer[]> {
+    // Customers are filtered by shopId
     if (shopId) {
       return await db.select().from(customers).where(eq(customers.shopId, shopId));
     }
