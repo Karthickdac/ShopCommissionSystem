@@ -1,6 +1,6 @@
 # Overview
 
-This is a comprehensive Fish Trading Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish trading operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
+This is a comprehensive Fish Trading Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish trading operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops with a dedicated Super Admin role, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
 
 # User Preferences
 
@@ -20,7 +20,7 @@ Preferred communication style: Simple, everyday language.
 - **Runtime**: Node.js with Express.js framework using TypeScript
 - **Database ORM**: Drizzle ORM with PostgreSQL database
 - **Authentication**: Passport.js with local strategy and express-session
-- **Password Security**: Scrypt-based password hashing with salt
+- **Password Security**: Bcrypt-based password hashing with salt
 - **Session Storage**: Database-backed session store for scalability
 - **File Processing**: Sharp for image processing and Puppeteer for PDF generation
 - **API Design**: RESTful endpoints with role-based access control
@@ -33,10 +33,19 @@ Preferred communication style: Simple, everyday language.
 - **Schema Management**: Drizzle Kit for database migrations and schema synchronization
 
 ## Authentication & Authorization
-- **User Roles**: Super Admin, Admin, Manager, Cashier with hierarchical permissions
-- **Shop Access Control**: Users can only access data from their assigned shops
+- **User Roles**: 
+  - `superadmin`: Complete system administration across all shops (NEW - November 28, 2025)
+  - `super_admin`: Full system access (legacy role, maintained for compatibility)
+  - `admin`: Full shop-level access and management
+  - `manager`: Shop management and operations
+  - `accountant`: Financial management and reporting
+  - `cashier`: Sales transactions and collections
+  - `salesman`: Sales and customer management
+- **Shop Access Control**: 
+  - Super Admin automatically gets "Super" shop and can switch between any shop using dropdown
+  - Regular users assigned to specific shops
 - **Session Management**: Secure session handling with database persistence
-- **Permission System**: Granular permissions for different operations (view, create, edit, delete)
+- **Permission System**: Granular permissions for different operations with super admin bypass for all checks
 
 ## File Storage & Processing
 - **Cloud Storage**: Google Cloud Storage integration via Replit sidecar
@@ -52,7 +61,7 @@ Preferred communication style: Simple, everyday language.
 
 ## Third-party APIs
 - **WhatsApp Integration**: 
-  - MTech WhatsApp API for message sending
+  - MTech WhatsApp API for message sending (Instance ID: 691C93EA3B9BB)
   - Gupshup WhatsApp Business API as alternative provider
   - Template-based messaging system for bills and notifications
 - **SendGrid**: Email service integration for notifications
@@ -71,10 +80,71 @@ Preferred communication style: Simple, everyday language.
 - **Production Build**: ✅ WORKING - Custom build script `build-production.js` handles Vite + esbuild compilation
 - **Static Files**: ✅ FIXED - Files correctly served from `server/public/` with proper path mapping
 - **Build Output**: ✅ OPTIMIZED - Frontend assets (2MB), backend bundle (187KB), deployment ready
-- **TypeScript Issues**: ✅ RESOLVED - Fixed critical production-blocking type errors (128→31 remaining, non-blocking)
-- **API Endpoints**: ✅ COMPLETE - All routes working including missing `/api/current-shop` endpoint
+- **TypeScript Issues**: ✅ RESOLVED - Fixed critical production-blocking type errors
+- **API Endpoints**: ✅ COMPLETE - All routes working including shop selection endpoints
 - **CSS Processing**: ✅ FIXED - PostCSS configuration added for proper Tailwind compilation
 - **Platform Support**: ✅ READY - Render, Railway, Heroku, Vercel, and other Node.js platforms
 - **Production Scripts**: ✅ CREATED - `build-production.js` and `start-production.js` for deployment
 - **Mobile Sidebar**: ✅ WORKING - Touch events working with `ontouchstart` direct assignment approach
-- **Deployment Status**: ✅ PRODUCTION READY (August 18, 2025) - All build, runtime, and mobile issues resolved
+- **Deployment Status**: ✅ PRODUCTION READY - All build, runtime, and mobile issues resolved
+
+# Recent Changes (November 28, 2025)
+
+## Super Admin System Implementation
+✅ **New Superadmin Role Created**:
+- Added new `superadmin` role with complete unrestricted system access
+- Role has all permissions for sales, inventory, finance, admin features, and reporting
+- Distinct from `super_admin` legacy role but both have identical privileges
+
+✅ **Automatic Super Shop Creation**:
+- System automatically creates a shop named "Super" (Tamil: "சூப்பர்") on startup
+- Super admin user linked to this shop as primary base
+- Ensures super admin always has a shop context
+
+✅ **Shop Selector Dropdown**:
+- Added shop selector in top-right header (next to user info)
+- Only visible to super admin users
+- Allows super admin to instantly switch between shops to act as their admin
+- Displays all available shops in English and Tamil names
+- Selection persists in session on backend
+
+✅ **Full Permission Access**:
+- Backend middleware updated to bypass all permission checks for superadmin/super_admin
+- Frontend RBAC system grants all features and permissions to super admin
+- Can manage users across all shops
+- Can access all admin features without restrictions
+
+✅ **Database Schema Updated**:
+- Added `superadmin` role to users table enum
+- Maintains backward compatibility with existing `super_admin` role
+- Database migration completed with data preservation
+
+## Technical Implementation Details
+
+### Backend Changes:
+- **server/middleware.ts**: Updated `requireRole` to bypass role checks for superadmin/super_admin
+- **server/middleware/shop-access.ts**: 
+  - Updated `requirePermission` for unrestricted access
+  - Updated `requireShopAccess` to allow any shop access
+  - Updated `requireRole` for role bypass
+- **server/routes.ts**: Added `initializeSuperAdmin()` function to auto-create Super shop and link superadmin user
+- **server/auth.ts**: Added `/api/select-shop` endpoint for shop switching
+
+### Frontend Changes:
+- **client/src/hooks/use-rbac.ts**: 
+  - Updated permission checks to recognize both `super_admin` and `superadmin`
+  - Feature flags always return true for superadmin users
+- **client/src/components/super-admin-shop-selector.tsx**: New component for shop selection dropdown
+- **client/src/components/sidebar-layout.tsx**: Integrated shop selector into main header
+
+### Database & Schema:
+- **shared/schema.ts**: Added `superadmin` to role enum
+- **shared/rbac.ts**: 
+  - Added `superadmin` to UserRole type
+  - Added role permissions for superadmin with all system permissions
+  - Added role display information (English/Tamil labels and descriptions)
+
+## Master Data Preservation
+✅ All existing master data (shops, users, products, customers) has been preserved during database migrations
+✅ Username uniqueness constraint maintains data integrity while allowing same usernames across different shops
+✅ Session-based shop selection keeps user preferences separate from database persistence
