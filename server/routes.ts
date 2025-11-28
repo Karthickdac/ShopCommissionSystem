@@ -597,8 +597,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (req.user?.shopId) {
         const shop = await storage.getShop(req.user.shopId);
         if (shop?.city) {
-          // Find city ID from city name
-          const cities = await storage.getAllCities(req.user.shopId);
+          // Find city ID from city name - search all cities, not just shop's
+          const cities = await storage.getAllCities();
           const city = cities.find((c: any) => c.name === shop.city);
           if (city) {
             cityId = city.id;
@@ -622,7 +622,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // If cityId not provided, try to get it from shop's city field
       if (!cityId) {
         const shop = await storage.getShop(req.user?.shopId || 1);
-        const cities = await storage.getAllCities(req.user?.shopId || 1);
+        const cities = await storage.getAllCities();
         const shopCity = cities.find((c: any) => c.name === shop?.city);
         
         if (shopCity) {
