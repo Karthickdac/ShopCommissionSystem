@@ -246,9 +246,9 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
 👤 Dear *{{supplier_name}}*,
 
 📊 *Account Summary:*
-• Total Purchases: ₹{{total_purchases}}
+• Total Net Amount (after deductions): ₹{{total_purchases}}
 • Payments Made: ₹{{payments_made}}
-• Balance Due: ₹{{balance_due}}
+• Balance Due to You: ₹{{balance_due}}
 
 📅 *Last Bill:* {{last_bill_number}} ({{last_bill_date}})
 
@@ -262,9 +262,9 @@ We will process your payment shortly. Thank you for your continued partnership.
 👤 அன்புள்ள *{{supplier_name}}*,
 
 📊 *கணக்கு சுருக்கம்:*
-• மொத்த கொள்முதல்: ₹{{total_purchases}}
+• மொத்த நிகர தொகை (கழிவுகளுக்குப் பிறகு): ₹{{total_purchases}}
 • செலுத்திய பணம்: ₹{{payments_made}}
-• நிலுவைத் தொகை: ₹{{balance_due}}
+• உங்களுக்கு நிலுவைத் தொகை: ₹{{balance_due}}
 
 📅 *கடைசி பில்:* {{last_bill_number}} ({{last_bill_date}})
 
