@@ -21,6 +21,7 @@ import { z } from "zod";
 const shopFormSchema = z.object({
   name: z.string().min(1, "Shop name is required"),
   tamilName: z.string().min(1, "Tamil name is required"),
+  city: z.string().optional(),
   proprietorName: z.string().optional(),
   address: z.string().min(1, "Address is required"),
   email: z.string().email("Invalid email").optional().or(z.literal("")),
@@ -55,9 +56,12 @@ export default function ShopManagementPage() {
   const [editingShop, setEditingShop] = useState<Shop | null>(null);
   const [phoneNumbers, setPhoneNumbers] = useState<string[]>([""]);
 
-  const { data: shops, isLoading } = useQuery<Shop[]>({
+  const { data: allShops = [], isLoading } = useQuery<Shop[]>({
     queryKey: ["/api/shops"],
   });
+
+  // Filter to show only the current user's shop (admin only sees their own shop)
+  const shops = user?.shopId ? allShops.filter(shop => shop.id === user.shopId) : [];
 
   const createShopMutation = useMutation({
     mutationFn: async (shop: InsertShop) => {
@@ -110,6 +114,7 @@ export default function ShopManagementPage() {
     defaultValues: {
       name: "",
       tamilName: "",
+      city: "",
       proprietorName: "",
       address: "",
       email: "",
@@ -151,6 +156,7 @@ export default function ShopManagementPage() {
     form.reset({
       name: shop.name,
       tamilName: shop.tamilName,
+      city: shop.city || "",
       proprietorName: shop.proprietorName || "",
       address: shop.address,
       email: shop.email || "",
@@ -165,6 +171,7 @@ export default function ShopManagementPage() {
     const shopData: InsertShop = {
       name: data.name,
       tamilName: data.tamilName,
+      city: data.city || null,
       proprietorName: data.proprietorName || null,
       address: data.address,
       phone: data.phoneNumbers.filter(p => p.trim() !== "").join(",") || null,

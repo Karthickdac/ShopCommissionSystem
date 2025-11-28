@@ -6,6 +6,7 @@ export const shops = pgTable("shops", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   tamilName: text("tamil_name").notNull(),
+  city: text("city"),
   proprietorName: text("proprietor_name"),
   address: text("address").notNull(),
   phone: text("phone"),
