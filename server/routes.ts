@@ -2312,11 +2312,28 @@ Please respond with a JSON object in this format:
       }
 
       try {
-        // Use pdf-parse to extract text from PDF
-        const pdfModule = await import('pdf-parse');
-        const pdfParse = pdfModule.default;
-        const pdfData = await pdfParse(req.file.buffer);
-        const text = pdfData?.text || '';
+        // Try to extract text from PDF using pdfjs-dist
+        let text = '';
+        try {
+          const pdfjsLib = require('pdfjs-dist');
+          const pdf = await pdfjsLib.getDocument({ data: req.file.buffer }).promise;
+          const pageTexts: string[] = [];
+          
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map((item: any) => item.str).join(' ');
+            pageTexts.push(pageText);
+          }
+          
+          text = pageTexts.join('\n');
+        } catch (pdfjsError) {
+          // Fallback: Extract text from buffer directly
+          console.log('PDFjs parsing failed, trying buffer extraction');
+          const bufferText = req.file.buffer.toString('utf-8', 0, Math.min(50000, req.file.buffer.length));
+          // Look for readable text sections
+          text = bufferText.replace(/[^\x20-\x7E\n]/g, '');
+        }
 
         if (!text || text.trim().length === 0) {
           return res.status(400).json({ 
@@ -2334,10 +2351,10 @@ Please respond with a JSON object in this format:
           transactions 
         });
       } catch (pdfError) {
-        console.error("PDF parsing error details:", (pdfError as any)?.message, (pdfError as any)?.stack);
+        console.error("PDF parsing error details:", (pdfError as any)?.message);
         res.status(400).json({ 
           error: "Failed to parse PDF file.",
-          hint: "Ensure the file is a valid PDF with readable text content containing transaction data."
+          hint: "Ensure the file is a valid PDF with readable text content containing 'pymt' entries."
         });
       }
     } catch (error) {
