@@ -71,7 +71,7 @@ export default function AuthPage() {
             </div>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-green-600 bg-clip-text text-transparent mb-2">
-            {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+            {t("Fish Trading Management", "மீன் வணிக மேலாண்மை")}
           </h1>
         </div>
 
@@ -145,16 +145,6 @@ export default function AuthPage() {
               </Button>
             </form>
 
-            <div className="text-center">
-              <div className="bg-muted/50 rounded-lg p-3">
-                <p className="text-sm text-muted-foreground mb-1">
-                  {t("Demo Credentials", "டெமோ விவரங்கள்")}
-                </p>
-                <p className="text-sm font-mono">
-                  <span className="font-semibold">admin</span> / <span className="font-semibold">password123</span>
-                </p>
-              </div>
-            </div>
           </CardContent>
         </Card>
       </div>
