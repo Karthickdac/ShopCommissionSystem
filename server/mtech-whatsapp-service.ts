@@ -107,7 +107,8 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 
       const response = await axios.post(this.apiUrl, payload, {
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json; charset=utf-8',
+          'Accept': 'application/json; charset=utf-8'
         },
         timeout: 25000, // Increased timeout to 25 seconds for media messages
         maxRedirects: 0 // Disable redirects
