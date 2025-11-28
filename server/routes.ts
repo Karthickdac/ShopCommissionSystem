@@ -34,38 +34,69 @@ function extractTransactionsFromPDFText(text: string) {
   const pymtLines = lines.filter(l => l.toLowerCase().includes('pymt'));
   console.log("Lines containing 'pymt':", pymtLines.length);
   if (pymtLines.length > 0) {
-    console.log("Sample pymt lines:", pymtLines.slice(0, 3));
+    console.log("Sample pymt lines:", pymtLines.slice(0, 5));
   }
   
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     
-    // Pattern: Look for "pymt" followed by customer name and amount
-    // This pattern is flexible to handle various spacing and formatting
-    let pymtMatch = line.match(/pymt\s*([a-zA-Z\s]+?)\s*(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)/i);
+    // Look for "pymt" followed by customer name (flexible, can be on same line or with amount nearby)
+    let pymtMatch = line.match(/pymt\s*([a-zA-Z]+(?:\s+[a-zA-Z]+)*)/i);
     
     if (pymtMatch) {
-      let customerName = pymtMatch[1];
-      let amount = pymtMatch[2];
+      const customerName = pymtMatch[1].trim();
       
-      // Clean up: remove extra spaces and commas from amount
-      const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
-      const cleanCustomerName = customerName.trim();
+      // Try to find amount on the same line
+      let amount = null;
+      let amountMatch = line.match(/(\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?)\s*$/);
       
-      // Extract date from line if available
-      const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{4})/);
-      const date = dateMatch ? dateMatch[1] : new Date().toISOString().split('T')[0];
+      // If no amount at end of line, look elsewhere in line
+      if (!amountMatch) {
+        // Look for any amount in the line
+        const allAmounts = line.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/g);
+        if (allAmounts && allAmounts.length > 0) {
+          // Take the last (usually rightmost) amount
+          amount = allAmounts[allAmounts.length - 1];
+        }
+      } else {
+        amount = amountMatch[1];
+      }
       
-      if (cleanAmount && cleanCustomerName && parseFloat(cleanAmount) > 0) {
-        console.log(`Found pymt transaction: ${cleanCustomerName} - ${cleanAmount}`);
-        transactions.push({
-          transactionDate: date,
-          transactionTime: '',
-          amount: cleanAmount,
-          transactionNote: `pymt${cleanCustomerName}`,
-          bankReference: `PDF/${Date.now()}/pymt${cleanCustomerName}/${cleanAmount}`,
-          paymentMode: 'upi'
-        });
+      // If still no amount, try looking at next line
+      if (!amount && i + 1 < lines.length) {
+        const nextLine = lines[i + 1];
+        const nextAmountMatch = nextLine.match(/\d+(?:\.\d{2})?|\d+,\d{3}(?:\.\d{2})?/);
+        if (nextAmountMatch) {
+          amount = nextAmountMatch[0];
+        }
+      }
+      
+      if (amount) {
+        const cleanAmount = amount.replace(/[,]/g, '').replace(/[^\d.-]/g, '');
+        
+        // Try to find date in current or next line
+        let date = new Date().toISOString().split('T')[0];
+        const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
+        if (dateMatch) {
+          date = dateMatch[1];
+        } else if (i > 0) {
+          const prevDateMatch = lines[i - 1].match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
+          if (prevDateMatch) {
+            date = prevDateMatch[1];
+          }
+        }
+        
+        if (cleanAmount && customerName && parseFloat(cleanAmount) > 0) {
+          console.log(`Found pymt transaction: "${customerName}" - Amount: ${cleanAmount} - Date: ${date}`);
+          transactions.push({
+            transactionDate: date,
+            transactionTime: '',
+            amount: cleanAmount,
+            transactionNote: `pymt${customerName}`,
+            bankReference: `PDF/${Date.now()}/pymt${customerName}/${cleanAmount}`,
+            paymentMode: 'upi'
+          });
+        }
       }
     }
   }
@@ -2342,11 +2373,12 @@ Please respond with a JSON object in this format:
           
           text = pageTexts.join('\n');
         } catch (pdfjsError) {
-          // Fallback: Extract text from buffer directly
+          // Fallback: Extract text from buffer directly, preserving more characters
           console.log('PDFjs parsing failed, trying buffer extraction');
-          const bufferText = req.file.buffer.toString('utf-8', 0, Math.min(50000, req.file.buffer.length));
-          // Look for readable text sections
-          text = bufferText.replace(/[^\x20-\x7E\n]/g, '');
+          // Use latin1 encoding which preserves more text, then clean selectively
+          let bufferText = req.file.buffer.toString('latin1', 0, Math.min(100000, req.file.buffer.length));
+          // Keep alphanumeric, spaces, newlines, and common punctuation
+          text = bufferText.replace(/[^\x20-\x7E\n\r]/g, ' ').replace(/\s+/g, ' ');
         }
 
         if (!text || text.trim().length === 0) {
