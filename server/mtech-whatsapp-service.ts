@@ -18,7 +18,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
   constructor(
     private instanceId: string,
     private accessToken: string,
-    private apiUrl: string = 'https://api.mtalkz.com/api/send'
+    private apiUrl: string = 'https://wa.mtechlivedemo.com/api/send'
   ) {}
 
   private isConfigured(): boolean {
@@ -71,7 +71,7 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     lastMessageTime.set(phoneNumber, Date.now());
   }
 
-  private async sendWhatsApp(to: string, message: string, mediaUrl?: string): Promise<boolean> {
+  private async sendWhatsApp(to: string, message: string, mediaUrl?: string, filename?: string): Promise<boolean> {
     if (!this.isConfigured()) {
       console.log('MTech WhatsApp not configured. Would send message to', to);
       return false;
@@ -85,20 +85,20 @@ export class MTechWhatsAppService implements WhatsAppProvider {
       console.log(`MTech WhatsApp - Sending message to ${formattedNumber}`);
       console.log(`MTech WhatsApp - Message preview: ${message.substring(0, 100)}...`);
 
-      const payload = mediaUrl ? {
+      const payload: any = {
         number: formattedNumber,
-        type: "media",
-        message: message,
-        media_url: mediaUrl,
-        instance_id: this.instanceId,
-        access_token: this.accessToken
-      } : {
-        number: formattedNumber,
-        type: "text",
+        type: mediaUrl ? "media" : "text",
         message: message,
         instance_id: this.instanceId,
         access_token: this.accessToken
       };
+
+      if (mediaUrl) {
+        payload.media_url = mediaUrl;
+        if (filename) {
+          payload.filename = filename;
+        }
+      }
 
       console.log('MTech WhatsApp - Payload:', {
         ...payload,
@@ -376,6 +376,32 @@ export class MTechWhatsAppService implements WhatsAppProvider {
     console.log(`MTech WhatsApp - Sending message to ${mobile}`);
     return await this.sendWhatsApp(mobile, message);
   }
+
+  // Send media message with PDF or image
+  async sendMediaMessage(mobile: string, message: string, mediaUrl: string, filename?: string): Promise<boolean> {
+    console.log(`MTech WhatsApp - Sending media message to ${mobile} with URL: ${mediaUrl}`);
+    return await this.sendWhatsApp(mobile, message, mediaUrl, filename);
+  }
+
+  // Send supplier bill with PDF
+  async sendSupplierBillWithPdf(
+    supplierMobile: string,
+    supplierName: string,
+    billNumber: string,
+    pdfUrl: string,
+    netAmount: number
+  ): Promise<boolean> {
+    if (!supplierMobile) {
+      console.log('Supplier has no mobile number for WhatsApp bill PDF');
+      return false;
+    }
+
+    console.log(`Sending supplier bill PDF to ${supplierName} (${supplierMobile}) for bill ${billNumber}`);
+
+    const message = `🐟 *KMM FISH TRADERS* 🐟\n📋 *Supplier Bill*\n\n👤 Dear *${supplierName}*,\n\n📄 *Bill No:* ${billNumber}\n📅 *Date:* ${new Date().toLocaleDateString('en-GB')}\n💰 *Net Amount:* ₹${netAmount.toFixed(2)}\n\n📎 Please find your bill attached.\n\n🙏 Thank you for your business!\n\n📞 *Contact:* 9994646156, 7358337470\n🏪 *KMM FISH TRADERS*`;
+
+    return await this.sendWhatsApp(supplierMobile, message, pdfUrl, `supplier_bill_${billNumber}.pdf`);
+  }
 }
 
 // Legacy export for backward compatibility - uses environment variables only (no hardcoded defaults)
@@ -383,5 +409,5 @@ export class MTechWhatsAppService implements WhatsAppProvider {
 export const mtechWhatsAppService = new MTechWhatsAppService(
   process.env.MTECH_INSTANCE_ID || '',
   process.env.MTECH_ACCESS_TOKEN || '',
-  process.env.MTECH_API_URL || 'https://api.mtalkz.com/api/send'
+  process.env.MTECH_API_URL || 'https://wa.mtechlivedemo.com/api/send'
 );
