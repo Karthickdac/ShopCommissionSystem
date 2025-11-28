@@ -49,6 +49,8 @@ export const users = pgTable("users", {
 
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  city: text("city").notNull(),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
@@ -89,6 +91,8 @@ export const shopPrintHeaders = pgTable("shop_print_headers", {
 
 export const customers = pgTable("customers", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  city: text("city").notNull(),
   name: text("name").notNull(),
   englishName: text("english_name"),
   placeId: integer("place_id").references(() => places.id),
