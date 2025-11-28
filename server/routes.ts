@@ -2510,14 +2510,29 @@ Please respond with a JSON object in this format:
       const createdTransactions = [];
       
       for (const transaction of transactions) {
+        // Clean transaction data - remove null bytes and invalid characters
+        const sanitizeString = (str: any) => {
+          if (!str) return '';
+          return String(str).replace(/\0/g, '').trim();
+        };
+        
+        const cleanTransaction = {
+          transactionDate: sanitizeString(transaction.transactionDate),
+          transactionTime: sanitizeString(transaction.transactionTime),
+          amount: sanitizeString(transaction.amount),
+          transactionNote: sanitizeString(transaction.transactionNote),
+          bankReference: sanitizeString(transaction.bankReference),
+          paymentMode: sanitizeString(transaction.paymentMode)
+        };
+        
         // Extract customer name from transaction note (pymt format)
-        const pymtMatch = transaction.transactionNote.match(/pymt\s*(.+)/i);
+        const pymtMatch = cleanTransaction.transactionNote.match(/pymt\s*(.+)/i);
         let extractedCustomerId = null;
         let extractedCustomerName = null;
         
         if (pymtMatch) {
           const nameToSearch = pymtMatch[1].trim().toLowerCase();
-          extractedCustomerName = pymtMatch[1].trim();
+          extractedCustomerName = sanitizeString(pymtMatch[1]);
           
           // Get all customers for this shop and find by name match
           const allCustomers = await storage.getAllCustomers(shopId);
@@ -2537,13 +2552,13 @@ Please respond with a JSON object in this format:
           .from(bankStatementTransactions)
           .where(and(
             eq(bankStatementTransactions.shopId, shopId),
-            eq(bankStatementTransactions.bankReference, transaction.bankReference),
-            eq(bankStatementTransactions.transactionDate, transaction.transactionDate)
+            eq(bankStatementTransactions.bankReference, cleanTransaction.bankReference),
+            eq(bankStatementTransactions.transactionDate, cleanTransaction.transactionDate)
           ))
           .limit(1);
 
         if (existingTransaction.length > 0) {
-          console.log(`Skipping duplicate transaction: ${transaction.bankReference} on ${transaction.transactionDate}`);
+          console.log(`Skipping duplicate transaction: ${cleanTransaction.bankReference} on ${cleanTransaction.transactionDate}`);
           continue;
         }
 
@@ -2554,28 +2569,28 @@ Please respond with a JSON object in this format:
             .where(and(
               eq(collections.shopId, shopId),
               eq(collections.customerId, extractedCustomerId),
-              eq(collections.paymentType, transaction.paymentMode),
-              eq(collections.amount, transaction.amount),
-              sql`DATE(${collections.collectionDate}) = DATE(${transaction.transactionDate})`
+              eq(collections.paymentType, cleanTransaction.paymentMode),
+              eq(collections.amount, cleanTransaction.amount),
+              sql`DATE(${collections.collectionDate}) = DATE(${cleanTransaction.transactionDate})`
             ))
             .limit(1);
 
           if (existingCollection.length > 0) {
-            console.log(`Skipping duplicate collection for customer ${extractedCustomerId} on ${transaction.transactionDate} with amount ${transaction.amount}`);
+            console.log(`Skipping duplicate collection for customer ${extractedCustomerId} on ${cleanTransaction.transactionDate} with amount ${cleanTransaction.amount}`);
             continue;
           }
         }
 
         const [newTransaction] = await db.insert(bankStatementTransactions).values({
           shopId,
-          transactionDate: transaction.transactionDate,
-          transactionTime: transaction.transactionTime,
-          amount: transaction.amount,
-          transactionNote: transaction.transactionNote,
+          transactionDate: cleanTransaction.transactionDate,
+          transactionTime: cleanTransaction.transactionTime,
+          amount: cleanTransaction.amount,
+          transactionNote: cleanTransaction.transactionNote,
           extractedCustomerId,
           extractedCustomerName,
-          bankReference: transaction.bankReference,
-          paymentMode: transaction.paymentMode
+          bankReference: cleanTransaction.bankReference,
+          paymentMode: cleanTransaction.paymentMode
         }).returning();
         
         createdTransactions.push(newTransaction);
