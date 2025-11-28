@@ -726,7 +726,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/customers", async (req, res) => {
     try {
       const { placeId } = req.query;
-      const shopId = req.user?.shopId;
+      // Super admin sees all customers, regular users see only their shop's customers
+      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
       if (placeId) {
         const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
         res.json(customers);
@@ -825,7 +826,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Products routes
   app.get("/api/products", async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      // Super admin sees all products, regular users see only their shop's products
+      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
       const products = await storage.getAllProducts(shopId);
       res.json(products);
     } catch (error) {
