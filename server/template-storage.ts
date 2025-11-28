@@ -67,7 +67,7 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 
 💳 *Quick UPI Payment:*
 Click here to pay instantly:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
 
 📞 *Contact:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`,
@@ -85,7 +85,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
 
 💳 *உடனடி UPI பணம் செலுத்துதல்:*
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}
+upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
 
 📞 *தொடர்பு:* 9994646156, 7358337470
 🏪 *KMM FISH TRADERS*`
@@ -286,7 +286,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn=KMM%20FISH%20TRADERS&am={{outstanding
         name: 'Payment Reminder',
         category: 'payment_reminder',
         description: 'Sent manually to remind customers about outstanding payments',
-        variables: ['customer_id', 'customer_name', 'customer_english_name', 'outstanding_amount', 'days_overdue']
+        variables: ['customer_id', 'customer_name', 'customer_english_name', 'place', 'outstanding_amount', 'days_overdue']
       },
       {
         id: 'collection_receipt',
