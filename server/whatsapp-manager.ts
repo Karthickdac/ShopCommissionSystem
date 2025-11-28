@@ -6,6 +6,7 @@ import { MTechWhatsAppService } from "./mtech-whatsapp-service";
 
 export interface WhatsAppProvider {
   sendMessage(to: string, message: string): Promise<boolean>;
+  sendMediaMessage(to: string, message: string, mediaUrl: string, filename?: string): Promise<boolean>;
   sendBillNotification(to: string, billData: any, language: string): Promise<boolean>;
   sendCollectionConfirmation(to: string, collectionData: any, language: string): Promise<boolean>;
   sendPaymentReminder(to: string, customerName: string, outstandingAmount: number, language: string): Promise<boolean>;
@@ -243,6 +244,21 @@ export class WhatsAppManager {
       return await provider.sendMessage(mobile, message);
     } catch (error) {
       console.error('Error sending custom message:', error);
+      return false;
+    }
+  }
+
+  async sendMediaMessage(shopId: number, mobile: string, message: string, mediaUrl: string, filename?: string): Promise<boolean> {
+    try {
+      const provider = await this.getWhatsAppProvider(shopId);
+      if (!provider) {
+        console.log('WhatsApp provider not available for shop:', shopId);
+        return false;
+      }
+
+      return await provider.sendMediaMessage(mobile, message, mediaUrl, filename);
+    } catch (error) {
+      console.error('Error sending media message:', error);
       return false;
     }
   }

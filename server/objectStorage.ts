@@ -137,6 +137,40 @@ export class ObjectStorageService {
     }
   }
 
+  // Upload PDF buffer directly to object storage
+  async uploadSupplierBillPdf(pdfBuffer: Buffer, billNo: string, supplierName: string): Promise<string> {
+    const privateObjectDir = this.getPrivateObjectDir();
+    const sanitizedSupplierName = supplierName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 30);
+    const objectId = `supplier-bill-${billNo}-${sanitizedSupplierName}-${Date.now()}`;
+    const fullPath = `${privateObjectDir}/supplier-bills/${objectId}.pdf`;
+    
+    const { bucketName, objectName } = parseObjectPath(fullPath);
+    const bucket = objectStorageClient.bucket(bucketName);
+    const file = bucket.file(objectName);
+
+    try {
+      await file.save(pdfBuffer, {
+        metadata: {
+          contentType: 'application/pdf',
+        },
+      });
+
+      // Generate public URL for the uploaded PDF (7 days validity)
+      const publicUrl = await signObjectURL({
+        bucketName,
+        objectName,
+        method: "GET",
+        ttlSec: 86400 * 7, // 7 days
+      });
+
+      console.log(`Supplier bill PDF uploaded successfully: ${publicUrl}`);
+      return publicUrl;
+    } catch (error) {
+      console.error('Error uploading supplier bill PDF:', error);
+      throw error;
+    }
+  }
+
   // Get public URL for a bill image
   async getBillImageUrl(billNo: string): Promise<string | null> {
     const privateObjectDir = this.getPrivateObjectDir();
