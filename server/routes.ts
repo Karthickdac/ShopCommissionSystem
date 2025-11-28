@@ -376,7 +376,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/users", requireAuth, async (req, res) => {
     try {
       // Check if user has admin or super_admin role
-      if (!['admin', 'super_admin'].includes(req.user?.role || '')) {
+      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Admin access required" });
       }
       
@@ -402,7 +402,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/users", requireAuth, async (req, res) => {
     try {
       // Check if user has admin or super_admin role
-      if (!['admin', 'super_admin'].includes(req.user?.role || '')) {
+      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Admin access required" });
       }
 
@@ -413,7 +413,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Validate role
-      const validRoles = ['admin', 'accountant', 'cashier', 'salesman', 'manager'];
+      const validRoles = ['superadmin', 'super_admin', 'admin', 'manager', 'accountant', 'cashier', 'salesman'];
       if (!validRoles.includes(role)) {
         return res.status(400).json({ message: "Invalid role" });
       }
@@ -465,7 +465,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.delete("/api/users/:id", requireAuth, async (req, res) => {
     try {
       // Check if user has admin or super_admin role
-      if (!['admin', 'super_admin'].includes(req.user?.role || '')) {
+      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Admin access required" });
       }
 
@@ -493,7 +493,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/users/:id", requireAuth, async (req, res) => {
     try {
       // Check if user has admin or super_admin role
-      if (!['admin', 'super_admin'].includes(req.user?.role || '')) {
+      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
         return res.status(403).json({ message: "Admin access required" });
       }
 
@@ -502,7 +502,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Validate role if provided
       if (role) {
-        const validRoles = ['admin', 'accountant', 'cashier', 'salesman', 'manager'];
+        const validRoles = ['superadmin', 'super_admin', 'admin', 'manager', 'accountant', 'cashier', 'salesman'];
         if (!validRoles.includes(role)) {
           return res.status(400).json({ message: "Invalid role" });
         }
