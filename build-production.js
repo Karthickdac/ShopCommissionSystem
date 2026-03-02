@@ -33,7 +33,7 @@ try {
   
   // Step 4: Build the backend
   console.log('🔧 Building backend...');
-  execSync('esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist', { 
+  execSync('npx esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist', { 
     stdio: 'inherit', 
     cwd: __dirname 
   });
