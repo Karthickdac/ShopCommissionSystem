@@ -31,6 +31,13 @@ app.get('/download/master-data.sql', (req, res) => {
   });
 });
 
+app.get('/download/fish-market-pro-full-source.tar.gz', (req, res) => {
+  const filePath = './fish-market-pro-full-source.tar.gz';
+  res.download(filePath, 'fish-market-pro-full-source.tar.gz', (err) => {
+    if (err) res.status(404).send('File not found');
+  });
+});
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
