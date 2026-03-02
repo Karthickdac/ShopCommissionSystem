@@ -1,6 +1,6 @@
 # Overview
 
-This is a comprehensive Fish Trading Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish trading operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops with a dedicated Super Admin role, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
+**Fish Market PRO** - A comprehensive Fish Market Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish market operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops with a dedicated Super Admin role, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
 
 # User Preferences
 

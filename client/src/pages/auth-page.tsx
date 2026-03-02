@@ -76,7 +76,7 @@ export default function AuthPage() {
             </div>
           </div>
           <h1 className="text-3xl md:text-4xl font-bold bg-gradient-to-r from-primary to-green-600 bg-clip-text text-transparent mb-2">
-            {t("Fish Trading Management", "மீன் வணிக மேலாண்மை")}
+            {t("Fish Market PRO", "மீன் மார்க்கெட் PRO")}
           </h1>
         </div>
 

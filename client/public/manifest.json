@@ -1,7 +1,7 @@
 {
-  "name": "KMM Fish Trading - POS System",
-  "short_name": "KMM Fish POS",
-  "description": "Fish Trading Point of Sale Management System",
+  "name": "Fish Market PRO",
+  "short_name": "Fish Market PRO",
+  "description": "Fish Market Management System",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",

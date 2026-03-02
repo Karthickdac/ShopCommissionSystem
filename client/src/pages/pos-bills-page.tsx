@@ -138,7 +138,7 @@ export default function POSBillsPage() {
       <body>
         <div class="header">
           <h2>K.M.M. TRADERS</h2>
-          <p>Fish Trading - POS Bill</p>
+          <p>Fish Market PRO - POS Bill</p>
           <p>Date: ${new Date(bill.billDate).toLocaleDateString()}</p>
         </div>
 
@@ -299,7 +299,7 @@ export default function POSBillsPage() {
                     </div>
 
                     {/* Balance Summary */}
-                    <div className="grid grid-cols-4 gap-4 mb-4 p-3 bg-gray-50 rounded-lg">
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-4 p-3 bg-gray-50 rounded-lg">
                       <div className="text-center">
                         <p className="text-xs text-gray-600">{t("Previous", "முந்தைய")}</p>
                         <p className="font-semibold">₹{bill.previousBalance.toFixed(2)}</p>

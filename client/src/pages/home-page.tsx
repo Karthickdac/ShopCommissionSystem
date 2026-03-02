@@ -189,10 +189,10 @@ export default function HomePage() {
         <div className="p-4 border-b flex items-center justify-between">
           <div>
             <div className="text-xl font-bold text-blue-600">
-              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+              {t("Fish Market PRO", "Fish Market PRO")}
             </div>
             <div className="text-sm text-gray-600 mt-1">
-              {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
+              {t("Fish Market PRO", "Fish Market PRO")}
             </div>
           </div>
           <Button

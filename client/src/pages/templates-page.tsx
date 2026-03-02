@@ -104,17 +104,17 @@ export default function TemplatesPage() {
         </div>
 
         <Tabs defaultValue="bills" className="space-y-6">
-          <TabsList className="grid w-full grid-cols-3">
-            <TabsTrigger value="bills" className="flex items-center space-x-2">
-              <Receipt className="h-4 w-4" />
+          <TabsList className="flex w-full overflow-x-auto gap-1 h-auto p-1">
+            <TabsTrigger value="bills" className="flex items-center space-x-1 px-3 py-2 shrink-0 text-xs md:text-sm">
+              <Receipt className="h-3 w-3 md:h-4 md:w-4" />
               <span>{t("Bills", "பில்கள்")}</span>
             </TabsTrigger>
-            <TabsTrigger value="reports" className="flex items-center space-x-2">
-              <BarChart3 className="h-4 w-4" />
+            <TabsTrigger value="reports" className="flex items-center space-x-1 px-3 py-2 shrink-0 text-xs md:text-sm">
+              <BarChart3 className="h-3 w-3 md:h-4 md:w-4" />
               <span>{t("Reports", "அறிக்கைகள்")}</span>
             </TabsTrigger>
-            <TabsTrigger value="design" className="flex items-center space-x-2">
-              <Palette className="h-4 w-4" />
+            <TabsTrigger value="design" className="flex items-center space-x-1 px-3 py-2 shrink-0 text-xs md:text-sm">
+              <Palette className="h-3 w-3 md:h-4 md:w-4" />
               <span>{t("Design", "வடிவமைப்பு")}</span>
             </TabsTrigger>
           </TabsList>

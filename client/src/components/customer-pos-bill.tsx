@@ -80,7 +80,7 @@ export function CustomerPosBill({
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       // Generate HTML with proper Tamil support
-      const shopName = currentShop?.tamilName || currentShop?.name || "Fish Trading POS";
+      const shopName = currentShop?.tamilName || currentShop?.name || "Fish Market PRO";
       const customerName = language === 'ta' ? customer.name : customer.englishName;
       
       // Generate sales items HTML
@@ -321,7 +321,7 @@ export function CustomerPosBill({
           {/* Header */}
           <div className="header text-center mb-4 border-b-2 border-dashed pb-4">
             <div className="shop-name text-lg font-bold mb-2">
-              {currentShop?.name || "Fish Trading POS"}
+              {currentShop?.name || "Fish Market PRO"}
             </div>
             {currentShop?.address && (
               <div className="text-xs">{currentShop.address}</div>

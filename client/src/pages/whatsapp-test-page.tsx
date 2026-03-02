@@ -13,7 +13,7 @@ import { Loader2, MessageCircle, Phone, CheckCircle, XCircle } from 'lucide-reac
 export default function WhatsAppTestPage() {
   const { user } = useAuth();
   const [mobile, setMobile] = useState('');
-  const [message, setMessage] = useState('🐟 *KMM FISH TRADERS* 🐟\n\nTest message from Fish Trading System!\n\n📞 Contact: 9994646156, 7358337470\n🏪 KMM FISH TRADERS');
+  const [message, setMessage] = useState('🐟 *FISH MARKET PRO* 🐟\n\nTest message from Fish Market PRO!\n\n📞 Contact: 9994646156, 7358337470\n🏪 FISH MARKET PRO');
   const [isImageTestLoading, setIsImageTestLoading] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [testResults, setTestResults] = useState<Array<{

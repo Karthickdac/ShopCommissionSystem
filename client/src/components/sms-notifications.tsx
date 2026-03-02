@@ -317,7 +317,7 @@ export function SMSNotifications() {
             <Button
               onClick={() => {
                 if (adminMobile) {
-                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from KMM Fish Trading System via MTech. Testing WhatsApp delivery!" });
+                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from Fish Market PRO via MTech. Testing WhatsApp delivery!" });
                 }
               }}
               disabled={!adminMobile || testSmsMutation.isPending}

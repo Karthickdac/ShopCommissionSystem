@@ -268,10 +268,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <div className="flex items-center justify-between">
           <div className="flex-1">
             <div className="text-lg font-bold">
-              {language === 'ta' ? (shop?.tamilName || shop?.name || "Fish Trading") : (shop?.name || "Fish Trading")}
+              {language === 'ta' ? (shop?.tamilName || shop?.name || "Fish Market PRO") : (shop?.name || "Fish Market PRO")}
             </div>
             <div className="text-sm text-blue-100 mt-0.5">
-              {t("Fish Trading POS", "மீன் வியாபார POS")}
+              Fish Market PRO
             </div>
           </div>
           {/* Close button only for mobile sidebar */}
@@ -317,7 +317,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Simplified Footer */}
       <div className="border-t p-3 flex-shrink-0">
         <div className="text-center text-xs text-gray-400">
-          {language === 'ta' ? (shop?.tamilName || "மீன் வியாபார POS") : (shop?.name || "Fish Trading POS")}
+          {language === 'ta' ? (shop?.tamilName || "Fish Market PRO") : (shop?.name || "Fish Market PRO")}
         </div>
       </div>
     </>

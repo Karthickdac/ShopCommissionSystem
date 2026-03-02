@@ -595,7 +595,7 @@ export default function SalesBillsManagementPage() {
                       </Button>
                     </div>
                     
-                    <div className="grid grid-cols-3 gap-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
                         <label className="block text-sm font-medium mb-1">
                           {t("Quantity", "அளவு")}
@@ -665,7 +665,7 @@ export default function SalesBillsManagementPage() {
           </DialogHeader>
           {selectedBillForPreview && (
             <div className="space-y-4">
-              <div className="p-4 bg-blue-50 rounded-lg">
+              <div className="p-3 md:p-4 bg-blue-50 rounded-lg">
                 <h4 className="font-semibold text-blue-800 mb-2">
                   {t("Daily Summary", "தினசரி சுருக்கம்")}
                 </h4>

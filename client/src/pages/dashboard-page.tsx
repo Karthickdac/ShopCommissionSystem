@@ -91,14 +91,14 @@ export default function DashboardPage() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="p-3 md:p-6 space-y-4 md:space-y-6">
       {/* Welcome Header */}
       <Card>
-        <CardHeader>
-          <CardTitle className="text-2xl">
-            {t("Welcome to Fish Trading Management", "மீன் வணிக மேலாண்மைக்கு வரவேற்கிறோம்")}
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg md:text-2xl">
+            {t("Welcome to Fish Market PRO", "Fish Market PRO")}
           </CardTitle>
-          <p className="text-gray-600">
+          <p className="text-gray-600 text-sm md:text-base">
             {t("Complete business overview and quick access to key metrics", 
                "முழுமையான வணிக மேலோட்டம் மற்றும் முக்கிய அளவீடுகளுக்கான விரைவு அணுகல்")}
           </p>
@@ -106,17 +106,17 @@ export default function DashboardPage() {
       </Card>
 
       {/* Statistics Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-6">
         {stats.map((stat, index) => (
           <Card key={index}>
-            <CardContent className="p-6">
+            <CardContent className="p-3 md:p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-gray-600">{stat.title}</p>
-                  <p className="text-2xl font-bold">{stat.value}</p>
-                  <p className="text-xs text-gray-500">{stat.subtitle}</p>
+                  <p className="text-xs md:text-sm font-medium text-gray-600">{stat.title}</p>
+                  <p className="text-lg md:text-2xl font-bold">{stat.value}</p>
+                  <p className="text-xs text-gray-500 hidden md:block">{stat.subtitle}</p>
                 </div>
-                <stat.icon className={`h-8 w-8 ${stat.color}`} />
+                <stat.icon className={`h-6 w-6 md:h-8 md:w-8 ${stat.color}`} />
               </div>
             </CardContent>
           </Card>

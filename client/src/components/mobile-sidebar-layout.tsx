@@ -176,10 +176,10 @@ export function MobileSidebarLayout({ children, currentPage }: MobileSidebarLayo
         <div className="flex items-center justify-between p-4 border-b">
           <div>
             <div className="text-lg font-bold text-blue-600">
-              {t("KMM Fish Trading", "கே.எம்.எம் மீன் வியாபாரம்")}
+              {t("Fish Market PRO", "Fish Market PRO")}
             </div>
             <div className="text-sm text-gray-600">
-              {t("Fish Trading System", "மீன் வியாபார அமைப்பு")}
+              {t("Fish Market PRO", "Fish Market PRO")}
             </div>
           </div>
           <Button

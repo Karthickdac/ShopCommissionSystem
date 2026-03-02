@@ -414,7 +414,7 @@ export default function SupplierBillsManagementPage() {
 
             {filteredBills.length > 0 && (
               <div className="mt-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
-                <div className="grid grid-cols-3 gap-4 text-sm">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
                   <div>
                     <span className="text-blue-600">{t("Total Sales", "மொத்த விற்பனை")}: </span>
                     <span className="font-semibold">
@@ -446,7 +446,7 @@ export default function SupplierBillsManagementPage() {
             </DialogHeader>
             {selectedBill && (
               <div className="space-y-4">
-                <div className="p-4 bg-gray-50 rounded-lg space-y-2">
+                <div className="p-3 md:p-4 bg-gray-50 rounded-lg space-y-2">
                   <p><strong>{t("Bill No", "பில் எண்")}:</strong> {selectedBill.billNumber}</p>
                   <p><strong>{t("Supplier", "சப்ளையர்")}:</strong> {selectedBill.party.name}</p>
                   <p><strong>{t("Mobile", "மொபைல்")}:</strong> {selectedBill.party.mobile || t("Not available", "கிடைக்கவில்லை")}</p>

@@ -325,7 +325,7 @@ export default function CustomerHistoryPage() {
       <body>
         <div class="header">
           <h2 class="company-name">K.M.M. TRADERS</h2>
-          <p class="report-subtitle">Fish Trading Business - Customer History Report</p>
+          <p class="report-subtitle">Fish Market PRO - Customer History Report</p>
         </div>
         
         <div class="info-section">
@@ -725,7 +725,7 @@ export default function CustomerHistoryPage() {
                       K.M.M. TRADERS
                     </h2>
                     <p style={{ fontSize: '12px', color: '#6b7280', margin: '0' }}>
-                      Fish Trading Business - Customer History Report
+                      Fish Market PRO - Customer History Report
                     </p>
                   </div>
                   

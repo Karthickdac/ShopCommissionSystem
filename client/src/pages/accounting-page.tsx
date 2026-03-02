@@ -84,11 +84,11 @@ export default function AccountingPage() {
       </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4">
-          <TabsTrigger value="overview">{t("Overview", "மேலோட்டம்")}</TabsTrigger>
-          <TabsTrigger value="receivables">{t("Receivables", "பெறத்தக்கவை")}</TabsTrigger>
-          <TabsTrigger value="cashflow">{t("Cash Flow", "பணப்புழக்கம்")}</TabsTrigger>
-          <TabsTrigger value="reports">{t("Reports", "அறிக்கைகள்")}</TabsTrigger>
+        <TabsList className="flex w-full overflow-x-auto gap-1 h-auto p-1">
+          <TabsTrigger value="overview" className="shrink-0 text-xs md:text-sm px-3 py-2">{t("Overview", "மேலோட்டம்")}</TabsTrigger>
+          <TabsTrigger value="receivables" className="shrink-0 text-xs md:text-sm px-3 py-2">{t("Receivables", "பெறத்தக்கவை")}</TabsTrigger>
+          <TabsTrigger value="cashflow" className="shrink-0 text-xs md:text-sm px-3 py-2">{t("Cash Flow", "பணப்புழக்கம்")}</TabsTrigger>
+          <TabsTrigger value="reports" className="shrink-0 text-xs md:text-sm px-3 py-2">{t("Reports", "அறிக்கைகள்")}</TabsTrigger>
         </TabsList>
 
         {/* Financial Overview */}

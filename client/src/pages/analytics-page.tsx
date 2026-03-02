@@ -217,7 +217,7 @@ export default function AnalyticsPage() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="p-4 hover:bg-gray-50 cursor-pointer border-dashed">
+            <Card className="p-3 md:p-4 hover:bg-gray-50 cursor-pointer border-dashed">
               <div className="text-center">
                 <BarChart3 className="h-8 w-8 mx-auto mb-2 text-blue-600" />
                 <p className="font-medium">{t("Sales Report", "விற்பனை அறிக்கை")}</p>

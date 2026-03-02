@@ -132,17 +132,17 @@ export default function TemplateEditorPage() {
           {/* Settings Panel */}
           <div className="lg:col-span-1 space-y-6">
             <Tabs defaultValue="layout" className="w-full">
-              <TabsList className="grid w-full grid-cols-4">
-                <TabsTrigger value="layout">
+              <TabsList className="flex w-full gap-1 h-auto p-1">
+                <TabsTrigger value="layout" className="flex-1 py-2 text-xs">
                   <Layout className="h-4 w-4" />
                 </TabsTrigger>
-                <TabsTrigger value="content">
+                <TabsTrigger value="content" className="flex-1 py-2 text-xs">
                   <Type className="h-4 w-4" />
                 </TabsTrigger>
-                <TabsTrigger value="colors">
+                <TabsTrigger value="colors" className="flex-1 py-2 text-xs">
                   <Palette className="h-4 w-4" />
                 </TabsTrigger>
-                <TabsTrigger value="advanced">
+                <TabsTrigger value="advanced" className="flex-1 py-2 text-xs">
                   <Settings className="h-4 w-4" />
                 </TabsTrigger>
               </TabsList>

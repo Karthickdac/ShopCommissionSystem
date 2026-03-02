@@ -151,7 +151,7 @@ export default function PrintBillsPage() {
   const groupedSales = getGroupedSales();
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-3 md:p-6 space-y-6">
         <h2 className="text-2xl font-bold text-gray-800 mb-6">
           {t("Print Bills", "பில் அச்சிடுங்கள்")}
         </h2>

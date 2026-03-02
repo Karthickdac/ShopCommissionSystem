@@ -609,7 +609,7 @@ export default function CombinedSalesPage() {
           </div>
 
           {/* Input Controls Row: Supplier, Product, Price, Customer, Qty, Amount */}
-          <div className="grid grid-cols-6 gap-2 items-end">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
             {/* Supplier */}
             <div>
               <Label className="text-xs">{t("Supplier", "சப்ளையர்")}</Label>
@@ -767,50 +767,51 @@ export default function CombinedSalesPage() {
 
         {/* Data Grid - VB style table */}
         <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
-          <div className="bg-gray-200 border-b border-gray-400 p-2">
-            <div className="grid grid-cols-7 gap-2 text-xs font-medium">
-              <div>{t("Supplier", "சப்ளையர்")}</div>
-              <div>{t("Product", "பொருள்")}</div>
-              <div>{t("Price", "விலை")}</div>
-              <div>{t("Customer", "வாடிக்கையாளர்")}</div>
-              <div>{t("Qty", "அளவு")}</div>
-              <div>{t("Amount", "தொகை")}</div>
-              <div>{t("Action", "செயல்")}</div>
-            </div>
-          </div>
-          
-          <div className="max-h-96 overflow-y-auto">
-            {billItems.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">
-                {t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}
+          <div className="overflow-x-auto">
+            <div className="bg-gray-200 border-b border-gray-400 p-2 min-w-[600px]">
+              <div className="grid grid-cols-7 gap-2 text-xs font-medium">
+                <div>{t("Supplier", "சப்ளையர்")}</div>
+                <div>{t("Product", "பொருள்")}</div>
+                <div>{t("Price", "விலை")}</div>
+                <div>{t("Customer", "வாடிக்கையாளர்")}</div>
+                <div>{t("Qty", "அளவு")}</div>
+                <div>{t("Amount", "தொகை")}</div>
+                <div>{t("Action", "செயல்")}</div>
               </div>
-            ) : (
-              billItems.map((item, index) => (
-                <div 
-                  key={index} 
-                  className={`grid grid-cols-7 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${
-                    index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
-                  }`}
-                >
-                  <div className="font-medium">{item.partyName || selectedPartyData?.name}</div>
-                  <div className="font-medium">{item.product.tamilName}</div>
-                  <div>₹{item.price}</div>
-                  <div>{item.customerName || (selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : "")}</div>
-                  <div>{item.quantity} kg</div>
-                  <div className="font-medium">₹{item.total.toFixed(2)}</div>
-                  <div>
-                    <Button
-                      size="sm"
-                      onClick={() => removeItemFromBill(index)}
-                      className="h-6 w-6 text-xs bg-red-200 text-black border border-gray-400 hover:bg-red-300 p-0"
-                      title={t("Delete item", "பொருள் அழி")}
-                    >
-                      ×
-                    </Button>
-                  </div>
+            </div>
+            <div className="max-h-96 overflow-y-auto min-w-[600px]">
+              {billItems.length === 0 ? (
+                <div className="p-8 text-center text-gray-500">
+                  {t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}
                 </div>
-              ))
-            )}
+              ) : (
+                billItems.map((item, index) => (
+                  <div 
+                    key={index} 
+                    className={`grid grid-cols-7 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${
+                      index % 2 === 0 ? 'bg-white' : 'bg-gray-50'
+                    }`}
+                  >
+                    <div className="font-medium">{item.partyName || selectedPartyData?.name}</div>
+                    <div className="font-medium">{item.product.tamilName}</div>
+                    <div>₹{item.price}</div>
+                    <div>{item.customerName || (selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : "")}</div>
+                    <div>{item.quantity} kg</div>
+                    <div className="font-medium">₹{item.total.toFixed(2)}</div>
+                    <div>
+                      <Button
+                        size="sm"
+                        onClick={() => removeItemFromBill(index)}
+                        className="h-6 w-6 text-xs bg-red-200 text-black border border-gray-400 hover:bg-red-300 p-0"
+                        title={t("Delete item", "பொருள் அழி")}
+                      >
+                        ×
+                      </Button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
 
           {/* Total Section */}

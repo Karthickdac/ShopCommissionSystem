@@ -128,7 +128,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
           <!DOCTYPE html>
           <html>
           <head>
-            <title>Fish Trading Bill</title>
+            <title>Fish Market PRO Bill</title>
             <meta charset="UTF-8">
             <style>
               @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@300;400;500;700&display=swap');

@@ -702,16 +702,16 @@ export default function SupplierBillPage() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center justify-between">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div className="flex items-center space-x-2">
-              <Receipt className="h-5 w-5" />
-              <span>{t("Post-Sale Supplier Bill", "விற்பனைக்குப் பிந்தைய விநியோகஸ்தர் பில்")}</span>
+              <Receipt className="h-5 w-5 shrink-0" />
+              <span className="text-base md:text-lg">{t("Post-Sale Supplier Bill", "விநியோகஸ்தர் பில்")}</span>
             </div>
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center gap-2 flex-wrap">
               {isEditingBill && (
-                <div className="bg-orange-100 text-orange-800 px-3 py-1 rounded-full text-sm font-medium">
-                  {t("Editing Existing Bill", "இருக்கும் பில் திருத்துதல்")}
+                <div className="bg-orange-100 text-orange-800 px-2 py-1 rounded-full text-xs font-medium">
+                  {t("Editing", "திருத்துதல்")}
                 </div>
               )}
               <Button 
@@ -719,9 +719,10 @@ export default function SupplierBillPage() {
                 size="sm"
                 onClick={() => window.location.href = '/supplier-bills-management'}
                 data-testid="button-view-all-bills"
+                className="text-xs h-8"
               >
-                <FileText className="h-4 w-4 mr-2" />
-                {t("View All Bills", "அனைத்து பில்களையும் காண்க")}
+                <FileText className="h-3 w-3 mr-1" />
+                {t("All Bills", "அனைத்து பில்கள்")}
               </Button>
             </div>
           </CardTitle>
@@ -765,18 +766,18 @@ export default function SupplierBillPage() {
           {/* Sales Summary Info */}
           {selectedPartyId && salesData.length > 0 && (
             <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
                 <div>
-                  <h3 className="text-lg font-semibold text-blue-800 mb-2">
+                  <h3 className="text-base font-semibold text-blue-800 mb-2">
                     {t("Sales Summary", "விற்பனை சுருக்கம்")}
                   </h3>
-                  <div className="grid grid-cols-3 gap-4 text-sm">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
                     <div>
                       <span className="text-blue-600">{t("Total Sales", "மொத்த விற்பனை")}: </span>
                       <span className="font-semibold">{salesData.length}</span>
                     </div>
                     <div>
-                      <span className="text-blue-600">{t("Unique Products", "தனிப்பட்ட தயாரிப்புகள்")}: </span>
+                      <span className="text-blue-600">{t("Products", "தயாரிப்புகள்")}: </span>
                       <span className="font-semibold">{new Set(salesData.map(s => s.productId)).size}</span>
                     </div>
                     <div>
@@ -787,13 +788,14 @@ export default function SupplierBillPage() {
                 </div>
                 <Button 
                   onClick={isEditingBill ? () => populateBillFromSalesWithExisting(existingBill) : populateBillFromSales}
-                  className="ml-4"
+                  className="w-full sm:w-auto shrink-0"
                   disabled={!selectedPartyId || salesData.length === 0}
+                  size="sm"
                 >
                   <Calculator className="h-4 w-4 mr-2" />
                   {isEditingBill 
-                    ? t("Update with New Sales", "புதிய விற்பனையுடன் புதுப்பிக்கவும்")
-                    : t("Generate Bill from Sales", "விற்பனையிலிருந்து பில் உருவாக்கு")}
+                    ? t("Update Bill", "பில் புதுப்பி")
+                    : t("Generate Bill", "பில் உருவாக்கு")}
                 </Button>
               </div>
             </div>
@@ -1058,7 +1060,7 @@ export default function SupplierBillPage() {
                   {/* Payment Tracking Section */}
                   {selectedPartyId && (
                     <div className="mt-4 pt-4 border-t border-gray-200">
-                      <div className="grid grid-cols-3 gap-4 text-sm">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
                         <div className="space-y-1">
                           <div className="text-xs text-gray-500 uppercase">{t("Total Payable", "மொத்த செலுத்த வேண்டிய தொகை")}</div>
                           <div className="font-bold text-lg text-blue-600">₹{supplierPayment.toFixed(2)}</div>
