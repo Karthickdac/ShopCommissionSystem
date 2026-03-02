@@ -53,6 +53,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onSuccess: (user: SelectUser) => {
       console.log("Login success, setting query data", user);
       queryClient.setQueryData(["/api/user"], user);
+      // Hard reload to dashboard to ensure cookies are sent
+      // Use replace to prevent back button loops
+      window.location.replace("/");
     },
     onError: (error: Error) => {
       toast({

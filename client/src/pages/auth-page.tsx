@@ -40,6 +40,7 @@ export default function AuthPage() {
   useEffect(() => {
     if (user) {
       console.log("User detected in AuthPage, redirecting to dashboard");
+      // Use window.location.replace to prevent back button loops
       window.location.replace("/");
     }
   }, [user]);

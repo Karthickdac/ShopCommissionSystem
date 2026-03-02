@@ -591,18 +591,10 @@ export class DatabaseStorage implements IStorage {
   public sessionStore: session.SessionStore;
 
   constructor() {
-    // Use memory store temporarily to avoid WebSocket connection issues
-    // In production, switch back to PostgreSQL session store
     this.sessionStore = new MemoryStore({
       checkPeriod: 86400000, // prune expired entries every 24h
       max: 1000, // Maximum number of sessions to store
     });
-    
-    // Uncomment below for production PostgreSQL session store
-    // this.sessionStore = new PostgresSessionStore({ 
-    //   pool, 
-    //   createTableIfMissing: true 
-    // });
   }
 
   // Shop methods

@@ -38,11 +38,16 @@ async function comparePasswords(supplied: string, stored: string) {
 }
 
 export function setupAuth(app: Express) {
-    const sessionSettings: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET || "fish-trading-secret",
-    resave: false,
-    saveUninitialized: false,
+  app.set("trust proxy", 1);
+
+  const sessionSettings: session.SessionOptions = {
+    secret: process.env.SESSION_SECRET || "fish-trading-pos-v-stable",
+    resave: true,
+    saveUninitialized: true,
     store: storage.sessionStore,
+    name: 'sid',
+    proxy: true,
+    rolling: true,
     cookie: {
       maxAge: 30 * 24 * 60 * 60 * 1000,
       secure: false, 
@@ -52,20 +57,20 @@ export function setupAuth(app: Express) {
     }
   };
 
-  app.set("trust proxy", 1);
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());
 
   // Add a debug middleware to log session on every request
   app.use((req, res, next) => {
-    // Only log API calls to avoid spamming logs with static assets
     if (req.path.startsWith('/api')) {
-      console.log(`[AUTH DEBUG] ${req.method} ${req.path}`);
-      console.log(`  SessionID: ${req.sessionID}`);
-      console.log(`  IsAuthenticated: ${req.isAuthenticated()}`);
-      console.log(`  User: ${req.user ? req.user.username : 'none'}`);
-      console.log(`  Cookies: ${req.headers.cookie || 'none'}`);
+      const sessUser = (req.session as any)?.passport?.user;
+      console.log(`[AUTH DEBUG] ${req.method} ${req.path} - SessionID: ${req.sessionID}, Auth: ${req.isAuthenticated()}, User: ${req.user ? (req.user as any).username : 'none'}`);
+      
+      // Force session save for every API call to ensure persistence
+      if (req.session && req.isAuthenticated()) {
+        req.session.save();
+      }
     }
     next();
   });
@@ -98,15 +103,22 @@ export function setupAuth(app: Express) {
     }),
   );
 
-  passport.serializeUser((user, done) => done(null, user.id));
+  passport.serializeUser((user: any, done) => {
+    console.log(`[AUTH DEBUG] Serializing user: ${user.id}`);
+    done(null, user.id);
+  });
+
   passport.deserializeUser(async (id: number, done) => {
     try {
+      console.log(`[AUTH DEBUG] Deserializing user ID: ${id}`);
       const user = await storage.getUser(id);
       if (!user) {
+        console.log(`[AUTH DEBUG] User not found during deserialization: ${id}`);
         return done(null, false);
       }
       done(null, user);
     } catch (error) {
+      console.error('[AUTH DEBUG] Deserialization error:', error);
       done(error);
     }
   });
@@ -135,7 +147,7 @@ export function setupAuth(app: Express) {
       if (err) return next(err);
       if (!user) return res.status(401).json({ error: "Invalid credentials" });
       
-      req.login(user, (err) => {
+    req.login(user, (err) => {
         if (err) {
           console.error('Passport login error:', err);
           return next(err);
@@ -157,7 +169,7 @@ export function setupAuth(app: Express) {
             console.error('Session save error:', err);
             return next(err);
           }
-          console.log(`Login successful for ${user.username}. SessionID: ${req.sessionID}, Auth: ${req.isAuthenticated()}`);
+          console.log(`[AUTH DEBUG] Login SUCCESS for ${user.username}. SessionID: ${req.sessionID}, PassportUser: ${(req.session as any).passport?.user}`);
           res.status(200).json({ ...user, selectedShopId: (req.session as any).selectedShopId });
         });
       });
