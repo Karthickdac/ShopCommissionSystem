@@ -38,11 +38,19 @@ async function comparePasswords(supplied: string, stored: string) {
 }
 
 export function setupAuth(app: Express) {
-  const sessionSettings: session.SessionOptions = {
-    secret: process.env.SESSION_SECRET!,
+    const sessionSettings: session.SessionOptions = {
+    secret: process.env.SESSION_SECRET || "fish-trading-secret",
     resave: false,
     saveUninitialized: false,
     store: storage.sessionStore,
+    rolling: true,
+    cookie: {
+      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      secure: false, 
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/'
+    }
   };
 
   app.set("trust proxy", 1);
@@ -80,8 +88,15 @@ export function setupAuth(app: Express) {
 
   passport.serializeUser((user, done) => done(null, user.id));
   passport.deserializeUser(async (id: number, done) => {
-    const user = await storage.getUser(id);
-    done(null, user);
+    try {
+      const user = await storage.getUser(id);
+      if (!user) {
+        return done(null, false);
+      }
+      done(null, user);
+    } catch (error) {
+      done(error);
+    }
   });
 
   app.post("/api/register", async (req, res, next) => {
@@ -108,20 +123,30 @@ export function setupAuth(app: Express) {
       if (err) return next(err);
       if (!user) return res.status(401).json({ error: "Invalid credentials" });
       
-      // Store selected shop in session
-      // Super admin can login without shopId, regular users require it
-      if (shopId) {
-        (req.session as any).selectedShopId = parseInt(shopId);
-      } else if (user.role === 'super_admin') {
-        // Super admin can login without selecting a shop
-        (req.session as any).selectedShopId = null;
-      } else if (user.shopId) {
-        (req.session as any).selectedShopId = user.shopId;
-      }
-      
       req.login(user, (err) => {
-        if (err) return next(err);
-        res.status(200).json({ ...user, selectedShopId: (req.session as any).selectedShopId });
+        if (err) {
+          console.error('Passport login error:', err);
+          return next(err);
+        }
+        
+        // Set session data after login
+        if (shopId) {
+          (req.session as any).selectedShopId = parseInt(shopId);
+        } else if (user.role === 'super_admin' || user.role === 'superadmin') {
+          (req.session as any).selectedShopId = null;
+        } else if (user.shopId !== undefined && user.shopId !== null) {
+          (req.session as any).selectedShopId = user.shopId;
+        }
+
+        // Return user object. Passport handles session serialization.
+        // Explicitly save session to ensure cookie is sent
+        req.session.save((err) => {
+          if (err) {
+            console.error('Session save error:', err);
+            return next(err);
+          }
+          res.status(200).json({ ...user, selectedShopId: (req.session as any).selectedShopId });
+        });
       });
     })(req, res, next);
   });
@@ -141,7 +166,7 @@ export function setupAuth(app: Express) {
   // Endpoint for super admin to select a shop
   app.post("/api/select-shop", (req, res) => {
     if (!req.isAuthenticated()) return res.sendStatus(401);
-    if (req.user?.role !== 'super_admin') return res.status(403).json({ error: 'Only super admin can select shops' });
+    if (req.user?.role !== 'super_admin' && req.user?.role !== 'superadmin') return res.status(403).json({ error: 'Only super admin can select shops' });
     
     const { shopId } = req.body;
     if (shopId) {
