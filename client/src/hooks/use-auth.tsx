@@ -51,8 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return user;
     },
     onSuccess: (user: SelectUser) => {
+      console.log("Login success, setting query data", user);
       queryClient.setQueryData(["/api/user"], user);
-      queryClient.invalidateQueries({ queryKey: ["/api/user"] });
     },
     onError: (error: Error) => {
       toast({

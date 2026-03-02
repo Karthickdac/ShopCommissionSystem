@@ -595,6 +595,7 @@ export class DatabaseStorage implements IStorage {
     // In production, switch back to PostgreSQL session store
     this.sessionStore = new MemoryStore({
       checkPeriod: 86400000, // prune expired entries every 24h
+      max: 1000, // Maximum number of sessions to store
     });
     
     // Uncomment below for production PostgreSQL session store

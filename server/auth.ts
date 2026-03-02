@@ -43,9 +43,8 @@ export function setupAuth(app: Express) {
     resave: false,
     saveUninitialized: false,
     store: storage.sessionStore,
-    rolling: true,
     cookie: {
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      maxAge: 30 * 24 * 60 * 60 * 1000,
       secure: false, 
       httpOnly: true,
       sameSite: 'lax',
@@ -57,6 +56,19 @@ export function setupAuth(app: Express) {
   app.use(session(sessionSettings));
   app.use(passport.initialize());
   app.use(passport.session());
+
+  // Add a debug middleware to log session on every request
+  app.use((req, res, next) => {
+    // Only log API calls to avoid spamming logs with static assets
+    if (req.path.startsWith('/api')) {
+      console.log(`[AUTH DEBUG] ${req.method} ${req.path}`);
+      console.log(`  SessionID: ${req.sessionID}`);
+      console.log(`  IsAuthenticated: ${req.isAuthenticated()}`);
+      console.log(`  User: ${req.user ? req.user.username : 'none'}`);
+      console.log(`  Cookies: ${req.headers.cookie || 'none'}`);
+    }
+    next();
+  });
 
   passport.use(
     new LocalStrategy(async (username, password, done) => {
@@ -129,7 +141,7 @@ export function setupAuth(app: Express) {
           return next(err);
         }
         
-        // Set session data after login
+        // Set session data AFTER passport login
         if (shopId) {
           (req.session as any).selectedShopId = parseInt(shopId);
         } else if (user.role === 'super_admin' || user.role === 'superadmin') {
@@ -145,6 +157,7 @@ export function setupAuth(app: Express) {
             console.error('Session save error:', err);
             return next(err);
           }
+          console.log(`Login successful for ${user.username}. SessionID: ${req.sessionID}, Auth: ${req.isAuthenticated()}`);
           res.status(200).json({ ...user, selectedShopId: (req.session as any).selectedShopId });
         });
       });

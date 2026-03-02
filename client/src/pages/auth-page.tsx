@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
-import { Redirect } from "wouter";
+import { Redirect, useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +21,7 @@ interface Shop {
 export default function AuthPage() {
   const { user, loginMutation } = useAuth();
   const { t } = useLanguage();
+  const [, setLocation] = useLocation();
   const [loginForm, setLoginForm] = useState({ username: "", password: "", shopId: "" });
   const [shops, setShops] = useState<Shop[]>([]);
 
@@ -36,9 +37,12 @@ export default function AuthPage() {
   }, [shopsData]);
 
   // Redirect if already logged in
-  if (user) {
-    return <Redirect to="/" />;
-  }
+  useEffect(() => {
+    if (user) {
+      console.log("User detected in AuthPage, redirecting to dashboard");
+      window.location.replace("/");
+    }
+  }, [user]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
