@@ -13,7 +13,7 @@ console.log('🔨 Building Fish Trading POS for production...\n');
 try {
   // Step 1: Build the frontend with Vite
   console.log('📦 Building frontend...');
-  execSync('vite build', { stdio: 'inherit', cwd: __dirname });
+  execSync('npx vite build', { stdio: 'inherit', cwd: __dirname });
   
   // Step 2: Ensure server/public directory exists
   const serverPublicDir = join(__dirname, 'server', 'public');
