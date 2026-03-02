@@ -591,13 +591,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
-      // Get shop's city ID to fetch only relevant places
+      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
+      
+      // For superadmin, return all places
+      if (isSuperAdmin) {
+        const allPlaces = await storage.getAllPlaces();
+        return res.json(allPlaces);
+      }
+      
+      // For regular users, filter by their shop's city
       let cityId: number | undefined;
       
       if (req.user?.shopId) {
         const shop = await storage.getShop(req.user.shopId);
         if (shop?.city) {
-          // Find city ID from city name - search all cities, not just shop's
           const cities = await storage.getAllCities();
           const city = cities.find((c: any) => c.name === shop.city);
           if (city) {
@@ -606,8 +613,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      // Fetch places by city
-      const places = cityId ? await storage.getPlacesByCity(cityId) : [];
+      // Fetch places by city, or all places if no city is configured for the shop
+      const places = cityId ? await storage.getPlacesByCity(cityId) : await storage.getAllPlaces();
       res.json(places);
     } catch (error) {
       console.error("Error fetching places:", error);
