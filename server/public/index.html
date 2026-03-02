@@ -7,7 +7,7 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="KMM Fish Trading">
+    <meta name="apple-mobile-web-app-title" content="Fish Market PRO">
     <meta name="theme-color" content="#2563eb">
     <meta name="msapplication-navbutton-color" content="#2563eb">
     
@@ -18,16 +18,31 @@
     <link rel="apple-touch-icon" href="/vite.svg">
     <link rel="manifest" href="/manifest.json">
     
-    <title>KMM Fish Trading - POS System</title>
+    <title>Fish Market PRO</title>
     
     <style>
-      /* Prevent overscroll bounce effect */
-      html, body {
+      /* Mobile-first responsive design */
+      html {
         height: 100%;
+        -webkit-text-size-adjust: 100%;
+      }
+      
+      body {
+        height: 100vh;
+        height: 100dvh; /* Dynamic viewport height for mobile */
+        margin: 0;
+        padding: 0;
         overflow: hidden;
+        touch-action: manipulation;
+        -webkit-overflow-scrolling: touch;
+        -ms-overflow-style: none;
+        scrollbar-width: none;
+      }
+      
+      /* Prevent bounce effect on iOS while allowing content scroll */
+      body.no-scroll {
         position: fixed;
         width: 100%;
-        touch-action: manipulation;
       }
       
       /* Custom scrollbar for webkit browsers */
@@ -43,12 +58,23 @@
         background: #cbd5e1;
         border-radius: 2px;
       }
+
+      /* Mobile optimization */
+      @media (max-width: 768px) {
+        * {
+          -webkit-tap-highlight-color: transparent;
+        }
+        
+        input, textarea, select {
+          font-size: 16px !important; /* Prevent zoom on iOS */
+        }
+      }
     </style>
-    <script type="module" crossorigin src="/assets/index-BpJ6GwxE.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-fl45eC42.css">
+    <script type="module" crossorigin src="/assets/index-Ce0x3vjw.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-wNQpE_48.css">
   </head>
-  <body class="h-full bg-gray-50 overscroll-none">
-    <div id="root" class="h-full overflow-hidden"></div>
+  <body class="h-full bg-gray-50">
+    <div id="root" class="h-full"></div>
     <!-- This is a replit script which adds a banner on the top of the page when opened in development mode outside the replit environment -->
     <script type="text/javascript" src="https://replit.com/public/js/replit-dev-banner.js"></script>
   </body>
