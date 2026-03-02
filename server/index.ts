@@ -9,31 +9,15 @@ app.set("trust proxy", 1);
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: false, limit: '50mb' }));
 
-// Serve deployment files publicly
-app.get('/download/fish-trading-pos-deployment.tar.gz', (req, res) => {
-  const filePath = './fish-trading-pos-deployment.tar.gz';
-  res.download(filePath, 'fish-trading-pos-deployment.tar.gz', (err) => {
-    if (err) res.status(404).send('File not found');
-  });
-});
-
-app.get('/download/fish-market-pro-vps-deploy.tar.gz', (req, res) => {
-  const filePath = './fish-market-pro-vps-deploy.tar.gz';
-  res.download(filePath, 'fish-market-pro-vps-deploy.tar.gz', (err) => {
+// Download routes for VPS deployment
+app.get('/download/fish-market-pro-source.tar.gz', (req, res) => {
+  res.download('./fish-market-pro-source.tar.gz', 'fish-market-pro-source.tar.gz', (err) => {
     if (err) res.status(404).send('File not found');
   });
 });
 
 app.get('/download/master-data.sql', (req, res) => {
-  const filePath = './master-data.sql';
-  res.download(filePath, 'master-data.sql', (err) => {
-    if (err) res.status(404).send('File not found');
-  });
-});
-
-app.get('/download/fish-market-pro-full-source.tar.gz', (req, res) => {
-  const filePath = './fish-market-pro-full-source.tar.gz';
-  res.download(filePath, 'fish-market-pro-full-source.tar.gz', (err) => {
+  res.download('./master-data.sql', 'master-data.sql', (err) => {
     if (err) res.status(404).send('File not found');
   });
 });

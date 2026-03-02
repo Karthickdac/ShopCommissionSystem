@@ -1,3 +1,0 @@
-# Simplified nixpacks config for Railway
-[variables]
-NODE_VERSION = "18"
