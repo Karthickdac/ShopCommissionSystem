@@ -1,4 +1,4 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, unique } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, unique, index } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -118,7 +118,10 @@ export const customers = pgTable("customers", {
   fatherName: text("father_name"), // From Aadhar or manual entry
   gender: text("gender", { enum: ["male", "female", "other"] }), // From Aadhar or manual entry
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("customers_shop_id_idx").on(table.shopId),
+  index("customers_place_id_idx").on(table.placeId),
+]);
 
 export const products = pgTable("products", {
   id: serial("id").primaryKey(),
@@ -128,7 +131,9 @@ export const products = pgTable("products", {
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   unit: text("unit").notNull().default("kg"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("products_shop_id_idx").on(table.shopId),
+]);
 
 // Purchase Vouchers (tentative/mock entries before sales)
 export const purchaseVouchers = pgTable("purchase_vouchers", {
@@ -163,7 +168,12 @@ export const purchases = pgTable("purchases", {
   purchaseDate: timestamp("purchase_date").notNull(),
   billNumber: text("bill_number"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("purchases_shop_id_idx").on(table.shopId),
+  index("purchases_party_id_idx").on(table.partyId),
+  index("purchases_date_idx").on(table.purchaseDate),
+  index("purchases_shop_date_idx").on(table.shopId, table.purchaseDate),
+]);
 
 export const sales = pgTable("sales", {
   id: serial("id").primaryKey(),
@@ -181,7 +191,13 @@ export const sales = pgTable("sales", {
   isIncludedInSupplierBill: boolean("is_included_in_supplier_bill").default(false),
   supplierBillDate: timestamp("supplier_bill_date"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("sales_shop_id_idx").on(table.shopId),
+  index("sales_sale_date_idx").on(table.saleDate),
+  index("sales_customer_id_idx").on(table.customerId),
+  index("sales_party_id_idx").on(table.partyId),
+  index("sales_shop_date_idx").on(table.shopId, table.saleDate),
+]);
 
 export const collections = pgTable("collections", {
   id: serial("id").primaryKey(),
@@ -193,7 +209,12 @@ export const collections = pgTable("collections", {
   collectionDate: timestamp("collection_date").notNull(),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("collections_shop_id_idx").on(table.shopId),
+  index("collections_customer_id_idx").on(table.customerId),
+  index("collections_date_idx").on(table.collectionDate),
+  index("collections_shop_date_idx").on(table.shopId, table.collectionDate),
+]);
 
 // Supplier Payments
 export const supplierPayments = pgTable("supplier_payments", {

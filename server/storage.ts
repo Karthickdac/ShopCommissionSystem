@@ -86,7 +86,8 @@ export interface IStorage {
   deleteProduct(id: number): Promise<boolean>;
   
   // Purchase methods
-  getAllPurchases(): Promise<Purchase[]>;
+  getAllPurchases(shopId?: number): Promise<Purchase[]>;
+  getPurchasesByShop(shopId: number): Promise<Purchase[]>;
   getPurchase(id: number): Promise<Purchase | undefined>;
   createPurchase(purchase: InsertPurchase): Promise<Purchase>;
   getPurchasesByParty(partyId: number): Promise<Purchase[]>;
@@ -96,33 +97,33 @@ export interface IStorage {
   deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean>;
   
   // Sale methods
-  getAllSales(): Promise<Sale[]>;
+  getAllSales(shopId?: number): Promise<Sale[]>;
   getSale(id: number): Promise<Sale | undefined>;
   createSale(sale: InsertSale): Promise<Sale>;
   updateSale(id: number, sale: Partial<InsertSale>): Promise<Sale | undefined>;
   deleteSale(id: number): Promise<boolean>;
   getSalesByCustomer(customerId: number): Promise<Sale[]>;
-  getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]>;
+  getSalesByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Sale[]>;
   getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]>;
   getUnbilledSalesByParty(partyId: number): Promise<Sale[]>;
   markSalesAsBilled(saleIds: number[], billDate: string): Promise<void>;
   generateBillNo(): Promise<string>;
   
   // Collection methods
-  getAllCollections(): Promise<Collection[]>;
+  getAllCollections(shopId?: number): Promise<Collection[]>;
   getCollection(id: number): Promise<Collection | undefined>;
   createCollection(collection: InsertCollection): Promise<Collection>;
   updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined>;
   deleteCollection(id: number): Promise<boolean>;
   getCollectionsByCustomer(customerId: number): Promise<Collection[]>;
-  getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]>;
+  getCollectionsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Collection[]>;
   
   // Supplier Payment methods
   getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]>;
   getSupplierPayment(id: number): Promise<SupplierPayment | undefined>;
   createSupplierPayment(payment: InsertSupplierPayment): Promise<SupplierPayment>;
   getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]>;
-  getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]>;
+  getSupplierPaymentsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<SupplierPayment[]>;
 
   // Bill Counter methods
   getNextBillNumber(shopId: number, billType: string, prefix?: string): Promise<string>;
@@ -306,8 +307,13 @@ export class MemStorage implements IStorage {
   }
 
   // Purchase methods
-  async getAllPurchases(): Promise<Purchase[]> {
-    return Array.from(this.purchases.values());
+  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
+    const all = Array.from(this.purchases.values());
+    return shopId ? all.filter(p => p.shopId === shopId) : all;
+  }
+
+  async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
+    return Array.from(this.purchases.values()).filter(p => p.shopId === shopId);
   }
 
   async getPurchase(id: number): Promise<Purchase | undefined> {
@@ -982,8 +988,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Purchase methods
-  async getAllPurchases(): Promise<Purchase[]> {
-    return await db.select().from(purchases);
+  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
+    if (shopId) {
+      return await db.select().from(purchases)
+        .where(eq(purchases.shopId, shopId))
+        .orderBy(purchases.purchaseDate);
+    }
+    return await db.select().from(purchases).orderBy(purchases.purchaseDate);
+  }
+
+  async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
+    return await db.select().from(purchases)
+      .where(eq(purchases.shopId, shopId))
+      .orderBy(purchases.purchaseDate);
   }
 
   async getPurchase(id: number): Promise<Purchase | undefined> {
@@ -1046,8 +1063,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Sale methods
-  async getAllSales(): Promise<Sale[]> {
-    return await db.select().from(sales);
+  async getAllSales(shopId?: number): Promise<Sale[]> {
+    if (shopId) {
+      return await db.select().from(sales)
+        .where(eq(sales.shopId, shopId))
+        .orderBy(sales.saleDate);
+    }
+    return await db.select().from(sales).orderBy(sales.saleDate);
   }
 
   async getSale(id: number): Promise<Sale | undefined> {
@@ -1110,8 +1132,15 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(sales).where(eq(sales.billNo, billNo));
   }
 
-  async getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]> {
-    return await db.select().from(sales); // Add date filtering logic if needed
+  async getSalesByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Sale[]> {
+    const conditions = [
+      gte(sales.saleDate, startDate),
+      lt(sales.saleDate, endDate)
+    ];
+    if (shopId) conditions.push(eq(sales.shopId, shopId));
+    return await db.select().from(sales)
+      .where(and(...conditions))
+      .orderBy(sales.saleDate);
   }
 
   async generateBillNo(): Promise<string> {
@@ -1138,8 +1167,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   // Collection methods
-  async getAllCollections(): Promise<Collection[]> {
-    return await db.select().from(collections);
+  async getAllCollections(shopId?: number): Promise<Collection[]> {
+    if (shopId) {
+      return await db.select().from(collections)
+        .where(eq(collections.shopId, shopId))
+        .orderBy(collections.collectionDate);
+    }
+    return await db.select().from(collections).orderBy(collections.collectionDate);
   }
 
   async getCollection(id: number): Promise<Collection | undefined> {
@@ -1226,8 +1260,15 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(collections).where(eq(collections.customerId, customerId));
   }
 
-  async getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]> {
-    return await db.select().from(collections); // Add date filtering logic if needed
+  async getCollectionsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Collection[]> {
+    const conditions = [
+      gte(collections.collectionDate, startDate),
+      lt(collections.collectionDate, endDate)
+    ];
+    if (shopId) conditions.push(eq(collections.shopId, shopId));
+    return await db.select().from(collections)
+      .where(and(...conditions))
+      .orderBy(collections.collectionDate);
   }
 
   // Purchase Voucher methods
@@ -1280,15 +1321,19 @@ export class DatabaseStorage implements IStorage {
 
 
   async getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
-    const vouchersList = await db.select().from(purchaseVouchers)
-      .where(eq(purchaseVouchers.isActive, true));
-    return vouchersList.filter(v => v.partyId === partyId);
+    return await db.select().from(purchaseVouchers)
+      .where(and(
+        eq(purchaseVouchers.partyId, partyId),
+        eq(purchaseVouchers.isActive, true)
+      ));
   }
 
   async getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]> {
-    const salesList = await db.select().from(sales)
-      .where(eq(sales.partyId, partyId));
-    return salesList.filter(s => s.productId === productId);
+    return await db.select().from(sales)
+      .where(and(
+        eq(sales.partyId, partyId),
+        eq(sales.productId, productId)
+      ));
   }
 
   async getUnbilledSalesByParty(partyId: number): Promise<Sale[]> {
@@ -1301,17 +1346,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async markSalesAsBilled(saleIds: number[], billDate: string): Promise<void> {
+    if (saleIds.length === 0) return;
     const billDateObj = new Date(billDate);
-    
-    // Update all sales in the array to mark them as billed
-    for (const saleId of saleIds) {
-      await db.update(sales)
-        .set({
-          isIncludedInSupplierBill: true,
-          supplierBillDate: billDateObj
-        })
-        .where(eq(sales.id, saleId));
-    }
+    // Single bulk update instead of N+1 individual updates
+    await db.update(sales)
+      .set({
+        isIncludedInSupplierBill: true,
+        supplierBillDate: billDateObj
+      })
+      .where(sql`${sales.id} = ANY(ARRAY[${sql.raw(saleIds.join(','))}]::integer[])`);
   }
 
   // Supplier Payment methods
@@ -1342,8 +1385,15 @@ export class DatabaseStorage implements IStorage {
     return await db.select().from(supplierPayments).where(eq(supplierPayments.partyId, partyId));
   }
 
-  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]> {
-    return await db.select().from(supplierPayments); // Add date filtering logic if needed
+  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<SupplierPayment[]> {
+    const conditions = [
+      gte(supplierPayments.paymentDate, startDate),
+      lt(supplierPayments.paymentDate, endDate)
+    ];
+    if (shopId) conditions.push(eq(supplierPayments.shopId, shopId));
+    return await db.select().from(supplierPayments)
+      .where(and(...conditions))
+      .orderBy(supplierPayments.paymentDate);
   }
 
   // Bill Counter methods

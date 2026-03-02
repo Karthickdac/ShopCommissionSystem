@@ -935,8 +935,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Purchases routes
   app.get("/api/purchases", async (req, res) => {
     try {
-      const purchases = await storage.getAllPurchases();
-      res.json(purchases);
+      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
+      const shopId = isSuperAdmin
+        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
+        : (req.user?.shopId || undefined);
+      const purchasesList = await storage.getAllPurchases(shopId);
+      res.json(purchasesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch purchases" });
     }
@@ -1095,8 +1099,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Sales routes
   app.get("/api/sales", async (req, res) => {
     try {
-      const sales = await storage.getAllSales();
-      res.json(sales);
+      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
+      const shopId = isSuperAdmin
+        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
+        : (req.user?.shopId || undefined);
+      const salesList = await storage.getAllSales(shopId);
+      res.json(salesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch sales" });
     }
@@ -1396,8 +1404,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Collections routes
   app.get("/api/collections", requireAuth, async (req, res) => {
     try {
-      const collections = await storage.getAllCollections();
-      res.json(collections);
+      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
+      const shopId = isSuperAdmin
+        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
+        : (req.user?.shopId || undefined);
+      const collectionsList = await storage.getAllCollections(shopId);
+      res.json(collectionsList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch collections" });
     }
