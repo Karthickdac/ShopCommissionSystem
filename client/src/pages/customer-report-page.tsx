@@ -8,9 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Download, Eye, Users, ArrowLeft, Filter } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF } from "@/utils/document-print";
 import { formatDate, parseDate } from "@/utils/date-formatter";
 import type { Sale, Collection, Customer, Place } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 import { Link } from "wouter";
 
 export default function CustomerReportPage() {
@@ -33,7 +34,7 @@ export default function CustomerReportPage() {
     queryKey: ["/api/collections"],
   });
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -52,8 +53,8 @@ export default function CustomerReportPage() {
         customerName: customer.name,
         place: place ? `${place.tamilName} (${place.englishName})` : '',
         mobile: customer.mobile || '',
-        aadhar: customer.aadhar || '',
-        currentBalance: parseFloat(customer.balance || "0"),
+        aadhar: customer.aadhaar || '',
+        currentBalance: parseFloat(String(customer.balance ?? customer.currentBalance ?? "0")),
         totalSalesValue: 0,
         totalSalesQty: 0,
         totalCollections: 0,
@@ -123,11 +124,11 @@ export default function CustomerReportPage() {
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     try {
-      generateEnglishPDF(data, filename, headers, title, { dateRange });
+      void generateReportPDF(data, filename, headers, title, { dateRange });
       
       toast({
         title: "Report Downloaded",
-        description: `${title} has been downloaded successfully in English`,
+        description: `${title} has been downloaded successfully`,
       });
     } catch (error) {
       console.error("Error generating PDF:", error);

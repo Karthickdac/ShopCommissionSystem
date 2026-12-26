@@ -319,6 +319,7 @@ export default function BillsManagementPage() {
             party: selectedBill.party
           }))}
           party={selectedBill.party}
+          totalAmount={selectedBill.purchases.reduce((sum, p) => sum + (parseFloat(p.total) || 0), 0)}
           billNumber={`PB-${selectedBill.date}-${selectedBill.partyId}`}
         />
       )}

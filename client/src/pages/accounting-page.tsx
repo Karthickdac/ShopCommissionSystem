@@ -18,6 +18,7 @@ import {
   TrendingDown
 } from "lucide-react";
 import { type Sale, type Customer, type Purchase, type Collection } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 export default function AccountingPage() {
   const { t } = useLanguage();
@@ -27,7 +28,7 @@ export default function AccountingPage() {
     queryKey: ["/api/sales"],
   });
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 

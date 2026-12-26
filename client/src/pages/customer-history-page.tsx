@@ -11,7 +11,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Download, Eye, FileText, ArrowLeft, Filter, User, Search, Check, ChevronsUpDown, X, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 import { formatDate } from "@/utils/date-formatter";
 import type { Sale, Collection, Customer, Product, Party, Place } from "@shared/schema";
 import { Link } from "wouter";
@@ -33,6 +34,7 @@ interface CustomerTransaction {
 
 export default function CustomerHistoryPage() {
   const { t, language } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
     startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
@@ -216,9 +218,9 @@ export default function CustomerHistoryPage() {
       }));
 
       const headers = ['Date', 'Type', 'Description', 'Bill No', 'Amount', 'Balance'];
-      const customerName = selectedCustomer.englishName || selectedCustomer.name;
+      const customerName = selectedCustomer.name || selectedCustomer.englishName || 'Customer';
       
-      generateEnglishPDF(
+      void generateReportPDF(
         reportData, 
         `customer_history_${customerName.replace(/[^a-zA-Z0-9]/g, '_')}`, 
         headers, 
@@ -228,7 +230,7 @@ export default function CustomerHistoryPage() {
       
       toast({
         title: "History Downloaded",
-        description: `Customer history for ${selectedCustomer.name} downloaded successfully in English`,
+        description: `Customer history for ${selectedCustomer.name} downloaded successfully`,
       });
     } catch (error) {
       console.error("Error generating PDF:", error);
@@ -272,123 +274,24 @@ export default function CustomerHistoryPage() {
       });
       return;
     }
-
-    const printWindow = window.open('', '_blank');
-    if (!printWindow) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Unable to open print window", "அச்சு சாளரம் திறக்க முடியவில்லை"),
-        variant: "destructive",
-      });
-      return;
-    }
-
     const transactions = getCustomerTransactions();
-    const totalSales = transactions.filter(t => t.type === 'sale').reduce((sum, t) => sum + t.amount, 0);
-    const totalCollections = transactions.filter(t => t.type === 'collection').reduce((sum, t) => sum + Math.abs(t.amount), 0);
-    const finalBalance = totalSales - totalCollections;
-    
-    const customerPlace = places.find(p => p.id === selectedCustomer.placeId);
-    const placeName = customerPlace ? `${customerPlace.tamilName} (${customerPlace.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை");
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Customer History - ${selectedCustomer.name}</title>
-        <style>
-          @page { size: A4; margin: 1cm; }
-          body { font-family: Arial, sans-serif; margin: 0; padding: 0; font-size: 12px; line-height: 1.4; }
-          .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #1e40af; padding-bottom: 10px; }
-          .company-name { color: #1e40af; font-size: 18px; font-weight: bold; margin: 0 0 5px 0; }
-          .report-subtitle { font-size: 12px; color: #6b7280; margin: 0; }
-          .info-section { margin-bottom: 20px; padding: 10px; background-color: #f3f4f6; border-radius: 6px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 11px; }
-          .info-item { margin: 2px 0; }
-          .info-item strong { color: #1e40af; }
-          table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
-          th, td { border: 1px solid #d1d5db; padding: 6px; text-align: left; font-size: 10px; }
-          th { background-color: #e5e7eb; font-weight: bold; text-align: center; font-size: 11px; }
-          .text-right { text-align: right; }
-          .debit { color: #dc2626; }
-          .credit { color: #059669; }
-          .balance { color: #1e40af; font-weight: bold; }
-          .summary-section { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; margin-top: 20px; padding: 10px; background-color: #f3f4f6; border-radius: 6px; }
-          .summary-item { text-align: center; padding: 8px; background: white; border-radius: 4px; }
-          .summary-label { font-size: 10px; color: #6b7280; margin-bottom: 4px; }
-          .summary-value { font-size: 14px; font-weight: bold; }
-          .summary-sales { color: #059669; }
-          .summary-collections { color: #2563eb; }
-          .summary-balance { color: #dc2626; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h2 class="company-name">K.M.M. TRADERS</h2>
-          <p class="report-subtitle">Fish Market PRO - Customer History Report</p>
-        </div>
-        
-        <div class="info-section">
-          <div class="info-item"><strong>Customer:</strong> ${selectedCustomer.name}</div>
-          <div class="info-item"><strong>Report Period:</strong> ${formatDate(dateRange.startDate)} - ${formatDate(dateRange.endDate)}</div>
-          <div class="info-item"><strong>Place:</strong> ${placeName}</div>
-          <div class="info-item"><strong>Generated On:</strong> ${formatDate(new Date())}</div>
-        </div>
-
-        <table>
-          <thead>
-            <tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr>
-          </thead>
-          <tbody>
-            ${transactions.map((transaction, index) => {
-              const debit = transaction.type === 'sale' ? transaction.amount.toFixed(2) : '';
-              const credit = transaction.type === 'collection' ? Math.abs(transaction.amount).toFixed(2) : '';
-              
-              return `
-                <tr style="background-color: ${index % 2 === 0 ? '#ffffff' : '#f9fafb'}">
-                  <td>${formatDate(transaction.date)}</td>
-                  <td>${transaction.billNo ? `B/f ${transaction.billNo} - ` : ''}${transaction.description}</td>
-                  <td class="text-right debit">${debit ? `₹${debit}` : ''}</td>
-                  <td class="text-right credit">${credit ? `₹${credit}` : ''}</td>
-                  <td class="text-right balance">₹${transaction.balance.toFixed(2)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-
-        <div class="summary-section">
-          <div class="summary-item">
-            <div class="summary-label">Total Sales</div>
-            <div class="summary-value summary-sales">₹${totalSales.toFixed(2)}</div>
-          </div>
-          <div class="summary-item">
-            <div class="summary-label">Total Collections</div>
-            <div class="summary-value summary-collections">₹${totalCollections.toFixed(2)}</div>
-          </div>
-          <div class="summary-item">
-            <div class="summary-label">Final Balance</div>
-            <div class="summary-value summary-balance">₹${finalBalance.toFixed(2)}</div>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    
-    setTimeout(() => {
-      printWindow.print();
-      printWindow.close();
-    }, 500);
-
-    toast({
-      title: t("Print Initiated", "அச்சிடுதல் தொடங்கப்பட்டது"),
-      description: t("Customer history report is being printed", "வாடிக்கையாளர் வரலாறு அறிக்கை அச்சிடப்படுகிறது"),
+    printReportDocument({
+      shop: shop ?? {},
+      titleEn: "Customer Ledger",
+      titleTa: "வாடிக்கையாளர் கணக்கு",
+      subtitle: `${selectedCustomer.name}${selectedCustomer.englishName ? ` (${selectedCustomer.englishName})` : ""}`,
+      period: dateRange ? `${dateRange.startDate} to ${dateRange.endDate}` : undefined,
+      headers: ["Date", "Type / வகை", "Description / விவரம்", "Bill No", "Amount", "Balance / இருப்பு"],
+      rows: transactions.map((txn) => [
+        formatDate(txn.date),
+        txn.type === 'sale' ? 'Sale / விற்பனை' : 'Payment / வசூல்',
+        txn.description,
+        txn.billNo || '-',
+        txn.amount,
+        txn.balance,
+      ]),
     });
   };
-
   const clearFilters = () => {
     setDateRange({
       startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],

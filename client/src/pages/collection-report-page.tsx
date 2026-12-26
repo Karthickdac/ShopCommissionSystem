@@ -12,7 +12,7 @@ import { Trash2, FileText, ArrowLeft, Filter, Download, Eye, Plus, Search, Edit,
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
 import { ReportPreview } from "@/components/report-preview";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF } from "@/utils/document-print";
 import { formatCollectionDate } from "@/utils/date-formatter";
 import type { Collection, Customer, Place } from "@shared/schema";
 import { Link, useLocation } from "wouter";
@@ -191,7 +191,7 @@ export default function CollectionReportPage() {
       });
 
       const headers = ['Date', 'Customer', 'Place', 'Amount', 'Payment Mode', 'Notes'];
-      generateEnglishPDF(csvData, 'collection_report', headers, t('Collection Report', 'வசூல் அறிக்கை'), { dateRange });
+      void generateReportPDF(csvData, 'collection_report', headers, t('Collection Report', 'வசூல் அறிக்கை'), { dateRange });
 
       toast({
         title: t("Collection Report Downloaded", "வசூல் அறிக்கை பதிவிறக்கப்பட்டது"),

@@ -1,334 +1,632 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { apiRequest } from '@/lib/queryClient';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Badge } from '@/components/ui/badge';
-import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/hooks/use-auth';
-import { Shield, MessageSquare, Settings, TestTube, Smartphone } from 'lucide-react';
+import { useEffect, useMemo, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import { apiRequest } from "@/lib/queryClient";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/use-auth";
+import { useLanguage } from "@/lib/language-context";
+import {
+  WHATSAPP_ACTIVITY_META,
+  DEFAULT_ACTIVITY_TOGGLES,
+  type WhatsAppActivityToggles,
+  type WhatsAppProviderName,
+} from "@shared/whatsapp";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Loader2,
+  MessageSquare,
+  QrCode,
+  RefreshCw,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  Unplug,
+  XCircle,
+} from "lucide-react";
 
-interface WhatsAppConfig {
-  provider: 'mtech';
+interface WebStatus {
+  state: "disconnected" | "connecting" | "waiting_for_scan" | "connected" | "error";
+  paired: boolean;
+  connectedNumber: string | null;
+  connectedName: string | null;
+  qrDataUrl: string | null;
+  qrExpiresAt: string | null;
+  lastError: string | null;
+  lastConnectedAt: string | null;
+}
+
+interface Settings {
+  provider: WhatsAppProviderName;
   isEnabled: boolean;
   isTestMode: boolean;
-  defaultLanguage: 'tamil' | 'english';
-  // MTech config
+  defaultLanguage: "tamil" | "english";
   mtechInstanceId?: string;
-  mtechAccessToken?: string;
   mtechApiUrl?: string;
+  hasAccessToken: boolean;
+  activities: WhatsAppActivityToggles;
+  sendDelayMs: number;
+  dailyCap: number;
+  web: WebStatus;
+}
+
+interface MessageLogRow {
+  id: number;
+  activity: string;
+  provider: string;
+  recipient: string;
+  status: string;
+  attempts: number;
+  error: string | null;
+  queuedAt: string;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+const ACTIVITY_LABELS: Record<string, [string, string]> = {
+  sale_bill: ["Sale bill", "விற்பனை பில்"],
+  consolidated_bill: ["Consolidated bill", "ஒருங்கிணைந்த பில்"],
+  collection_receipt: ["Collection receipt", "வசூல் ரசீது"],
+  customer_reminder: ["Customer reminder", "வாடிக்கையாளர் நினைவூட்டல்"],
+  supplier_bill: ["Supplier bill", "சப்ளையர் பில்"],
+  supplier_payment_reminder: ["Supplier payment reminder", "சப்ளையர் பணம் நினைவூட்டல்"],
+  daily_summary: ["Daily summary", "தினசரி சுருக்கம்"],
+  test: ["Test message", "சோதனை செய்தி"],
+  custom: ["Custom message", "தனிப்பயன் செய்தி"],
+};
+
+function statusBadge(status: WebStatus | undefined, t: (en: string, ta: string) => string) {
+  switch (status?.state) {
+    case "connected":
+      return <Badge className="bg-emerald-600 hover:bg-emerald-600">{t("Connected", "இணைக்கப்பட்டது")}</Badge>;
+    case "waiting_for_scan":
+      return <Badge className="bg-amber-500 hover:bg-amber-500">{t("Waiting for QR scan", "QR ஸ்கேனுக்காக காத்திருக்கிறது")}</Badge>;
+    case "connecting":
+      return <Badge variant="secondary">{t("Connecting…", "இணைக்கிறது…")}</Badge>;
+    case "error":
+      return <Badge variant="destructive">{t("Error", "பிழை")}</Badge>;
+    default:
+      return <Badge variant="outline">{status?.paired ? t("Paired — reconnecting", "இணைக்கப்பட்டது — மீண்டும் இணைக்கிறது") : t("Not connected", "இணைக்கப்படவில்லை")}</Badge>;
+  }
 }
 
 export default function WhatsAppSettings() {
   const { toast } = useToast();
   const { user } = useAuth();
+  const { t, language } = useLanguage();
   const queryClient = useQueryClient();
-  const [testMessage, setTestMessage] = useState('');
-  const [testMobile, setTestMobile] = useState('');
+  const shopId = user?.shopId;
+  const isMockQr = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("mockQr") === "1";
 
-  // Get current WhatsApp settings
-  const { data: settings, isLoading } = useQuery({
-    queryKey: ['whatsapp-settings', user?.shopId],
+  const [provider, setProvider] = useState<WhatsAppProviderName>("whatsapp_web");
+  const [isEnabled, setIsEnabled] = useState(false);
+  const [defaultLanguage, setDefaultLanguage] = useState<"tamil" | "english">("tamil");
+  const [activities, setActivities] = useState<WhatsAppActivityToggles>({ ...DEFAULT_ACTIVITY_TOGGLES });
+  const [sendDelaySec, setSendDelaySec] = useState(5);
+  const [dailyCap, setDailyCap] = useState(200);
+  const [mtechInstanceId, setMtechInstanceId] = useState("");
+  const [mtechAccessToken, setMtechAccessToken] = useState("");
+  const [mtechApiUrl, setMtechApiUrl] = useState("");
+  const [testMobile, setTestMobile] = useState("");
+  const [testMessage, setTestMessage] = useState("");
+  const [mockQrUrl, setMockQrUrl] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  const settingsQuery = useQuery<Settings>({
+    queryKey: ["whatsapp-settings", shopId],
+    enabled: Boolean(shopId),
     queryFn: async () => {
-      const res = await fetch(`/api/whatsapp/settings/${user?.shopId}`);
-      if (!res.ok) throw new Error('Failed to fetch settings');
-      return res.json();
-    }
-  });
-
-  // Save settings mutation
-  const saveSettingsMutation = useMutation({
-    mutationFn: async (data: Partial<WhatsAppConfig>) => {
-      const res = await apiRequest('POST', `/api/whatsapp/settings/${user?.shopId}`, data);
+      const res = await fetch(`/api/whatsapp/settings/${shopId}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch settings");
       return res.json();
     },
-    onSuccess: () => {
-      toast({ description: 'WhatsApp settings saved successfully!' });
-      queryClient.invalidateQueries({ queryKey: ['whatsapp-settings'] });
-    },
-    onError: (error: any) => {
-      toast({ 
-        variant: 'destructive',
-        description: error.message || 'Failed to save WhatsApp settings'
-      });
-    }
   });
 
-  // Test connection mutation
-  const testConnectionMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest('POST', `/api/whatsapp/test/${user?.shopId}`);
+  useEffect(() => {
+    const s = settingsQuery.data;
+    if (!s || hydrated) return;
+    setProvider(s.provider || "whatsapp_web");
+    setIsEnabled(Boolean(s.isEnabled));
+    setDefaultLanguage(s.defaultLanguage || "tamil");
+    setActivities({ ...DEFAULT_ACTIVITY_TOGGLES, ...s.activities });
+    setSendDelaySec(Math.round((s.sendDelayMs || 5000) / 1000));
+    setDailyCap(s.dailyCap || 200);
+    setMtechInstanceId(s.mtechInstanceId || "");
+    setMtechApiUrl(s.mtechApiUrl || "");
+    setHydrated(true);
+  }, [settingsQuery.data, hydrated]);
+
+  const webStatusQuery = useQuery<WebStatus>({
+    queryKey: ["whatsapp-web-status", shopId],
+    enabled: Boolean(shopId),
+    refetchInterval: (query) => {
+      const state = query.state.data?.state;
+      return state === "waiting_for_scan" || state === "connecting" ? 3000 : 15000;
+    },
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/web/status/${shopId}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch WhatsApp Web status");
       return res.json();
     },
-    onSuccess: (data: any) => {
-      toast({ 
-        variant: data.success ? 'default' : 'destructive',
-        description: data.message 
-      });
-    }
   });
+  const webStatus = webStatusQuery.data ?? settingsQuery.data?.web;
 
-  // Send test message mutation
-  const sendTestMessageMutation = useMutation({
-    mutationFn: async (data: { mobile: string; message: string }) => {
-      const res = await apiRequest('POST', `/api/whatsapp/send-message/${user?.shopId}`, data);
+  useEffect(() => {
+    if (!isMockQr) return;
+    QRCode.toDataURL("MOCK-QR-FOR-SCREENSHOT-ONLY-NOT-A-REAL-WHATSAPP-CODE", { width: 320, margin: 2 })
+      .then(setMockQrUrl)
+      .catch(() => setMockQrUrl(null));
+  }, [isMockQr]);
+
+  const messagesQuery = useQuery<MessageLogRow[]>({
+    queryKey: ["whatsapp-messages", shopId],
+    enabled: Boolean(shopId),
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/messages/${shopId}?limit=30`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch messages");
       return res.json();
     },
-    onSuccess: (data: any) => {
-      toast({ 
-        variant: data.success ? 'default' : 'destructive',
-        description: data.message 
-      });
-      setTestMessage('');
-      setTestMobile('');
-    }
   });
 
-  // Clear cache mutation
-  const clearCacheMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest('POST', `/api/whatsapp/clear-cache/${user?.shopId}`);
-      return res.json();
-    },
-    onSuccess: () => {
-      toast({ description: 'WhatsApp cache cleared successfully!' });
-    }
-  });
-
-  const handleSaveSettings = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const formData = new FormData(e.currentTarget);
-    
-    const data: Partial<WhatsAppConfig> = {
-      provider: 'mtech',
-      isEnabled: formData.get('isEnabled') === 'on',
-      isTestMode: formData.get('isTestMode') === 'on',
-      defaultLanguage: formData.get('defaultLanguage') as 'tamil' | 'english',
-      mtechInstanceId: formData.get('mtechInstanceId') as string,
-      mtechAccessToken: formData.get('mtechAccessToken') as string,
-      mtechApiUrl: formData.get('mtechApiUrl') as string,
-    };
-
-    saveSettingsMutation.mutate(data);
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["whatsapp-settings", shopId] });
+    queryClient.invalidateQueries({ queryKey: ["whatsapp-web-status", shopId] });
+    queryClient.invalidateQueries({ queryKey: ["whatsapp-messages", shopId] });
   };
 
-  if (isLoading) {
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/whatsapp/settings/${shopId}`, {
+        provider,
+        isEnabled,
+        defaultLanguage,
+        activities,
+        sendDelayMs: Math.round(sendDelaySec * 1000),
+        dailyCap,
+        mtechInstanceId: mtechInstanceId || undefined,
+        mtechAccessToken: mtechAccessToken || undefined,
+        mtechApiUrl: mtechApiUrl || undefined,
+      });
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ description: t("WhatsApp settings saved", "WhatsApp அமைப்புகள் சேமிக்கப்பட்டன") });
+      setMtechAccessToken("");
+      invalidate();
+    },
+    onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to save settings" }),
+  });
+
+  const connectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/whatsapp/web/connect/${shopId}`, {});
+      return res.json();
+    },
+    onSuccess: () => {
+      setProvider("whatsapp_web");
+      setIsEnabled(true);
+      invalidate();
+    },
+    onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to start connection" }),
+  });
+
+  const disconnectMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/whatsapp/web/disconnect/${shopId}`, {});
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ description: t("WhatsApp Web disconnected", "WhatsApp Web துண்டிக்கப்பட்டது") });
+      invalidate();
+    },
+    onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to disconnect" }),
+  });
+
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest("POST", `/api/whatsapp/send-message/${shopId}`, {
+        mobile: testMobile,
+        message: testMessage || t("Hello! This is a test message from your shop. WhatsApp sending is working.", "வணக்கம்! இது உங்கள் கடையிலிருந்து சோதனை செய்தி. WhatsApp அனுப்புதல் வேலை செய்கிறது."),
+      });
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ description: data.message || t("Test message queued", "சோதனை செய்தி வரிசையில் உள்ளது") });
+      invalidate();
+    },
+    onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to queue test message" }),
+  });
+
+  const qrUrl = webStatus?.qrDataUrl || (isMockQr ? mockQrUrl : null);
+  const showQr = provider === "whatsapp_web" && (webStatus?.state === "waiting_for_scan" || isMockQr) && qrUrl;
+
+  const providerCards = useMemo(
+    () => [
+      {
+        key: "whatsapp_web" as const,
+        title: t("WhatsApp Web — your business number (recommended)", "WhatsApp Web — உங்கள் வணிக எண் (பரிந்துரைக்கப்படுகிறது)"),
+        desc: t(
+          "Connect your own business WhatsApp by scanning a QR code. No API keys, no per-message charges. For bills, receipts and reminders to your known customers/suppliers only.",
+          "QR குறியீட்டை ஸ்கேன் செய்து உங்கள் சொந்த வணிக WhatsApp-ஐ இணைக்கவும். API விசைகள் இல்லை, செய்திக்கு கட்டணம் இல்லை. உங்கள் வாடிக்கையாளர்கள்/சப்ளையர்களுக்கு பில், ரசீது, நினைவூட்டல்களுக்கு மட்டும்.",
+        ),
+      },
+      {
+        key: "mtech" as const,
+        title: t("MTech API (advanced alternative)", "MTech API (மேம்பட்ட மாற்று)"),
+        desc: t(
+          "Use an MTech instance ID + access token instead of QR pairing.",
+          "QR இணைப்பிற்கு பதிலாக MTech instance ID + access token பயன்படுத்தவும்.",
+        ),
+      },
+      {
+        key: "none" as const,
+        title: t("Off", "அணைக்கப்பட்டது"),
+        desc: t("Do not send WhatsApp messages from this shop.", "இந்தக் கடையிலிருந்து WhatsApp செய்திகள் அனுப்ப வேண்டாம்."),
+      },
+    ],
+    [t],
+  );
+
+  if (settingsQuery.isLoading) {
     return (
-      <div className="container mx-auto p-6 space-y-6">
-        <div className="animate-pulse space-y-4">
-          <div className="h-8 bg-gray-200 rounded w-1/4"></div>
-          <div className="h-64 bg-gray-200 rounded"></div>
-        </div>
+      <div className="mx-auto w-full max-w-6xl space-y-4 p-4 sm:p-6">
+        <div className="h-8 w-64 animate-pulse rounded bg-muted" />
+        <div className="h-72 animate-pulse rounded-xl bg-muted" />
+      </div>
+    );
+  }
+
+  if (settingsQuery.isError) {
+    return (
+      <div className="mx-auto w-full max-w-6xl p-4 sm:p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>{t("WhatsApp Settings", "WhatsApp அமைப்புகள்")}</CardTitle>
+            <CardDescription>
+              {t(
+                "Only the shop admin can configure WhatsApp. Please sign in as admin, or ask your admin to connect the business WhatsApp.",
+                "கடை நிர்வாகி மட்டுமே WhatsApp-ஐ அமைக்க முடியும். நிர்வாகியாக உள்நுழையவும்.",
+              )}
+            </CardDescription>
+          </CardHeader>
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto p-6 space-y-6">
-      <div className="flex items-center gap-3 mb-6">
-        <MessageSquare className="h-8 w-8 text-green-600" />
-        <div>
-          <h1 className="text-2xl font-bold">WhatsApp Settings</h1>
-          <p className="text-muted-foreground">Configure WhatsApp integration for your shop</p>
+    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600/10 text-emerald-700">
+            <MessageSquare className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">{t("WhatsApp Settings", "WhatsApp அமைப்புகள்")}</h1>
+            <p className="text-sm text-muted-foreground">
+              {t(
+                "Bills, receipts and reminders from your own business WhatsApp — low-volume, transactional only.",
+                "உங்கள் சொந்த வணிக WhatsApp-இலிருந்து பில், ரசீது, நினைவூட்டல்கள் — குறைந்த அளவு, பரிவர்த்தனை மட்டும்.",
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {statusBadge(webStatus, t)}
+          <div className="flex items-center gap-2 rounded-full border px-3 py-1.5">
+            <Switch checked={isEnabled} onCheckedChange={setIsEnabled} aria-label="Enable WhatsApp" />
+            <span className="text-sm font-medium">{t("Enabled", "இயக்கப்பட்டது")}</span>
+          </div>
         </div>
       </div>
 
-      <Tabs defaultValue="configuration" className="space-y-6">
-        <TabsList>
-          <TabsTrigger value="configuration" className="flex items-center gap-2">
-            <Settings className="h-4 w-4" />
-            Configuration
-          </TabsTrigger>
-          <TabsTrigger value="testing" className="flex items-center gap-2">
-            <TestTube className="h-4 w-4" />
-            Testing
-          </TabsTrigger>
-          <TabsTrigger value="status" className="flex items-center gap-2">
-            <Shield className="h-4 w-4" />
-            Status
-          </TabsTrigger>
-        </TabsList>
+      {/* Provider selection */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{t("1. Choose how WhatsApp sends", "1. WhatsApp எப்படி அனுப்ப வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்")}</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 md:grid-cols-3">
+          {providerCards.map((card) => (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() => setProvider(card.key)}
+              className={`rounded-xl border p-4 text-left transition hover:border-emerald-600/60 ${
+                provider === card.key ? "border-emerald-600 bg-emerald-600/5 ring-1 ring-emerald-600" : "border-border"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-semibold leading-snug">{card.title}</span>
+                {provider === card.key && <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />}
+              </div>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{card.desc}</p>
+            </button>
+          ))}
+        </CardContent>
+      </Card>
 
-        <TabsContent value="configuration" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>WhatsApp Provider Configuration</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSaveSettings} className="space-y-6">
-                {/* Basic Settings */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="defaultLanguage">Default Language</Label>
-                    <Select name="defaultLanguage" defaultValue={settings?.defaultLanguage || 'tamil'}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="tamil">Tamil</SelectItem>
-                        <SelectItem value="english">English</SelectItem>
-                      </SelectContent>
-                    </Select>
+      {/* WhatsApp Web QR pairing — primary path */}
+      {provider === "whatsapp_web" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <QrCode className="h-5 w-5 text-emerald-700" />
+              {t("2. Connect your business WhatsApp (QR scan)", "2. உங்கள் வணிக WhatsApp-ஐ இணைக்கவும் (QR ஸ்கேன்)")}
+            </CardTitle>
+            <CardDescription>
+              {t(
+                "Use a dedicated business number if possible. You scan once; the connection is remembered securely on the server and reconnects after restarts.",
+                "முடிந்தால் தனி வணிக எண்ணைப் பயன்படுத்தவும். ஒருமுறை ஸ்கேன் செய்தால் போதும்; இணைப்பு சர்வரில் பாதுகாப்பாக நினைவில் வைக்கப்பட்டு மறுதொடக்கத்திற்குப் பிறகும் மீண்டும் இணையும்.",
+              )}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-6 md:grid-cols-[320px_1fr]">
+            <div className="flex flex-col items-center gap-3">
+              <div className="flex h-[280px] w-[280px] max-w-full items-center justify-center rounded-2xl border bg-white p-3">
+                {webStatus?.state === "connected" && !isMockQr ? (
+                  <div className="space-y-2 text-center">
+                    <CheckCircle2 className="mx-auto h-14 w-14 text-emerald-600" />
+                    <p className="font-semibold text-emerald-700">{t("Connected", "இணைக்கப்பட்டது")}</p>
+                    {webStatus.connectedNumber && <p className="text-sm text-muted-foreground">{webStatus.connectedNumber}</p>}
+                    {webStatus.connectedName && <p className="text-sm text-muted-foreground">{webStatus.connectedName}</p>}
                   </div>
-                </div>
-
-                {/* Switches */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="flex items-center space-x-2">
-                    <Switch name="isEnabled" defaultChecked={settings?.isEnabled} />
-                    <Label htmlFor="isEnabled">Enable WhatsApp</Label>
+                ) : showQr ? (
+                  <div className="text-center">
+                    <img src={qrUrl!} alt={t("WhatsApp QR code", "WhatsApp QR குறியீடு")} className="mx-auto h-[240px] w-[240px]" />
+                    {isMockQr && (
+                      <p className="mt-1 text-xs font-semibold text-amber-600">
+                        {t("Demo QR for preview only — not a real code", "முன்னோட்டத்திற்கான டெமோ QR — உண்மையான குறியீடு அல்ல")}
+                      </p>
+                    )}
                   </div>
-                  <div className="flex items-center space-x-2">
-                    <Switch name="isTestMode" defaultChecked={settings?.isTestMode} />
-                    <Label htmlFor="isTestMode">Test Mode</Label>
+                ) : webStatus?.state === "connecting" || connectMutation.isPending ? (
+                  <div className="space-y-2 text-center text-muted-foreground">
+                    <Loader2 className="mx-auto h-10 w-10 animate-spin" />
+                    <p className="text-sm">{t("Preparing QR code…", "QR குறியீடு தயாராகிறது…")}</p>
                   </div>
-                </div>
-
-                {/* MTech Configuration */}
-                <div className="space-y-4">
-                  <h3 className="text-lg font-semibold">MTech Configuration</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="mtechInstanceId">Instance ID</Label>
-                      <Input 
-                        name="mtechInstanceId" 
-                        defaultValue={settings?.mtechInstanceId}
-                        placeholder="688C69DADB1E2"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="mtechAccessToken">Access Token / API Key</Label>
-                      <Input 
-                        name="mtechAccessToken" 
-                        type="password"
-                        defaultValue={settings?.mtechAccessToken}
-                        placeholder="Enter your MTech access token"
-                      />
-                      <p className="text-xs text-muted-foreground">Keep this secure - it's encrypted in the database</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="mtechApiUrl">API URL</Label>
-                      <Input 
-                        name="mtechApiUrl" 
-                        defaultValue={settings?.mtechApiUrl}
-                        placeholder="https://wa.mtechlivedemo.com/api/send"
-                      />
-                    </div>
+                ) : (
+                  <div className="space-y-2 px-4 text-center text-muted-foreground">
+                    <Smartphone className="mx-auto h-12 w-12" />
+                    <p className="text-sm">
+                      {t("Tap Connect, then scan the QR code with your business WhatsApp.", "Connect ஐத் தட்டி, உங்கள் வணிக WhatsApp மூலம் QR குறியீட்டை ஸ்கேன் செய்யவும்.")}
+                    </p>
                   </div>
-                </div>
-
-                <Button 
-                  type="submit" 
-                  disabled={saveSettingsMutation.isPending}
-                  className="w-full md:w-auto"
-                >
-                  {saveSettingsMutation.isPending ? 'Saving...' : 'Save Settings'}
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="testing" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Connection Test</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <p className="text-sm text-muted-foreground mb-4">
-                  Test if your WhatsApp API configuration is working correctly.
+                )}
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
+                {webStatus?.state !== "connected" ? (
+                  <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700">
+                    {connectMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
+                    {webStatus?.paired ? t("Reconnect", "மீண்டும் இணை") : t("Connect WhatsApp", "WhatsApp இணை")}
+                  </Button>
+                ) : (
+                  <Button variant="outline" onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending}>
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                    {t("Reconnect", "மீண்டும் இணை")}
+                  </Button>
+                )}
+                {(webStatus?.paired || webStatus?.state === "connected") && (
+                  <Button
+                    variant="outline"
+                    className="text-destructive hover:text-destructive"
+                    disabled={disconnectMutation.isPending}
+                    onClick={() => {
+                      if (window.confirm(t("Disconnect WhatsApp and remove the saved session? You will need to scan QR again.", "WhatsApp-ஐ துண்டித்து சேமித்த அமர்வை நீக்கவா? மீண்டும் QR ஸ்கேன் செய்ய வேண்டும்."))) {
+                        disconnectMutation.mutate();
+                      }
+                    }}
+                  >
+                    <Unplug className="mr-2 h-4 w-4" />
+                    {t("Disconnect", "துண்டி")}
+                  </Button>
+                )}
+              </div>
+              {webStatus?.lastError && (
+                <p className="flex items-start gap-1.5 text-center text-sm text-destructive">
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0" /> {webStatus.lastError}
                 </p>
-                <Button 
-                  onClick={() => testConnectionMutation.mutate()}
-                  disabled={testConnectionMutation.isPending}
-                  variant="outline"
-                  className="w-full"
-                >
-                  {testConnectionMutation.isPending ? 'Testing...' : 'Test Connection'}
-                </Button>
-              </CardContent>
-            </Card>
+              )}
+            </div>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Send Test Message</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="testMobile">Mobile Number</Label>
-                  <Input 
-                    value={testMobile}
-                    onChange={(e) => setTestMobile(e.target.value)}
-                    placeholder="919876543210"
-                  />
+            <div className="space-y-4">
+              <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">
+                <li>{t("On the phone with your business WhatsApp, open WhatsApp.", "உங்கள் வணிக WhatsApp உள்ள தொலைபேசியில் WhatsApp-ஐத் திறக்கவும்.")}</li>
+                <li>{t("Go to Settings → Linked devices → Link a device.", "Settings → Linked devices → Link a device என்பதற்குச் செல்லவும்.")}</li>
+                <li>{t("Point the phone camera at the QR code shown here.", "இங்கே காட்டப்படும் QR குறியீட்டை தொலைபேசி கேமராவால் ஸ்கேன் செய்யவும்.")}</li>
+                <li>{t("Wait for “Connected”, then send yourself a test message below.", "“Connected” என்று வரும் வரை காத்திருந்து, கீழே உங்களுக்கே சோதனை செய்தி அனுப்பவும்.")}</li>
+              </ol>
+              <div className="flex gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-relaxed">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div>
+                  <p className="font-semibold">{t("Please use responsibly — no bulk messages", "பொறுப்புடன் பயன்படுத்தவும் — மொத்த செய்திகள் வேண்டாம்")}</p>
+                  <p className="mt-1 text-muted-foreground">
+                    {t(
+                      "This links your number like WhatsApp Web. It is meant only for bills, receipts and reminders to customers/suppliers who already do business with you. Bulk or marketing messages can get your number restricted or banned by WhatsApp. Messages are paced one-by-one with a daily cap for safety. For high-volume or marketing use, the official WhatsApp Business Platform is the safer long-term option.",
+                      "இது WhatsApp Web போல உங்கள் எண்ணை இணைக்கிறது. உங்களுடன் ஏற்கனவே வணிகம் செய்யும் வாடிக்கையாளர்கள்/சப்ளையர்களுக்கு பில், ரசீது, நினைவூட்டல்களுக்கு மட்டுமே. மொத்த அல்லது சந்தைப்படுத்தல் செய்திகள் உங்கள் எண்ணை WhatsApp தடை செய்ய வழிவகுக்கும். பாதுகாப்பிற்காக செய்திகள் ஒவ்வொன்றாக இடைவெளியுடனும் தினசரி வரம்புடனும் அனுப்பப்படும்.",
+                    )}
+                  </p>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="testMessage">Test Message</Label>
-                  <Input 
-                    value={testMessage}
-                    onChange={(e) => setTestMessage(e.target.value)}
-                    placeholder="Hello! This is a test message."
-                  />
-                </div>
-                <Button 
-                  onClick={() => sendTestMessageMutation.mutate({ mobile: testMobile, message: testMessage })}
-                  disabled={sendTestMessageMutation.isPending || !testMobile || !testMessage}
-                  className="w-full"
-                >
-                  {sendTestMessageMutation.isPending ? 'Sending...' : 'Send Test Message'}
-                </Button>
-              </CardContent>
-            </Card>
+              </div>
+              <div className="flex gap-3 rounded-xl border p-4 text-sm leading-relaxed">
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                <p className="text-muted-foreground">
+                  {t(
+                    "Only the shop admin can connect/disconnect or see the QR code. The linked session is stored encrypted on the server. Disconnecting here unlinks the device and deletes the saved session.",
+                    "கடை நிர்வாகி மட்டுமே இணைக்க/துண்டிக்க அல்லது QR குறியீட்டைப் பார்க்க முடியும். இணைக்கப்பட்ட அமர்வு சர்வரில் மறைகுறியாக்கப்பட்டு சேமிக்கப்படும்.",
+                  )}
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* MTech advanced */}
+      {provider === "mtech" && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t("2. MTech configuration (advanced)", "2. MTech அமைப்பு (மேம்பட்டது)")}</CardTitle>
+            <CardDescription>
+              {t("Credentials are encrypted in the database and never shown again.", "நற்சான்றுகள் தரவுத்தளத்தில் மறைகுறியாக்கப்பட்டு மீண்டும் காட்டப்படாது.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>{t("Instance ID", "Instance ID")}</Label>
+              <Input value={mtechInstanceId} onChange={(e) => setMtechInstanceId(e.target.value)} placeholder="MTech instance ID" />
+            </div>
+            <div className="space-y-2">
+              <Label>{t("Access token", "Access token")}</Label>
+              <Input
+                type="password"
+                value={mtechAccessToken}
+                onChange={(e) => setMtechAccessToken(e.target.value)}
+                placeholder={settingsQuery.data?.hasAccessToken ? t("Saved — enter only to replace", "சேமிக்கப்பட்டது — மாற்ற மட்டும் உள்ளிடவும்") : t("Enter MTech access token", "MTech access token உள்ளிடவும்")}
+              />
+            </div>
+            <div className="space-y-2 md:col-span-2">
+              <Label>{t("API URL", "API URL")}</Label>
+              <Input value={mtechApiUrl} onChange={(e) => setMtechApiUrl(e.target.value)} placeholder="https://wa.mtechlivedemo.com/api/send" />
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Activities */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{t("3. Which activities send WhatsApp?", "3. எந்த செயல்பாடுகள் WhatsApp அனுப்ப வேண்டும்?")}</CardTitle>
+          <CardDescription>
+            {t(
+              "Each activity can be turned on/off. Templates (Tamil/English) are managed in WA Templates.",
+              "ஒவ்வொரு செயல்பாட்டையும் இயக்க/அணைக்கலாம். வார்ப்புருக்கள் WA Templates-இல் நிர்வகிக்கப்படும்.",
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-2">
+          {WHATSAPP_ACTIVITY_META.map((meta) => (
+            <div key={meta.key} className="flex items-start justify-between gap-3 rounded-xl border p-4">
+              <div>
+                <p className="font-medium leading-snug">{language === "ta" ? meta.labelTa : meta.labelEn}</p>
+                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                  {language === "ta" ? meta.descriptionTa : meta.descriptionEn}
+                </p>
+              </div>
+              <Switch
+                checked={activities[meta.key]}
+                onCheckedChange={(checked) => setActivities((a) => ({ ...a, [meta.key]: checked }))}
+                aria-label={meta.labelEn}
+              />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Language + pacing + save */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">{t("4. Language & safe sending pace", "4. மொழி & பாதுகாப்பான அனுப்பும் வேகம்")}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-2">
+              <Label>{t("Default message language", "இயல்புநிலை செய்தி மொழி")}</Label>
+              <Select value={defaultLanguage} onValueChange={(v) => setDefaultLanguage(v as "tamil" | "english")}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="tamil">தமிழ் (Tamil)</SelectItem>
+                  <SelectItem value="english">English</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>{t("Gap between messages (seconds)", "செய்திகளுக்கு இடையே இடைவெளி (வினாடிகள்)")}</Label>
+              <Input type="number" min={1} max={60} value={sendDelaySec} onChange={(e) => setSendDelaySec(Number(e.target.value))} />
+              <p className="text-xs text-muted-foreground">{t("Recommended: 5 seconds or more.", "பரிந்துரை: 5 வினாடிகள் அல்லது அதற்கு மேல்.")}</p>
+            </div>
+            <div className="space-y-2">
+              <Label>{t("Daily message cap", "தினசரி செய்தி வரம்பு")}</Label>
+              <Input type="number" min={1} max={2000} value={dailyCap} onChange={(e) => setDailyCap(Number(e.target.value))} />
+              <p className="text-xs text-muted-foreground">{t("Recommended: 200/day for a shop number. Extra messages stay queued for tomorrow.", "பரிந்துரை: கடை எண்ணுக்கு 200/நாள். கூடுதல் செய்திகள் நாளைக்கு வரிசையில் இருக்கும்.")}</p>
+            </div>
           </div>
-        </TabsContent>
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700">
+            {saveMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {t("Save WhatsApp settings", "WhatsApp அமைப்புகளைச் சேமி")}
+          </Button>
+        </CardContent>
+      </Card>
 
-        <TabsContent value="status" className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>System Status</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="text-center">
-                  <Badge variant={settings?.isEnabled ? "default" : "secondary"}>
-                    {settings?.isEnabled ? 'Enabled' : 'Disabled'}
-                  </Badge>
-                  <p className="text-sm text-muted-foreground mt-1">WhatsApp Status</p>
-                </div>
-                <div className="text-center">
-                  <Badge variant={settings?.isTestMode ? "outline" : "default"}>
-                    {settings?.isTestMode ? 'Test Mode' : 'Production'}
-                  </Badge>
-                  <p className="text-sm text-muted-foreground mt-1">Environment</p>
-                </div>
-                <div className="text-center">
-                  <Badge variant="outline">
-                    {settings?.provider?.toUpperCase() || 'Not Set'}
-                  </Badge>
-                  <p className="text-sm text-muted-foreground mt-1">Provider</p>
-                </div>
-              </div>
+      {/* Test + recent messages */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t("Send a test message", "சோதனை செய்தி அனுப்பவும்")}</CardTitle>
+            <CardDescription>
+              {t("Send to your own number first to confirm delivery.", "விநியோகத்தை உறுதிப்படுத்த முதலில் உங்கள் சொந்த எண்ணுக்கு அனுப்பவும்.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="space-y-2">
+              <Label>{t("Your mobile number", "உங்கள் மொபைல் எண்")}</Label>
+              <Input value={testMobile} onChange={(e) => setTestMobile(e.target.value)} placeholder="98765 43210" inputMode="tel" />
+            </div>
+            <div className="space-y-2">
+              <Label>{t("Message (optional)", "செய்தி (விருப்பம்)")}</Label>
+              <Input value={testMessage} onChange={(e) => setTestMessage(e.target.value)} placeholder={t("Hello! Test from your shop.", "வணக்கம்! உங்கள் கடையிலிருந்து சோதனை.")} />
+            </div>
+            <Button onClick={() => testMutation.mutate()} disabled={testMutation.isPending || !testMobile} variant="outline">
+              {testMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
+              {t("Queue test message", "சோதனை செய்தியை வரிசைப்படுத்து")}
+            </Button>
+          </CardContent>
+        </Card>
 
-              <div className="pt-4 border-t">
-                <Button 
-                  onClick={() => clearCacheMutation.mutate()}
-                  disabled={clearCacheMutation.isPending}
-                  variant="outline"
-                  size="sm"
-                >
-                  {clearCacheMutation.isPending ? 'Clearing...' : 'Clear Cache'}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t("Recent WhatsApp messages", "சமீபத்திய WhatsApp செய்திகள்")}</CardTitle>
+            <CardDescription>{t("Queued → sent/failed, with recipient numbers masked.", "வரிசையில் → அனுப்பப்பட்டது/தோல்வி, எண்கள் மறைக்கப்பட்டுள்ளன.")}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {messagesQuery.data && messagesQuery.data.length > 0 ? (
+              <ul className="divide-y">
+                {messagesQuery.data.slice(0, 12).map((row) => (
+                  <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium">
+                        {ACTIVITY_LABELS[row.activity] ? t(ACTIVITY_LABELS[row.activity][0], ACTIVITY_LABELS[row.activity][1]) : row.activity}
+                        <span className="ml-2 font-normal text-muted-foreground">{row.recipient}</span>
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {new Date(row.createdAt).toLocaleString("en-IN")}
+                        {row.error ? ` · ${row.error}` : ""}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={row.status === "sent" ? "default" : row.status === "failed" ? "destructive" : "secondary"}
+                      className={row.status === "sent" ? "bg-emerald-600 hover:bg-emerald-600" : ""}
+                    >
+                      {row.status}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {t("No WhatsApp messages yet. Bills and receipts will appear here.", "இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள் மற்றும் ரசீதுகள் இங்கே தோன்றும்.")}
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { 
   Plus, 
   Save, 
@@ -16,6 +16,8 @@ import {
   Receipt
 } from "lucide-react";
 import type { Customer, Product, Party, Sale, InsertSale } from "@shared/schema";
+import { openPrintDocument, reportPrintHtml } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 
 interface SaleLineItem {
   id?: number;
@@ -34,6 +36,7 @@ interface SaleLineItem {
 
 export default function CombinedSalesPage() {
   const { t } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   const customerDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -128,7 +131,7 @@ export default function CombinedSalesPage() {
     queryKey: ["/api/products"],
   });
 
-  const { data: purchaseVouchers = [] } = useQuery({
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({
     queryKey: ["/api/purchase-vouchers"],
     staleTime: 0, // Always fetch fresh data
     refetchOnWindowFocus: true, // Refresh when window gains focus
@@ -140,7 +143,7 @@ export default function CombinedSalesPage() {
     queryKey: ["/api/sales"],
   });
 
-  const { data: places = [] } = useQuery({ 
+  const { data: places = [] } = useQuery<any[]>({ 
     queryKey: ["/api/places"] 
   });
 
@@ -148,7 +151,8 @@ export default function CombinedSalesPage() {
     mutationFn: async (sale: InsertSale) => {
       const response = await fetch("/api/sales", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
         body: JSON.stringify(sale),
       });
       if (!response.ok) throw new Error("Failed to create sale");
@@ -200,7 +204,7 @@ export default function CombinedSalesPage() {
     if (!product || !customer || !party) return;
 
     // Find the FIRST available active voucher for this product-party combination
-    const productVoucherInfo = getAvailableVoucherProducts().find(item => item.product.id === product.id);
+    const productVoucherInfo = getAvailableVoucherProducts().find((item: any) => item.product.id === product.id);
     
     if (!productVoucherInfo) {
       toast({
@@ -380,7 +384,7 @@ export default function CombinedSalesPage() {
 
   // Helper function to get customer display name with place
   const getCustomerDisplayName = (customer: any) => {
-    const place = places.find(p => p.id === customer.placeId);
+    const place = places.find((p: any) => p.id === customer.placeId);
     const placeName = place ? place.tamilName : "";
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
   };
@@ -396,7 +400,7 @@ export default function CombinedSalesPage() {
         const product = products.find(p => p.id === voucher.productId);
         return product ? { product, voucher, key: `${voucher.id}-${product.id}` } : null;
       })
-      .filter(item => item !== null);
+      .filter((item: any) => item !== null);
   };
 
   // Get available products for selected supplier from ACTIVE purchase vouchers only
@@ -404,7 +408,7 @@ export default function CombinedSalesPage() {
     const voucherProducts = getAvailableVoucherProducts();
     // Return unique products (but we'll track voucher internally)
     return voucherProducts
-      .reduce((unique, item) => {
+      .reduce<any[]>((unique, item: any) => {
         if (!unique.find(u => u.id === item.product.id)) {
           unique.push(item.product);
         }
@@ -416,7 +420,7 @@ export default function CombinedSalesPage() {
   const getAvailableParties = () => {
     // Only show parties that have at least one active voucher
     const activeVouchers = purchaseVouchers.filter((v: any) => v.isActive === true);
-    const partiesWithActiveVouchers = [...new Set(activeVouchers.map((v: any) => v.partyId))];
+    const partiesWithActiveVouchers = Array.from(new Set(activeVouchers.map((v: any) => v.partyId)));
     
     console.log("Active vouchers:", activeVouchers);
     console.log("Parties with active vouchers:", partiesWithActiveVouchers);
@@ -475,107 +479,30 @@ export default function CombinedSalesPage() {
   const selectedPartyData = parties.find(p => p.id === parseInt(selectedParty || "0"));
   const selectedProductData = products.find(p => p.id === parseInt(selectedProduct || "0"));
 
-  // Preview Bill function
+  // Preview/print: shared A4 day report (Tamil names as stored, escaped).
+  const billReportHtml = (): string => reportPrintHtml({
+    shop: shop ?? {},
+    titleEn: "Combined Sales",
+    titleTa: "மொத்த விற்பனை",
+    period: new Date(saleDate).toLocaleDateString('en-GB'),
+    headers: ["Customer / வாடிக்கையாளர்", "Product / பொருள்", "Supplier / சப்ளையர்", "Quantity (kg)", "Rate", "Amount"],
+    rows: billItems.map((item) => [
+      item.customerName,
+      `${item.product.tamilName}${item.product.englishName ? ` (${item.product.englishName})` : ""}`,
+      item.partyName, parseFloat(item.quantity), parseFloat(item.price), item.total,
+    ]),
+    totalsRow: ["Grand Total / மொத்தம்", `${billItems.length} items`, "", "", "", billTotal],
+  });
+
   const previewBill = () => {
-    const previewContent = generateBillHTML();
     const previewWindow = window.open('', '_blank');
     if (previewWindow) {
-      previewWindow.document.write(previewContent);
+      previewWindow.document.write(billReportHtml());
       previewWindow.document.close();
     }
   };
 
-  // Print Bill function
-  const printBill = () => {
-    const printContent = generateBillHTML();
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      printWindow.print();
-    }
-  };
-
-  // Generate Bill HTML for preview/print
-  const generateBillHTML = (): string => {
-    const groupedByCustomer = billItems.reduce((acc, item) => {
-      if (!acc[item.customerId]) {
-        acc[item.customerId] = {
-          customerName: item.customerName,
-          items: []
-        };
-      }
-      acc[item.customerId].items.push(item);
-      return acc;
-    }, {} as Record<number, { customerName: string; items: SaleLineItem[] }>);
-
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>Combined Sales Preview - ${saleDate}</title>
-        <style>
-          body { font-family: Arial, sans-serif; margin: 20px; font-size: 12px; }
-          .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; }
-          .customer-section { margin-bottom: 20px; border: 1px solid #ccc; padding: 10px; }
-          .customer-header { font-weight: bold; background-color: #f0f0f0; padding: 5px; margin-bottom: 10px; }
-          .items-table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-          .items-table th, .items-table td { border: 1px solid #000; padding: 5px; text-align: left; }
-          .items-table th { background-color: #f0f0f0; font-weight: bold; }
-          .customer-total { text-align: right; font-weight: bold; margin-top: 10px; }
-          .grand-total { text-align: center; font-size: 16px; font-weight: bold; margin-top: 20px; padding: 10px; border: 2px solid #000; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h2>K.M.M. TRADERS</h2>
-          <p>Combined Sales Preview</p>
-          <p>Date: ${new Date(saleDate).toLocaleDateString()}</p>
-        </div>
-
-        ${Object.entries(groupedByCustomer).map(([customerId, customerData]) => {
-          const customerTotal = customerData.items.reduce((sum, item) => sum + item.total, 0);
-          return `
-            <div class="customer-section">
-              <div class="customer-header">Customer: ${customerData.customerName}</div>
-              <table class="items-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>Supplier</th>
-                    <th>Qty (kg)</th>
-                    <th>Rate (₹)</th>
-                    <th>Amount (₹)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${customerData.items.map(item => `
-                    <tr>
-                      <td>${item.product.tamilName}</td>
-                      <td>${item.partyName}</td>
-                      <td>${item.quantity}</td>
-                      <td>₹${item.price}</td>
-                      <td>₹${item.total.toFixed(2)}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-              <div class="customer-total">Customer Total: ₹${customerTotal.toFixed(2)}</div>
-            </div>
-          `;
-        }).join('')}
-
-        <div class="grand-total">
-          Grand Total: ₹${billTotal.toFixed(2)} | Total Items: ${billItems.length}
-        </div>
-
-        <div style="text-align: center; margin-top: 20px; font-size: 10px;">
-          Generated on ${new Date().toLocaleString()}
-        </div>
-      </body>
-      </html>
-    `;
-  };
+  const printBill = () => openPrintDocument(billReportHtml());
 
   return (
       <div className="h-full bg-yellow-50 p-4">
@@ -674,7 +601,7 @@ export default function CombinedSalesPage() {
                 <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg max-h-48 overflow-y-auto">
                   {filteredCustomers.slice(0, 10).map((customer) => {
                     const displayName = getCustomerDisplayName(customer);
-                    const place = places.find(p => p.id === customer.placeId);
+                    const place = places.find((p: any) => p.id === customer.placeId);
                     return (
                       <div
                         key={customer.id}

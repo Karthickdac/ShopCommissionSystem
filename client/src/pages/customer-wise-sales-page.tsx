@@ -21,7 +21,8 @@ import {
   Printer
 } from "lucide-react";
 import { format } from "date-fns";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { CustomerPosBill } from "@/components/customer-pos-bill";
 
@@ -92,6 +93,7 @@ interface CustomerSalesGroup {
 
 export default function CustomerWiseSalesPage() {
   const { t, language } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
     startDate: format(new Date(), 'yyyy-MM-dd'),
@@ -269,10 +271,10 @@ export default function CustomerWiseSalesPage() {
       // Convert customerSalesGroups to the format expected by generateEnglishPDF
       const reportData = customerSalesGroups.flatMap(group => 
         group.sales.map(sale => ({
-          'Customer': group.customer.englishName || group.customer.name,
+          'Customer': group.customer.name || group.customer.englishName,
           'Bill No': sale.billNo,
           'Date': sale.saleDate,
-          'Product': sale.product?.englishName || 'Unknown Product',
+          'Product': sale.product?.tamilName || sale.product?.englishName || 'Unknown Product',
           'Party': sale.party?.name || 'Unknown Party',
           'Quantity': sale.quantity,
           'Price': sale.price,
@@ -282,11 +284,11 @@ export default function CustomerWiseSalesPage() {
 
       const headers = ['Customer', 'Bill No', 'Date', 'Product', 'Party', 'Quantity', 'Price', 'Total'];
       
-      generateEnglishPDF(reportData, 'customer_wise_sales_report', headers, 'Customer wise Sales View', { dateRange });
+      void generateReportPDF(reportData, 'customer_wise_sales_report', headers, 'Customer wise Sales View', { dateRange });
       
       toast({
         title: "Report Downloaded",
-        description: "Customer wise Sales View has been downloaded successfully in English",
+        description: "Customer wise Sales View has been downloaded successfully",
       });
     } catch (error) {
       console.error("Error generating PDF:", error);
@@ -573,7 +575,20 @@ export default function CustomerWiseSalesPage() {
               <div className="flex items-center justify-between">
                 <DialogTitle>{t("Customer wise Sales Preview", "வாடிக்கையாளர் வாரியான விற்பனை முன்னோட்டம்")}</DialogTitle>
                 <Button 
-                  onClick={() => window.print()} 
+                  onClick={() => printReportDocument({
+                    shop: shop ?? {},
+                    titleEn: "Customer Wise Sales Report",
+                    titleTa: "வாடிக்கையாளர் வாரியான விற்பனை அறிக்கை",
+                    period: `${dateRange.startDate} to ${dateRange.endDate}`,
+                    headers: ["Customer / வாடிக்கையாளர்", "Bill No", "Date", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
+                    rows: previewData.flatMap((group) => [
+                      ...group.sales.map((sale: any) => [
+                        group.customer.name || group.customer.englishName, sale.billNo, sale.saleDate,
+                        sale.product?.tamilName || sale.product?.englishName || "", sale.quantity, sale.price, sale.total,
+                      ]),
+                      [`${group.customer.name} — Subtotal`, "", "", "", "", "", group.totalAmount],
+                    ]),
+                  })} 
                   variant="outline" 
                   size="sm"
                   className="ml-2"
