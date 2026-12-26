@@ -1,86 +1,114 @@
-import { useState, useMemo } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { useAuth } from '@/hooks/use-auth';
-import { useLanguage } from '@/lib/language-context';
+import { useMutation } from "@tanstack/react-query";
+import { Building2, ShieldCheck } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { useShops } from "@/hooks/use-shop";
+import { useLanguage } from "@/lib/language-context";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Building2 } from 'lucide-react';
-import { apiRequest } from '@/lib/queryClient';
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
-interface Shop {
-  id: number;
-  name: string;
-  tamilName: string;
-}
+/**
+ * Shop-context selector.
+ * - Platform Admin: pick any tenant shop to enter support view, or
+ *   "Platform console" (no shop) to leave it.
+ * - Multi-shop tenant user: switch between their accessible shops.
+ * Filename/import kept stable from the legacy super-admin selector.
+ */
+export function ShopContextSelector() {
+  const { user, isPlatformAdmin, tenant } = useAuth();
+  const { t, language } = useLanguage();
+  const { shops } = useShops();
 
-export function SuperAdminShopSelector() {
-  const { user } = useAuth();
-  const { t } = useLanguage();
-  const [selectedShopId, setSelectedShopId] = useState<string>(user?.selectedShopId ? String(user.selectedShopId) : 'all');
+  const accessibleIds = user?.accessibleShopIds ?? [];
+  const visibleShops = isPlatformAdmin
+    ? shops
+    : shops.filter(
+        (s) => s.id === user?.shopId || accessibleIds.includes(s.id) || user?.canAccessMultipleShops,
+      );
+  const canSwitch =
+    isPlatformAdmin ||
+    visibleShops.length > 1 ||
+    (!!user?.canAccessMultipleShops && visibleShops.length > 0);
 
-  // Fetch all shops
-  const { data: allShops = [] } = useQuery({
-    queryKey: ['/api/shops'],
-    queryFn: () => fetch('/api/shops').then(r => r.json()),
-  });
-
-  const shops = useMemo(() => {
-    return Array.isArray(allShops) ? (allShops as Shop[]) : [];
-  }, [allShops]);
-
-  // Mutation to select shop
   const selectShopMutation = useMutation({
-    mutationFn: async (shopId: string) => {
-      const response = await apiRequest('/api/select-shop', {
-        method: 'POST',
-        body: JSON.stringify({
-          shopId: shopId === 'all' ? null : parseInt(shopId)
-        })
+    mutationFn: async (value: string) => {
+      await apiRequest("POST", "/api/select-shop", {
+        shopId: value === "platform" ? null : Number(value),
       });
-      return response;
     },
-    onSuccess: () => {
-      // Reload page to apply shop context
-      window.location.reload();
-    }
+    onSuccess: (_data, value) => {
+      queryClient.clear();
+      // Leaving support view goes back to the console; entering a shop
+      // reloads so every query refetches in the new shop context.
+      window.location.replace(value === "platform" ? "/platform" : window.location.pathname);
+    },
   });
 
-  // Only show for super admin
-  if (user?.role !== 'super_admin') {
-    return null;
-  }
+  if (!user || !canSwitch) return null;
 
-  const handleShopChange = (shopId: string) => {
-    setSelectedShopId(shopId);
-    selectShopMutation.mutate(shopId);
-  };
+  const currentValue = isPlatformAdmin
+    ? user.selectedShopId
+      ? String(user.selectedShopId)
+      : "platform"
+    : String(user.selectedShopId ?? user.shopId ?? visibleShops[0]?.id ?? "");
+
+  const label = isPlatformAdmin
+    ? t("Support view: business / shop", "ஆதரவு பார்வை: வணிகம் / கடை")
+    : t("Branch", "கிளை");
 
   return (
-    <div className="flex items-center space-x-2 px-3 py-2 bg-blue-50 rounded-lg border border-blue-200">
-      <Building2 className="h-4 w-4 text-blue-600" />
-      <Select value={selectedShopId} onValueChange={handleShopChange} disabled={selectShopMutation.isPending}>
-        <SelectTrigger className="w-48 h-8 text-sm border-0 bg-transparent">
-          <SelectValue placeholder={t('Select Shop to Act As', 'கடையைத் தேர்ந்தெடுக்கவும்')} />
+    <div
+      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1 ${
+        isPlatformAdmin ? "border-purple-200 bg-purple-50" : "border-slate-200 bg-slate-50"
+      }`}
+    >
+      {isPlatformAdmin ? (
+        <ShieldCheck className="h-4 w-4 shrink-0 text-purple-600" />
+      ) : (
+        <Building2 className="h-4 w-4 shrink-0 text-teal-700" />
+      )}
+      <Select
+        value={currentValue}
+        onValueChange={(v) => selectShopMutation.mutate(v)}
+        disabled={selectShopMutation.isPending}
+      >
+        <SelectTrigger
+          className="h-9 w-44 min-w-0 border-0 bg-transparent text-sm sm:w-56"
+          aria-label={label}
+        >
+          <SelectValue placeholder={label} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">
-            <span>{t('All Shops', 'அனைத்து கடைகள்')}</span>
-          </SelectItem>
-          {shops.map(shop => (
-            <SelectItem key={shop.id} value={String(shop.id)}>
-              <div className="flex items-center space-x-2">
-                <span className="font-medium">{shop.name}</span>
-                <span className="text-xs text-gray-500">({shop.tamilName})</span>
-              </div>
+          {isPlatformAdmin && (
+            <SelectItem value="platform">
+              {t("Platform console (no shop)", "பிளாட்ஃபார்ம் கன்சோல் (கடை இல்லை)")}
             </SelectItem>
-          ))}
+          )}
+          {visibleShops.map((shop) => {
+            const tenantName = shop.tenantName ?? (shop.tenantId === tenant?.id ? tenant?.name : null);
+            return (
+              <SelectItem key={shop.id} value={String(shop.id)}>
+                <span className="font-medium">
+                  {tenantName ? `${tenantName} / ` : ""}
+                  {language === "ta" && shop.tamilName ? shop.tamilName : shop.name}
+                </span>
+                {shop.tamilName && language !== "ta" && (
+                  <span className="ml-2 text-xs text-muted-foreground">({shop.tamilName})</span>
+                )}
+              </SelectItem>
+            );
+          })}
+          {visibleShops.length === 0 && (
+            <SelectItem value="none" disabled>
+              {t("No shops available", "கடைகள் இல்லை")}
+            </SelectItem>
+          )}
         </SelectContent>
       </Select>
     </div>
   );
 }
+
+/** @deprecated Legacy name; semantics are now platform support / branch. */
+export const SuperAdminShopSelector = ShopContextSelector;

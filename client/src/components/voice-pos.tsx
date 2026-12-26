@@ -75,11 +75,11 @@ export function VoicePOS() {
 
   // Get available parties/suppliers that have ACTIVE vouchers only
   const getAvailableParties = () => {
-    const partiesWithActiveVouchers = [...new Set(
+    const partiesWithActiveVouchers = Array.from(new Set(
       purchaseVouchers
         .filter((v: any) => v.isActive === true)
         .map((v: any) => v.partyId)
-    )];
+    ));
     return parties.filter(party => partiesWithActiveVouchers.includes(party.id));
   };
 
@@ -88,7 +88,7 @@ export function VoicePOS() {
     const voucherProducts = getAvailableVoucherProducts();
     // Return unique products (but we'll track voucher internally)
     return voucherProducts
-      .reduce((unique, item) => {
+      .reduce<any[]>((unique, item) => {
         if (!unique.find(u => u.id === item.product.id)) {
           unique.push(item.product);
         }
@@ -100,13 +100,14 @@ export function VoicePOS() {
   useEffect(() => {
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
       const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-      recognitionRef.current = new SpeechRecognition();
-      recognitionRef.current.continuous = false;
-      recognitionRef.current.interimResults = false;
-      recognitionRef.current.lang = language === "tamil" ? "ta-IN" : "en-US";
-      recognitionRef.current.maxAlternatives = 1;
+      const recognition = new SpeechRecognition();
+      recognitionRef.current = recognition;
+      recognition.continuous = false;
+      recognition.interimResults = false;
+      recognition.lang = language === "ta" ? "ta-IN" : "en-US";
+      recognition.maxAlternatives = 1;
 
-      recognitionRef.current.onresult = (event) => {
+      recognition.onresult = (event: SpeechRecognitionEvent) => {
         let finalTranscript = "";
         for (let i = event.resultIndex; i < event.results.length; i++) {
           if (event.results[i].isFinal) {
@@ -119,13 +120,13 @@ export function VoicePOS() {
         }
       };
 
-      recognitionRef.current.onerror = (event) => {
+      recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
         console.error("Speech recognition error:", event.error);
         setIsListening(false);
         speak(t("Voice recognition error. Please try again.", "குரல் அடையாளம் பிழை. மீண்டும் முயற்சிக்கவும்."));
       };
 
-      recognitionRef.current.onend = () => {
+      recognition.onend = () => {
         setIsListening(false);
         // Don't auto-restart, let user control it manually
       };
@@ -152,7 +153,7 @@ export function VoicePOS() {
       setIsSpeaking(true);
       synthRef.current.cancel(); // Clear any pending speech
       const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = language === "tamil" ? "ta-IN" : "en-US";
+      utterance.lang = language === "ta" ? "ta-IN" : "en-US";
       utterance.rate = 0.8;
       utterance.pitch = 1;
       utterance.volume = 1;
@@ -289,13 +290,13 @@ export function VoicePOS() {
     const availableProducts = selectedParty ? getAvailableProducts() : products;
     
     const product = availableProducts.find(p => 
-      p.name.toLowerCase().includes(productName.toLowerCase()) ||
+      p.englishName.toLowerCase().includes(productName.toLowerCase()) ||
       p.tamilName.toLowerCase().includes(productName.toLowerCase())
     );
 
     if (product) {
       addProductToCart(product);
-      speak(t(`Added ${product.name} to cart`, `${product.tamilName} வண்டியில் சேர்க்கப்பட்டது`));
+      speak(t(`Added ${product.englishName} to cart`, `${product.tamilName} வண்டியில் சேர்க்கப்பட்டது`));
     } else {
       speak(t(`Product ${productName} not found or not available from selected supplier`, `${productName} தயாரிப்பு கிடைக்கவில்லை அல்லது தேர்ந்தெடுக்கப்பட்ட விநியோகஸ்தரிடமிருந்து கிடைக்கவில்லை`));
     }
@@ -325,7 +326,7 @@ export function VoicePOS() {
 
   const setProductQuantity = (productName: string, quantity: number) => {
     const product = products.find(p => 
-      p.name.toLowerCase().includes(productName.toLowerCase()) ||
+      p.englishName.toLowerCase().includes(productName.toLowerCase()) ||
       p.tamilName.toLowerCase().includes(productName.toLowerCase())
     );
 
@@ -349,7 +350,7 @@ export function VoicePOS() {
           }];
         }
       });
-      speak(t(`Set ${product.name} quantity to ${quantity}`, `${product.tamilName} அளவு ${quantity} ஆக அமைக்கப்பட்டது`));
+      speak(t(`Set ${product.englishName} quantity to ${quantity}`, `${product.tamilName} அளவு ${quantity} ஆக அமைக்கப்பட்டது`));
     } else {
       speak(t(`Product ${productName} not found`, `${productName} தயாரிப்பு கிடைக்கவில்லை`));
     }
@@ -376,7 +377,7 @@ export function VoicePOS() {
   };
 
   const showHelp = () => {
-    const helpText = language === "tamil" 
+    const helpText = language === "ta" 
       ? "கிடைக்கும் கட்டளைகள்: தயாரிப்பு சேர், அளவு அமை, வாடிக்கையாளர் தேர், பில், அழி, உதவி"
       : "Available commands: add product, set quantity, select customer, checkout, clear, help";
     speak(helpText);
@@ -535,7 +536,7 @@ export function VoicePOS() {
                 <div key={item.productId} className="flex items-center justify-between p-3 border rounded-lg">
                   <div className="flex-1">
                     <h4 className="font-medium">
-                      {language === "tamil" ? item.product.tamilName : item.product.name}
+                      {language === "ta" ? item.product.tamilName : item.product.englishName}
                     </h4>
                     <p className="text-sm text-muted-foreground">
                       ₹{item.price} × {item.quantity}

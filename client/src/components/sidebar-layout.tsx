@@ -30,11 +30,18 @@ import {
   Package,
   CreditCard,
   BookOpen,
-  Smartphone
+  Smartphone,
+  ShieldCheck,
+  Rocket,
+  CreditCard as BillingIcon,
+  Building2,
+  ScanLine,
+  Lock
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
-import { ShopSelector } from "./shop-selector";
-import { SuperAdminShopSelector } from "./super-admin-shop-selector";
+import { ShopContextSelector } from "./super-admin-shop-selector";
+import { SubscriptionBanner } from "./subscription-banner";
+import { useEntitlements } from "@/hooks/use-entitlements";
 import { AppFooter } from "./app-footer";
 import { PageHeader } from "./page-header";
 
@@ -43,6 +50,8 @@ interface MenuItem {
   icon: any;
   label: string;
   children?: MenuItem[];
+  badge?: string;
+  disabled?: boolean;
 }
 
 interface SidebarLayoutProps {
@@ -51,7 +60,8 @@ interface SidebarLayoutProps {
 }
 
 export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
-  const { user, logoutMutation } = useAuth();
+  const { user, logoutMutation, isPlatformAdmin, isTenantAdmin, tenant } = useAuth();
+  const entitlements = useEntitlements();
   const { can, canAccessRoute, roleInfo, features } = useRBAC();
   const { t, language } = useLanguage();
   const { shop } = useShop();
@@ -81,7 +91,6 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   // Auto-close sidebar on route change (mobile only)
   useEffect(() => {
     if (isMobile) {
-      console.log('Route changed, closing mobile sidebar');
       setSidebarOpen(false);
     }
   }, [location, isMobile]);
@@ -115,6 +124,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         salesChildren.push({ key: "sales-bills-management", icon: FileText, label: t("Sales Bills", "விற்பனை பில்கள்") });
       }
       salesChildren.push({ key: "print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") });
+      if (can('sales.ocr_sales')) {
+        if (entitlements.hasFeature('ocr')) {
+          salesChildren.push({ key: "ocr", icon: ScanLine, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்") });
+        } else if (isTenantAdmin) {
+          // Plan-gated: send Shop Admin to Billing instead of a dead page.
+          salesChildren.push({ key: "billing", icon: Lock, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்"), badge: t("Upgrade", "மேம்படுத்து") });
+        } else {
+          salesChildren.push({ key: "ocr", icon: Lock, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்"), badge: t("Not in plan", "திட்டத்தில் இல்லை"), disabled: true });
+        }
+      }
 
       if (salesChildren.length > 0) {
         menuItems.push({
@@ -222,12 +241,28 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       }
     }
 
-    // Administration - Admin only
-    if (features.canAccessAdminFeatures) {
+    // Platform console - Platform Admin only
+    if (isPlatformAdmin) {
+      menuItems.push({
+        key: "platform",
+        icon: ShieldCheck,
+        label: t("Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"),
+        badge: "Platform",
+        children: []
+      });
+    }
+
+    // Administration - Shop Admin (tenant) / platform support context
+    if (features.canAccessAdminFeatures || isTenantAdmin) {
       const adminChildren: MenuItem[] = [];
-      
+
+      if (isTenantAdmin) {
+        adminChildren.push({ key: "onboarding", icon: Rocket, label: t("Getting Started", "தொடங்குங்கள்") });
+        adminChildren.push({ key: "billing", icon: BillingIcon, label: t("Billing & Plan", "பில்லிங் & திட்டம்") });
+        adminChildren.push({ key: "settings/business", icon: Building2, label: t("Shop Settings", "கடை அமைப்புகள்") });
+      }
       if (can('admin.shop_settings')) {
-        adminChildren.push({ key: "admin/shops", icon: Database, label: t("Shops", "கடைகள்") });
+        adminChildren.push({ key: "admin/shops", icon: Database, label: t("Branches", "கிளைகள்") });
       }
       if (can('admin.users')) {
         adminChildren.push({ key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") });
@@ -248,6 +283,30 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
   const menuStructure = getFilteredMenuStructure();
 
+  const pageTitles: Record<string, [string, string]> = {
+    "/": ["Dashboard", "டாஷ்போர்டு"], "/pos": ["Point of Sale", "விற்பனை பில்லிங்"],
+    "/individual-sale": ["Individual Sale", "தனி விற்பனை"], "/combined-sales": ["Bulk Sales Entry", "மொத்த விற்பனை"],
+    "/collection": ["Collections", "வசூல்"], "/collections": ["Collections", "வசூல்"],
+    "/online-payment-collection": ["Online Payments", "ஆன்லைன் பணம்"],
+    "/purchase": ["Purchases", "கொள்முதல்"], "/purchase-voucher": ["Purchase Voucher", "கொள்முதல் வௌச்சர்"],
+    "/purchase-voucher-management": ["Purchase Vouchers", "கொள்முதல் வௌச்சர்கள்"],
+    "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Supplier Bills", "சப்ளையர் பில்கள்"],
+    "/supplier-payments": ["Supplier Payments", "சப்ளையர் பணம்"], "/masters": ["Master Data", "மாஸ்டர் தரவு"],
+    "/reports": ["Reports", "அறிக்கைகள்"], "/analytics": ["Analytics", "பகுப்பாய்வு"],
+    "/accounting": ["Accounting", "கணக்கியல்"], "/admin/shops": ["Branch Management", "கிளை மேலாண்மை"],
+    "/admin/users": ["User Management", "பயனர் மேலாண்மை"], "/templates": ["Bill Templates", "பில் டெம்ப்ளேட்"],
+    "/sales-bills-management": ["Sales Bills", "விற்பனை பில்கள்"], "/bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
+    "/print-bills": ["Print Bills", "பில் அச்சிடு"], "/pos-bills": ["POS Bills", "POS பில்கள்"],
+    "/voice": ["Voice POS", "குரல் POS"], "/ocr": ["OCR Sales", "OCR விற்பனை"], "/ocr-purchase": ["OCR Purchase", "OCR கொள்முதல்"],
+    "/whatsapp-settings": ["WhatsApp Settings", "வாட்ஸ்அப் அமைப்புகள்"], "/whatsapp-templates": ["WhatsApp Templates", "வாட்ஸ்அப் டெம்ப்ளேட்"],
+    "/sms-notifications": ["Notifications", "அறிவிப்புகள்"], "/home": ["Home", "முகப்பு"],
+    "/onboarding": ["Getting Started", "தொடங்குங்கள்"], "/billing": ["Billing & Plan", "பில்லிங் & திட்டம்"],
+    "/settings/business": ["Shop Settings", "கடை அமைப்புகள்"], "/platform": ["Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"],
+  };
+  const titlePair = pageTitles[location] ?? (location.startsWith("/reports/")
+    ? ["Reports", "அறிக்கைகள"] as [string, string] : ["Fish Market PRO", "Fish Market PRO"] as [string, string]);
+  const pageTitle = currentPage ?? t(titlePair[0], titlePair[1]);
+
   const toggleMenu = (menuKey: string) => {
     setOpenMenus(prev => {
       const isCurrentlyOpen = prev.includes(menuKey);
@@ -264,14 +323,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const renderSidebarContent = (showCloseButton: boolean = false) => (
     <>
       {/* Sidebar Header */}
-      <div className="p-4 border-b bg-gradient-to-r from-blue-600 to-green-600 text-white flex-shrink-0">
+      <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "linear-gradient(135deg,#0B1F3A,#12294B)" }}>
         <div className="flex items-center justify-between">
-          <div className="flex-1">
-            <div className="text-lg font-bold">
-              {language === 'ta' ? (shop?.tamilName || shop?.name || "Fish Market PRO") : (shop?.name || "Fish Market PRO")}
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 text-xl" aria-hidden>🐟</div>
+            <div className="min-w-0">
+            <div className="text-lg font-bold truncate">
+              {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "Fish Market PRO") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "Fish Market PRO"))}
             </div>
-            <div className="text-sm text-blue-100 mt-0.5">
+            <div className="text-xs font-medium uppercase tracking-wider text-teal-300 mt-0.5">
               Fish Market PRO
+            </div>
             </div>
           </div>
           {/* Close button only for mobile sidebar */}
@@ -281,16 +343,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                console.log('Close button clicked!');
                 setSidebarOpen(false);
               }}
               onTouchEnd={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                console.log('Close button touched!');
                 setSidebarOpen(false);
               }}
-              className="p-2 bg-red-500 hover:bg-red-600 active:bg-red-700 rounded-full text-white border border-white flex-shrink-0"
+              className="touch-48 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white flex-shrink-0"
               style={{ 
                 minWidth: '40px', 
                 minHeight: '40px',
@@ -308,16 +368,33 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       </div>
 
       {/* Navigation Menu */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch', maxHeight: 'calc(100vh - 240px)' }}>
+      <nav aria-label="Main" className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
         <div className="p-4 space-y-1">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
       </nav>
 
-      {/* Simplified Footer */}
-      <div className="border-t p-3 flex-shrink-0">
-        <div className="text-center text-xs text-gray-400">
-          {language === 'ta' ? (shop?.tamilName || "Fish Market PRO") : (shop?.name || "Fish Market PRO")}
+      {/* Sidebar footer: shop context, user/role, language, logout */}
+      <div className="border-t border-white/10 p-3 flex-shrink-0 space-y-2">
+        <div className="[&>div]:w-full [&_button]:w-full">
+          <ShopContextSelector />
+        </div>
+        <div className="flex items-center gap-2 px-1 text-slate-200">
+          <User className="h-4 w-4 shrink-0 text-teal-300" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-semibold text-white">{user?.username}</div>
+            <div className="truncate text-xs text-slate-400">
+              {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
+              {" · "}{language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "Fish Market PRO") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "Fish Market PRO"))}
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <LanguageToggle />
+          <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate()}
+            className="touch-48 flex-1 justify-center text-red-300 hover:bg-white/10 hover:text-red-200">
+            <LogOut className="h-4 w-4 mr-2" />{t("Logout", "வெளியேறு")}
+          </Button>
         </div>
       </div>
     </>
@@ -340,14 +417,15 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         {hasChildren ? (
           <button
             onClick={handleParentMenuClick}
-            className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
-              isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
+            className={`mobile-nav-item touch-48 w-full flex items-center justify-between px-4 py-3 text-left transition-colors rounded-xl ${
+              isActive ? 'bg-teal-500/20 text-white active' : 'text-slate-200 hover:bg-white/10'
             } ${level > 0 ? 'pl-8' : ''}`}
             style={{ touchAction: 'manipulation' }}
           >
-            <div className="flex items-center space-x-3">
-              <Icon className="h-5 w-5" />
-              <span className="font-medium text-base">{item.label}</span>
+            <div className="flex items-center space-x-3 min-w-0">
+              <Icon className="h-5 w-5 shrink-0" />
+              <span className="font-semibold text-[15px] truncate">{item.label}</span>
+              {item.badge && <span className="shrink-0 rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-200">{item.badge}</span>}
             </div>
             {isOpen ? <ChevronDown className="h-5 w-5 text-gray-400" /> : <ChevronRight className="h-5 w-5 text-gray-400" />}
           </button>
@@ -359,36 +437,41 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               setSidebarOpen(false);
               requestAnimationFrame(() => setLocation(`/${item.key}`));
             }}
-            className={`mobile-nav-item w-full flex items-center justify-between px-4 py-4 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-xl ${
-              isActive ? 'bg-blue-50 text-blue-600 active' : 'text-gray-700'
+            className={`mobile-nav-item touch-48 w-full flex items-center justify-between px-4 py-3 text-left transition-colors rounded-xl ${
+              isActive ? 'bg-teal-500/20 text-white active' : 'text-slate-200 hover:bg-white/10'
             } ${level > 0 ? 'pl-8' : ''}`}
             style={{ touchAction: 'manipulation' }}
           >
-            <div className="flex items-center space-x-3">
-              <Icon className="h-5 w-5" />
-              <span className="font-medium text-base">{item.label}</span>
+            <div className="flex items-center space-x-3 min-w-0">
+              <Icon className="h-5 w-5 shrink-0" />
+              <span className="font-semibold text-[15px] truncate">{item.label}</span>
+              {item.badge && <span className="shrink-0 rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-200">{item.badge}</span>}
             </div>
           </Link>
         )}
         
         {hasChildren && isOpen && (
-          <div className="bg-gray-50/50 rounded-lg mt-2 ml-4">
+          <div className="rounded-lg mt-1 ml-4 space-y-0.5">
             {item.children?.map((child) => (
               <Link
-                key={child.key}
+                key={`${child.key}-${child.label}`}
                 href={`/${child.key}`}
+                aria-disabled={child.disabled || undefined}
                 onClick={(e) => {
                   e.preventDefault();
+                  if (child.disabled) return;
                   setSidebarOpen(false);
                   requestAnimationFrame(() => setLocation(`/${child.key}`));
                 }}
-                className={`mobile-nav-item w-full flex items-center space-x-3 px-4 py-3 text-left hover:bg-gray-50 active:bg-gray-100 transition-colors rounded-lg ${
-                  location === `/${child.key}` || currentPage === child.key ? 'bg-blue-100 text-blue-600 active' : 'text-gray-600'
+                className={`mobile-nav-item touch-48 w-full flex items-center space-x-3 px-4 py-2.5 text-left transition-colors rounded-lg ${
+                  child.disabled ? 'cursor-not-allowed text-slate-500' :
+                  location === `/${child.key}` || currentPage === child.key ? 'bg-teal-500 text-white shadow-md active' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 style={{ touchAction: 'manipulation' }}
               >
-                <child.icon className="h-4 w-4" />
-                <span className="text-sm font-medium">{child.label}</span>
+                <child.icon className="h-4 w-4 shrink-0" />
+                <span className="text-sm font-medium truncate">{child.label}</span>
+                {child.badge && <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">{child.badge}</span>}
               </Link>
             ))}
           </div>
@@ -399,13 +482,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
 
   return (
-    <div className="h-screen bg-gray-50 flex overflow-hidden">
+    <div className="h-screen bg-background flex overflow-hidden">
       {/* Mobile Hamburger Button */}
       {isMobile && (
         <button
           onClick={() => setSidebarOpen(true)}
-          className="fixed top-4 left-4 z-50 p-3 bg-blue-600 text-white rounded-lg shadow-lg md:hidden"
-          style={{ touchAction: 'manipulation' }}
+          className="touch-48 fixed top-3 left-3 z-50 flex items-center justify-center rounded-xl text-white shadow-lg lg:hidden" style={{ background: "#0B1F3A", touchAction: 'manipulation' }} aria-label="Open menu"
           data-testid="button-open-mobile-menu"
         >
           <Menu size={20} />
@@ -425,17 +507,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar - Only render on mobile devices */}
       {isMobile && (
         <aside className={`
-          fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] bg-white shadow-lg transform transition-transform duration-300 ease-in-out
+          fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] shadow-lg transform transition-transform duration-300 ease-in-out
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
           flex flex-col h-screen overflow-hidden
-        `}>
+        `} style={{ background: "#0B1F3A" }}>
           {renderSidebarContent(true)}
         </aside>
       )}
 
       {/* Desktop/Tablet Sidebar - Only render on tablet/desktop */}
       {!isMobile && (
-        <aside className="w-64 bg-white shadow-lg border-r no-print flex flex-col h-screen overflow-hidden">
+        <aside className="w-72 shadow-lg no-print flex flex-col h-screen overflow-hidden" style={{ background: "#0B1F3A" }}>
           {renderSidebarContent(false)}
         </aside>
       )}
@@ -443,12 +525,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header */}
-        <header className="bg-white shadow-sm border-b px-3 py-3 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '80px' : '0' }}>
+        <header className="bg-white/95 backdrop-blur shadow-sm border-b px-3 py-2.5 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '64px' : '0' }}>
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3 flex-1 min-w-0">
               <div className="flex-1 min-w-0">
-                <h1 className="text-base md:text-xl font-semibold text-gray-900 truncate">
-                  {currentPage ? t(currentPage, currentPage) : t("Dashboard", "டாஷ்போர்டு")}
+                <h1 className="text-base md:text-xl font-bold tracking-tight truncate" style={{ color: "#0B1F3A" }}>
+                  {pageTitle}
                 </h1>
                 <div className="text-xs text-gray-500 md:hidden">
                   {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
@@ -462,11 +544,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
               
-              {/* Super Admin Shop Selector */}
-              {(user?.role === 'super_admin' || user?.role === 'superadmin') && <SuperAdminShopSelector />}
+              {/* Shop context: platform support view / multi-branch tenant */}
+              <ShopContextSelector />
               
               {/* User Info in Header */}
-              <div className="flex items-center space-x-3 px-3 py-2 bg-gray-50 rounded-lg">
+              <div className="flex items-center space-x-3 px-3 py-1.5 bg-slate-50 border rounded-xl">
                 <User className="h-4 w-4 text-gray-400" />
                 <div className="text-sm">
                   <div className="font-medium">{user?.username}</div>
@@ -511,6 +593,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           </div>
         </header>
 
+        <SubscriptionBanner />
+
         {/* Page Content - Mobile optimized scrolling */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden bg-gray-50" 
              style={{ 
@@ -528,10 +612,51 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               </div>
             </div>
             {/* Footer */}
-            <AppFooter />
+            <div className={isMobile ? "pb-16" : ""}><AppFooter /></div>
           </div>
         </div>
       </main>
+
+      {/* Mobile bottom navigation: primary workflows, 48px+ targets */}
+      {isMobile && (
+        <nav aria-label="Primary" className="safe-bottom fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white shadow-[0_-4px_16px_rgba(11,31,58,0.12)] lg:hidden">
+          {(isPlatformAdmin && !user?.selectedShopId
+            ? [
+                { key: "platform", icon: ShieldCheck, label: t("Platform", "பிளாட்ஃபார்ம்") },
+                { key: "admin/shops", icon: Database, label: t("Branches", "கிளைகள்") },
+                { key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") },
+                { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
+                { key: "", icon: Home, label: t("Home", "முகப்பு") },
+              ]
+            : isTenantAdmin
+              ? [
+                  { key: "", icon: Home, label: t("Home", "முகப்பு") },
+                  { key: "pos", icon: ScanBarcode, label: "POS" },
+                  { key: "collection", icon: Banknote, label: t("Collect", "வசூல்") },
+                  { key: "billing", icon: BillingIcon, label: t("Billing", "பில்லிங்") },
+                  { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
+                ]
+              : [
+                  { key: "", icon: Home, label: t("Home", "முகப்பு") },
+                  { key: "pos", icon: ScanBarcode, label: "POS" },
+                  { key: "collection", icon: Banknote, label: t("Collect", "வசூல்") },
+                  { key: "supplier-bill", icon: Receipt, label: t("Supplier", "சப்ளையர்") },
+                  { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
+                ]
+          ).map((item) => {
+            const active = location === `/${item.key}`;
+            return (
+              <button key={item.key} type="button" onClick={() => setLocation(`/${item.key}`)}
+                aria-current={active ? "page" : undefined}
+                className={`touch-48 flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold ${active ? "text-teal-700" : "text-slate-500"}`}>
+                <item.icon className="h-5 w-5" />
+                {item.label}
+                {active && <span className="h-1 w-6 rounded-full bg-teal-500" />}
+              </button>
+            );
+          })}
+        </nav>
+      )}
     </div>
   );
 }

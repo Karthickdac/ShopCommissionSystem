@@ -24,7 +24,6 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
       const hamburger = document.getElementById('hamburger-menu');
       
       if (sidebar && !sidebar.contains(target) && hamburger && !hamburger.contains(target)) {
-        console.log('Clicked outside sidebar, closing...');
         onClose();
       }
     };
@@ -32,13 +31,13 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
     // Use setTimeout to avoid immediate closing
     const timer = setTimeout(() => {
       document.addEventListener('mousedown', handleClickOutside);
-      document.addEventListener('touchstart', handleClickOutside);
+      document.addEventListener('touchstart', handleClickOutside as EventListener);
     }, 100);
 
     return () => {
       clearTimeout(timer);
       document.removeEventListener('mousedown', handleClickOutside);
-      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside as EventListener);
     };
   }, [isOpen, onClose]);
 
@@ -61,26 +60,13 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
       {/* Hamburger Menu Button */}
       <div
         id="hamburger-menu"
-        className="lg:hidden p-3 cursor-pointer bg-blue-500 text-white rounded-lg shadow-lg"
-        style={{
-          position: 'fixed',
-          top: '20px',
-          left: '20px',
-          zIndex: 1000,
-          minWidth: '50px',
-          minHeight: '50px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }}
+        className="touch-48 fixed left-3 top-3 z-[1000] flex items-center justify-center rounded-xl p-3 text-white shadow-lg lg:hidden" style={{background:'#0B1F3A'}} aria-label="Open menu"
         onMouseDown={(e) => {
           e.preventDefault();
-          console.log('Hamburger clicked via mousedown');
           onToggle();
         }}
         onClick={(e) => {
           e.preventDefault();
-          console.log('Hamburger clicked via click');
           onToggle();
         }}
       >
@@ -104,10 +90,10 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
         style={{ width: '320px', maxWidth: '85vw' }}
       >
         {/* Header with Close Button */}
-        <div className="bg-blue-600 text-white p-4 flex justify-between items-center">
+        <div className="flex items-center justify-between p-4 text-white" style={{background:'#0B1F3A'}}>
           <h2 className="text-lg font-semibold">Menu</h2>
           <div
-            className="cursor-pointer bg-blue-500 hover:bg-blue-400 rounded-full p-2"
+            className="touch-48 flex cursor-pointer items-center justify-center rounded-full bg-white/10 p-2 hover:bg-white/20" aria-label="Close menu"
             style={{
               minWidth: '40px',
               minHeight: '40px',
@@ -117,12 +103,10 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
             }}
             onMouseDown={(e) => {
               e.preventDefault();
-              console.log('Close button clicked via mousedown');
               onClose();
             }}
             onClick={(e) => {
               e.preventDefault();
-              console.log('Close button clicked via click');
               onClose();
             }}
           >
@@ -131,7 +115,7 @@ export const SimpleMobileSidebar: React.FC<SimpleMobileSidebarProps> = ({
         </div>
 
         {/* Sidebar Content */}
-        <div className="overflow-y-auto h-full pb-20">
+        <div className="h-full overflow-y-auto overflow-x-hidden pb-20">
           {children}
         </div>
       </div>

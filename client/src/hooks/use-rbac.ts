@@ -1,66 +1,68 @@
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 import { useAuth } from './use-auth';
-import { hasPermission, hasAnyPermission, hasAllPermissions, getUserPermissions, ROUTE_PERMISSIONS, FEATURE_PERMISSIONS, ROLE_INFO, type Permission, type UserRole } from '@shared/rbac';
+import {
+  hasPermission, hasAllPermissions, getUserPermissions, isPlatformRole,
+  ROUTE_PERMISSIONS, FEATURE_PERMISSIONS, ROLE_INFO,
+  type Permission, type UserRole,
+} from '@shared/rbac';
 
 export function useRBAC() {
-  const { user } = useAuth();
-  
-  const userRole = user?.role as UserRole;
-  const userCustomPermissions = user?.permissions || [];
-  
-  // Memoize permissions to avoid recalculation - combine role and custom permissions
+  const { user, isPlatformAdmin, isTenantAdmin } = useAuth();
+
+  const userRole = user?.role as UserRole | undefined;
+  const userCustomPermissions = useMemo(
+    () => (Array.isArray(user?.permissions) ? user.permissions : []),
+    [user?.permissions],
+  );
+
   const permissions = useMemo(() => {
     if (!userRole) return [];
     const rolePermissions = getUserPermissions(userRole) || [];
-    const customPermissions = Array.isArray(userCustomPermissions) ? userCustomPermissions as Permission[] : [];
-    // Combine and deduplicate permissions
-    return [...new Set([...rolePermissions, ...customPermissions])];
+    return Array.from(new Set([...rolePermissions, ...(userCustomPermissions as Permission[])]));
   }, [userRole, userCustomPermissions]);
-  
-  // Check if user has a specific permission (role-based OR custom assigned) - super admin/superadmin has all
+
+  // Platform Admin (incl. legacy super_admin rows) has every permission.
+  // Tenant isolation and plan gates are still enforced server-side.
   const can = useMemo(() => (permission: Permission): boolean => {
     if (!userRole) return false;
-    // Super admin and superadmin roles have all permissions
-    if (userRole === 'super_admin' || userRole === 'superadmin') return true;
-    // Check both role-based permissions and custom assigned permissions
-    const roleHasPermission = hasPermission(userRole, permission);
-    const customHasPermission = userCustomPermissions.includes(permission);
-    return roleHasPermission || customHasPermission;
-  }, [userRole, userCustomPermissions]);
-  
-  // Check if user has any of the specified permissions
+    if (isPlatformAdmin) return true;
+    return hasPermission(userRole, permission) || userCustomPermissions.includes(permission);
+  }, [userRole, userCustomPermissions, isPlatformAdmin]);
+
   const canAny = useMemo(() => (requiredPermissions: Permission[]): boolean => {
     if (!userRole) return false;
-    return requiredPermissions.some(permission => can(permission));
+    return requiredPermissions.some((permission) => can(permission));
   }, [userRole, can]);
-  
-  // Check if user has all of the specified permissions
+
   const canAll = useMemo(() => (requiredPermissions: Permission[]): boolean => {
     if (!userRole) return false;
-    return requiredPermissions.every(permission => can(permission));
+    return requiredPermissions.every((permission) => can(permission));
   }, [userRole, can]);
-  
-  // Check if user can access a specific route
+
   const canAccessRoute = useMemo(() => (route: string): boolean => {
     if (!userRole) return false;
+    if (route === '/platform') return isPlatformAdmin;
+    if (route === '/billing' || route === '/settings/business' || route === '/onboarding') {
+      return isTenantAdmin;
+    }
     const requiredPermissions = ROUTE_PERMISSIONS[route];
-    if (!requiredPermissions) return true; // Allow access if no specific permissions required
+    if (!requiredPermissions) return true;
     return canAny(requiredPermissions);
-  }, [userRole, canAny]);
-  
-  // Feature-based permission checks - super admin and superadmin always get everything
+  }, [userRole, canAny, isPlatformAdmin, isTenantAdmin]);
+
   const features = useMemo(() => {
-    const superAdminFeatures = {
-      canViewAllSales: true,
-      canDeleteSales: true,
-      canManageUsers: true,
-      canExportPDF: true,
-      canManageMasters: true,
-      canViewFinancialReports: true,
-      canManageSupplierPayments: true,
-      canAccessAdminFeatures: true,
-    };
-    if (userRole === 'super_admin' || userRole === 'superadmin') return superAdminFeatures;
+    if (isPlatformAdmin) {
+      return {
+        canViewAllSales: true,
+        canDeleteSales: true,
+        canManageUsers: true,
+        canExportPDF: true,
+        canManageMasters: true,
+        canViewFinancialReports: true,
+        canManageSupplierPayments: true,
+        canAccessAdminFeatures: true,
+      };
+    }
     return {
       canViewAllSales: canAll([...FEATURE_PERMISSIONS.canViewAllSales]),
       canDeleteSales: canAll([...FEATURE_PERMISSIONS.canDeleteSales]),
@@ -71,14 +73,14 @@ export function useRBAC() {
       canManageSupplierPayments: canAll([...FEATURE_PERMISSIONS.canManageSupplierPayments]),
       canAccessAdminFeatures: canAll([...FEATURE_PERMISSIONS.canAccessAdminFeatures]),
     };
-  }, [userRole, canAll]);
-  
-  // Role information
+  }, [isPlatformAdmin, canAll]);
+
   const roleInfo = useMemo(() => {
+    if (isPlatformAdmin) return ROLE_INFO.platform_admin;
     if (!userRole) return null;
-    return ROLE_INFO[userRole];
-  }, [userRole]);
-  
+    return ROLE_INFO[userRole] ?? null;
+  }, [userRole, isPlatformAdmin]);
+
   return {
     userRole,
     permissions,
@@ -89,21 +91,23 @@ export function useRBAC() {
     features,
     roleInfo,
     isAdmin: userRole === 'admin',
+    isTenantAdmin,
+    isPlatformAdmin,
     isAccountant: userRole === 'accountant',
     isCashier: userRole === 'cashier',
     isSalesman: userRole === 'salesman',
-    isSuperAdmin: userRole === 'super_admin' || userRole === 'superadmin',
-    isManager: userRole === 'manager'
+    /** @deprecated Use isPlatformAdmin. Kept for untouched legacy callers. */
+    isSuperAdmin: isPlatformAdmin,
+    isManager: userRole === 'manager',
   };
 }
 
-// Check if user has permission for a specific feature
 export function checkFeaturePermission(userRole: UserRole, featureName: keyof typeof FEATURE_PERMISSIONS): boolean {
   if (!userRole) return false;
+  if (isPlatformRole(userRole)) return true;
   return hasAllPermissions(userRole, [...FEATURE_PERMISSIONS[featureName]]);
 }
 
-// Hook for protecting routes
 export function useRouteProtection(route: string) {
   const { canAccessRoute } = useRBAC();
   return canAccessRoute(route);

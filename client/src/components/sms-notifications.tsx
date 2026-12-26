@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { MessageSquare, Send, Users, AlertCircle, TrendingUp, Calendar } from 'lucide-react';
 import type { Customer } from '@shared/schema';
+import type { CustomerWithBalance } from "@/types/api";
 
 export function SMSNotifications() {
   const { t } = useLanguage();
@@ -26,7 +27,7 @@ export function SMSNotifications() {
   const [minOutstanding, setMinOutstanding] = useState(100);
 
   // Fetch WhatsApp settings to get default language
-  const { data: whatsappSettings } = useQuery({
+  const { data: whatsappSettings } = useQuery<{ defaultLanguage?: 'english' | 'tamil' }>({
     queryKey: ['/api/whatsapp/settings', user?.shopId],
     enabled: !!user?.shopId,
   });
@@ -39,13 +40,13 @@ export function SMSNotifications() {
   }, [whatsappSettings]);
 
   // Fetch customers
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ['/api/customers'],
   });
 
   // Filter customers with outstanding balance
   const customersWithBalance = customers.filter(customer => 
-    parseFloat(customer.currentBalance || '0') > 0
+    parseFloat(String(customer.currentBalance ?? '0')) > 0
   );
 
   // Single SMS reminder mutation
@@ -228,7 +229,7 @@ export function SMSNotifications() {
               
               <div className="max-h-64 overflow-y-auto border rounded-lg p-3 space-y-2">
                 {customersWithBalance
-                  .filter(customer => parseFloat(customer.currentBalance || '0') >= minOutstanding)
+                  .filter(customer => parseFloat(String(customer.currentBalance ?? '0')) >= minOutstanding)
                   .map(customer => (
                     <div key={customer.id} className="flex items-center justify-between space-x-2 p-2 border rounded">
                       <div className="flex items-center space-x-2">
@@ -243,7 +244,7 @@ export function SMSNotifications() {
                       </div>
                       <div className="text-right">
                         <Badge variant="destructive">
-                          ₹{parseFloat(customer.currentBalance || '0').toFixed(2)}
+                          ₹{parseFloat(String(customer.currentBalance ?? '0')).toFixed(2)}
                         </Badge>
                         <Button
                           size="sm"

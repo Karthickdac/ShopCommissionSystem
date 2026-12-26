@@ -21,9 +21,9 @@ import {
 } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
+import { generateReportPDF } from "@/utils/document-print";
 import type { Sale, Purchase, Collection, Customer, Product, Party, Shop } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 export function ReportsSection() {
   const { t } = useLanguage();
@@ -52,7 +52,7 @@ export function ReportsSection() {
     queryKey: ["/api/collections"],
   });
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -71,133 +71,27 @@ export function ReportsSection() {
   const currentShop = shops[0]; // Get the first shop
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
-    try {
-      if (!data || data.length === 0) {
-        toast({
-          title: t("No Data", "தரவு இல்லை"),
-          description: t("No data available for report generation", "அறிக்கை உருவாக்கத்திற்கு தரவு இல்லை"),
-          variant: "destructive",
-        });
-        return;
-      }
-
-      const doc = new jsPDF();
-      
-      // Enhanced Company Header
-      doc.setFontSize(8);
-      doc.setFont("helvetica", "normal");
-      doc.text("श्री राजा करुप्पन्नासामी तुणै", 105, 15, { align: 'center' });
-      
-      doc.setFontSize(16);
-      doc.setFont("helvetica", "bold");
-      doc.text(currentShop?.name || "K.M.M. FISH TRADERS", 105, 25, { align: 'center' });
-      
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.text("Fresh Fish Commission Agent", 105, 35, { align: 'center' });
-      
-      doc.setFontSize(8);
-      doc.text(currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001", 105, 45, { align: 'center' });
-      
-      if (currentShop?.phone && currentShop.phone.length > 0) {
-        doc.text(`📱 Ph: ${currentShop.phone.join(" / ")}`, 105, 52, { align: 'center' });
-      }
-      
-      if (currentShop?.email) {
-        doc.text(`📧 ${currentShop.email}`, 105, 59, { align: 'center' });
-      }
-      
-      // Add a horizontal line
-      doc.setLineWidth(0.5);
-      doc.line(20, 65, 190, 65);
-      
-      // Add report title with better formatting
-      doc.setFontSize(14);
-      doc.setFont("helvetica", "bold");
-      doc.text(title, 105, 75, { align: 'center' });
-      
-      // Add date range with enhanced styling
-      doc.setFontSize(10);
-      doc.setFont("helvetica", "normal");
-      doc.text(`📅 Report Period: ${new Date(dateRange.startDate).toLocaleDateString('en-GB')} to ${new Date(dateRange.endDate).toLocaleDateString('en-GB')}`, 20, 85);
-      
-      // Add generation info
-      doc.setFontSize(8);
-      doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()}`, 20, 92);
-      doc.text(`Total Records: ${data.length}`, 150, 92);
-      
-      // Create enhanced table with professional styling
-      autoTable(doc, {
-        startY: 100,
-        head: [headers],
-        body: data.map(row => headers.map(header => {
-          const value = row[header] || '';
-          // Ensure proper formatting
-          if (header.toLowerCase().includes('amount') || header.toLowerCase().includes('price') || header.toLowerCase().includes('total')) {
-            return typeof value === 'number' ? `₹${value.toFixed(2)}` : value;
-          }
-          return typeof value === 'string' ? value : String(value);
-        })),
-        styles: {
-          fontSize: 8,
-          cellPadding: 4,
-          font: "helvetica",
-          lineColor: [100, 100, 100],
-          lineWidth: 0.2,
-          fillColor: [255, 255, 255],
-        },
-        headStyles: {
-          fillColor: [52, 152, 219],
-          textColor: [255, 255, 255],
-          fontSize: 9,
-          fontStyle: 'bold',
-          halign: 'center',
-          valign: 'middle',
-          cellPadding: 5,
-        },
-        bodyStyles: {
-          fontSize: 7,
-          textColor: [30, 30, 30],
-          halign: 'left',
-        },
-        alternateRowStyles: {
-          fillColor: [248, 249, 250],
-        },
-        columnStyles: {
-          0: { cellWidth: 'auto', halign: 'center' },
-        1: { cellWidth: 'auto', halign: 'center' },
-        2: { cellWidth: 'auto', halign: 'left' },
-        3: { cellWidth: 'auto', halign: 'left' },
-        4: { cellWidth: 'auto', halign: 'center' },
-        5: { cellWidth: 'auto', halign: 'right' },
-        6: { cellWidth: 'auto', halign: 'right' },
-        7: { cellWidth: 'auto', halign: 'right' },
-        8: { cellWidth: 'auto', halign: 'right' },
-      },
-      margin: { top: 55, left: 14, right: 14 },
-      theme: 'striped',
-      tableWidth: 'auto',
-    });
-    
-    // Add footer
-    const pageCount = doc.getNumberOfPages();
-    for (let i = 1; i <= pageCount; i++) {
-      doc.setPage(i);
-      doc.setFontSize(8);
-      doc.text(`Page ${i} of ${pageCount}`, doc.internal.pageSize.width - 30, doc.internal.pageSize.height - 10);
-    }
-    
-      // Save the PDF
-      doc.save(`${filename}_${new Date().toISOString().split('T')[0]}.pdf`);
-      
-    } catch (error) {
-      console.error("Error generating PDF:", error);
+    if (!data || data.length === 0) {
       toast({
-        title: t("Error", "பிழை"),
-        description: t("Failed to generate PDF report", "PDF அறிக்கை உருவாக்க முடியவில்லை"),
+        title: t("No Data", "தரவு இல்லை"),
+        description: t("No data available for report generation", "அறிக்கை உருவாக்கத்திற்கு தரவு இல்லை"),
         variant: "destructive",
       });
+      return;
     }
+    // Server Chromium PDF with embedded Tamil font; browser-print fallback
+    // inside generateReportPDF. Shop header is resolved server-side.
+    void generateReportPDF(data, filename, headers, title, {
+      dateRange: {
+        startDate: new Date(dateRange.startDate).toLocaleDateString('en-GB'),
+        endDate: new Date(dateRange.endDate).toLocaleDateString('en-GB'),
+      },
+      shopInfo: currentShop ?? null,
+    }).catch(() => toast({
+      title: t("Error", "பிழை"),
+      description: t("Failed to generate PDF report", "PDF அறிக்கை உருவாக்க முடியவில்லை"),
+      variant: "destructive",
+    }));
   };
 
   const handlePreview = (reportType: string) => {
