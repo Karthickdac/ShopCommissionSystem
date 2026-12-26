@@ -188,7 +188,7 @@ export function SMSNotifications() {
           <MessageSquare className="h-6 w-6 text-emerald-600" />
           <h2 className="text-2xl font-bold">{t('WhatsApp Notifications', 'WhatsApp அறிவிப்புகள்')}</h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {connected ? (
             <Badge className="bg-emerald-600 hover:bg-emerald-600">
               <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
