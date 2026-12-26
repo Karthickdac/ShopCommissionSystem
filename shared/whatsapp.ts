@@ -1,6 +1,6 @@
 // WhatsApp provider + activity definitions shared by client and server.
 
-export const WHATSAPP_PROVIDERS = ["whatsapp_web", "mtech", "none"] as const;
+export const WHATSAPP_PROVIDERS = ["whatsapp_web", "none"] as const;
 export type WhatsAppProviderName = (typeof WHATSAPP_PROVIDERS)[number];
 
 export const WHATSAPP_ACTIVITIES = [
@@ -134,29 +134,21 @@ export type WhatsAppConnectionState =
 export interface ProviderSelectionInput {
   provider?: string | null;
   isEnabled?: boolean | null;
-  mtechInstanceId?: string | null;
-  hasMtechToken?: boolean;
   webPaired?: boolean;
 }
 
 export type ProviderSelection =
-  | { ready: true; provider: "whatsapp_web" | "mtech" }
+  | { ready: true; provider: "whatsapp_web" }
   | { ready: false; provider: WhatsAppProviderName; reason: string };
 
-/** Which provider will actually send for a shop, and why not if none. */
+/** WhatsApp Web (QR-paired shop number) is the only sending provider.
+ * Legacy provider values stored by older versions map to it. */
 export function selectProvider(input: ProviderSelectionInput): ProviderSelection {
-  const provider = (WHATSAPP_PROVIDERS as readonly string[]).includes(input.provider || "")
-    ? (input.provider as WhatsAppProviderName)
-    : "whatsapp_web";
+  const provider: WhatsAppProviderName = input.provider === "none" ? "none" : "whatsapp_web";
   if (!input.isEnabled || provider === "none") {
     return { ready: false, provider, reason: "WhatsApp is disabled for this shop" };
   }
-  if (provider === "whatsapp_web") {
-    return input.webPaired
-      ? { ready: true, provider }
-      : { ready: false, provider, reason: "WhatsApp Web is not connected yet — scan the QR code in WhatsApp settings" };
-  }
-  return input.mtechInstanceId && input.hasMtechToken
-    ? { ready: true, provider: "mtech" }
-    : { ready: false, provider: "mtech", reason: "MTech instance ID / access token not configured" };
+  return input.webPaired
+    ? { ready: true, provider }
+    : { ready: false, provider, reason: "WhatsApp Web is not connected yet — scan the QR code in WhatsApp settings" };
 }

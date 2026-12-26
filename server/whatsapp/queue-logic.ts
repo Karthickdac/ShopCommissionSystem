@@ -64,7 +64,7 @@ export type TransportResult =
   | { ok: false; error: string; retryable: boolean };
 
 export interface WhatsAppTransport {
-  /** e.g. "whatsapp_web" | "mtech" */
+  /** e.g. "whatsapp_web" */
   readonly name: string;
   /** True when the transport can send right now (paired/connected or API creds). */
   isReady(): Promise<boolean> | boolean;

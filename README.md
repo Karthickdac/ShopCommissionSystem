@@ -28,7 +28,6 @@ with a Tamil/English interface designed for mobile use in the market.
   payment reminders and a daily summary, in Tamil/English templates.
   **Recommended:** connect the shop's own business WhatsApp by QR scan in
   *Settings → WhatsApp* (WhatsApp Web linked device, Baileys — no Chromium,
-  no API keys). MTech API remains an advanced alternative. Messages are
   queued and paced (default 5s gap, 200/day cap) for low-volume
   transactional use only — **no bulk/marketing sending**. Without a
   connected/configured provider no messages are sent (honest queued/skipped
@@ -47,7 +46,6 @@ with a Tamil/English interface designed for mobile use in the market.
 | Backend | Node.js 20+ (22 recommended) + Express 4, Passport local auth, server-side sessions |
 | Database | PostgreSQL via Drizzle ORM (`postgres` driver); money stored as `numeric` |
 | PDFs/images | jsPDF/pdfmake (+ optional Puppeteer/Chromium), sharp for bill images |
-| Optional services | WhatsApp Web (Baileys linked device) or MTech WhatsApp API, Anthropic Claude OCR, S3/R2 object storage |
 
 ## Quick start (fresh install)
 
@@ -119,7 +117,6 @@ BASE_URL=http://localhost:5000 ADMIN_USERNAME=admin ADMIN_PASSWORD='…' \
 client/    React SPA (Vite). Pages + tile POS components, Tamil/English
            language context, TanStack Query against /api/*.
 server/    Express API. Auth (Passport + sessions), routes, storage layer
-           (Drizzle queries), WhatsApp (Web QR / MTech, queued), OCR, PDF/bill-image
            generation, object storage (local disk or S3/R2).
 shared/    Drizzle schema (single source of truth for tables) + RBAC
            permission definitions shared by client and server.
@@ -197,7 +194,6 @@ All configuration is via environment variables — see
 [.env.example](.env.example) for the complete, commented list
 (`DATABASE_URL`, `SESSION_SECRET`, `ENCRYPTION_KEY`, platform-admin seed,
 `ALLOW_SIGNUP`, `SAAS_ENFORCEMENT`, `RAZORPAY_*`, `TRUST_PROXY`, optional
-MTech WhatsApp / Anthropic OCR / S3-R2 storage). SaaS operations:
 [SAAS.md](SAAS.md).
 WhatsApp Web needs no env keys — pairing is done by QR scan in the app —
 but it requires a **single long-lived server instance** (not serverless,

@@ -164,7 +164,7 @@ export default function WhatsAppTestPage() {
         <div>
           <h1 className="text-3xl font-bold">WhatsApp Service Test</h1>
           <p className="text-muted-foreground">
-            Test the MTech WhatsApp integration to verify message delivery
+            Test your shop WhatsApp Web connection to verify message delivery
           </p>
         </div>
       </div>
@@ -322,16 +322,16 @@ export default function WhatsAppTestPage() {
         <CardHeader>
           <CardTitle>Service Information</CardTitle>
           <CardDescription>
-            MTech WhatsApp API configuration details
+            WhatsApp Web connection details
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div>
-              <strong>Instance ID:</strong> {settings?.mtechInstanceId || 'Not configured'}
+              <strong>Connected number:</strong> {settings?.web?.connectedNumber || 'Not connected'}
             </div>
             <div>
-              <strong>API Endpoint:</strong> {settings?.mtechApiUrl ? new URL(settings.mtechApiUrl).host : 'Not configured'}
+              <strong>Connection:</strong> {settings?.web?.state || 'unknown'}
             </div>
             <div>
               <strong>Message Format:</strong> Text messages with Unicode support
@@ -350,9 +350,9 @@ export default function WhatsAppTestPage() {
           <div className="mt-4 p-4 bg-yellow-50 dark:bg-yellow-950 rounded-lg">
             <h4 className="font-medium mb-2">Important Notes:</h4>
             <ul className="text-sm space-y-1 text-muted-foreground">
-              <li>• Messages are sent via MTech WhatsApp Business API</li>
+              <li>• Messages are sent via your QR-paired WhatsApp Web business number</li>
               <li>• Delivery depends on recipient's WhatsApp status and availability</li>
-              <li>• API returns status 200 for successful submissions</li>
+              <li>• Queued messages send one-by-one with pacing and a daily cap</li>
               <li>• Network timeouts may occur but messages may still be delivered</li>
             </ul>
           </div>

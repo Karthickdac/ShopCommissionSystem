@@ -46,7 +46,7 @@ test("passwords are scrypt-hashed, plaintext never verifies", async () => {
 
 test("sanitizers strip secrets", () => {
   assert.ok(!("password" in sanitizeUser({ id: 1, password: "x" } as any)));
-  const shop = sanitizeShop({ id: 1, whatsappAccessToken: "t", whatsappApiKey: "k", whatsappInstanceId: "i" } as any);
+  const shop = sanitizeShop({ id: 1, whatsappAccessToken: "t", whatsappApiKey: "k", whatsappInstanceId: "i", whatsappProvider: "whatsapp_web", whatsappEnabled: true } as any);
   assert.ok(!("whatsappAccessToken" in shop) && !("whatsappApiKey" in shop));
   assert.equal((shop as any).whatsappConfigured, true);
   assert.deepEqual(Object.keys(publicShop({ id: 1, name: "S", address: "secret" })).sort(),

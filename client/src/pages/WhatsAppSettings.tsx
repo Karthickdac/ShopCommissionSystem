@@ -48,9 +48,6 @@ interface Settings {
   isEnabled: boolean;
   isTestMode: boolean;
   defaultLanguage: "tamil" | "english";
-  mtechInstanceId?: string;
-  mtechApiUrl?: string;
-  hasAccessToken: boolean;
   activities: WhatsAppActivityToggles;
   sendDelayMs: number;
   dailyCap: number;
@@ -111,9 +108,6 @@ export default function WhatsAppSettings() {
   const [activities, setActivities] = useState<WhatsAppActivityToggles>({ ...DEFAULT_ACTIVITY_TOGGLES });
   const [sendDelaySec, setSendDelaySec] = useState(5);
   const [dailyCap, setDailyCap] = useState(200);
-  const [mtechInstanceId, setMtechInstanceId] = useState("");
-  const [mtechAccessToken, setMtechAccessToken] = useState("");
-  const [mtechApiUrl, setMtechApiUrl] = useState("");
   const [testMobile, setTestMobile] = useState("");
   const [testMessage, setTestMessage] = useState("");
   const [mockQrUrl, setMockQrUrl] = useState<string | null>(null);
@@ -138,8 +132,6 @@ export default function WhatsAppSettings() {
     setActivities({ ...DEFAULT_ACTIVITY_TOGGLES, ...s.activities });
     setSendDelaySec(Math.round((s.sendDelayMs || 5000) / 1000));
     setDailyCap(s.dailyCap || 200);
-    setMtechInstanceId(s.mtechInstanceId || "");
-    setMtechApiUrl(s.mtechApiUrl || "");
     setHydrated(true);
   }, [settingsQuery.data, hydrated]);
 
@@ -191,15 +183,11 @@ export default function WhatsAppSettings() {
         activities,
         sendDelayMs: Math.round(sendDelaySec * 1000),
         dailyCap,
-        mtechInstanceId: mtechInstanceId || undefined,
-        mtechAccessToken: mtechAccessToken || undefined,
-        mtechApiUrl: mtechApiUrl || undefined,
       });
       return res.json();
     },
     onSuccess: () => {
       toast({ description: t("WhatsApp settings saved", "WhatsApp அமைப்புகள் சேமிக்கப்பட்டன") });
-      setMtechAccessToken("");
       invalidate();
     },
     onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to save settings" }),
@@ -239,7 +227,7 @@ export default function WhatsAppSettings() {
       return res.json();
     },
     onSuccess: (data: any) => {
-      toast({ description: data.message || t("Test message queued", "சோதனை செய்தி வரிசையில் உள்ளது") });
+      toast({ description: data.sent ? t("Test message sent on WhatsApp", "சோதனை செய்தி WhatsApp-இல் அனுப்பப்பட்டது") : (data.message || t("Test message queued", "சோதனை செய்தி வரிசையில் உள்ளது")) });
       invalidate();
     },
     onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to queue test message" }),
@@ -256,14 +244,6 @@ export default function WhatsAppSettings() {
         desc: t(
           "Connect your own business WhatsApp by scanning a QR code. No API keys, no per-message charges. For bills, receipts and reminders to your known customers/suppliers only.",
           "QR குறியீட்டை ஸ்கேன் செய்து உங்கள் சொந்த வணிக WhatsApp-ஐ இணைக்கவும். API விசைகள் இல்லை, செய்திக்கு கட்டணம் இல்லை. உங்கள் வாடிக்கையாளர்கள்/சப்ளையர்களுக்கு பில், ரசீது, நினைவூட்டல்களுக்கு மட்டும்.",
-        ),
-      },
-      {
-        key: "mtech" as const,
-        title: t("MTech API (advanced alternative)", "MTech API (மேம்பட்ட மாற்று)"),
-        desc: t(
-          "Use an MTech instance ID + access token instead of QR pairing.",
-          "QR இணைப்பிற்கு பதிலாக MTech instance ID + access token பயன்படுத்தவும்.",
         ),
       },
       {
@@ -333,7 +313,7 @@ export default function WhatsAppSettings() {
         <CardHeader>
           <CardTitle className="text-lg">{t("1. Choose how WhatsApp sends", "1. WhatsApp எப்படி அனுப்ப வேண்டும் என்பதைத் தேர்ந்தெடுக்கவும்")}</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-3">
+        <CardContent className="grid gap-3 md:grid-cols-2">
           {providerCards.map((card) => (
             <button
               key={card.key}
@@ -470,37 +450,6 @@ export default function WhatsAppSettings() {
         </Card>
       )}
 
-      {/* MTech advanced */}
-      {provider === "mtech" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">{t("2. MTech configuration (advanced)", "2. MTech அமைப்பு (மேம்பட்டது)")}</CardTitle>
-            <CardDescription>
-              {t("Credentials are encrypted in the database and never shown again.", "நற்சான்றுகள் தரவுத்தளத்தில் மறைகுறியாக்கப்பட்டு மீண்டும் காட்டப்படாது.")}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid gap-4 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label>{t("Instance ID", "Instance ID")}</Label>
-              <Input value={mtechInstanceId} onChange={(e) => setMtechInstanceId(e.target.value)} placeholder="MTech instance ID" />
-            </div>
-            <div className="space-y-2">
-              <Label>{t("Access token", "Access token")}</Label>
-              <Input
-                type="password"
-                value={mtechAccessToken}
-                onChange={(e) => setMtechAccessToken(e.target.value)}
-                placeholder={settingsQuery.data?.hasAccessToken ? t("Saved — enter only to replace", "சேமிக்கப்பட்டது — மாற்ற மட்டும் உள்ளிடவும்") : t("Enter MTech access token", "MTech access token உள்ளிடவும்")}
-              />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label>{t("API URL", "API URL")}</Label>
-              <Input value={mtechApiUrl} onChange={(e) => setMtechApiUrl(e.target.value)} placeholder="https://wa.mtechlivedemo.com/api/send" />
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
       {/* Activities */}
       <Card>
         <CardHeader>
@@ -584,9 +533,12 @@ export default function WhatsAppSettings() {
               <Label>{t("Message (optional)", "செய்தி (விருப்பம்)")}</Label>
               <Input value={testMessage} onChange={(e) => setTestMessage(e.target.value)} placeholder={t("Hello! Test from your shop.", "வணக்கம்! உங்கள் கடையிலிருந்து சோதனை.")} />
             </div>
-            <Button onClick={() => testMutation.mutate()} disabled={testMutation.isPending || !testMobile} variant="outline">
+            {webStatus?.state !== "connected" && (
+              <p className="text-sm text-amber-600">{t("Connect WhatsApp above first — test sending unlocks when status shows Connected.", "முதலில் மேலே WhatsApp-ஐ இணைக்கவும் — Connected என்று காட்டும்போது சோதனை அனுப்பலாம்.")}</p>
+            )}
+            <Button onClick={() => testMutation.mutate()} disabled={testMutation.isPending || !testMobile || webStatus?.state !== "connected"} variant="outline">
               {testMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-              {t("Queue test message", "சோதனை செய்தியை வரிசைப்படுத்து")}
+              {t("Send test message", "சோதனை செய்தி அனுப்பு")}
             </Button>
           </CardContent>
         </Card>

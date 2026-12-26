@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'wouter';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/hooks/use-auth';
 import { apiRequest } from '@/lib/queryClient';
@@ -7,194 +8,228 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
-import { MessageSquare, Send, Users, AlertCircle, TrendingUp, Calendar } from 'lucide-react';
-import type { Customer } from '@shared/schema';
+import { MessageSquare, Send, Users, AlertCircle, TrendingUp, Calendar, CheckCircle2, Settings } from 'lucide-react';
 import type { CustomerWithBalance } from "@/types/api";
 
+interface WebStatus {
+  state: string;
+  paired: boolean;
+  connectedNumber: string | null;
+  connectedName: string | null;
+  lastError: string | null;
+}
+
+interface MessageLogRow {
+  id: number;
+  activity: string;
+  recipient: string;
+  status: string;
+  error: string | null;
+  createdAt: string;
+}
+
+/**
+ * WhatsApp Notifications — everything sends through the shop's own
+ * WhatsApp Web (QR-paired business number) queue: payment reminders to
+ * selected known customers, daily summary to admin, and a test message.
+ * Transactional only, paced one-by-one with the daily cap from settings.
+ */
 export function SMSNotifications() {
   const { t } = useLanguage();
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  
+  const shopId = user?.shopId;
+
   const [selectedCustomers, setSelectedCustomers] = useState<number[]>([]);
   const [adminMobile, setAdminMobile] = useState('');
-  const [language, setLanguage] = useState<'english' | 'tamil'>('tamil'); // Default to tamil
+  const [language, setLanguage] = useState<'english' | 'tamil'>('tamil');
   const [minOutstanding, setMinOutstanding] = useState(100);
 
-  // Fetch WhatsApp settings to get default language
-  const { data: whatsappSettings } = useQuery<{ defaultLanguage?: 'english' | 'tamil' }>({
-    queryKey: ['/api/whatsapp/settings', user?.shopId],
-    enabled: !!user?.shopId,
+  useEffect(() => {
+    if ((user as any)?.mobile && !adminMobile) setAdminMobile((user as any).mobile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [(user as any)?.mobile]);
+
+  const { data: whatsappSettings } = useQuery<{ defaultLanguage?: 'english' | 'tamil'; web?: WebStatus }>({
+    queryKey: ['/api/whatsapp/settings', shopId],
+    enabled: !!shopId,
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/settings/${shopId}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch WhatsApp settings');
+      return res.json();
+    },
   });
 
-  // Update language when WhatsApp settings load
   useEffect(() => {
-    if (whatsappSettings?.defaultLanguage) {
-      setLanguage(whatsappSettings.defaultLanguage);
-    }
+    if (whatsappSettings?.defaultLanguage) setLanguage(whatsappSettings.defaultLanguage);
   }, [whatsappSettings]);
 
-  // Fetch customers
+  const { data: webStatus } = useQuery<WebStatus>({
+    queryKey: ['whatsapp-web-status', shopId],
+    enabled: !!shopId,
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/web/status/${shopId}`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch WhatsApp status');
+      return res.json();
+    },
+  });
+  const status = webStatus ?? whatsappSettings?.web;
+  const connected = status?.state === 'connected';
+
   const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ['/api/customers'],
   });
-
-  // Filter customers with outstanding balance
-  const customersWithBalance = customers.filter(customer => 
-    parseFloat(String(customer.currentBalance ?? '0')) > 0
+  const customersWithBalance = customers.filter(
+    (c) => parseFloat(String(c.currentBalance ?? '0')) > 0,
+  );
+  const eligible = customersWithBalance.filter(
+    (c) => parseFloat(String(c.currentBalance ?? '0')) >= minOutstanding,
   );
 
-  // Single SMS reminder mutation
-  const singleReminderMutation = useMutation({
-    mutationFn: async (customerId: number) => {
-      const response = await apiRequest('POST', '/api/customers/sms-payment-reminder', {
-        customerId,
-        language
-      });
-      return response.json();
-    },
-    onSuccess: (data) => {
-      toast({
-        title: t('SMS Sent', 'SMS அனுப்பப்பட்டது'),
-        description: data.message,
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: t('SMS Failed', 'SMS தோல்வி'),
-        description: error.message,
-        variant: 'destructive',
-      });
+  const { data: messages = [] } = useQuery<MessageLogRow[]>({
+    queryKey: ['whatsapp-messages', shopId],
+    enabled: !!shopId,
+    refetchInterval: 15000,
+    queryFn: async () => {
+      const res = await fetch(`/api/whatsapp/messages/${shopId}?limit=15`, { credentials: 'include' });
+      if (!res.ok) throw new Error('Failed to fetch messages');
+      return res.json();
     },
   });
 
-  // Bulk SMS reminder mutation
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['whatsapp-messages', shopId] });
+    queryClient.invalidateQueries({ queryKey: ['whatsapp-web-status', shopId] });
+  };
+
+  const singleReminderMutation = useMutation({
+    mutationFn: async (customerId: number) => {
+      const response = await apiRequest('POST', '/api/customers/payment-reminder', { customerId, language });
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      toast({
+        title: data.sent ? t('Reminder sent', 'நினைவூட்டல் அனுப்பப்பட்டது') : t('Reminder queued', 'நினைவூட்டல் வரிசையில் உள்ளது'),
+        description: data.message,
+      });
+      invalidate();
+    },
+    onError: (error: Error) => toast({ title: t('Reminder failed', 'நினைவூட்டல் தோல்வி'), description: error.message, variant: 'destructive' }),
+  });
+
   const bulkReminderMutation = useMutation({
     mutationFn: async () => {
       const response = await apiRequest('POST', '/api/customers/bulk-sms-reminders', {
         customerIds: selectedCustomers,
         language,
-        minOutstanding
+        minOutstanding,
       });
       return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       toast({
-        title: data.success ? 
-          t('Bulk SMS Sent', 'மொத்த SMS அனுப்பப்பட்டது') : 
-          t('SMS Issue', 'SMS பிரச்சனை'),
+        title: data.success ? t('Reminders queued', 'நினைவூட்டல்கள் வரிசையில் உள்ளன') : t('Reminder issue', 'நினைவூட்டல் பிரச்சனை'),
         description: data.message,
         variant: data.success ? 'default' : 'destructive',
       });
       setSelectedCustomers([]);
+      invalidate();
     },
-    onError: (error: Error) => {
-      toast({
-        title: t('Bulk SMS Failed', 'மொத்த SMS தோல்வி'),
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
+    onError: (error: Error) => toast({ title: t('Reminders failed', 'நினைவூட்டல்கள் தோல்வி'), description: error.message, variant: 'destructive' }),
   });
 
-  // Daily report SMS mutation
   const dailyReportMutation = useMutation({
     mutationFn: async () => {
-      const response = await apiRequest('POST', '/api/reports/daily-sms', {
-        adminMobile,
-        language
+      const response = await apiRequest('POST', '/api/reports/daily-sms', { adminMobile, language });
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      toast({ title: t('Daily report queued', 'தினசரி அறிக்கை வரிசையில் உள்ளது'), description: data.message });
+      invalidate();
+    },
+    onError: (error: Error) => toast({ title: t('Daily report failed', 'தினசரி அறிக்கை தோல்வி'), description: error.message, variant: 'destructive' }),
+  });
+
+  const testMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest('POST', `/api/whatsapp/send-message/${shopId}`, {
+        mobile: adminMobile,
+        message: t(
+          'Hello! This is a test message from your shop. WhatsApp sending is working.',
+          'வணக்கம்! இது உங்கள் கடையிலிருந்து சோதனை செய்தி. WhatsApp அனுப்புதல் வேலை செய்கிறது.',
+        ),
       });
       return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       toast({
-        title: t('Daily Report Sent', 'தினசரி அறிக்கை அனுப்பப்பட்டது'),
+        title: data.sent ? t('Test message sent', 'சோதனை செய்தி அனுப்பப்பட்டது') : t('Test message queued', 'சோதனை செய்தி வரிசையில் உள்ளது'),
         description: data.message,
       });
+      invalidate();
     },
-    onError: (error: Error) => {
-      toast({
-        title: t('Report SMS Failed', 'அறிக்கை SMS தோல்வி'),
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
+    onError: (error: Error) => toast({ title: t('Test message failed', 'சோதனை செய்தி தோல்வி'), description: error.message, variant: 'destructive' }),
   });
 
-  // Test SMS mutation
-  const testSmsMutation = useMutation({
-    mutationFn: async ({ mobile, message }: { mobile: string, message: string }) => {
-      const response = await apiRequest('POST', '/api/test-sms', {
-        mobile,
-        message
-      });
-      return response.json();
-    },
-    onSuccess: (data) => {
-      toast({
-        title: t('Test SMS Sent', 'சோதனை SMS அனுப்பப்பட்டது'),
-        description: `${data.message} to ${data.mobile}`,
-      });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: t('Test SMS Failed', 'சோதனை SMS தோல்வி'),
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
-  const handleCustomerToggle = (customerId: number) => {
-    setSelectedCustomers(prev => 
-      prev.includes(customerId)
-        ? prev.filter(id => id !== customerId)
-        : [...prev, customerId]
+  const handleCustomerToggle = (customerId: number) =>
+    setSelectedCustomers((prev) =>
+      prev.includes(customerId) ? prev.filter((id) => id !== customerId) : [...prev, customerId],
     );
-  };
-
-  const selectAllCustomers = () => {
-    const eligibleCustomers = customersWithBalance
-      .filter(c => parseFloat(c.currentBalance || '0') >= minOutstanding)
-      .map(c => c.id);
-    setSelectedCustomers(eligibleCustomers);
-  };
-
-  const clearSelection = () => {
-    setSelectedCustomers([]);
-  };
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center space-x-2">
-        <MessageSquare className="h-6 w-6 text-blue-600" />
-        <h2 className="text-2xl font-bold text-gray-800">
-          {t('MTech WhatsApp Notifications', 'MTech WhatsApp அறிவிப்புகள்')}
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center space-x-2">
+          <MessageSquare className="h-6 w-6 text-emerald-600" />
+          <h2 className="text-2xl font-bold">{t('WhatsApp Notifications', 'WhatsApp அறிவிப்புகள்')}</h2>
+        </div>
+        <div className="flex items-center gap-2">
+          {connected ? (
+            <Badge className="bg-emerald-600 hover:bg-emerald-600">
+              <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
+              {t('Connected', 'இணைக்கப்பட்டது')}{status?.connectedNumber ? ` · ${status.connectedNumber}` : ''}
+            </Badge>
+          ) : (
+            <Badge variant="outline">{status?.paired ? t('Paired — reconnecting', 'இணைக்கப்பட்டது — மீண்டும் இணைக்கிறது') : t('Not connected', 'இணைக்கப்படவில்லை')}</Badge>
+          )}
+          <Button asChild variant="outline" size="sm">
+            <Link href="/whatsapp-settings">
+              <Settings className="mr-1 h-4 w-4" />
+              {t('WhatsApp Settings', 'WhatsApp அமைப்புகள்')}
+            </Link>
+          </Button>
+        </div>
       </div>
 
+      {!connected && (
+        <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">
+          {t(
+            'Your shop WhatsApp is not connected right now. Messages will stay queued until it reconnects — connect by QR in WhatsApp Settings.',
+            'உங்கள் கடை WhatsApp தற்போது இணைக்கப்படவில்லை. மீண்டும் இணையும் வரை செய்திகள் வரிசையில் இருக்கும் — WhatsApp அமைப்புகளில் QR மூலம் இணைக்கவும்.',
+          )}
+          {status?.lastError ? <div className="mt-1 text-destructive">{status.lastError}</div> : null}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Payment Reminders */}
+        {/* Payment reminders */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <AlertCircle className="h-5 w-5 text-orange-600" />
-              <span>{t('MTech Payment Reminders', 'MTech பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
+              <span>{t('Payment Reminders', 'பணம் செலுத்துதல் நினைவூட்டல்கள்')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Language Selection */}
             <div className="space-y-2">
               <Label>{t('Language', 'மொழி')}</Label>
               <Select value={language} onValueChange={(value: 'english' | 'tamil') => setLanguage(value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="english">English</SelectItem>
                   <SelectItem value="tamil">தமிழ்</SelectItem>
@@ -202,151 +237,123 @@ export function SMSNotifications() {
               </Select>
             </div>
 
-            {/* Minimum Outstanding Filter */}
             <div className="space-y-2">
               <Label>{t('Minimum Outstanding Amount', 'குறைந்தபட்ச நிலுவைத் தொகை')}</Label>
-              <Input
-                type="number"
-                value={minOutstanding}
-                onChange={(e) => setMinOutstanding(parseFloat(e.target.value) || 0)}
-                placeholder="100"
-              />
+              <Input type="number" value={minOutstanding} onChange={(e) => setMinOutstanding(parseFloat(e.target.value) || 0)} placeholder="100" />
             </div>
 
-            {/* Customer Selection */}
             <div className="space-y-2">
-              <div className="flex justify-between items-center">
-                <Label>{t('Select Customers', 'வாடிக்கையாளர்களைத் தேர்ந்தெடுக்கவும்')}</Label>
+              <div className="flex flex-wrap justify-between items-center gap-2">
+                <Label>{t('Select Customers', 'வாடிக்கையாளர்களைத் தேர்ந்தெடுக்கவும்')} ({eligible.length})</Label>
                 <div className="space-x-2">
-                  <Button variant="outline" size="sm" onClick={selectAllCustomers}>
+                  <Button variant="outline" size="sm" onClick={() => setSelectedCustomers(eligible.map((c) => c.id))}>
                     {t('Select All', 'அனைத்தையும் தேர்ந்தெடுக்கவும்')}
                   </Button>
-                  <Button variant="outline" size="sm" onClick={clearSelection}>
+                  <Button variant="outline" size="sm" onClick={() => setSelectedCustomers([])}>
                     {t('Clear', 'அழிக்கவும்')}
                   </Button>
                 </div>
               </div>
-              
+
               <div className="max-h-64 overflow-y-auto border rounded-lg p-3 space-y-2">
-                {customersWithBalance
-                  .filter(customer => parseFloat(String(customer.currentBalance ?? '0')) >= minOutstanding)
-                  .map(customer => (
-                    <div key={customer.id} className="flex items-center justify-between space-x-2 p-2 border rounded">
-                      <div className="flex items-center space-x-2">
-                        <Checkbox
-                          checked={selectedCustomers.includes(customer.id)}
-                          onCheckedChange={() => handleCustomerToggle(customer.id)}
-                        />
-                        <div>
-                          <div className="font-medium text-sm">{customer.name}</div>
-                          <div className="text-xs text-gray-500">{customer.mobile}</div>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <Badge variant="destructive">
-                          ₹{parseFloat(String(customer.currentBalance ?? '0')).toFixed(2)}
-                        </Badge>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="ml-2"
-                          onClick={() => singleReminderMutation.mutate(customer.id)}
-                          disabled={singleReminderMutation.isPending}
-                        >
-                          <Send className="h-3 w-3" />
-                        </Button>
+                {eligible.length === 0 && (
+                  <p className="py-4 text-center text-sm text-muted-foreground">
+                    {t('No customers with outstanding balance above the minimum.', 'குறைந்தபட்சத்திற்கு மேல் நிலுவை உள்ள வாடிக்கையாளர்கள் இல்லை.')}
+                  </p>
+                )}
+                {eligible.map((customer) => (
+                  <div key={customer.id} className="flex items-center justify-between gap-2 p-2 border rounded">
+                    <div className="flex items-center space-x-2 min-w-0">
+                      <Checkbox
+                        checked={selectedCustomers.includes(customer.id)}
+                        onCheckedChange={() => handleCustomerToggle(customer.id)}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-medium text-sm truncate">{customer.name}</div>
+                        <div className="text-xs text-muted-foreground">{customer.mobile || t('No mobile', 'மொபைல் இல்லை')}</div>
                       </div>
                     </div>
-                  ))}
+                    <div className="flex items-center shrink-0">
+                      <Badge variant="destructive">
+                        ₹{parseFloat(String(customer.currentBalance ?? '0')).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
+                      </Badge>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-2"
+                        onClick={() => singleReminderMutation.mutate(customer.id)}
+                        disabled={singleReminderMutation.isPending || !customer.mobile}
+                        aria-label={t('Send reminder', 'நினைவூட்டல் அனுப்பு')}
+                      >
+                        <Send className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
-            {/* Bulk Send Button */}
             <Button
-              onClick={() => bulkReminderMutation.mutate()}
+              onClick={() => {
+                if (window.confirm(t(
+                  `Send payment reminders on WhatsApp to ${selectedCustomers.length} selected customer(s)? They are sent one-by-one with pacing.`,
+                  `தேர்ந்தெடுக்கப்பட்ட ${selectedCustomers.length} வாடிக்கையாளர்களுக்கு WhatsApp-இல் நினைவூட்டல் அனுப்பவா? ஒவ்வொன்றாக இடைவெளியுடன் அனுப்பப்படும்.`,
+                ))) bulkReminderMutation.mutate();
+              }}
               disabled={selectedCustomers.length === 0 || bulkReminderMutation.isPending}
-              className="w-full"
+              className="w-full bg-emerald-600 hover:bg-emerald-700"
             >
               <Users className="h-4 w-4 mr-2" />
-              {t(`Send via MTech (${selectedCustomers.length})`, `MTech மூலம் அனுப்பவும் (${selectedCustomers.length})`)}
+              {t(`Send via WhatsApp (${selectedCustomers.length})`, `WhatsApp மூலம் அனுப்பவும் (${selectedCustomers.length})`)}
             </Button>
+            <p className="text-xs text-muted-foreground">
+              {t('Reminders to your known customers only — no bulk marketing. Pacing and daily cap apply from WhatsApp Settings.',
+                 'உங்கள் வாடிக்கையாளர்களுக்கு மட்டும் — மொத்த சந்தைப்படுத்தல் இல்லை. இடைவெளி மற்றும் தினசரி வரம்பு பொருந்தும்.')}
+            </p>
           </CardContent>
         </Card>
 
-        {/* Daily Reports */}
+        {/* Daily report + test */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
-              <TrendingUp className="h-5 w-5 text-green-600" />
-              <span>{t('Daily MTech Reports', 'தினசரி MTech அறிக்கைகள்')}</span>
+              <TrendingUp className="h-5 w-5 text-emerald-600" />
+              <span>{t('Daily Report & Test', 'தினசரி அறிக்கை & சோதனை')}</span>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
               <Label>{t('Admin Mobile Number', 'நிர்வாக மொபைல் எண்')}</Label>
-              <Input
-                type="tel"
-                value={adminMobile}
-                onChange={(e) => setAdminMobile(e.target.value)}
-                placeholder="+91XXXXXXXXXX"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label>{t('Report Language', 'அறிக்கை மொழி')}</Label>
-              <Select value={language} onValueChange={(value: 'english' | 'tamil') => setLanguage(value)}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="english">English</SelectItem>
-                  <SelectItem value="tamil">தமிழ்</SelectItem>
-                </SelectContent>
-              </Select>
+              <Input type="tel" value={adminMobile} onChange={(e) => setAdminMobile(e.target.value)} placeholder="98765 43210" inputMode="tel" />
             </div>
 
             <Button
               onClick={() => dailyReportMutation.mutate()}
               disabled={!adminMobile || dailyReportMutation.isPending}
-              className="w-full mb-4"
+              className="w-full bg-emerald-600 hover:bg-emerald-700"
             >
               <Calendar className="h-4 w-4 mr-2" />
-              {t('Send Daily Report', 'தினசரி அறிக்கையை அனுப்பவும்')}
+              {t('Send Daily Report on WhatsApp', 'தினசரி அறிக்கையை WhatsApp-இல் அனுப்பவும்')}
             </Button>
 
-            {/* Test MTech Button */}
             <Button
-              onClick={() => {
-                if (adminMobile) {
-                  testSmsMutation.mutate({ mobile: adminMobile, message: "Test message from Fish Market PRO via MTech. Testing WhatsApp delivery!" });
-                }
-              }}
-              disabled={!adminMobile || testSmsMutation.isPending}
+              onClick={() => testMutation.mutate()}
+              disabled={!adminMobile || testMutation.isPending || !connected}
               variant="outline"
               className="w-full"
             >
               <Send className="h-4 w-4 mr-2" />
-              {t('Test MTech WhatsApp', 'MTech WhatsApp சோதிக்கவும்')}
+              {t('Send Test WhatsApp Message', 'சோதனை WhatsApp செய்தி அனுப்பவும்')}
             </Button>
-            
-            {/* MTech Configuration Display */}
-            <div className="bg-purple-50 border border-purple-200 rounded-lg p-3">
-              <div className="text-sm font-medium text-purple-800 mb-2">
-                {t('MTech Configuration', 'MTech கட்டமைப்பு')}
-              </div>
-              <div className="text-xs text-purple-700 space-y-1">
-                <div><strong>{t('API URL:', 'API URL:')}</strong> wa.mtechlivedemo.com</div>
-                <div><strong>{t('Instance ID:', 'Instance ID:')}</strong> 688C69DADB1E2</div>
-                <div><strong>{t('Access Token:', 'Access Token:')}</strong> 688c6784c9183</div>
-                <div className="text-xs text-green-600 mt-2 font-medium">
-                  ✅ {t('MTech fully configured - Ready for WhatsApp', 'MTech முழுமையாக கட்டமைக்கப்பட்டது - WhatsApp தயார்')}
-                </div>
-              </div>
-            </div>
+            {!connected && (
+              <p className="text-sm text-amber-600">
+                {t('Test sending unlocks when WhatsApp shows Connected.', 'WhatsApp Connected என்று காட்டும்போது சோதனை அனுப்பலாம்.')}
+              </p>
+            )}
 
-            <div className="text-sm text-gray-600 bg-blue-50 p-3 rounded">
-              <strong>{t('Report includes:', 'அறிக்கையில் அடங்கியுள்ளவை:')}</strong>
-              <ul className="mt-2 space-y-1 text-xs">
+            <div className="text-sm bg-muted/50 p-3 rounded">
+              <strong>{t('Daily report includes:', 'தினசரி அறிக்கையில் அடங்கியுள்ளவை:')}</strong>
+              <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
                 <li>• {t('Total sales count and amount', 'மொத்த விற்பனை எண்ணிக்கை மற்றும் தொகை')}</li>
                 <li>• {t('Total collections count and amount', 'மொத்த வசூல் எண்ணிக்கை மற்றும் தொகை')}</li>
                 <li>• {t('Total outstanding amount', 'மொத்த நிலுவைத் தொகை')}</li>
@@ -356,56 +363,55 @@ export function SMSNotifications() {
         </Card>
       </div>
 
-      {/* SMS Settings Info */}
+      {/* Recent message log */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
-            <MessageSquare className="h-5 w-5 text-green-600" />
-            <span>{t('WhatsApp Notification Settings', 'WhatsApp அறிவிப்பு அமைப்புகள்')}</span>
+            <MessageSquare className="h-5 w-5 text-emerald-600" />
+            <span>{t('Recent WhatsApp Messages', 'சமீபத்திய WhatsApp செய்திகள்')}</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-            <div className="text-center p-4 bg-green-50 rounded-lg">
-              <div className="text-2xl font-bold text-green-600">WhatsApp</div>
-              <div className="text-sm text-gray-600">{t('Sale Notifications', 'விற்பனை அறிவிப்புகள்')}</div>
-              <div className="text-xs text-gray-500 mt-1">
-                {t('Sent automatically after each sale via WhatsApp', 'ஒவ்வொரு விற்பனைக்குப் பிறகும் WhatsApp வழியாக தானாகவே அனுப்பப்படும்')}
-              </div>
+          {messages.length > 0 ? (
+            <ul className="divide-y">
+              {messages.map((row) => (
+                <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium">
+                      {row.activity.replace(/_/g, ' ')}
+                      <span className="ml-2 font-normal text-muted-foreground">{row.recipient}</span>
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {new Date(row.createdAt).toLocaleString('en-IN')}
+                      {row.error ? ` · ${row.error}` : ''}
+                    </p>
+                  </div>
+                  <Badge
+                    variant={row.status === 'sent' ? 'default' : row.status === 'failed' ? 'destructive' : 'secondary'}
+                    className={row.status === 'sent' ? 'bg-emerald-600 hover:bg-emerald-600' : ''}
+                  >
+                    {row.status}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              {t('No WhatsApp messages yet. Bills, receipts and reminders will appear here.', 'இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள், ரசீதுகள், நினைவூட்டல்கள் இங்கே தோன்றும்.')}
+            </p>
+          )}
+          <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="text-center p-4 bg-emerald-600/5 rounded-lg">
+              <div className="text-lg font-bold text-emerald-700">WhatsApp Web</div>
+              <div className="text-sm text-muted-foreground">{t('Your business number, QR-paired', 'உங்கள் வணிக எண், QR இணைப்பு')}</div>
             </div>
-            
-            <div className="text-center p-4 bg-blue-50 rounded-lg">
-              <div className="text-2xl font-bold text-blue-600">Auto</div>
-              <div className="text-sm text-gray-600">{t('Payment Receipts', 'பணம் செலுத்துதல் ரசீதுகள்')}</div>
-              <div className="text-xs text-gray-500 mt-1">
-                {t('Sent automatically after payment collection', 'பணம் வசூலித்த பிறகு தானாகவே அனுப்பப்படும்')}
-              </div>
+            <div className="text-center p-4 bg-blue-600/5 rounded-lg">
+              <div className="text-lg font-bold text-blue-700">{t('Auto', 'தானியங்கி')}</div>
+              <div className="text-sm text-muted-foreground">{t('Sale bills & collection receipts', 'விற்பனை பில்கள் & வசூல் ரசீதுகள்')}</div>
             </div>
-            
-            <div className="text-center p-4 bg-orange-50 rounded-lg">
-              <div className="text-2xl font-bold text-orange-600">Manual</div>
-              <div className="text-sm text-gray-600">{t('Payment Reminders', 'பணம் செலுத்துதல் நினைவூட்டல்கள்')}</div>
-              <div className="text-xs text-gray-500 mt-1">
-                {t('Send manually using controls above', 'மேலே உள்ள கட்டுப்பாடுகளைப் பயன்படுத்தி கைமுறையாக அனுப்பவும்')}
-              </div>
-            </div>
-          </div>
-          
-          {/* MTech Integration Notice */}
-          <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-            <div className="flex items-start space-x-2">
-              <AlertCircle className="h-5 w-5 text-green-600 mt-0.5" />
-              <div>
-                <div className="font-medium text-green-800">
-                  {t('MTech WhatsApp Business Platform', 'MTech WhatsApp வணிக தளம்')}
-                </div>
-                <div className="text-sm text-green-700 mt-1 space-y-1">
-                  <div>• <strong>{t('WhatsApp Focus:', 'WhatsApp கவனம்:')}</strong> {t('Specialized WhatsApp Business API provider', 'சிறப்பு WhatsApp வணிக API வழங்குநர்')}</div>
-                  <div>• <strong>{t('Indian Networks:', 'இந்திய நெட்வொர்க்குகள்:')}</strong> {t('Optimized for Indian mobile networks with better delivery rates', 'சிறந்த டெலிவரி விகிதங்களுடன் இந்திய மொபைல் நெட்வொர்க்குகளுக்கு உகந்தது')}</div>
-                  <div>• <strong>{t('Rich Messaging:', 'பணக்கார செய்தி:')}</strong> {t('Support for formatted text, emojis and structured messages', 'வடிவமைக்கப்பட்ட உரை, emojis மற்றும் கட்டமைக்கப்பட்ட செய்திகளுக்கான ஆதரவு')}</div>
-                  <div>• <strong>{t('Rate Limiting:', 'வர்ணனம் வரம்பு:')}</strong> {t('5-second delay between messages prevents API blocking', 'செய்திகளுக்கு இடையே 5-வினாடி தாமதம் API தடுப்பைத் தடுக்கிறது')}</div>
-                </div>
-              </div>
+            <div className="text-center p-4 bg-orange-600/5 rounded-lg">
+              <div className="text-lg font-bold text-orange-700">{t('Manual', 'கைமுறை')}</div>
+              <div className="text-sm text-muted-foreground">{t('Payment reminders from this page', 'இந்தப் பக்கத்திலிருந்து நினைவூட்டல்கள்')}</div>
             </div>
           </div>
         </CardContent>

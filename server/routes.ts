@@ -229,7 +229,15 @@ function requireWhatsAppAdmin(req: Request, res: Response, next: any) {
  *  reason (501 not configured / 409 activity off / 400 bad number). */
 function whatsappQueuedResponse(res: Response, result: EnqueueResult, queuedMessage: string) {
   if (result.accepted) {
-    return res.status(202).json({ success: true, queued: true, logId: result.logId, message: queuedMessage });
+    // Test/custom sends are processed in-request: report the real
+    // outcome (sent / failed with reason), not a generic "queued".
+    if (result.finalStatus === "sent") {
+      return res.status(200).json({ success: true, queued: false, sent: true, logId: result.logId, providerMessageId: result.providerMessageId ?? null, message: "WhatsApp message sent" });
+    }
+    if (result.finalStatus === "failed" || result.finalStatus === "skipped") {
+      return res.status(502).json({ success: false, queued: false, sent: false, logId: result.logId, error: result.finalError || "WhatsApp message failed to send" });
+    }
+    return res.status(202).json({ success: true, queued: true, logId: result.logId, status: result.finalStatus ?? "queued", message: queuedMessage, error: result.finalError ?? undefined });
   }
   return res.status(result.httpStatus).json({ success: false, queued: false, logId: result.logId, error: result.reason || "WhatsApp message was not queued" });
 }
@@ -455,7 +463,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Select a tenant shop first", code: "SELECT_TENANT_SHOP" });
       }
       await assertLiveLimit("shops", ctx.tenantId); // multiShop feature + maxShops
-      const { whatsappApiKey: _k, whatsappAccessToken: _t, tenantId: _tid, ...body } = req.body || {};
+      const { tenantId: _tid, ...body } = req.body || {};
       const shop = insertShopSchema.parse(body);
       const newShop = await storage.createShop(shop as any);
       await seedCitiesForShop(newShop.id); await seedPlacesForShop(newShop.id);
@@ -506,7 +514,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/shops/:id", requireRole(["admin"]), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { whatsappApiKey: _k, whatsappAccessToken: _t, id: _id, tenantId: _tid, ...body } = req.body || {};
+      const { id: _id, tenantId: _tid, ...body } = req.body || {};
       // Reactivating a shop counts against the live shop limit.
       if (body.isActive === true) {
         const existing = await storage.getShop(id);
@@ -1921,7 +1929,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Test SMS and WhatsApp sending via MTech - for debugging delivery issues
+  // Test WhatsApp sending via WhatsApp Web - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
       const { mobile, message = "Hello! This is a test message from KMM Fish Trading System. If you receive this, WhatsApp notifications are working correctly." } = req.body;
@@ -2946,9 +2954,6 @@ Please respond with a JSON object in this format:
         isEnabled: config.isEnabled,
         isTestMode: config.isTestMode,
         defaultLanguage: config.defaultLanguage,
-        mtechInstanceId: config.mtechInstanceId,
-        mtechApiUrl: config.mtechApiUrl,
-        hasAccessToken: config.hasAccessToken,
         activities: config.activities,
         sendDelayMs: config.sendDelayMs,
         dailyCap: config.dailyCap,
@@ -2964,7 +2969,7 @@ Please respond with a JSON object in this format:
     try {
       const shopId = parseInt(req.params.shopId);
       const body = req.body || {};
-      const provider = ["whatsapp_web", "mtech", "none"].includes(body.provider) ? body.provider : undefined;
+      const provider = ["whatsapp_web", "none"].includes(body.provider) ? body.provider : undefined;
       const activities: Record<string, boolean> = {};
       if (body.activities && typeof body.activities === "object") {
         for (const [key, value] of Object.entries(body.activities)) {
@@ -2977,10 +2982,6 @@ Please respond with a JSON object in this format:
         isEnabled: typeof body.isEnabled === "boolean" ? body.isEnabled : undefined,
         isTestMode: typeof body.isTestMode === "boolean" ? body.isTestMode : undefined,
         defaultLanguage: body.defaultLanguage === "english" ? "english" : body.defaultLanguage === "tamil" ? "tamil" : undefined,
-        mtechInstanceId: typeof body.mtechInstanceId === "string" ? body.mtechInstanceId : undefined,
-        // Only replace the stored token when a new one is actually supplied.
-        mtechAccessToken: typeof body.mtechAccessToken === "string" && body.mtechAccessToken ? body.mtechAccessToken : undefined,
-        mtechApiUrl: typeof body.mtechApiUrl === "string" ? body.mtechApiUrl : undefined,
         sendDelayMs: Number.isFinite(Number(body.sendDelayMs)) && body.sendDelayMs != null ? Number(body.sendDelayMs) : undefined,
         dailyCap: Number.isFinite(Number(body.dailyCap)) && body.dailyCap != null ? Number(body.dailyCap) : undefined,
         activities,

@@ -180,14 +180,9 @@ export const shops = pgTable("shops", {
   maxUsers: integer("max_users").default(5).notNull(),
   currentUserCount: integer("current_user_count").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
-  // WhatsApp Integration Settings
-  whatsappProvider: text("whatsapp_provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).default("mtech"),
-  whatsappApiKey: text("whatsapp_api_key"), // Encrypted
-  whatsappInstanceId: text("whatsapp_instance_id"), // MTech Instance ID or Gupshup App ID
-  whatsappAccessToken: text("whatsapp_access_token"), // Encrypted - MTech Access Token
-  whatsappSource: text("whatsapp_source"), // Phone number for Gupshup
-  whatsappWabaId: text("whatsapp_waba_id"), // WhatsApp Business Account ID
-  whatsappBmId: text("whatsapp_bm_id"), // Business Manager ID
+  // WhatsApp Web integration (QR-paired shop number; session in
+  // whatsapp_web_sessions, settings in whatsapp_settings)
+  whatsappProvider: text("whatsapp_provider", { enum: ["whatsapp_web", "none"] }).default("whatsapp_web"),
   whatsappEnabled: boolean("whatsapp_enabled").default(false),
   whatsappTestMode: boolean("whatsapp_test_mode").default(true),
   createdAt: timestamp("created_at").defaultNow(),
@@ -464,17 +459,7 @@ export const bankStatementTransactions = pgTable("bank_statement_transactions", 
 export const whatsappSettings = pgTable("whatsapp_settings", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
-  provider: text("provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).notNull().default("whatsapp_web"),
-  // MTech Configuration
-  mtechInstanceId: text("mtech_instance_id"),
-  mtechAccessToken: text("mtech_access_token"), // Encrypted
-  mtechApiUrl: text("mtech_api_url").default("https://wa.mtechlivedemo.com/api/send"),
-  // Gupshup Configuration  
-  gupshupApiKey: text("gupshup_api_key"), // Encrypted
-  gupshupAppName: text("gupshup_app_name"),
-  gupshupSource: text("gupshup_source"), // Phone number
-  gupshupWabaId: text("gupshup_waba_id"),
-  gupshupBmId: text("gupshup_bm_id"),
+  provider: text("provider", { enum: ["whatsapp_web", "none"] }).notNull().default("whatsapp_web"),
   // Common Settings
   isEnabled: boolean("is_enabled").default(false),
   isTestMode: boolean("is_test_mode").default(true),
@@ -552,7 +537,7 @@ export const whatsappMessageLog = pgTable("whatsapp_message_log", {
       "supplier_bill", "supplier_payment_reminder", "daily_summary", "test", "custom",
     ],
   }).notNull(),
-  provider: text("provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).notNull(),
+  provider: text("provider", { enum: ["whatsapp_web", "none"] }).notNull(),
   recipient: text("recipient").notNull(), // normalized international digits
   messageEncrypted: text("message_encrypted").notNull(),
   mediaUrlEncrypted: text("media_url_encrypted"),

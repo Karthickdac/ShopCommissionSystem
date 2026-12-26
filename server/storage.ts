@@ -156,8 +156,7 @@ export class DatabaseStorage {
     const tenantId = ctx?.tenantId ?? insertShop.tenantId;
     if (!tenantId) throw new HttpError(400, "Select a tenant shop / sign in as a tenant admin before creating a shop");
     const { tenantId: _t, subscriptionType: _st, subscriptionExpiresAt: _se,
-      maxUsers: _mu, currentUserCount: _cuc, whatsappApiKey: _k,
-      whatsappAccessToken: _a, ...rest } = insertShop as any;
+      maxUsers: _mu, currentUserCount: _cuc, ...rest } = insertShop as any;
     const [shop] = await db.insert(shops).values({ ...rest, tenantId }).returning();
     invalidateEntitlements(tenantId);
     return shop;

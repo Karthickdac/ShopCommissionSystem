@@ -1,5 +1,5 @@
 // Message text builders shared by every WhatsApp provider (WhatsApp Web,
-// MTech). Uses the existing EN/Tamil templates in template-storage so the
+// WhatsApp Web). Uses the existing EN/Tamil templates in template-storage so the
 // wording Karthick already uses is preserved exactly.
 import { templateStorage } from "../template-storage";
 

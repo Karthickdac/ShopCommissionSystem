@@ -232,8 +232,8 @@ async function clearStoredSession(shopId: number): Promise<void> {
 // A 440 sets a conflict cooldown during which no instance may reconnect.
 // ---------------------------------------------------------------------------
 const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
-const LEASE_MS = 45_000;
-const HEARTBEAT_MS = 10_000;
+const LEASE_MS = 20_000;
+const HEARTBEAT_MS = 5_000;
 const CONFLICT_COOLDOWN_MS = 60_000;
 export const CONFLICT_MESSAGE =
   "WhatsApp session conflict (another WhatsApp Web session took over). " +
@@ -364,6 +364,9 @@ class WhatsAppWebManager {
   private sessions = new Map<number, ShopSession>();
   /** Called when a shop connects, so queued messages start flowing. */
   onConnected: ((shopId: number) => void) | null = null;
+  /** Called on each successful lease heartbeat (owner instance only),
+   * so the owner drains queue rows enqueued by other instances. */
+  onLeaseHeartbeat: ((shopId: number) => void) | null = null;
 
   private blank(): ShopSession {
     return {
@@ -566,6 +569,7 @@ class WhatsAppWebManager {
             return;
           }
           await this.persistStatus(shopId, session!);
+          this.onLeaseHeartbeat?.(shopId);
         })();
       }, HEARTBEAT_MS);
       session!.leaseTimer.unref?.();
@@ -821,17 +825,32 @@ class WhatsAppWebManager {
         if (!this.isConnected(shopId)) {
           // Connect-on-demand through the same idempotent, lease-gated
           // path. If another instance owns the socket we must NOT spawn
-          // a competing one (440 conflict): defer; the owner / a later
-          // retry sends it.
-          const status = await this.connect(shopId).catch(() => null);
-          if (status?.state === "error") {
-            return { ok: false, error: status.lastError || "WhatsApp Web conflict", retryable: true };
+          // a competing one (440 conflict). Two cases:
+          //  - owner alive: its heartbeat drains this queue row itself;
+          //    we wait, then report retryable if it still has not sent.
+          //  - owner frozen/dead (serverless): its lease expires within
+          //    LEASE_MS, then THIS instance acquires and connects with
+          //    the stored creds. So keep retrying connect until the
+          //    deadline instead of failing after one held-lease answer.
+          const deadline = Date.now() + 45_000;
+          let lastError: string | null = null;
+          while (Date.now() < deadline && !this.isConnected(shopId)) {
+            const status = await this.connect(shopId).catch(() => null);
+            if (status?.state === "error") {
+              return { ok: false, error: status.lastError || "WhatsApp Web conflict", retryable: true };
+            }
+            if (await this.waitConnected(shopId, 5_000)) break;
+            const session = this.sessions.get(shopId);
+            if (session?.state === "waiting_for_scan") {
+              return { ok: false, error: "WhatsApp Web is not connected yet — scan the QR code in WhatsApp settings", retryable: true };
+            }
+            lastError = status?.lastError ?? lastError;
+            await new Promise((r) => setTimeout(r, 2_000));
           }
-          const open = await this.waitConnected(shopId, 25_000);
-          if (!open) {
+          if (!this.isConnected(shopId)) {
             return {
               ok: false,
-              error: "WhatsApp Web session is owned by another server instance or not connected yet; message stays queued",
+              error: lastError || "WhatsApp Web could not connect in time (session owned by another instance); message stays queued and will retry",
               retryable: true,
             };
           }

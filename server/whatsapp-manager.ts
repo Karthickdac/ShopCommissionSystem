@@ -1,6 +1,6 @@
-// WhatsApp sending for a shop: provider selection (WhatsApp Web QR pairing
-// with the shop's own business number — the recommended default — or MTech
-// as an advanced alternative), activity toggles, and a DB-backed async queue
+// WhatsApp sending for a shop via WhatsApp Web QR pairing with the shop's
+// own business number (the only provider), activity toggles, and a
+// DB-backed async queue
 // with conservative pacing. Transactional messages only (bills, receipts,
 // reminders to known customers/suppliers); no bulk/marketing features.
 //
@@ -12,7 +12,6 @@ import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "./db";
 import { shops, whatsappMessageLog, whatsappSettings } from "../shared/schema";
 import { EncryptionService } from "./encryption";
-import { MTechWhatsAppService } from "./mtech-whatsapp-service";
 import { whatsAppWebManager, hasStoredSession } from "./whatsapp/web-session";
 import { maskPhone, normalizePhone } from "./whatsapp/phone";
 import {
@@ -57,10 +56,6 @@ export interface WhatsAppConfig {
   isEnabled: boolean;
   isTestMode: boolean;
   defaultLanguage: WhatsAppLanguage;
-  mtechInstanceId?: string;
-  mtechAccessToken?: string;
-  mtechApiUrl?: string;
-  hasAccessToken: boolean;
   activities: WhatsAppActivityToggles;
   sendDelayMs: number;
   dailyCap: number;
@@ -76,6 +71,10 @@ export interface EnqueueResult {
   reason?: string;
   /** Suggested HTTP status for manual-send endpoints. */
   httpStatus: number;
+  /** Final log status after in-request processing (test/custom sends). */
+  finalStatus?: string;
+  finalError?: string | null;
+  providerMessageId?: string | null;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -87,21 +86,15 @@ export class WhatsAppManager {
 
   constructor() {
     whatsAppWebManager.onConnected = (shopId) => this.wake(shopId);
+    // The lease-owner instance heartbeats every few seconds; use that as
+    // the queue drain tick so messages enqueued by OTHER serverless
+    // instances are sent by the instance holding the live socket.
+    whatsAppWebManager.onLeaseHeartbeat = (shopId) => { void this.wake(shopId); };
   }
 
   // -------------------------------------------------------------------------
   // Config
   // -------------------------------------------------------------------------
-  private safeDecrypt(value: string | null): string | undefined {
-    if (!value) return undefined;
-    try {
-      return this.encryption.decrypt(value);
-    } catch {
-      console.error("[whatsapp] stored token could not be decrypted (key rotated?); re-save WhatsApp settings");
-      return undefined;
-    }
-  }
-
   /** When a request context exists, the shop must belong to its tenant. */
   async assertShopTenant(shopId: number): Promise<number | null> {
     const [shop] = await db.select({ tenantId: shops.tenantId }).from(shops)
@@ -128,34 +121,11 @@ export class WhatsAppManager {
     const row = await this.getSettingsRow(shopId);
     const webPaired = await hasStoredSession(shopId).catch(() => false);
     if (!row) {
-      // No per-shop settings yet. Legacy env MTech still works; otherwise the
-      // recommended default is WhatsApp Web QR pairing (not yet connected).
-      const envInstance = process.env.MTECH_INSTANCE_ID;
-      const envToken = process.env.MTECH_ACCESS_TOKEN;
-      if (envInstance && envToken) {
-        return {
-          provider: "mtech",
-          isEnabled: true,
-          isTestMode: process.env.NODE_ENV !== "production",
-          defaultLanguage: "tamil",
-          mtechInstanceId: envInstance,
-          mtechAccessToken: envToken,
-          mtechApiUrl: process.env.MTECH_API_URL || "https://wa.mtechlivedemo.com/api/send",
-          hasAccessToken: true,
-          activities: { ...DEFAULT_ACTIVITY_TOGGLES },
-          sendDelayMs: DEFAULT_SEND_DELAY_MS,
-          dailyCap: DEFAULT_DAILY_CAP,
-          webPaired,
-          webConnectedNumber: null,
-          webConnectedName: null,
-        };
-      }
       return {
         provider: "whatsapp_web",
         isEnabled: false,
         isTestMode: false,
         defaultLanguage: "tamil",
-        hasAccessToken: false,
         activities: { ...DEFAULT_ACTIVITY_TOGGLES },
         sendDelayMs: DEFAULT_SEND_DELAY_MS,
         dailyCap: DEFAULT_DAILY_CAP,
@@ -168,16 +138,12 @@ export class WhatsAppManager {
     for (const meta of WHATSAPP_ACTIVITY_META) {
       activities[meta.key] = (row as any)[meta.settingField] !== false;
     }
-    const token = this.safeDecrypt(row.mtechAccessToken);
     return {
-      provider: (row.provider as WhatsAppProviderName) || "whatsapp_web",
+      // Legacy stored provider values map to WhatsApp Web (only provider).
+      provider: row.provider === "none" ? "none" : "whatsapp_web",
       isEnabled: row.isEnabled ?? false,
       isTestMode: row.isTestMode ?? false,
       defaultLanguage: row.defaultLanguage ?? "tamil",
-      mtechInstanceId: row.mtechInstanceId || undefined,
-      mtechAccessToken: token,
-      mtechApiUrl: row.mtechApiUrl || undefined,
-      hasAccessToken: Boolean(token),
       activities,
       sendDelayMs: clamp(row.sendDelayMs ?? DEFAULT_SEND_DELAY_MS, MIN_SEND_DELAY_MS, MAX_SEND_DELAY_MS),
       dailyCap: clamp(row.dailyCap ?? DEFAULT_DAILY_CAP, MIN_DAILY_CAP, MAX_DAILY_CAP),
@@ -193,8 +159,6 @@ export class WhatsAppManager {
     return selectProvider({
       provider: config.provider,
       isEnabled: config.isEnabled,
-      mtechInstanceId: config.mtechInstanceId,
-      hasMtechToken: config.hasAccessToken,
       webPaired: config.webPaired,
     }).ready;
   }
@@ -213,11 +177,6 @@ export class WhatsAppManager {
       isEnabled: settings.isEnabled ?? current.isEnabled,
       isTestMode: settings.isTestMode ?? current.isTestMode,
       defaultLanguage: settings.defaultLanguage ?? current.defaultLanguage,
-      mtechInstanceId: settings.mtechInstanceId ?? existing?.mtechInstanceId ?? null,
-      mtechAccessToken: settings.mtechAccessToken
-        ? this.encryption.encrypt(settings.mtechAccessToken)
-        : existing?.mtechAccessToken ?? null,
-      mtechApiUrl: settings.mtechApiUrl ?? existing?.mtechApiUrl ?? "https://wa.mtechlivedemo.com/api/send",
       sendDelayMs: clamp(settings.sendDelayMs ?? current.sendDelayMs, MIN_SEND_DELAY_MS, MAX_SEND_DELAY_MS),
       dailyCap: clamp(settings.dailyCap ?? current.dailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP),
       updatedAt: new Date(),
@@ -245,21 +204,17 @@ export class WhatsAppManager {
     const selection = selectProvider({
       provider: config.provider,
       isEnabled: config.isEnabled,
-      mtechInstanceId: config.mtechInstanceId,
-      hasMtechToken: config.hasAccessToken,
       webPaired: config.webPaired,
     });
     let result: { success: boolean; message: string };
     if (!selection.ready) {
       result = { success: false, message: selection.reason };
-    } else if (selection.provider === "whatsapp_web") {
+    } else {
       const status = await whatsAppWebManager.getStatus(shopId);
       result =
         status.state === "connected"
           ? { success: true, message: `WhatsApp Web connected${status.connectedNumber ? ` as ${status.connectedNumber}` : ""}` }
           : { success: false, message: `WhatsApp Web paired but currently ${status.state.replace(/_/g, " ")}; it reconnects automatically` };
-    } else {
-      result = { success: true, message: "MTech credentials configured (send a test message to verify delivery)" };
     }
     await db
       .update(whatsappSettings)
@@ -284,12 +239,23 @@ export class WhatsAppManager {
     message: string,
     opts: { mediaUrl?: string; mediaFilename?: string } = {},
   ): Promise<EnqueueResult> {
-    const config = await this.getWhatsAppConfig(shopId);
+    let config = await this.getWhatsAppConfig(shopId);
+    // A test sent seconds after QR scan used to fail "not connected"
+    // because pairing creds had not persisted yet (status already showed
+    // Connected). For manual test/custom sends, wait briefly for the
+    // pairing to land instead of rejecting immediately.
+    if ((activity === "test" || activity === "custom") && config.isEnabled && !config.webPaired) {
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline && !config.webPaired) {
+        const status = await whatsAppWebManager.getStatus(shopId).catch(() => null);
+        if (status?.state === "error") break;
+        await new Promise((r) => setTimeout(r, 2_000));
+        config = await this.getWhatsAppConfig(shopId);
+      }
+    }
     const selection = selectProvider({
       provider: config.provider,
       isEnabled: config.isEnabled,
-      mtechInstanceId: config.mtechInstanceId,
-      hasMtechToken: config.hasAccessToken,
       webPaired: config.webPaired,
     });
     const phone = normalizePhone(to);
@@ -366,14 +332,27 @@ export class WhatsAppManager {
     }
     if (activity === "test" || activity === "custom") {
       // Admin test sends must complete inside this invocation on
-      // serverless (no background worker to pick them up later).
+      // serverless (no background worker to pick them up later). The
+      // lease owner may be another instance: its heartbeat drains the
+      // queue, so poll the log until sent/failed or the budget ends and
+      // report the ACTUAL outcome, not a generic "queued".
       await Promise.race([
         this.wake(shopId),
-        new Promise((r) => setTimeout(r, 40_000)),
+        new Promise((r) => setTimeout(r, 45_000)),
       ]).catch(() => undefined);
-    } else {
-      void this.wake(shopId);
+      let final = row?.id ? await this.messageStatus(shopId, row.id).catch(() => null) : null;
+      const deadline = Date.now() + 10_000;
+      while (final && (final.status === "queued" || final.status === "sending") && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 2_000));
+        final = await this.messageStatus(shopId, row!.id).catch(() => final);
+      }
+      return {
+        accepted: true, status: "queued", logId: row?.id, httpStatus: 202,
+        finalStatus: final?.status, finalError: final?.error ?? null,
+        providerMessageId: (final as any)?.providerMessageId ?? null,
+      };
     }
+    void this.wake(shopId);
     return { accepted: true, status: "queued", logId: row?.id, httpStatus: 202 };
   }
 
@@ -514,7 +493,7 @@ export class WhatsAppManager {
       .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.id, logId)))
       .limit(1);
     if (!row) return null;
-    return { id: row.id, status: row.status, error: row.error, attempts: row.attempts, sentAt: row.sentAt };
+    return { id: row.id, status: row.status, error: row.error, attempts: row.attempts, sentAt: row.sentAt, providerMessageId: row.providerMessageId };
   }
 
   // -------------------------------------------------------------------------
@@ -614,28 +593,9 @@ export class WhatsAppManager {
     },
   };
 
-  private async transportFor(shopId: number, provider: string): Promise<WhatsAppTransport | null> {
-    if (provider === "whatsapp_web") return whatsAppWebManager.transport(shopId);
-    if (provider === "mtech") {
-      const config = await this.getWhatsAppConfig(shopId);
-      if (!config.mtechInstanceId || !config.mtechAccessToken) return null;
-      const service = new MTechWhatsAppService(
-        config.mtechInstanceId,
-        config.mtechAccessToken,
-        config.mtechApiUrl || "https://wa.mtechlivedemo.com/api/send",
-      );
-      return {
-        name: "mtech",
-        isReady: () => true,
-        send: async (job): Promise<TransportResult> => {
-          const ok = job.mediaUrl
-            ? await service.sendMediaMessage(job.recipientDigits, job.message, job.mediaUrl, job.mediaFilename || undefined)
-            : await service.sendMessage(job.recipientDigits, job.message);
-          return ok ? { ok: true } : { ok: false, error: "MTech provider failed to send", retryable: true };
-        },
-      };
-    }
-    return null;
+  private async transportFor(shopId: number, _provider: string): Promise<WhatsAppTransport | null> {
+    // WhatsApp Web is the only provider; legacy queued rows map to it.
+    return whatsAppWebManager.transport(shopId);
   }
 
   /** Kick the per-shop queue loop (safe to call repeatedly). */

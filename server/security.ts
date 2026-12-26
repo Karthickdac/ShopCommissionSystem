@@ -58,8 +58,11 @@ export function sanitizeUser<T extends Record<string, any>>(user: T): Omit<T, "p
 export function sanitizeShop<T extends Record<string, any>>(shop: T): T {
   if (!shop) return shop;
   const {
+    // Legacy provider credential fields: never exposed, even if an old
+    // DB row still carries them.
     whatsappApiKey: _a,
     whatsappAccessToken: _b,
+    whatsappInstanceId: _i,
     // Deprecated legacy per-shop subscription fields: never exposed.
     subscriptionType: _st,
     subscriptionExpiresAt: _se,
@@ -69,7 +72,7 @@ export function sanitizeShop<T extends Record<string, any>>(shop: T): T {
   } = shop as any;
   return {
     ...rest,
-    whatsappConfigured: Boolean((shop as any).whatsappInstanceId && (shop as any).whatsappAccessToken),
+    whatsappConfigured: (shop as any).whatsappProvider === "whatsapp_web" && Boolean((shop as any).whatsappEnabled),
   };
 }
 export function publicShop(shop: any) {

@@ -60,12 +60,6 @@ services:
       - key: RAZORPAY_WEBHOOK_SECRET
         sync: false
       # --- Optional integrations ---
-      - key: MTECH_INSTANCE_ID
-        sync: false
-      - key: MTECH_ACCESS_TOKEN
-        sync: false
-      - key: MTECH_API_URL
-        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
       # Render's filesystem is ephemeral: use S3/R2 object storage for

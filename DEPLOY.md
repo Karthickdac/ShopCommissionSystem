@@ -30,13 +30,13 @@ was ever committed as exposed**, even though the current tree is cleaned:
 
 1. **Change every user password** that ever appeared in the repo/docs
    (super admin and shop users) — in the live app and anywhere reused.
-2. **Rotate the MTech WhatsApp access token** (and instance credentials if
-   MTech allows) in the MTech dashboard; put only the new values in the
-   host's environment.
+2. **Revoke/rotate any legacy WhatsApp API credentials** that ever
+   appeared in this repo — WhatsApp Web QR is now the only integration,
+   so old API tokens should be revoked at the provider.
 3. Generate **fresh `SESSION_SECRET` and `ENCRYPTION_KEY`** for the new
    deployment (commands below). Note: rotating `ENCRYPTION_KEY` makes
-   previously encrypted per-shop WhatsApp tokens unreadable — re-enter
-   them in WhatsApp settings after rotating.
+   the encrypted WhatsApp Web session unreadable — disconnect and scan
+   the QR again after rotating.
 4. Rotate the **database password** if it was ever shared/committed.
 5. Never commit `.env`, SQL dumps, or deployment tarballs — `.gitignore`
    covers them; keep it that way. History rewriting does not un-expose
@@ -65,10 +65,8 @@ Optional:
 - [ ] WhatsApp (recommended): no env keys — after deploy, shop admin opens
   *Settings → WhatsApp*, taps **Connect WhatsApp**, and scans the QR with
   the business WhatsApp (Settings → Linked devices → Link a device).
-  Advanced alternative: `MTECH_INSTANCE_ID`, `MTECH_ACCESS_TOKEN`,
-  `MTECH_API_URL` (note: there is no `MTECH_API_KEY`). Without a
-  connected/configured provider, WhatsApp messages are not sent; the rest
-  of the app works.
+  Without a connected WhatsApp, messages stay queued; the rest of the
+  app works.
 - [ ] OCR: `ANTHROPIC_API_KEY` (without it, OCR endpoints error; rest works)
 - [ ] File storage: `UPLOAD_DIR` (local disk, VPS/Docker volume) **or**
   `S3_BUCKET` + `S3_REGION`/`S3_ENDPOINT`/`S3_ACCESS_KEY_ID`/
@@ -140,7 +138,6 @@ git), `SESSION_SECRET`/`ENCRYPTION_KEY` auto-generated.
 
 1. Render Dashboard → **New → Blueprint** → connect this repo.
 2. Fill in the prompted values: `ADMIN_USERNAME`, `ADMIN_PASSWORD`,
-   `ADMIN_NAME`, `SHOP_NAME`, and optionally MTech/Anthropic/S3 values.
    (`DATABASE_URL` is wired from the Blueprint database automatically.)
 3. First deploy builds with `npm ci && npm run build`, starts `npm start`.
 4. Run migrations once from the Render **Shell** (or a one-off job):
@@ -320,7 +317,6 @@ the new code at it. Reconcile first, on a copy:
    password reset (admin sets a temporary password per user; users change
    it on first login). Assume those passwords are compromised (public
    repo + plaintext storage) and tell users not to reuse them elsewhere.
-6. **WhatsApp credentials** — re-enter MTech instance/token (rotated, see
    above) rather than migrating old encrypted values, especially if
    `ENCRYPTION_KEY` changed. WhatsApp Web sessions likewise cannot survive
    an `ENCRYPTION_KEY` change: disconnect and scan QR again.
@@ -328,7 +324,6 @@ the new code at it. Reconcile first, on a copy:
    dump → migrate → reconcile balances → smoke test → switch DNS/env.
    Keep the old DB read-only for a few weeks as the fallback record.
 
-## WhatsApp: Web QR pairing (recommended) or MTech
 
 **WhatsApp Web (default):** the shop admin connects the shop's own business
 WhatsApp by QR scan in *Settings → WhatsApp* (Baileys linked-device library;
@@ -347,8 +342,6 @@ Business Platform. To rotate/unlink: *Settings → WhatsApp → Disconnect*
 (unlinks device + deletes saved session), or remove the linked device on
 the phone, then scan again.
 
-**MTech (advanced alternative):** per-shop instance/token in WhatsApp
-settings or `MTECH_*` env; same queue, toggles and pacing apply.
 
 ## PDF generation: Puppeteer vs jsPDF
 
@@ -383,8 +376,7 @@ stored in the database; treat DB backups accordingly.
 - **Login loops / cookie not sticking** — HTTPS + `TRUST_PROXY=true` must
   match your proxy setup; don't mix `http://` and `https://` origins.
 - **WhatsApp not sending** — check *Settings → WhatsApp*: provider enabled,
-  WhatsApp Web status Connected (or MTech configured), the activity toggle
-  on, and the recent-messages log (queued/failed with reason). Queued
+  activity toggle on, and the recent-messages log (queued/failed with reason). Queued
   messages send automatically once connected, paced by the gap/daily cap.
 - **WhatsApp QR won't pair / keeps disconnecting** — ensure only ONE app
   instance is running; on the phone, remove stale linked devices

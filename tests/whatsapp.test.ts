@@ -46,11 +46,12 @@ test("provider selection: WhatsApp Web QR is default, honest when unpaired", () 
   assert.match((unpaired as any).reason, /QR/);
   assert.equal(selectProvider({ provider: "none", isEnabled: true }).ready, false);
   assert.equal(selectProvider({ provider: "whatsapp_web", isEnabled: false, webPaired: true }).ready, false);
+  // Legacy stored provider values map to WhatsApp Web (only provider).
   assert.deepEqual(
-    selectProvider({ provider: "mtech", isEnabled: true, mtechInstanceId: "i", hasMtechToken: true }),
-    { ready: true, provider: "mtech" },
+    selectProvider({ provider: "legacy_api", isEnabled: true, webPaired: true }),
+    { ready: true, provider: "whatsapp_web" },
   );
-  assert.equal(selectProvider({ provider: "mtech", isEnabled: true, mtechInstanceId: "i" }).ready, false);
+  assert.equal(selectProvider({ provider: "legacy_api", isEnabled: true, webPaired: false }).ready, false);
 });
 
 test("activity toggles gate transactional activities, test/custom always allowed", () => {
