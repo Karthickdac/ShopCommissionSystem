@@ -234,9 +234,12 @@ export function registerStaffRoutes(app: Express) {
         db.select({ id: sales.id }).from(sales).where(eq(sales.createdBy, id)).limit(1),
         db.select({ id: collections.id }).from(collections).where(eq(collections.createdBy, id)).limit(1),
       ]);
-      if (att.length || pay.length || adv.length || exp.length || sale.length || coll.length)
+      const force = req.query.force === "true";
+      if ((pay.length || exp.length || sale.length || coll.length) || ((att.length || adv.length) && !force))
         return res.status(409).json({ error: "Staff has attendance/payroll/transactions — deactivate instead of deleting" });
       await db.transaction(async (tx) => {
+        await tx.delete(staffAttendance).where(eq(staffAttendance.userId, id));
+        await tx.delete(staffAdvances).where(eq(staffAdvances.userId, id));
         await tx.delete(staffProfiles).where(eq(staffProfiles.userId, id));
         await tx.delete(users).where(eq(users.id, id));
       });
@@ -540,8 +543,10 @@ export function registerStaffRoutes(app: Express) {
         db.select({ id: labourMuster.id }).from(labourMuster).where(eq(labourMuster.labourerId, id)).limit(1),
         db.select({ id: labourPayments.id }).from(labourPayments).where(eq(labourPayments.labourerId, id)).limit(1),
       ]);
-      if (m.length || p.length) return res.status(409).json({ error: "Labourer has muster/payment history — deactivate instead" });
+      const force = req.query.force === "true";
+      if (p.length || (m.length && !force)) return res.status(409).json({ error: "Labourer has muster/payment history — deactivate instead" });
       await db.transaction(async (tx) => {
+        await tx.delete(labourMuster).where(eq(labourMuster.labourerId, id));
         await tx.delete(labourAdvances).where(eq(labourAdvances.labourerId, id));
         await tx.delete(labourers).where(and(eq(labourers.id, id), eq(labourers.tenantId, ctx.tenantId!)));
       });
