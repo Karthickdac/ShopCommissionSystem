@@ -1,0 +1,93 @@
+# Render Blueprint — Fish Market PRO (ShopCommissionSystem)
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Usage: Render Dashboard -> New -> Blueprint -> connect this repo.
+# Render creates the web service + Postgres below. You will be prompted for
+# every `sync: false` value (secrets are never stored in this file).
+# Server auto-applies migrations on boot; no manual schema step.
+#
+# NOTE: long-lived Express server + WhatsApp Web linked-device sockets —
+# exactly ONE instance (numInstances: 1). Two instances would fight over
+# each shop's WhatsApp session. Not serverless/Vercel-shaped.
+# WhatsApp Web QR pairing needs no env keys: after deploy, shop admin
+# connects in Settings -> WhatsApp by scanning the QR code.
+
+services:
+  - type: web
+    name: fish-market-pro
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: singapore
+    branch: main
+    numInstances: 1
+    # Docker image (Chromium for Tamil PDF/bill images); server
+    # auto-applies DB migrations on boot (SKIP_MIGRATIONS=true to opt out).
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Render terminates HTTPS in front of the app.
+      - key: TRUST_PROXY
+        value: "true"
+      # PORT is injected by Render automatically — do not set it here.
+      - key: DATABASE_URL
+        fromDatabase:
+          name: fish-market-pro-db
+          property: connectionString
+      # --- Secrets / first-run seed: entered in the Render dashboard ---
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # Platform admin seed (see SAAS.md); businesses sign up themselves.
+      - key: PLATFORM_ADMIN_USERNAME
+        sync: false
+      - key: PLATFORM_ADMIN_PASSWORD
+        sync: false
+      - key: ALLOW_SIGNUP
+        value: "true"
+      - key: SAAS_ENFORCEMENT
+        value: enforce
+      # Razorpay billing (rzp_test_ keys first; webhook /api/billing/webhook)
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      # --- Optional integrations ---
+      - key: MTECH_INSTANCE_ID
+        sync: false
+      - key: MTECH_ACCESS_TOKEN
+        sync: false
+      - key: MTECH_API_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      # Render's filesystem is ephemeral: use S3/R2 object storage for
+      # bill images instead of local UPLOAD_DIR (see DEPLOY.md).
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_PUBLIC_BASE_URL
+        sync: false
+
+databases:
+  - name: fish-market-pro-db
+    plan: basic-256mb
+    region: singapore
+    databaseName: fishmarket_pro
+    user: fishmarket
+    # Restrict to the web service above (same region/private network).
+    ipAllowList: []
