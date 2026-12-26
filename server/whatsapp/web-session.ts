@@ -135,7 +135,11 @@ export async function hasStoredSession(shopId: number): Promise<boolean> {
   const creds = await readAuthRow(shopId, "creds", "creds");
   if (!creds) return false;
   try {
-    return Boolean(JSON.parse(creds, BufferJSON.reviver)?.registered);
+    const parsed = JSON.parse(creds, BufferJSON.reviver);
+    // QR pairing sets creds.me.id; creds.registered is only set by the
+    // pairing-code flow. Checking `registered` alone made every QR-paired
+    // shop look unpaired to the send gate while status showed Connected.
+    return Boolean(parsed?.me?.id || parsed?.registered);
   } catch {
     return false;
   }
