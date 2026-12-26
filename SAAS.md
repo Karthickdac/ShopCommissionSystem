@@ -69,8 +69,8 @@ lines on an existing bill are free; collections/supplier payments are never
 limit-blocked). WhatsApp/month = accepted queued messages excluding test
 sends. Branch/user limits are live counts; downgrades grandfather existing
 branches/users and only block new ones. Feature gates: multi-branch
-(second branch), WhatsApp Web (settings/connect/enqueue via WhatsApp Web;
-MTech is not feature-gated but counts toward the monthly cap), PDF reports
+(second branch), WhatsApp Web (settings/connect/enqueue via the shop's QR-paired
+WhatsApp Web number; counts toward the monthly cap), PDF reports
 (`POST /api/generate-tamil-pdf` report types; POS bill printing not gated),
 OCR endpoints.
 
