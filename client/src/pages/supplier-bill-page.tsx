@@ -112,6 +112,18 @@ export default function SupplierBillPage() {
     enabled: !!selectedPartyId,
   });
 
+  // This party's purchase bills with allocated payments (paid/balance),
+  // plus any advance waiting to settle a future bill.
+  const { data: partyPurchaseBills } = useQuery<{ bills: any[]; totals: any }>({
+    queryKey: ["/api/purchase-bills", selectedPartyId],
+    queryFn: async () => {
+      const response = await fetch(`/api/purchase-bills?partyId=${selectedPartyId}`);
+      if (!response.ok) throw new Error("Failed to fetch purchase bills");
+      return response.json();
+    },
+    enabled: !!selectedPartyId,
+  });
+
   // Check for existing bill when party or date changes
   const checkExistingBill = async (partyId: number, date: string) => {
     try {
@@ -443,6 +455,8 @@ export default function SupplierBillPage() {
           : t("Supplier bill saved, sales marked as billed, and vouchers closed", "விநியோகஸ்தர் பில் சேமிக்கப்பட்டு விற்பனைகள் பில்லிங் செய்யப்பட்டு வௌச்சர்கள் மூடப்பட்டன"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
       
       // Enrich saved purchases with product data for bill preview
       const selectedParty = parties.find(p => p.id === selectedPartyId);
@@ -649,6 +663,10 @@ export default function SupplierBillPage() {
       setPaymentType("cash");
       setPaymentNotes("");
       refetchPayments(); // Refresh payment data to update balance
+      queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/supplier-ledger"] });
     },
     onError: (error: Error) => {
       toast({
@@ -694,8 +712,16 @@ export default function SupplierBillPage() {
   const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
   const supplierPayment = subtotal - totalCharges; // Amount to pay supplier = Sales Total - (Commission + Charges)
   
-  // Calculate payment tracking
-  const totalPaymentsMade = supplierPayments.reduce((sum: number, payment: any) => sum + parseFloat(payment.amount), 0);
+  // Payment tracking for THIS bill: money already allocated to the saved
+  // bill for this party+date, or (bill not saved yet) the party's advance
+  // that will settle it. Never all payments the party ever received.
+  const currentSavedBill = (partyPurchaseBills?.bills ?? []).find(
+    (b: any) => b.billDate === billDate,
+  );
+  const totalPaymentsMade = Math.min(
+    currentSavedBill ? currentSavedBill.paidAmount : (partyPurchaseBills?.totals.advanceAmount ?? 0),
+    Math.max(supplierPayment, 0),
+  );
   const outstandingBalance = supplierPayment - totalPaymentsMade;
 
   return (

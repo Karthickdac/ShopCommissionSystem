@@ -25,6 +25,8 @@ export default function SupplierPaymentsPage() {
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
   const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  // "auto" = FIFO to oldest unpaid bills; otherwise a billKey to settle first.
+  const [selectedBillKey, setSelectedBillKey] = useState("auto");
 
   const { data: parties = [] } = useQuery<Party[]>({
     queryKey: ["/api/parties"],
@@ -34,12 +36,19 @@ export default function SupplierPaymentsPage() {
     queryKey: ["/api/purchases"],
   });
 
-  const { data: supplierPayments = [] } = useQuery<SupplierPayment[]>({
+  const { data: supplierPayments = [] } = useQuery<any[]>({
     queryKey: ["/api/supplier-payments"],
   });
 
+  const { data: purchaseBills } = useQuery<{ bills: any[]; totals: any }>({
+    queryKey: ["/api/purchase-bills"],
+  });
+  const openBills = (purchaseBills?.bills ?? []).filter(
+    (b) => b.partyId === selectedPartyId && b.balancePayable > 0,
+  );
+
   const createPaymentMutation = useMutation({
-    mutationFn: async (payment: InsertSupplierPayment) => {
+    mutationFn: async (payment: InsertSupplierPayment & { allocations?: any[] }) => {
       const response = await fetch("/api/supplier-payments", {
         method: "POST",
         credentials: "include",
@@ -60,6 +69,9 @@ export default function SupplierPaymentsPage() {
         description: t("Payment recorded successfully", "பணம் வெற்றிகரமாக பதிவு செய்யப்பட்டது"),
       });
       queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/supplier-ledger"] });
       clearForm();
     },
     onError: (error: Error) => {
@@ -88,13 +100,15 @@ export default function SupplierPaymentsPage() {
       balance.totalDue += parseFloat(purchase.netAmount || purchase.total);
     });
     
-    // Subtract payments made
+    // Subtract payments made (including advance-only suppliers)
     supplierPayments.forEach(payment => {
       const partyId = payment.partyId;
-      if (balances.has(partyId)) {
-        const balance = balances.get(partyId)!;
-        balance.totalPaid += parseFloat(payment.amount);
+      if (!balances.has(partyId)) {
+        const party = parties.find(p => p.id === partyId);
+        if (!party) return;
+        balances.set(partyId, { totalDue: 0, totalPaid: 0, outstanding: 0, party });
       }
+      balances.get(partyId)!.totalPaid += parseFloat(payment.amount);
     });
     
     // Calculate outstanding amounts
@@ -102,7 +116,7 @@ export default function SupplierPaymentsPage() {
       balance.outstanding = balance.totalDue - balance.totalPaid;
     });
     
-    return Array.from(balances.values()).filter(b => b.totalDue > 0);
+    return Array.from(balances.values()).filter(b => b.totalDue > 0 || b.totalPaid > 0);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -117,6 +131,7 @@ export default function SupplierPaymentsPage() {
       return;
     }
 
+    const chosenBill = openBills.find((b) => b.billKey === selectedBillKey);
     createPaymentMutation.mutate({
       shopId: 1, // TODO: Get from auth context
       partyId: selectedPartyId,
@@ -124,6 +139,10 @@ export default function SupplierPaymentsPage() {
       paymentDate: new Date(paymentDate),
       paymentMethod,
       notes: notes || undefined,
+      // Settle the chosen bill first; any excess continues FIFO / advance.
+      allocations: chosenBill
+        ? [{ billNumber: chosenBill.billNumber, billDate: chosenBill.billDate }]
+        : undefined,
     });
   };
 
@@ -133,6 +152,7 @@ export default function SupplierPaymentsPage() {
     setPaymentMethod("cash");
     setNotes("");
     setPaymentDate(new Date().toISOString().split('T')[0]);
+    setSelectedBillKey("auto");
   };
 
   const supplierBalances = calculateSupplierBalances();
@@ -158,7 +178,7 @@ export default function SupplierPaymentsPage() {
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
                   <Label htmlFor="supplier">{t("Supplier", "விநியோகஸ்தர்")}</Label>
-                  <Select value={selectedPartyId?.toString()} onValueChange={(value) => setSelectedPartyId(parseInt(value))}>
+                  <Select value={selectedPartyId?.toString()} onValueChange={(value) => { setSelectedPartyId(parseInt(value)); setSelectedBillKey("auto"); }}>
                     <SelectTrigger>
                       <SelectValue placeholder={t("Select supplier", "விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்")} />
                     </SelectTrigger>
@@ -202,6 +222,32 @@ export default function SupplierPaymentsPage() {
                     placeholder={t("Enter amount", "தொகையை உள்ளிடவும்")}
                   />
                 </div>
+
+                {selectedPartyId && (
+                  <div>
+                    <Label htmlFor="allocateBill">{t("Allocate to Bill", "பில்லுக்கு ஒதுக்கு")}</Label>
+                    <Select value={selectedBillKey} onValueChange={setSelectedBillKey}>
+                      <SelectTrigger id="allocateBill">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="auto">
+                          {t("Auto (oldest unpaid first)", "தானாக (பழைய நிலுவை முதலில்)")}
+                        </SelectItem>
+                        {openBills.map((bill) => (
+                          <SelectItem key={bill.billKey} value={bill.billKey}>
+                            {bill.billNumber} · {new Date(bill.purchaseDate).toLocaleDateString('en-GB')} · {t("Balance", "நிலுவை")} ₹{bill.balancePayable.toFixed(2)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {openBills.length === 0 && (
+                      <p className="text-xs text-gray-500 mt-1">
+                        {t("No unpaid bills — payment will be kept as advance", "நிலுவை பில்கள் இல்லை — முன்பணமாக வைக்கப்படும்")}
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <Label htmlFor="paymentMethod">{t("Payment Method", "பணம் செலுத்தும் முறை")}</Label>
@@ -321,6 +367,7 @@ export default function SupplierPaymentsPage() {
                 <TableHead>{t("Supplier", "விநியோகஸ்தர்")}</TableHead>
                 <TableHead>{t("Method", "முறை")}</TableHead>
                 <TableHead className="text-right">{t("Amount", "தொகை")}</TableHead>
+                <TableHead>{t("Allocated To", "ஒதுக்கப்பட்ட பில்")}</TableHead>
                 <TableHead>{t("Notes", "குறிப்புகள்")}</TableHead>
                 <TableHead>{t("Receipt", "ரசீது")}</TableHead>
               </TableRow>
@@ -339,6 +386,14 @@ export default function SupplierPaymentsPage() {
                       <TableCell>{party?.name || 'Unknown'}</TableCell>
                       <TableCell className="capitalize">{payment.paymentMethod}</TableCell>
                       <TableCell className="text-right font-semibold">₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
+                      <TableCell>
+                        {(payment.allocations ?? []).length > 0
+                          ? payment.allocations.map((a: any) => `${a.billNumber} ₹${a.amount.toFixed(2)}`).join(", ")
+                          : t("Advance", "முன்பணம்")}
+                        {(payment.advanceAmount ?? 0) > 0 && (payment.allocations ?? []).length > 0
+                          ? ` + ${t("Advance", "முன்பணம்")} ₹${payment.advanceAmount.toFixed(2)}`
+                          : ""}
+                      </TableCell>
                       <TableCell>{payment.notes || '-'}</TableCell>
                       <TableCell>
                         <Button variant="ghost" size="sm" onClick={() => printBillDocument(supplierPaymentReceiptDocument({
@@ -360,7 +415,7 @@ export default function SupplierPaymentsPage() {
                 })}
               {supplierPayments.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center text-gray-500">
+                  <TableCell colSpan={7} className="text-center text-gray-500">
                     {t("No payments recorded yet", "இன்னும் பணம் பதிவு செய்யப்படவில்லை")}
                   </TableCell>
                 </TableRow>

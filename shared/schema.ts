@@ -431,6 +431,27 @@ export const supplierPayments = pgTable("supplier_payments", {
 
 
 
+// Supplier payment allocations: which purchase bill(s) a supplier payment
+// settles. A bill is the purchase-row group shop+party+billNumber+date;
+// billKey = `${partyId}|${billNumber}|${yyyy-mm-dd}` (see
+// server/supplier-allocation.ts). Unallocated payment remainder = advance.
+export const supplierPaymentAllocations = pgTable("supplier_payment_allocations", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  paymentId: integer("payment_id").references(() => supplierPayments.id, { onDelete: "cascade" }).notNull(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  billNumber: text("bill_number").notNull(),
+  billDate: text("bill_date").notNull(),
+  billKey: text("bill_key").notNull(),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("supplier_payment_allocations_payment_bill_unique").on(table.paymentId, table.billKey),
+  index("supplier_payment_allocations_shop_id_idx").on(table.shopId),
+  index("supplier_payment_allocations_party_id_idx").on(table.partyId),
+  index("supplier_payment_allocations_bill_key_idx").on(table.shopId, table.billKey),
+]);
+
 // Staff Management: profile/attendance/advances/payroll linked to users
 // (login identity stays in users; branch access = users.shopId +
 // accessibleShopIds). Aadhaar/bank stored AES-encrypted, masked in API.
@@ -1058,6 +1079,7 @@ export type Collection = typeof collections.$inferSelect;
 export type InsertCollection = z.infer<typeof insertCollectionSchema>;
 
 export type SupplierPayment = typeof supplierPayments.$inferSelect;
+export type SupplierPaymentAllocation = typeof supplierPaymentAllocations.$inferSelect;
 export type InsertSupplierPayment = z.infer<typeof insertSupplierPaymentSchema>;
 
 export type BillCounter = typeof billCounters.$inferSelect;

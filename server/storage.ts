@@ -5,7 +5,7 @@ import { db } from "./db";
 import { eq, sql, and, or, gte, lt, inArray, isNull, type SQL } from "drizzle-orm";
 import {
   shops, users, places, parties, customers, products, purchases, sales, collections,
-  purchaseVouchers, supplierPayments, billCounters, cities, customerOpeningBalances,
+  purchaseVouchers, supplierPayments, supplierPaymentAllocations, billCounters, cities, customerOpeningBalances,
   tenants,
 } from "@shared/schema";
 import type {
@@ -21,6 +21,10 @@ import {
 } from "./security";
 import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
 import { computePurchaseAmounts, ledgerBalance } from "./money";
+import {
+  allocatePaymentAmount, fromPaise, groupPurchaseBills, planAllocations,
+  summarizePurchaseBills, toPaise, type ExplicitAllocationRequest,
+} from "./supplier-allocation";
 
 const MemoryStore = createMemoryStore(session);
 const PostgresSessionStore = connectPg(session);
@@ -1078,14 +1082,102 @@ export class DatabaseStorage {
     return voucher || undefined;
   }
 
-  // ---- Supplier payments -------------------------------------------------------
-  async getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]> {
+  // ---- Supplier payments + purchase-bill allocations -----------------------
+  // A payment settles purchase bills via supplier_payment_allocations.
+  // Explicit allocations are honoured; any remainder (including payments
+  // recorded before their bill existed, i.e. advances, and legacy payments
+  // with no allocations at all) is applied FIFO to the oldest unpaid bills
+  // of the same shop+party by reconcile-on-read. See supplier-allocation.ts.
+  private async lockSupplierParty(tx: Tx, shopId: number, partyId: number) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`supplier-alloc:${shopId}:${partyId}`}))`);
+  }
+
+  /** Reconcile one shop+party inside a transaction (lock held by caller). */
+  private async reconcileSupplierPartyTx(tx: Tx, shopId: number, partyId: number) {
+    const [purchaseRows, paymentRows, allocRows] = await Promise.all([
+      tx.select().from(purchases).where(and(eq(purchases.shopId, shopId), eq(purchases.partyId, partyId))),
+      tx.select().from(supplierPayments).where(and(eq(supplierPayments.shopId, shopId), eq(supplierPayments.partyId, partyId))),
+      tx.select().from(supplierPaymentAllocations).where(and(
+        eq(supplierPaymentAllocations.shopId, shopId), eq(supplierPaymentAllocations.partyId, partyId))),
+    ]);
+    const bills = groupPurchaseBills(purchaseRows as any);
+    const plan = planAllocations({ bills, payments: paymentRows as any, existing: allocRows as any });
+    const keyOf = (a: { paymentId: number; billKey: string }) => `${a.paymentId}|${a.billKey}`;
+    const desired = new Map(plan.allocations.map((a) => [keyOf(a), a]));
+    for (const row of allocRows) {
+      const want = desired.get(keyOf(row));
+      if (!want) {
+        await tx.delete(supplierPaymentAllocations).where(eq(supplierPaymentAllocations.id, row.id));
+      } else if (toPaise(row.amount) !== toPaise(want.amount)) {
+        await tx.update(supplierPaymentAllocations)
+          .set({ amount: money(want.amount) })
+          .where(eq(supplierPaymentAllocations.id, row.id));
+      }
+      desired.delete(keyOf(row));
+    }
+    for (const a of Array.from(desired.values())) {
+      await tx.insert(supplierPaymentAllocations).values({
+        shopId: a.shopId, paymentId: a.paymentId, partyId: a.partyId,
+        billNumber: a.billNumber, billDate: a.billDate, billKey: a.billKey,
+        amount: money(a.amount),
+      }).onConflictDoNothing({
+        target: [supplierPaymentAllocations.paymentId, supplierPaymentAllocations.billKey],
+      });
+    }
+    const allocations = await tx.select().from(supplierPaymentAllocations).where(and(
+      eq(supplierPaymentAllocations.shopId, shopId), eq(supplierPaymentAllocations.partyId, partyId)));
+    return { bills, payments: paymentRows, allocations, advanceByPaymentId: plan.advanceByPaymentId };
+  }
+
+  /** FIFO-apply every unallocated supplier payment in scope. Idempotent. */
+  async reconcileSupplierAllocations(opts: { shopId?: number; partyId?: number } = {}) {
+    const ids = scopeIds();
+    const shopIds = opts.shopId != null
+      ? (ids && !ids.includes(opts.shopId) ? [] : [opts.shopId])
+      : ids;
+    const cond = whereAll(
+      shopIds ? inArray(supplierPayments.shopId, shopIds) : undefined,
+      opts.partyId != null ? eq(supplierPayments.partyId, opts.partyId) : undefined,
+    );
+    const q = db.selectDistinct({ shopId: supplierPayments.shopId, partyId: supplierPayments.partyId })
+      .from(supplierPayments);
+    const pairs = cond ? await q.where(cond) : await q;
+    for (const pair of pairs) {
+      await db.transaction(async (tx) => {
+        await this.lockSupplierParty(tx, pair.shopId, pair.partyId);
+        await this.reconcileSupplierPartyTx(tx, pair.shopId, pair.partyId);
+      });
+    }
+  }
+
+  private enrichPayments(payments: SupplierPayment[], allocations: any[]) {
+    return payments.map((payment) => {
+      const rows = allocations.filter((a) => a.paymentId === payment.id);
+      const allocated = fromPaise(rows.reduce((sum, a) => sum + toPaise(a.amount), 0));
+      return {
+        ...payment,
+        allocations: rows.map((a) => ({
+          id: a.id, billNumber: a.billNumber, billDate: a.billDate,
+          billKey: a.billKey, amount: fromPaise(toPaise(a.amount)),
+        })),
+        allocatedAmount: allocated,
+        advanceAmount: fromPaise(Math.max(0, toPaise(payment.amount) - toPaise(allocated))),
+      };
+    });
+  }
+
+  async getAllSupplierPayments(shopId?: number): Promise<any[]> {
+    await this.reconcileSupplierAllocations({ shopId });
     const cond = whereAll(
       shopId ? eq(supplierPayments.shopId, shopId) : undefined,
       scopeCond(supplierPayments.shopId),
     );
     const q = db.select().from(supplierPayments);
-    return cond ? q.where(cond) : q;
+    const payments = cond ? await q.where(cond) : await q;
+    if (!payments.length) return [];
+    const allocations = await db.select().from(supplierPaymentAllocations)
+      .where(inArray(supplierPaymentAllocations.paymentId, payments.map((p) => p.id)));
+    return this.enrichPayments(payments, allocations);
   }
   async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
     if (!Number.isInteger(id) || id <= 0) return undefined;
@@ -1095,48 +1187,86 @@ export class DatabaseStorage {
       .where(whereAll(eq(supplierPayments.id, id), scopeCond(supplierPayments.shopId)));
     return payment || undefined;
   }
-  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
+  async createSupplierPayment(
+    insertPayment: InsertSupplierPayment,
+    explicitAllocations?: ExplicitAllocationRequest[],
+  ): Promise<any> {
     const data: any = forceShop({ ...insertPayment, notes: insertPayment.notes || null });
     data.amount = money(numField(data.amount, "amount", { exclusiveMin: true }));
     data.paymentDate = new Date(data.paymentDate);
-    if (data.idempotencyKey) {
-      const [existing] = await db
-        .select()
-        .from(supplierPayments)
-        .where(
-          and(
-            eq(supplierPayments.shopId, data.shopId),
-            eq(supplierPayments.idempotencyKey, data.idempotencyKey),
-          ),
-        );
-      if (existing) return existing;
-    }
+    const run = () => db.transaction(async (tx) => {
+      await this.lockSupplierParty(tx, data.shopId, data.partyId);
+      if (data.idempotencyKey) {
+        const [existing] = await tx.select().from(supplierPayments).where(and(
+          eq(supplierPayments.shopId, data.shopId),
+          eq(supplierPayments.idempotencyKey, data.idempotencyKey),
+        ));
+        if (existing) {
+          // Retry: never double-allocate; return the original + allocations.
+          const { allocations } = await this.reconcileSupplierPartyTx(tx, data.shopId, data.partyId);
+          return this.enrichPayments([existing], allocations)[0];
+        }
+      }
+      const [payment] = await tx.insert(supplierPayments).values(data).returning();
+      const [purchaseRows, allocRows] = await Promise.all([
+        tx.select().from(purchases).where(and(
+          eq(purchases.shopId, data.shopId), eq(purchases.partyId, data.partyId))),
+        tx.select().from(supplierPaymentAllocations).where(and(
+          eq(supplierPaymentAllocations.shopId, data.shopId),
+          eq(supplierPaymentAllocations.partyId, data.partyId))),
+      ]);
+      const bills = groupPurchaseBills(purchaseRows as any);
+      const paidByBillKey = new Map<string, number>();
+      for (const a of allocRows) {
+        paidByBillKey.set(a.billKey, fromPaise(toPaise(paidByBillKey.get(a.billKey) ?? 0) + toPaise(a.amount)));
+      }
+      let result;
+      try {
+        result = allocatePaymentAmount({
+          bills, paidByBillKey, amount: parseFloat(data.amount), explicit: explicitAllocations,
+        });
+      } catch (e) {
+        throw new HttpError(400, e instanceof Error ? e.message : "Invalid allocation");
+      }
+      const inserted = [];
+      for (const { bill, amount } of result.allocations) {
+        const [row] = await tx.insert(supplierPaymentAllocations).values({
+          shopId: data.shopId, paymentId: payment.id, partyId: data.partyId,
+          billNumber: bill.billNumber, billDate: bill.billDate, billKey: bill.billKey,
+          amount: money(amount),
+        }).returning();
+        inserted.push(row);
+      }
+      return { ...this.enrichPayments([payment], inserted)[0], advanceAmount: result.advance };
+    });
     try {
-      return await db.transaction(async (tx) => {
-        const [payment] = await tx.insert(supplierPayments).values(data).returning();
-        return payment;
-      });
+      return await run();
     } catch (e) {
       if (data.idempotencyKey && isUniqueViolation(e)) {
-        const [existing] = await db
-          .select()
-          .from(supplierPayments)
-          .where(
-            and(
-              eq(supplierPayments.shopId, data.shopId),
-              eq(supplierPayments.idempotencyKey, data.idempotencyKey),
-            ),
-          );
-        if (existing) return existing;
+        const [existing] = await db.select().from(supplierPayments).where(and(
+          eq(supplierPayments.shopId, data.shopId),
+          eq(supplierPayments.idempotencyKey, data.idempotencyKey),
+        ));
+        if (existing) {
+          await this.reconcileSupplierAllocations({ shopId: data.shopId, partyId: data.partyId });
+          const allocations = await db.select().from(supplierPaymentAllocations)
+            .where(eq(supplierPaymentAllocations.paymentId, existing.id));
+          return this.enrichPayments([existing], allocations)[0];
+        }
       }
       throw e;
     }
   }
-  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
-    return db
+  async getSupplierPaymentsByParty(partyId: number): Promise<any[]> {
+    await this.reconcileSupplierAllocations({ partyId });
+    const payments = await db
       .select()
       .from(supplierPayments)
       .where(whereAll(eq(supplierPayments.partyId, partyId), scopeCond(supplierPayments.shopId)));
+    if (!payments.length) return [];
+    const allocations = await db.select().from(supplierPaymentAllocations)
+      .where(inArray(supplierPaymentAllocations.paymentId, payments.map((p) => p.id)));
+    return this.enrichPayments(payments, allocations);
   }
   async getSupplierPaymentsByDateRange(
     startDate: Date, endDate: Date, shopId?: number,
@@ -1154,6 +1284,79 @@ export class DatabaseStorage {
       )
       .orderBy(supplierPayments.paymentDate);
   }
+
+  /** Grouped purchase bills with paid / balance / status / payment rows. */
+  async getPurchaseBills(shopId?: number, partyId?: number) {
+    await this.reconcileSupplierAllocations({ shopId, partyId });
+    const purchaseCond = whereAll(
+      shopId ? eq(purchases.shopId, shopId) : undefined,
+      partyId != null ? eq(purchases.partyId, partyId) : undefined,
+      scopeCond(purchases.shopId),
+    );
+    const pq = db.select().from(purchases).orderBy(purchases.purchaseDate);
+    const purchaseRows = purchaseCond ? await pq.where(purchaseCond) : await pq;
+    const paymentCond = whereAll(
+      shopId ? eq(supplierPayments.shopId, shopId) : undefined,
+      partyId != null ? eq(supplierPayments.partyId, partyId) : undefined,
+      scopeCond(supplierPayments.shopId),
+    );
+    const payQ = db.select().from(supplierPayments);
+    const paymentRows = paymentCond ? await payQ.where(paymentCond) : await payQ;
+    const allocations = paymentRows.length
+      ? await db.select().from(supplierPaymentAllocations)
+          .where(inArray(supplierPaymentAllocations.paymentId, paymentRows.map((p) => p.id)))
+      : [];
+    const partyRows = await this.getAllParties(shopId);
+    const partyById = new Map(partyRows.map((p) => [p.id, p]));
+    const bills = summarizePurchaseBills(
+      groupPurchaseBills(purchaseRows as any), paymentRows as any, allocations as any,
+    )
+      .map((bill) => ({
+        ...bill,
+        party: partyById.has(bill.partyId)
+          ? { id: bill.partyId, name: partyById.get(bill.partyId)!.name, mobile: partyById.get(bill.partyId)!.mobile }
+          : { id: bill.partyId, name: "Unknown", mobile: null },
+      }))
+      .sort((a, b) => b.billDate.localeCompare(a.billDate) || b.billNumber.localeCompare(a.billNumber));
+    const sum = (f: (b: (typeof bills)[number]) => number) =>
+      fromPaise(bills.reduce((s, b) => s + toPaise(f(b)), 0));
+    const paymentsTotal = fromPaise(paymentRows.reduce((s, p) => s + toPaise(p.amount), 0));
+    const allocatedTotal = sum((b) => b.paidAmount);
+    return {
+      bills,
+      totals: {
+        billCount: bills.length,
+        gross: sum((b) => b.gross),
+        commission: sum((b) => b.commission),
+        netAmount: sum((b) => b.netAmount),
+        paidAmount: allocatedTotal,
+        balancePayable: sum((b) => b.balancePayable),
+        paymentsTotal,
+        advanceAmount: fromPaise(Math.max(0, toPaise(paymentsTotal) - toPaise(allocatedTotal))),
+      },
+    };
+  }
+
+  /** One supplier's ledger: bills, payments, advance and balance payable. */
+  async getSupplierLedger(partyId: number) {
+    const party = await this.getParty(partyId);
+    if (!party) return undefined;
+    const [{ bills, totals }, payments] = await Promise.all([
+      this.getPurchaseBills(undefined, partyId),
+      this.getSupplierPaymentsByParty(partyId),
+    ]);
+    return {
+      party: { id: party.id, name: party.name, mobile: party.mobile, shopId: party.shopId },
+      totalNet: totals.netAmount,
+      totalPaid: totals.paymentsTotal,
+      allocatedAmount: totals.paidAmount,
+      advanceAmount: totals.advanceAmount,
+      balancePayable: totals.balancePayable,
+      bills,
+      payments,
+    };
+  }
+
 }
 
 export const storage = new DatabaseStorage();

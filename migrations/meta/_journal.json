@@ -57,6 +57,13 @@
       "when": 1798310000000,
       "tag": "0007_whatsapp_dedupe",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798311000000,
+      "tag": "0008_supplier_payment_allocations",
+      "breakpoints": true
     }
   ]
 }

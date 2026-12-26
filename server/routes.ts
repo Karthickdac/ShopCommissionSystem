@@ -2586,14 +2586,66 @@ Please respond with a JSON object in this format:
       };
       
       const payment = insertSupplierPaymentSchema.parse(paymentData);
-      const newPayment = await storage.createSupplierPayment(payment);
+      // Optional explicit allocation: allocations: [{billNumber, billDate?,
+      // amount?}] or a single billNumber. Without either, the payment is
+      // applied FIFO to the oldest unpaid purchase bills; any remainder is
+      // kept as an advance for future bills.
+      let allocations: { billNumber?: string; billDate?: string; amount?: string | number }[] | undefined;
+      if (Array.isArray(req.body.allocations)) {
+        allocations = req.body.allocations.map((a: any) => ({
+          billNumber: a?.billNumber ? String(a.billNumber) : undefined,
+          billDate: a?.billDate ? String(a.billDate) : undefined,
+          amount: a?.amount,
+        }));
+        if ((allocations ?? []).some((a) => !a.billNumber)) {
+          return res.status(400).json({ message: "Each allocation needs a billNumber" });
+        }
+      } else if (req.body.billNumber) {
+        allocations = [{
+          billNumber: String(req.body.billNumber),
+          billDate: req.body.billDate ? String(req.body.billDate) : undefined,
+        }];
+      }
+      const newPayment = await storage.createSupplierPayment(payment, allocations);
       res.status(201).json(newPayment);
     } catch (error) {
       console.error("Supplier payment creation error:", error);
-      res.status(400).json({ 
+      res.status(error instanceof HttpError ? error.status : 400).json({ 
         message: "Invalid payment data",
         details: error instanceof Error ? error.message : "Unknown error"
       });
+    }
+  });
+
+  // Purchase bill history: grouped bills with paid / balance / status and
+  // the supplier payments allocated to each bill. Reading reconciles any
+  // legacy unallocated payments FIFO (advance application), so a payment
+  // recorded before its bill still shows against that bill.
+  app.get("/api/purchase-bills", requireAuth, async (req, res) => {
+    try {
+      const partyId = req.query.partyId != null ? parseInt(String(req.query.partyId)) : undefined;
+      if (partyId !== undefined && Number.isNaN(partyId)) {
+        return res.status(400).json({ message: "Invalid party ID" });
+      }
+      const result = await storage.getPurchaseBills(effectiveShopId(req) ?? undefined, partyId);
+      res.json(result);
+    } catch (error) {
+      console.error("Error fetching purchase bills:", error);
+      res.status(500).json({ message: "Failed to fetch purchase bills" });
+    }
+  });
+
+  // Supplier ledger: bills + payments + advance + balance payable.
+  app.get("/api/supplier-ledger/:partyId", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      if (Number.isNaN(partyId)) return res.status(400).json({ message: "Invalid party ID" });
+      const ledger = await storage.getSupplierLedger(partyId);
+      if (!ledger) return res.status(404).json({ message: "Supplier not found for this shop" });
+      res.json(ledger);
+    } catch (error) {
+      console.error("Error fetching supplier ledger:", error);
+      res.status(500).json({ message: "Failed to fetch supplier ledger" });
     }
   });
 
