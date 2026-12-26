@@ -1,686 +1,251 @@
-// Server-side PDF generation with proper Tamil Unicode support
-import puppeteer from 'puppeteer';
-import fs from 'fs';
-import path from 'path';
+// Server-side PDF generation with correct Tamil shaping.
+//
+// Documents are built by shared/print-documents.ts and rendered by
+// Chromium (Puppeteer). Chromium shapes Tamil properly (vowel-sign
+// reordering, pulli, conjuncts) and embeds subsets of the bundled
+// Noto Sans / Noto Sans Tamil fonts (server/print-fonts.ts) into the PDF,
+// so files render identically on any device. No external font/CDN fetch:
+// page content is fully self-contained, and request interception aborts
+// any subresource load, so document data can never trigger SSRF.
+import puppeteer, { type Browser } from "puppeteer";
+import fs from "fs";
+import os from "os";
+import path from "path";
+import {
+  buildBillHtml, buildReportHtml, formatINR,
+  type BillDocument, type PaperSize, type PrintShop, type ReportDocument,
+} from "../shared/print-documents";
+import { printFontCss } from "./print-fonts";
 
-// Generate PDF from HTML with proper Tamil font support
-export const generateTamilPDF = async (htmlContent: string, filename: string = 'tamil-report.pdf') => {
-  let browser;
-  
+export type { BillDocument, ReportDocument, PrintShop };
+
+/** Resolve a Chromium executable: env, Puppeteer's download, system, dev cache. */
+export function resolveChromiumPath(): string | undefined {
+  const candidates: Array<string | undefined> = [
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    process.env.CHROMIUM_PATH,
+  ];
   try {
-    // Launch browser with specific settings for Tamil fonts
-    browser = await puppeteer.launch({
-      headless: 'new',
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-gpu',
-        '--no-first-run',
-        '--disable-default-apps',
-        '--disable-extensions'
-      ]
-    });
-
-    const page = await browser.newPage();
-    
-    // Set content with proper Tamil Unicode support
-    await page.setContent(htmlContent, {
-      waitUntil: 'networkidle0'
-    });
-    
-    // Generate PDF with proper settings
-    const pdfBuffer = await page.pdf({
-      format: 'A4',
-      printBackground: true,
-      margin: {
-        top: '20mm',
-        right: '15mm',
-        bottom: '20mm',
-        left: '15mm'
-      }
-    });
-    
-    await browser.close();
-    
-    return pdfBuffer;
-    
-  } catch (error) {
-    if (browser) {
-      await browser.close();
+    candidates.push(puppeteer.executablePath());
+  } catch { /* not downloaded */ }
+  candidates.push(
+    "/usr/bin/chromium", "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome", "/usr/bin/google-chrome-stable",
+  );
+  // Dev machines with Playwright browsers installed (sample generation).
+  const playwrightCache = path.join(os.homedir(), ".cache/ms-playwright");
+  if (fs.existsSync(playwrightCache)) {
+    for (const entry of fs.readdirSync(playwrightCache).sort().reverse()) {
+      candidates.push(
+        path.join(playwrightCache, entry, "chrome-linux64/chrome"),
+        path.join(playwrightCache, entry, "chrome-linux/chrome"),
+      );
     }
-    console.error('PDF generation failed:', error);
-    throw error;
   }
+  return candidates.find((p) => p && fs.existsSync(p));
+}
+
+let browserPromise: Promise<Browser> | null = null;
+
+async function getBrowser(): Promise<Browser> {
+  if (!browserPromise) {
+    browserPromise = puppeteer.launch({
+      executablePath: resolveChromiumPath(),
+      headless: true,
+      args: [
+        "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage",
+        "--disable-gpu", "--no-first-run", "--disable-extensions",
+        "--font-render-hinting=none",
+      ],
+    }).catch((error) => {
+      browserPromise = null;
+      throw new Error(
+        `Chromium unavailable for PDF generation (${error instanceof Error ? error.message : error}). ` +
+        "Install Chromium and set PUPPETEER_EXECUTABLE_PATH, or use browser print (Save as PDF).",
+      );
+    });
+  }
+  const browser = await browserPromise;
+  if (!browser.connected) {
+    browserPromise = null;
+    return getBrowser();
+  }
+  return browser;
+}
+
+async function renderPage(html: string) {
+  const browser = await getBrowser();
+  const page = await browser.newPage();
+  // Self-contained documents only: block every subresource request.
+  await page.setRequestInterception(true);
+  page.on("request", (request) => {
+    const url = request.url();
+    if (url.startsWith("data:") || url === "about:blank") void request.continue();
+    else void request.abort();
+  });
+  await page.setContent(html, { waitUntil: "load", timeout: 30_000 });
+  await page.evaluate(async () => { await document.fonts.ready; });
+  return page;
+}
+
+/** Render a print-document HTML string to a PDF buffer. */
+export async function generateTamilPDF(
+  htmlContent: string,
+  _filename: string = "report.pdf",
+  options: { paper?: PaperSize } = {},
+): Promise<Buffer> {
+  const page = await renderPage(htmlContent);
+  try {
+    const thermal = options.paper === "thermal80" || options.paper === "thermal58";
+    if (thermal) {
+      // Chromium ignores "@page size: 80mm auto" in print-to-PDF, so measure
+      // the content and emit one continuous thermal page of that height.
+      await page.emulateMediaType("print");
+      const widthMm = options.paper === "thermal80" ? 80 : 58;
+      await page.setViewport({ width: Math.round((widthMm / 25.4) * 96), height: 1200 });
+      const heightPx = await page.evaluate(() => Math.ceil(document.body.scrollHeight));
+      const heightMm = Math.max(60, (heightPx / 96) * 25.4 + 8);
+      const pdf = await page.pdf({
+        width: `${widthMm}mm`, height: `${heightMm}mm`,
+        printBackground: true,
+        margin: { top: "3mm", right: "3mm", bottom: "3mm", left: "3mm" },
+      });
+      return Buffer.from(pdf);
+    }
+    const pdf = await page.pdf({
+      // @page size/margins/page-numbers in the document CSS win.
+      preferCSSPageSize: true,
+      printBackground: true,
+      format: "A4" as const, landscape: options.paper === "A4-landscape",
+    });
+    return Buffer.from(pdf);
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
+/** Screenshot a print-document HTML string (WhatsApp bill image). */
+export async function renderHtmlToImage(
+  htmlContent: string,
+  options: { width?: number } = {},
+): Promise<Buffer> {
+  const page = await renderPage(htmlContent);
+  try {
+    const width = options.width ?? 760;
+    await page.setViewport({ width, height: 900, deviceScaleFactor: 2 });
+    const height = await page.evaluate(() => Math.ceil(document.body.scrollHeight));
+    await page.setViewport({ width, height: Math.max(height, 200), deviceScaleFactor: 2 });
+    const image = await page.screenshot({ type: "jpeg", quality: 92, fullPage: true });
+    return Buffer.from(image);
+  } finally {
+    await page.close().catch(() => undefined);
+  }
+}
+
+export const createReportHTML = (doc: ReportDocument) => buildReportHtml(doc, printFontCss());
+export const createBillHTML = (doc: BillDocument) => buildBillHtml(doc, printFontCss());
+
+export async function generateReportPDF(doc: ReportDocument): Promise<Buffer> {
+  return generateTamilPDF(createReportHTML(doc), "report.pdf", {
+    paper: doc.paper ?? (doc.headers.length > 6 ? "A4-landscape" : "A4"),
+  });
+}
+
+export async function generateBillPDF(doc: BillDocument): Promise<Buffer> {
+  return generateTamilPDF(createBillHTML(doc), "bill.pdf", { paper: doc.paper ?? "thermal80" });
+}
+
+// --- Back-compat report shapes used by /api/generate-tamil-pdf ------------
+
+const shopOf = (data: any): PrintShop => data?.shop ?? {};
+const dateTimeOf = () => new Date().toLocaleString("en-IN", {
+  day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+});
+
+export const createNetBalanceReportHTML = (data: any): string => {
+  const customers: any[] = data?.customers ?? [];
+  const summary = data?.summary ?? {};
+  return createReportHTML({
+    shop: shopOf(data),
+    titleEn: "Net Balance Report",
+    titleTa: "நிகர இருப்பு அறிக்கை",
+    subtitle: `As on ${dateTimeOf()}`,
+    headers: ["S.No", "Customer / வாடிக்கையாளர்", "Place / இடம்", "Mobile", "Balance / இருப்பு"],
+    rows: customers.map((c, i) => [
+      i + 1, c.name ?? c.englishName ?? "", c.place ?? c.placeName ?? "",
+      c.mobile ?? "", Number(c.balance ?? c.currentBalance ?? 0),
+    ]),
+    totalsRow: ["", "Total / மொத்தம்", "", "", Number(summary.totalBalance ?? 0)],
+    summaryLines: [
+      `Total Customers / மொத்த வாடிக்கையாளர்கள்: ${summary.totalCustomers ?? customers.length}`,
+      `Total Net Balance / மொத்த நிகர இருப்பு: ${formatINR(summary.totalBalance ?? 0)}`,
+    ],
+  });
 };
 
-// Create HTML template for Net Balance Report with Tamil support
-export const createNetBalanceReportHTML = (data: any) => {
-  const customers = data.customers || [];
-  const summary = data.summary || {};
-  const shop = data.shop || {};
-  const shopName = shop.name || 'Fish Trading';
-  const shopPhone = shop.phone ? shop.phone.split(',')[0].trim() : 'Contact';
-  const shopAddress = shop.address || '';
-  const proprietor = shop.proprietorName || '';
-  const gstNumber = shop.gstNumber || '';
-  const shopEmail = shop.email || '';
-  
-  return `
-<!DOCTYPE html>
-<html lang="ta">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Net Balance Report</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Noto Sans Tamil', 'Arial Unicode MS', Arial, sans-serif;
-            font-size: 12px;
-            line-height: 1.4;
-            color: #333;
-            padding: 20px;
-        }
-        
-        .header {
-            text-align: center;
-            margin-bottom: 25px;
-            border-bottom: 2px solid #2c3e50;
-            padding-bottom: 15px;
-        }
-        
-        .main-title {
-            font-size: 22px;
-            font-weight: bold;
-            color: #2c3e50;
-            margin-bottom: 5px;
-        }
-        
-        .tamil-title {
-            font-size: 18px;
-            color: #e74c3c;
-            font-weight: 600;
-            margin-bottom: 10px;
-        }
-        
-        .summary {
-            background: #f8f9fa;
-            padding: 15px;
-            border-radius: 5px;
-            margin-bottom: 20px;
-            border-left: 4px solid #3498db;
-        }
-        
-        .summary p {
-            margin: 5px 0;
-            font-weight: 500;
-        }
-        
-        .summary .tamil-text {
-            color: #2c3e50;
-        }
-        
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 10px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-        }
-        
-        th {
-            background: linear-gradient(135deg, #2c3e50, #34495e);
-            color: white;
-            font-weight: bold;
-            padding: 12px 8px;
-            text-align: left;
-            border: 1px solid #2c3e50;
-            font-size: 11px;
-        }
-        
-        td {
-            padding: 10px 8px;
-            border: 1px solid #ddd;
-            font-size: 10px;
-        }
-        
-        tr:nth-child(even) {
-            background-color: #f8f9fa;
-        }
-        
-        tr:hover {
-            background-color: #e8f4fd;
-        }
-        
-        .tamil-text {
-            font-family: 'Noto Sans Tamil', 'Arial Unicode MS', Arial, sans-serif;
-            direction: ltr;
-            font-weight: 500;
-        }
-        
-        .number {
-            text-align: right;
-            font-family: 'Courier New', monospace;
-            font-weight: 600;
-        }
-        
-        .positive {
-            color: #27ae60;
-        }
-        
-        .negative {
-            color: #e74c3c;
-        }
-        
-        .status-ok {
-            color: #27ae60;
-            font-weight: bold;
-            text-align: center;
-        }
-        
-        .status-over {
-            color: #e74c3c;
-            font-weight: bold;
-            text-align: center;
-        }
-        
-        .footer {
-            margin-top: 20px;
-            text-align: center;
-            font-size: 10px;
-            color: #7f8c8d;
-            border-top: 1px solid #ddd;
-            padding-top: 10px;
-        }
-        
-        @media print {
-            body { 
-                padding: 0; 
-                font-size: 11px;
-            }
-            .header { 
-                margin-bottom: 20px; 
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="main-title">Net Balance Report</div>
-        <div class="tamil-title">நிகர இருப்பு அறிக்கை</div>
-        <div style="font-size: 11px; color: #7f8c8d; margin-top: 5px;">
-            Generated on ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()}
-        </div>
-    </div>
-    
-    <div class="summary">
-        <p><span class="tamil-text">மொத்த வாடிக்கையாளர்கள்:</span> ${summary.totalCustomers || 0}</p>
-        <p><span class="tamil-text">மொத்த நிகர இருப்பு:</span> ₹${(summary.totalBalance || 0).toFixed(2)}</p>
-        <p><span class="tamil-text">நேர்மறை இருப்பு:</span> ${summary.positiveCount || 0} customers (₹${(summary.positiveAmount || 0).toFixed(2)})</p>
-        <p><span class="tamil-text">எதிர்மறை இருப்பு:</span> ${summary.negativeCount || 0} customers (₹${(summary.negativeAmount || 0).toFixed(2)})</p>
-    </div>
-    
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 25%;">வாடிக்கையாளர் பெயர்<br><small>(Customer Name)</small></th>
-                <th style="width: 20%;">English Name</th>
-                <th style="width: 15%;">இடம்<br><small>(Place)</small></th>
-                <th style="width: 12%;">Mobile</th>
-                <th style="width: 12%;">இருப்பு<br><small>(Balance)</small></th>
-                <th style="width: 10%;">நிலை<br><small>(Status)</small></th>
-            </tr>
-        </thead>
-        <tbody>
-            ${customers.map((customer: any) => `
-                <tr>
-                    <td class="tamil-text">${customer.name || 'N/A'}</td>
-                    <td>${customer.englishName || 'N/A'}</td>
-                    <td class="tamil-text">${customer.place || 'N/A'}</td>
-                    <td style="text-align: center;">${customer.mobile || '-'}</td>
-                    <td class="number ${(customer.currentBalance || 0) >= 0 ? 'positive' : 'negative'}">
-                        ₹${(customer.currentBalance || 0).toFixed(2)}
-                    </td>
-                    <td class="${customer.isOverLimit ? 'status-over' : 'status-ok'}">
-                        ${customer.isOverLimit ? 'OVER LIMIT' : 'OK'}
-                    </td>
-                </tr>
-            `).join('')}
-        </tbody>
-    </table>
-    
-    <div class="footer">
-        <p><strong>K.M.M. Fish Trading System</strong> - Professional Tamil Unicode Report</p>
-        <p class="tamil-text">கே.எம்.எம். மீன் வர்த்தக அமைப்பு - தமிழ் யூனிகோடு அறிக்கை</p>
-    </div>
-</body>
-</html>`;
+export const createCustomerWiseSalesReportHTML = (data: any): string => {
+  const groups: any[] = data?.data ?? [];
+  const rows: Array<Array<string | number>> = [];
+  for (const group of groups) {
+    for (const sale of group.sales ?? []) {
+      rows.push([
+        group.customer?.name ?? group.customerName ?? "",
+        sale.billNo ?? "", sale.saleDate ?? sale.date ?? "",
+        sale.product?.tamilName ?? sale.product?.englishName ?? sale.productName ?? "",
+        Number(sale.quantity ?? 0), Number(sale.price ?? 0), Number(sale.total ?? 0),
+      ]);
+    }
+    rows.push([`${group.customer?.name ?? group.customerName ?? ""} — Subtotal`, "", "", "", "", "", Number(group.totalAmount ?? 0)]);
+  }
+  return createReportHTML({
+    shop: shopOf(data),
+    titleEn: data?.title || "Customer Wise Sales Report",
+    titleTa: "வாடிக்கையாளர் வாரியான விற்பனை அறிக்கை",
+    period: data?.dateRange || undefined,
+    headers: ["Customer / வாடிக்கையாளர்", "Bill No", "Date", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
+    rows,
+    summaryLines: data?.summary ? [
+      `Total Customers: ${data.summary.totalCustomers ?? groups.length}`,
+      `Total Sales: ${data.summary.totalSales ?? ""}`,
+      `Total Amount / மொத்த தொகை: ${formatINR(data.summary.totalAmount ?? 0)}`,
+    ] : undefined,
+  });
 };
 
-// Create HTML template for Customer Wise Sales Report with Tamil support
-export const createCustomerWiseSalesReportHTML = (data: any) => {
-  const customerGroups = data.data || [];
-  const summary = data.summary || {};
-  const title = data.title || 'Customer wise Sales View';
-  const dateRange = data.dateRange || '';
-  const language = data.language || 'english';
-  
-  const customerRows = customerGroups.map((group: any) => {
-    const salesRows = group.sales.map((sale: any) => `
-      <tr>
-        <td style="border: 1px solid #ddd; padding: 8px;">${sale.billNo}</td>
-        <td style="border: 1px solid #ddd; padding: 8px;">${new Date(sale.saleDate).toLocaleDateString('en-GB')}</td>
-        <td style="border: 1px solid #ddd; padding: 8px;">${sale.product.tamilName}</td>
-        <td style="border: 1px solid #ddd; padding: 8px;">${sale.party.name}</td>
-        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">${Number(sale.quantity || 0).toFixed(2)}</td>
-        <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(sale.total || 0).toFixed(2)}</td>
-      </tr>
-    `).join('');
-    
-    return `
-      <div style="margin-bottom: 30px; page-break-inside: avoid;">
-        <h3 style="color: #1e40af; margin-bottom: 10px; font-size: 18px;">
-          ${group.customer.name}
-          ${group.place ? ` - ${group.place.tamilName}` : ''}
-        </h3>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 10px;">
-          <thead>
-            <tr style="background-color: #f3f4f6;">
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'பில் எண்' : 'Bill No'}</th>
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'தேதி' : 'Date'}</th>
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'விளை' : 'Product'}</th>
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: left;">${language === 'tamil' ? 'விபரம்' : 'Party'}</th>
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'அளவு' : 'Qty'}</th>
-              <th style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'தொகை' : 'Amount'}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${salesRows}
-            <tr style="background-color: #dbeafe; font-weight: bold;">
-              <td colspan="5" style="border: 1px solid #ddd; padding: 8px; text-align: right;">${language === 'tamil' ? 'பில் தொகை' : 'Total Amount'}:</td>
-              <td style="border: 1px solid #ddd; padding: 8px; text-align: right;">₹${Number(group.totalAmount || 0).toFixed(2)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    `;
-  }).join('');
-  
-  return `
-<!DOCTYPE html>
-<html lang="ta">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;700&display=swap" rel="stylesheet">
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: 'Noto Sans Tamil', Arial, sans-serif;
-            font-size: 12px;
-            line-height: 1.4;
-            color: #333;
-            background: white;
-        }
-        
-        .header {
-            text-align: center;
-            margin-bottom: 30px;
-            border-bottom: 2px solid #1e40af;
-            padding-bottom: 20px;
-        }
-        
-        .header h1 {
-            font-size: 24px;
-            color: #1e40af;
-            margin-bottom: 10px;
-            font-weight: 700;
-        }
-        
-        .header p {
-            font-size: 14px;
-            color: #666;
-        }
-        
-        .summary {
-            margin-bottom: 30px;
-            background-color: #f8fafc;
-            padding: 15px;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-        }
-        
-        .summary-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
-        }
-        
-        .summary-item {
-            text-align: center;
-        }
-        
-        .summary-item h3 {
-            font-size: 14px;
-            color: #64748b;
-            margin-bottom: 5px;
-        }
-        
-        .summary-item p {
-            font-size: 18px;
-            font-weight: bold;
-            color: #1e40af;
-        }
-        
-        @media print {
-            body {
-                -webkit-print-color-adjust: exact;
-                print-color-adjust: exact;
-            }
-            
-            .page-break {
-                page-break-before: always;
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <h1>${title}</h1>
-        <p>${language === 'tamil' ? 'தேதி வரம்பு' : 'Date Range'}: ${dateRange}</p>
-    </div>
-    
-    <div class="summary">
-        <div class="summary-grid">
-            <div class="summary-item">
-                <h3>${language === 'tamil' ? 'மொத்த வாடிக்கையாளர்கள்' : 'Total Customers'}</h3>
-                <p>${summary.totalCustomers || 0}</p>
-            </div>
-            <div class="summary-item">
-                <h3>${language === 'tamil' ? 'மொத்த விற்பனை' : 'Total Sales'}</h3>
-                <p>${summary.totalSales || 0}</p>
-            </div>
-            <div class="summary-item">
-                <h3>${language === 'tamil' ? 'மொத்த தொகை' : 'Total Amount'}</h3>
-                <p>₹${Number(summary.totalAmount || 0).toFixed(2)}</p>
-            </div>
-        </div>
-    </div>
-    
-    <div class="content">
-        ${customerRows}
-    </div>
-</body>
-</html>
-  `;
-};
-
-// Create HTML template for Supplier Bill (English only)
-export const createSupplierBillHTML = (data: any) => {
-  const {
-    billNumber,
-    supplierName,
-    supplierMobile,
-    date,
-    items,
-    salesTotal,
-    commissionPercent,
-    commissionAmount,
-    marketFee,
-    transport,
-    iceCharges,
-    boxCharges,
-    netAmount,
-    shopName = 'KMM FISH TRADERS',
-    shopContact = '9994646156, 7358337470'
-  } = data;
-
-  const itemRows = items.map((item: any, index: number) => `
-    <tr>
-      <td style="border: 1px solid #ddd; padding: 10px; text-align: center;">${index + 1}</td>
-      <td style="border: 1px solid #ddd; padding: 10px;">${item.productName}</td>
-      <td style="border: 1px solid #ddd; padding: 10px; text-align: right;">${Number(item.quantity).toFixed(2)}</td>
-      <td style="border: 1px solid #ddd; padding: 10px; text-align: right;">₹${Number(item.price).toFixed(2)}</td>
-      <td style="border: 1px solid #ddd; padding: 10px; text-align: right;">₹${Number(item.total).toFixed(2)}</td>
-    </tr>
-  `).join('');
-
-  return `
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Supplier Bill - ${billNumber}</title>
-    <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
-        
-        body {
-            font-family: Arial, sans-serif;
-            font-size: 12px;
-            line-height: 1.4;
-            color: #333;
-            padding: 20px;
-        }
-        
-        .header {
-            text-align: center;
-            margin-bottom: 25px;
-            border-bottom: 3px solid #2c3e50;
-            padding-bottom: 15px;
-        }
-        
-        .company-name {
-            font-size: 24px;
-            font-weight: bold;
-            color: #2c3e50;
-            margin-bottom: 5px;
-        }
-        
-        .bill-title {
-            font-size: 18px;
-            color: #e74c3c;
-            font-weight: 600;
-            margin-top: 10px;
-        }
-        
-        .bill-info {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 20px;
-            padding: 15px;
-            background: #f8f9fa;
-            border-radius: 5px;
-        }
-        
-        .bill-info-left, .bill-info-right {
-            flex: 1;
-        }
-        
-        .bill-info-right {
-            text-align: right;
-        }
-        
-        .info-label {
-            font-weight: bold;
-            color: #555;
-        }
-        
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 20px 0;
-        }
-        
-        th {
-            background: linear-gradient(135deg, #2c3e50, #34495e);
-            color: white;
-            font-weight: bold;
-            padding: 12px 10px;
-            text-align: left;
-            border: 1px solid #2c3e50;
-        }
-        
-        th:last-child, td:last-child {
-            text-align: right;
-        }
-        
-        tr:nth-child(even) {
-            background-color: #f8f9fa;
-        }
-        
-        .charges-section {
-            margin-top: 20px;
-            padding: 15px;
-            background: #fff3e0;
-            border-radius: 5px;
-            border-left: 4px solid #ff9800;
-        }
-        
-        .charges-row {
-            display: flex;
-            justify-content: space-between;
-            padding: 8px 0;
-            border-bottom: 1px dashed #ddd;
-        }
-        
-        .charges-row:last-child {
-            border-bottom: none;
-        }
-        
-        .net-amount-section {
-            margin-top: 20px;
-            padding: 20px;
-            background: #e8f5e9;
-            border-radius: 5px;
-            border: 2px solid #4caf50;
-            text-align: center;
-        }
-        
-        .net-amount {
-            font-size: 24px;
-            font-weight: bold;
-            color: #2e7d32;
-        }
-        
-        .net-amount-label {
-            font-size: 14px;
-            color: #555;
-            margin-bottom: 5px;
-        }
-        
-        .footer {
-            margin-top: 30px;
-            text-align: center;
-            font-size: 10px;
-            color: #7f8c8d;
-            border-top: 1px solid #ddd;
-            padding-top: 15px;
-        }
-        
-        .contact-info {
-            margin-top: 10px;
-            font-weight: bold;
-        }
-        
-        @media print {
-            body { 
-                padding: 10px; 
-            }
-        }
-    </style>
-</head>
-<body>
-    <div class="header">
-        <div class="company-name">${shopName}</div>
-        <div class="bill-title">SUPPLIER BILL</div>
-    </div>
-    
-    <div class="bill-info">
-        <div class="bill-info-left">
-            <p><span class="info-label">Supplier:</span> ${supplierName}</p>
-            <p><span class="info-label">Mobile:</span> ${supplierMobile || 'N/A'}</p>
-        </div>
-        <div class="bill-info-right">
-            <p><span class="info-label">Bill No:</span> ${billNumber}</p>
-            <p><span class="info-label">Date:</span> ${date}</p>
-        </div>
-    </div>
-    
-    <table>
-        <thead>
-            <tr>
-                <th style="width: 8%;">S.No</th>
-                <th style="width: 40%;">Product</th>
-                <th style="width: 15%;">Quantity</th>
-                <th style="width: 17%;">Rate</th>
-                <th style="width: 20%;">Amount</th>
-            </tr>
-        </thead>
-        <tbody>
-            ${itemRows}
-            <tr style="background-color: #e3f2fd; font-weight: bold;">
-                <td colspan="4" style="border: 1px solid #ddd; padding: 10px; text-align: right;">Sales Total:</td>
-                <td style="border: 1px solid #ddd; padding: 10px; text-align: right;">₹${Number(salesTotal).toFixed(2)}</td>
-            </tr>
-        </tbody>
-    </table>
-    
-    <div class="charges-section">
-        <h3 style="margin-bottom: 10px; color: #e65100;">Deductions</h3>
-        <div class="charges-row">
-            <span>Commission (${commissionPercent}%)</span>
-            <span>₹${Number(commissionAmount).toFixed(2)}</span>
-        </div>
-        <div class="charges-row">
-            <span>Market Fee</span>
-            <span>₹${Number(marketFee).toFixed(2)}</span>
-        </div>
-        <div class="charges-row">
-            <span>Transport</span>
-            <span>₹${Number(transport).toFixed(2)}</span>
-        </div>
-        <div class="charges-row">
-            <span>Ice Charges</span>
-            <span>₹${Number(iceCharges).toFixed(2)}</span>
-        </div>
-        <div class="charges-row">
-            <span>Box Charges</span>
-            <span>₹${Number(boxCharges).toFixed(2)}</span>
-        </div>
-        <div class="charges-row" style="font-weight: bold; border-top: 2px solid #ff9800; padding-top: 10px;">
-            <span>Total Deductions</span>
-            <span>₹${(Number(commissionAmount) + Number(marketFee) + Number(transport) + Number(iceCharges) + Number(boxCharges)).toFixed(2)}</span>
-        </div>
-    </div>
-    
-    <div class="net-amount-section">
-        <div class="net-amount-label">NET AMOUNT PAYABLE TO SUPPLIER</div>
-        <div class="net-amount">₹${Number(netAmount).toFixed(2)}</div>
-    </div>
-    
-    <div class="footer">
-        <p>This is a computer-generated bill.</p>
-        <p class="contact-info">Contact: ${shopContact}</p>
-        <p style="margin-top: 5px;">${shopName}</p>
-    </div>
-</body>
-</html>
-  `;
+export const createSupplierBillHTML = (data: any): string => {
+  const items: any[] = data?.items ?? [];
+  const gross = items.reduce((sum, i) => sum + Number(i.total ?? 0), 0);
+  const commissionPercent = Number(data?.commissionPercent ?? 0);
+  const commission = Number(data?.commission ?? (gross * commissionPercent) / 100);
+  const charges = [
+    { labelEn: "Commission", labelTa: "கமிஷன்", detail: commissionPercent ? `${commissionPercent}%` : undefined, amount: commission, deduction: true },
+    { labelEn: "Market Fee", labelTa: "சந்தை கட்டணம்", amount: Number(data?.marketFee ?? 0), deduction: true },
+    { labelEn: "Transport", labelTa: "போக்குவரத்து", amount: Number(data?.transport ?? 0), deduction: true },
+    { labelEn: "Ice Charges", labelTa: "ஐஸ் கட்டணம்", amount: Number(data?.iceCharges ?? 0), deduction: true },
+    { labelEn: "Box Charges", labelTa: "பெட்டி கட்டணம்", amount: Number(data?.boxCharges ?? 0), deduction: true },
+    { labelEn: "Other Charges", labelTa: "மற்ற செலவுகள்", amount: Number(data?.otherCharges ?? 0), deduction: true },
+  ].filter((c) => c.amount !== 0);
+  const net = Number(data?.netAmount ?? gross - charges.reduce((s, c) => s + c.amount, 0));
+  return createBillHTML({
+    shop: shopOf(data),
+    titleEn: "Supplier Bill",
+    titleTa: "சப்ளையர் பில்",
+    billNo: data?.billNo,
+    dateTime: data?.date ?? dateTimeOf(),
+    partyLabelEn: "Supplier", partyLabelTa: "சப்ளையர்",
+    partyName: data?.supplierName ?? data?.partyName,
+    partySub: data?.supplierMobile ?? data?.mobile,
+    items: items.map((i) => ({
+      name: i.tamilName ?? i.product?.tamilName ?? i.name ?? i.product?.englishName ?? "Item",
+      nameSub: i.englishName ?? i.product?.englishName,
+      qty: i.quantity, unit: "kg", rate: i.price, amount: i.total,
+    })),
+    charges,
+    summary: [
+      { labelEn: "Gross Amount", labelTa: "மொத்த தொகை", amount: gross },
+      { labelEn: "Net Payable", labelTa: "செலுத்த வேண்டிய தொகை", amount: net, bold: true },
+    ],
+    amountInWordsFor: net,
+    paper: "A4",
+  });
 };

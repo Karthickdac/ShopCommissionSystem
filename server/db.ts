@@ -10,22 +10,50 @@ if (!process.env.DATABASE_URL) {
 
 // Create postgres connection
 export const pool = postgres(process.env.DATABASE_URL, {
-  max: 10, // Maximum number of connections
-  idle_timeout: 30, // Close idle connections after 30 seconds
-  connect_timeout: 5, // Timeout for new connections
+  max: 10,
+  idle_timeout: 30,
+  connect_timeout: 10,
+  // Managed Postgres (Neon/Render/Railway) usually needs TLS; enable with
+  // DATABASE_SSL=true or an sslmode=require in the URL.
+  ssl:
+    process.env.DATABASE_SSL === "true" || /sslmode=require/.test(process.env.DATABASE_URL)
+      ? "require"
+      : undefined,
 });
 
 export const db = drizzle(pool, { schema });
 
+/** Apply pending Drizzle migrations on boot (single-instance deploy).
+ *  Makes Render/Railway/Docker deploys one-step: no manual db:migrate.
+ *  Set SKIP_MIGRATIONS=true to manage migrations externally instead. */
+export async function runMigrations(): Promise<void> {
+  if (process.env.SKIP_MIGRATIONS === "true") return;
+  const { migrate } = await import("drizzle-orm/postgres-js/migrator");
+  const { existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const candidates = [
+    process.env.MIGRATIONS_DIR,
+    join(process.cwd(), "migrations"),
+    join(process.cwd(), "..", "migrations"),
+  ].filter(Boolean) as string[];
+  const folder = candidates.find((c) => existsSync(join(c, "meta", "_journal.json")));
+  if (!folder) {
+    console.warn("[db] migrations folder not found; skipping auto-migrate");
+    return;
+  }
+  await migrate(db, { migrationsFolder: folder });
+  console.log("[db] migrations applied");
+}
+
 // Graceful shutdown
 process.on('SIGINT', async () => {
-  console.log('Shutting down gracefully...');
+  
   await pool.end();
   process.exit(0);
 });
 
 process.on('SIGTERM', async () => {
-  console.log('Shutting down gracefully...');
+  
   await pool.end();
   process.exit(0);
 });

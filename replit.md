@@ -1,3 +1,11 @@
+> **LEGACY DOCUMENT — historical Replit-era notes, kept for reference only.**
+> It describes an older architecture (Replit object-storage sidecar,
+> `server/public/` build output, "production ready" claims) that no longer
+> applies. Current truth: [README.md](README.md) for features/architecture
+> and [DEPLOY.md](DEPLOY.md) for deployment (Render/Railway/Docker/VPS,
+> single production path `npm run build && npm start` serving `dist/`).
+> Do not follow setup or credential details below.
+
 # Overview
 
 **Fish Market PRO** - A comprehensive Fish Market Point of Sale (POS) system built with React/TypeScript frontend and Node.js/Express backend. The application manages fish market operations including customer management, inventory tracking, sales processing, and automated WhatsApp bill notifications. The system supports multiple shops with a dedicated Super Admin role, multi-user roles, and provides extensive reporting capabilities with Tamil language support for local fish trading businesses.
@@ -61,7 +69,7 @@ Preferred communication style: Simple, everyday language.
 
 ## Third-party APIs
 - **WhatsApp Integration**: 
-  - MTech WhatsApp API for message sending (Instance ID: 691C93EA3B9BB)
+  - MTech WhatsApp API for message sending (instance ID configured via MTECH_INSTANCE_ID env var)
   - Gupshup WhatsApp Business API as alternative provider
   - Template-based messaging system for bills and notifications
 - **SendGrid**: Email service integration for notifications

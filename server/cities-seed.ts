@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { cities } from "@shared/schema";
+import { cities, places } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
 export const tamilNaduCities = [
@@ -52,7 +52,7 @@ export async function seedCitiesForShop(shopId: number) {
     const existingCities = await db.select().from(cities).where(eq(cities.shopId, shopId));
     
     if (existingCities.length > 0) {
-      console.log(`✓ Tamil Nadu cities already exist for shop ${shopId}`);
+      
       return;
     }
     
@@ -64,8 +64,47 @@ export async function seedCitiesForShop(shopId: number) {
         tamilName: city.tamilName,
       }))
     );
-    console.log(`✓ Seeded ${tamilNaduCities.length} Tamil Nadu cities for shop ${shopId}`);
+    
   } catch (error) {
     console.error("Error seeding cities:", error);
   }
+}
+
+/** POS starts with Place tiles; a fresh shop must not dead-end with zero places.
+ * Seed one place per seeded city (only when the shop has no places yet). */
+export async function seedPlacesForShop(shopId: number) {
+  try {
+    const existing = await db.select().from(places).where(eq(places.shopId, shopId));
+    if (existing.length > 0) return;
+    const shopCities = await db.select().from(cities).where(eq(cities.shopId, shopId));
+    const source = shopCities.length
+      ? shopCities.map((c) => ({ name: c.name, tamilName: c.tamilName, cityId: c.id }))
+      : tamilNaduCities.map((c) => ({ ...c, cityId: null as number | null }));
+    await db.insert(places).values(
+      source.map((p) => ({ shopId, cityId: p.cityId, englishName: p.name, tamilName: p.tamilName })),
+    );
+  } catch (error) {
+    console.error("Error seeding places:", error);
+  }
+}
+
+/** Transaction-safe variants for signup: throw on error so the whole
+ *  tenant creation rolls back instead of leaving a half-seeded shop. */
+export async function seedCitiesForShopTx(tx: any, shopId: number) {
+  const existing = await tx.select().from(cities).where(eq(cities.shopId, shopId));
+  if (existing.length > 0) return existing;
+  return tx.insert(cities).values(
+    tamilNaduCities.map((city) => ({ shopId, name: city.name, tamilName: city.tamilName })),
+  ).returning();
+}
+export async function seedPlacesForShopTx(tx: any, shopId: number) {
+  const existing = await tx.select().from(places).where(eq(places.shopId, shopId));
+  if (existing.length > 0) return;
+  const shopCities = await tx.select().from(cities).where(eq(cities.shopId, shopId));
+  const source = shopCities.length
+    ? shopCities.map((c: any) => ({ name: c.name, tamilName: c.tamilName, cityId: c.id }))
+    : tamilNaduCities.map((c) => ({ ...c, cityId: null as number | null }));
+  await tx.insert(places).values(
+    source.map((p: any) => ({ shopId, cityId: p.cityId, englishName: p.name, tamilName: p.tamilName })),
+  );
 }

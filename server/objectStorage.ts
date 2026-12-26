@@ -1,28 +1,19 @@
-import { Storage, File } from "@google-cloud/storage";
-import { Response } from "express";
-import { randomUUID } from "crypto";
+import { createHash, createHmac, randomUUID } from "crypto";
+import fs from "fs/promises";
+import path from "path";
+import { getContext, signFileKey } from "./security";
 
-const REPLIT_SIDECAR_ENDPOINT = "http://127.0.0.1:1106";
-
-// The object storage client is used to interact with the object storage service.
-export const objectStorageClient = new Storage({
-  credentials: {
-    audience: "replit",
-    subject_token_type: "access_token",
-    token_url: `${REPLIT_SIDECAR_ENDPOINT}/token`,
-    type: "external_account",
-    credential_source: {
-      url: `${REPLIT_SIDECAR_ENDPOINT}/credential`,
-      format: {
-        type: "json",
-        subject_token_field_name: "access_token",
-      },
-    },
-    universe_domain: "googleapis.com",
-  },
-  projectId: "",
-});
-
+/**
+ * Bill/supplier file storage.
+ * Default: local disk under UPLOAD_DIR (default ./uploads), served through the
+ * HMAC-signed GET /api/files/:key route (see routes.ts) so WhatsApp can fetch
+ * images without exposing the directory.
+ * Optional S3/R2: set STORAGE_DRIVER=s3 plus S3_ENDPOINT (R2/MinIO; omit for
+ * AWS), S3_BUCKET, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_REGION and
+ * optionally S3_PUBLIC_BASE_URL. Uploads use AWS Signature V4 signed PUTs;
+ * returned URLs are SigV4 presigned GETs (or S3_PUBLIC_BASE_URL + key).
+ * PUBLIC_BASE_URL prefixes local signed URLs (needed for WhatsApp media).
+ */
 export class ObjectNotFoundError extends Error {
   constructor() {
     super("Object not found");
@@ -31,239 +22,138 @@ export class ObjectNotFoundError extends Error {
   }
 }
 
-// The object storage service is used to interact with the object storage service.
+const driver = () => (process.env.STORAGE_DRIVER || "local").toLowerCase();
+export const uploadDir = () =>
+  path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), "uploads"));
+
+function safeKey(key: string): string {
+  const clean = key.replace(/\\/g, "/").replace(/^\/+/, "");
+  if (!clean || clean.includes("..")) throw new Error("Invalid object key");
+  return clean;
+}
+const sha256hex = (data: string | Buffer) => createHash("sha256").update(data).digest("hex");
+const hmac = (key: Buffer | string, data: string) =>
+  createHmac("sha256", key).update(data).digest();
+
+interface S3Config { endpoint: string; bucket: string; accessKey: string; secretKey: string; region: string }
+function s3Config(): S3Config {
+  const bucket = process.env.S3_BUCKET || "";
+  const accessKey = process.env.S3_ACCESS_KEY_ID || "";
+  const secretKey = process.env.S3_SECRET_ACCESS_KEY || "";
+  const region = process.env.S3_REGION || "auto";
+  if (!bucket || !accessKey || !secretKey) {
+    throw new Error(
+      "STORAGE_DRIVER=s3 requires S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY",
+    );
+  }
+  const endpoint = (process.env.S3_ENDPOINT || `https://s3.${region}.amazonaws.com`).replace(/\/$/, "");
+  return { endpoint, bucket, accessKey, secretKey, region };
+}
+function s3Sign(cfg: S3Config, method: string, key: string, payloadHash: string, extraQuery = "") {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const url = new URL(`${cfg.endpoint}/${cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`);
+  const headers: Record<string, string> = {
+    host: url.host,
+    "x-amz-content-sha256": payloadHash,
+    "x-amz-date": amzDate,
+  };
+  const signedHeaders = Object.keys(headers).sort().join(";");
+  const canonicalHeaders = Object.keys(headers).sort().map((h) => `${h}:${headers[h]}\n`).join("");
+  const canonicalRequest = [method, url.pathname, extraQuery, canonicalHeaders, signedHeaders, payloadHash].join("\n");
+  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonicalRequest)].join("\n");
+  const kSigning = hmac(hmac(hmac(hmac(`AWS4${cfg.secretKey}`, dateStamp), cfg.region), "s3"), "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  return { url, headers, amzDate, dateStamp, scope, signedHeaders, signature };
+}
+async function s3Put(key: string, body: Buffer, contentType: string): Promise<string> {
+  const cfg = s3Config();
+  const { url, headers, scope, signedHeaders, signature } = s3Sign(cfg, "PUT", key, sha256hex(body));
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: {
+      ...headers,
+      "content-type": contentType,
+      authorization:
+        `AWS4-HMAC-SHA256 Credential=${cfg.accessKey}/${scope}, ` +
+        `SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+    body: new Uint8Array(body),
+  });
+  if (!res.ok) throw new Error(`S3 upload failed (${res.status})`);
+  if (process.env.S3_PUBLIC_BASE_URL) {
+    return `${process.env.S3_PUBLIC_BASE_URL.replace(/\/$/, "")}/${key}`;
+  }
+  return s3PresignedGet(cfg, key, 7 * 24 * 3600);
+}
+function s3PresignedGet(cfg: S3Config, key: string, expiresSec: number): string {
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const scope = `${dateStamp}/${cfg.region}/s3/aws4_request`;
+  const url = new URL(`${cfg.endpoint}/${cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`);
+  const params = new URLSearchParams({
+    "X-Amz-Algorithm": "AWS4-HMAC-SHA256",
+    "X-Amz-Credential": `${cfg.accessKey}/${scope}`,
+    "X-Amz-Date": amzDate,
+    "X-Amz-Expires": String(expiresSec),
+    "X-Amz-SignedHeaders": "host",
+  });
+  const canonicalRequest = [
+    "GET", url.pathname, params.toString(), `host:${url.host}\n`, "host", "UNSIGNED-PAYLOAD",
+  ].join("\n");
+  const stringToSign = ["AWS4-HMAC-SHA256", amzDate, scope, sha256hex(canonicalRequest)].join("\n");
+  const kSigning = hmac(hmac(hmac(hmac(`AWS4${cfg.secretKey}`, dateStamp), cfg.region), "s3"), "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+  params.set("X-Amz-Signature", signature);
+  return `${url.origin}${url.pathname}?${params.toString()}`;
+}
+
 export class ObjectStorageService {
-  constructor() {}
-
-  // Gets the private object directory.
-  getPrivateObjectDir(): string {
-    const dir = process.env.PRIVATE_OBJECT_DIR || "";
-    if (!dir) {
-      throw new Error(
-        "PRIVATE_OBJECT_DIR not set. Create a bucket in 'Object Storage' " +
-          "tool and set PRIVATE_OBJECT_DIR env var."
-      );
-    }
-    return dir;
+  private async put(key: string, body: Buffer, contentType: string): Promise<string> {
+    // New objects are tenant/shop prefixed when a request context exists,
+    // so one tenant's files are namespaced away from another's. Signed URLs
+    // for older unprefixed keys keep working (read path is unchanged).
+    const ctx = getContext();
+    const prefixed = ctx?.tenantId && ctx?.shopId && !key.startsWith("tenants/")
+      ? `tenants/${ctx.tenantId}/shops/${ctx.shopId}/${key}` : key;
+    const clean = safeKey(prefixed);
+    if (driver() === "s3") return s3Put(clean, body, contentType);
+    const filePath = path.join(uploadDir(), clean);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.writeFile(filePath, body);
+    const signed = signFileKey(clean, 7 * 24 * 3600);
+    const base = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
+    return base ? `${base}${signed}` : signed;
   }
-
-  // Gets the upload URL for an object entity.
-  async getObjectEntityUploadURL(): Promise<string> {
-    const privateObjectDir = this.getPrivateObjectDir();
-    if (!privateObjectDir) {
-      throw new Error(
-        "PRIVATE_OBJECT_DIR not set. Create a bucket in 'Object Storage' " +
-          "tool and set PRIVATE_OBJECT_DIR env var."
-      );
-    }
-
-    const objectId = randomUUID();
-    const fullPath = `${privateObjectDir}/bills/${objectId}.png`;
-
-    const { bucketName, objectName } = parseObjectPath(fullPath);
-
-    // Sign URL for PUT method with TTL
-    return signObjectURL({
-      bucketName,
-      objectName,
-      method: "PUT",
-      ttlSec: 900,
-    });
-  }
-
-  // Upload image buffer directly to object storage
-  async uploadBillImage(imageBuffer: Buffer, billNo: string): Promise<string> {
-    const privateObjectDir = this.getPrivateObjectDir();
-    const objectId = `bill-${billNo}-${Date.now()}`;
-    const fullPath = `${privateObjectDir}/bills/${objectId}.jpg`;
-    
-    const { bucketName, objectName } = parseObjectPath(fullPath);
-    const bucket = objectStorageClient.bucket(bucketName);
-    const file = bucket.file(objectName);
-
+  /** Read a local object for the signed-file route. Returns null if absent. */
+  async readLocal(key: string): Promise<Buffer | null> {
+    const clean = safeKey(key);
     try {
-      await file.save(imageBuffer, {
-        metadata: {
-          contentType: 'image/jpeg',
-        },
-      });
-
-      // Generate public URL for the uploaded image
-      const publicUrl = await signObjectURL({
-        bucketName,
-        objectName,
-        method: "GET",
-        ttlSec: 86400, // 24 hours
-      });
-
-      console.log(`Bill image uploaded successfully: ${publicUrl}`);
-      return publicUrl;
-    } catch (error) {
-      console.error('Error uploading bill image:', error);
-      throw error;
-    }
-  }
-
-  // Upload SVG image buffer to object storage
-  async uploadBillImageSVG(svgBuffer: Buffer, billNo: string): Promise<string> {
-    const privateObjectDir = this.getPrivateObjectDir();
-    const objectId = `bill-${billNo}-${Date.now()}`;
-    const fullPath = `${privateObjectDir}/bills/${objectId}.svg`;
-    
-    const { bucketName, objectName } = parseObjectPath(fullPath);
-    const bucket = objectStorageClient.bucket(bucketName);
-    const file = bucket.file(objectName);
-
-    try {
-      await file.save(svgBuffer, {
-        metadata: {
-          contentType: 'image/svg+xml',
-        },
-      });
-
-      // Generate public URL for the uploaded SVG
-      const publicUrl = await signObjectURL({
-        bucketName,
-        objectName,
-        method: "GET",
-        ttlSec: 86400, // 24 hours
-      });
-
-      console.log(`Bill SVG uploaded successfully: ${publicUrl}`);
-      return publicUrl;
-    } catch (error) {
-      console.error('Error uploading bill SVG:', error);
-      throw error;
-    }
-  }
-
-  // Upload PDF buffer directly to object storage
-  async uploadSupplierBillPdf(pdfBuffer: Buffer, billNo: string, supplierName: string): Promise<string> {
-    const privateObjectDir = this.getPrivateObjectDir();
-    const sanitizedSupplierName = supplierName.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 30);
-    const objectId = `supplier-bill-${billNo}-${sanitizedSupplierName}-${Date.now()}`;
-    const fullPath = `${privateObjectDir}/supplier-bills/${objectId}.pdf`;
-    
-    const { bucketName, objectName } = parseObjectPath(fullPath);
-    const bucket = objectStorageClient.bucket(bucketName);
-    const file = bucket.file(objectName);
-
-    try {
-      await file.save(pdfBuffer, {
-        metadata: {
-          contentType: 'application/pdf',
-        },
-      });
-
-      // Generate public URL for the uploaded PDF (7 days validity)
-      const publicUrl = await signObjectURL({
-        bucketName,
-        objectName,
-        method: "GET",
-        ttlSec: 86400 * 7, // 7 days
-      });
-
-      console.log(`Supplier bill PDF uploaded successfully: ${publicUrl}`);
-      return publicUrl;
-    } catch (error) {
-      console.error('Error uploading supplier bill PDF:', error);
-      throw error;
-    }
-  }
-
-  // Get public URL for a bill image
-  async getBillImageUrl(billNo: string): Promise<string | null> {
-    const privateObjectDir = this.getPrivateObjectDir();
-    
-    try {
-      const { bucketName } = parseObjectPath(privateObjectDir);
-      const bucket = objectStorageClient.bucket(bucketName);
-      
-      // List files with bill prefix
-      const [files] = await bucket.getFiles({
-        prefix: `${privateObjectDir.split('/').pop()}/bills/bill-${billNo}`,
-      });
-
-      if (files.length === 0) {
-        return null;
-      }
-
-      // Get the most recent file
-      const latestFile = files.sort((a, b) => 
-        new Date(b.metadata.timeCreated || 0).getTime() - new Date(a.metadata.timeCreated || 0).getTime()
-      )[0];
-
-      // Generate public URL
-      return await signObjectURL({
-        bucketName,
-        objectName: latestFile.name,
-        method: "GET",
-        ttlSec: 86400, // 24 hours
-      });
-    } catch (error) {
-      console.error('Error getting bill image URL:', error);
+      return await fs.readFile(path.join(uploadDir(), clean));
+    } catch {
       return null;
     }
   }
-}
-
-function parseObjectPath(path: string): {
-  bucketName: string;
-  objectName: string;
-} {
-  if (!path.startsWith("/")) {
-    path = `/${path}`;
+  async getObjectEntityUploadURL(): Promise<string> {
+    // Direct buffer uploads are used internally; no presigned PUT is exposed
+    // to clients. Return a signed GET placeholder key for compatibility.
+    return signFileKey(`bills/${randomUUID()}.png`, 900);
   }
-  const pathParts = path.split("/");
-  if (pathParts.length < 3) {
-    throw new Error("Invalid path: must contain at least a bucket name");
+  async uploadBillImage(imageBuffer: Buffer, billNo: string): Promise<string> {
+    return this.put(`bills/bill-${safeKey(billNo)}-${Date.now()}.jpg`, imageBuffer, "image/jpeg");
   }
-
-  const bucketName = pathParts[1];
-  const objectName = pathParts.slice(2).join("/");
-
-  return {
-    bucketName,
-    objectName,
-  };
-}
-
-async function signObjectURL({
-  bucketName,
-  objectName,
-  method,
-  ttlSec,
-}: {
-  bucketName: string;
-  objectName: string;
-  method: "GET" | "PUT" | "DELETE" | "HEAD";
-  ttlSec: number;
-}): Promise<string> {
-  const request = {
-    bucket_name: bucketName,
-    object_name: objectName,
-    method,
-    expires_at: new Date(Date.now() + ttlSec * 1000).toISOString(),
-  };
-  const response = await fetch(
-    `${REPLIT_SIDECAR_ENDPOINT}/object-storage/signed-object-url`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(request),
-    }
-  );
-  if (!response.ok) {
-    throw new Error(
-      `Failed to sign object URL, errorcode: ${response.status}, ` +
-        `make sure you're running on Replit`
-    );
+  async uploadBillImageSVG(svgBuffer: Buffer, billNo: string): Promise<string> {
+    return this.put(`bills/bill-${safeKey(billNo)}-${Date.now()}.svg`, svgBuffer, "image/svg+xml");
   }
-
-  const { signed_url: signedURL } = await response.json();
-  return signedURL;
+  async uploadSupplierBillPdf(pdfBuffer: Buffer, billNo: string, _supplierName: string): Promise<string> {
+    return this.put(`supplier-bills/bill-${safeKey(billNo)}-${Date.now()}.pdf`, pdfBuffer, "application/pdf");
+  }
+  async getBillImageUrl(_billNo: string): Promise<string | null> {
+    return null; // images are addressed by the URL returned at upload time
+  }
 }
 
 export const objectStorageService = new ObjectStorageService();
