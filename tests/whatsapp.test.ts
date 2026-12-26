@@ -37,6 +37,7 @@ test("phone normalization: invalid numbers rejected, never guessed", () => {
   // Legacy malformed prefix (11 digits starting with the mobile) must not
   // render as "+9 ******210" / "+7 ******470".
   assert.equal(maskPhone("98765432109"), "+91 ******109");
+  assert.equal(maskPhone("73583374701"), "******701"); // malformed legacy: no invented country code
   assert.ok(!maskPhone("9876543210").includes("98765"));
 });
 

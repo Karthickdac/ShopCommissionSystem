@@ -50,18 +50,17 @@ export function isValidPhone(raw: unknown): boolean {
   return normalizePhone(raw) != null;
 }
 
-/** Mask for UI lists/logs: keep country code + last 3 digits. */
+/** Mask for UI lists/logs: +91 for Indian mobiles, last 3 digits only. */
 export function maskPhone(raw: unknown): string {
   const normalized = normalizePhone(raw);
   const digits = normalized?.digits ?? String(raw ?? "").replace(/\D/g, "");
   if (digits.length < 7) return "***";
-  // Legacy log rows can carry a malformed prefix (e.g. 11 digits starting
-  // with the mobile itself, which used to render as "+7 ******470").
-  // If the last 10 digits are an Indian mobile, it is an Indian number.
-  const last10 = digits.slice(-10);
-  if (INDIAN_MOBILE.test(last10)) return `+91 ******${digits.slice(-3)}`;
-  const country = digits.length > 10 ? digits.slice(0, digits.length - 10) : "";
-  return `${country ? `+${country} ` : ""}******${digits.slice(-3)}`;
+  // Legacy log rows can carry a malformed prefix (11 digits starting with
+  // the mobile itself, which used to render as "+7 ******470"). Never
+  // invent a country code: Indian mobiles get +91, anything else is
+  // shown as just the masked tail.
+  if (INDIAN_MOBILE.test(digits.slice(-10))) return `+91 ******${digits.slice(-3)}`;
+  return `******${digits.slice(-3)}`;
 }
 
 /** Display form for the connected shop number (admin's own number, unmasked). */

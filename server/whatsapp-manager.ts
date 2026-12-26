@@ -10,7 +10,7 @@
 // queued instead of fake-succeeding.
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "./db";
-import { customers, parties, shops, whatsappMessageLog, whatsappSettings } from "../shared/schema";
+import { customers, parties, shops, users, whatsappMessageLog, whatsappSettings } from "../shared/schema";
 import { EncryptionService } from "./encryption";
 import { whatsAppWebManager, hasStoredSession } from "./whatsapp/web-session";
 import { maskPhone, normalizePhone } from "./whatsapp/phone";
@@ -476,15 +476,18 @@ export class WhatsAppManager {
     const rows = await db
       .select()
       .from(whatsappMessageLog)
-      .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.status, "sending")));
+      .where(eq(whatsappMessageLog.shopId, shopId));
     const staleBefore = Date.now() - 3 * 60_000;
     for (const row of rows) {
-      if (row.sentAt || row.providerMessageId) {
+      // Delivered but later overwritten to sending/queued by a racing
+      // processor: restore "sent" so it is never sent a second time.
+      if ((row.status === "sending" || row.status === "queued") && (row.sentAt || row.providerMessageId)) {
         await db.update(whatsappMessageLog)
           .set({ status: "sent", error: null, updatedAt: new Date() })
-          .where(and(eq(whatsappMessageLog.id, row.id), eq(whatsappMessageLog.status, "sending")));
+          .where(eq(whatsappMessageLog.id, row.id));
         continue;
       }
+      if (row.status !== "sending") continue;
       const since = (row.updatedAt ?? row.queuedAt ?? row.createdAt)?.getTime() ?? 0;
       if (since > staleBefore) continue;
       const attempts = (row.attempts ?? 0) + 1;
@@ -517,16 +520,21 @@ export class WhatsAppManager {
       const n = normalizePhone(mobile);
       if (n && !nameByDigits.has(n.digits)) nameByDigits.set(n.digits, { name, englishName });
     };
-    const [custRows, partyRows, shopRow] = await Promise.all([
+    const [custRows, partyRows, shopRow, userRows] = await Promise.all([
       db.select({ name: customers.name, englishName: customers.englishName, mobile: customers.mobile })
         .from(customers).where(eq(customers.shopId, shopId)),
       db.select({ name: parties.name, mobile: parties.mobile })
         .from(parties).where(eq(parties.shopId, shopId)),
       db.select({ name: shops.name, phone: shops.phone }).from(shops).where(eq(shops.id, shopId)).limit(1),
+      db.select({ fullName: users.fullName, mobile: users.mobile, username: users.username })
+        .from(users).where(eq(users.shopId, shopId)),
     ]);
     for (const c of custRows) addName(c.mobile, c.name, c.englishName);
     for (const party of partyRows) addName(party.mobile, party.name, null);
     if (shopRow[0]?.phone) addName(shopRow[0].phone, "Shop admin (you)", "Shop admin (you)");
+    for (const u of userRows) {
+      addName(u.mobile || u.username, u.fullName ? `${u.fullName} (admin)` : "Shop admin (you)", u.fullName ? `${u.fullName} (admin)` : "Shop admin (you)");
+    }
     return rows.map((row) => {
       const digits = normalizePhone(row.recipient)?.digits ?? row.recipient.replace(/\D/g, "");
       const who = nameByDigits.get(digits)
