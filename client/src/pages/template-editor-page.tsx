@@ -70,7 +70,7 @@ export default function TemplateEditorPage() {
   });
 
   const handleSettingChange = (key: string, value: string | boolean) => {
-    setTemplateSettings(prev => ({
+    setTemplateSettings((prev: any) => ({
       ...prev,
       [key]: value
     }));

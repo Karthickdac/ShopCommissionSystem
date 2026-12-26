@@ -9,12 +9,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useLanguage } from "@/lib/language-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { type Party, type SupplierPayment, type Purchase, type InsertSupplierPayment } from "@shared/schema";
-import { CreditCard, DollarSign, Receipt, History } from "lucide-react";
+import { CreditCard, DollarSign, Receipt, History, Printer } from "lucide-react";
+import { printBillDocument, supplierPaymentReceiptDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 
 export default function SupplierPaymentsPage() {
   const { t } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   
   const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>();
@@ -39,7 +42,8 @@ export default function SupplierPaymentsPage() {
     mutationFn: async (payment: InsertSupplierPayment) => {
       const response = await fetch("/api/supplier-payments", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": newIdempotencyKey() },
         body: JSON.stringify(payment),
       });
       
@@ -318,6 +322,7 @@ export default function SupplierPaymentsPage() {
                 <TableHead>{t("Method", "முறை")}</TableHead>
                 <TableHead className="text-right">{t("Amount", "தொகை")}</TableHead>
                 <TableHead>{t("Notes", "குறிப்புகள்")}</TableHead>
+                <TableHead>{t("Receipt", "ரசீது")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -335,12 +340,26 @@ export default function SupplierPaymentsPage() {
                       <TableCell className="capitalize">{payment.paymentMethod}</TableCell>
                       <TableCell className="text-right font-semibold">₹{parseFloat(payment.amount).toFixed(2)}</TableCell>
                       <TableCell>{payment.notes || '-'}</TableCell>
+                      <TableCell>
+                        <Button variant="ghost" size="sm" onClick={() => printBillDocument(supplierPaymentReceiptDocument({
+                          shop: shop ?? {},
+                          receiptNo: `PAY-${payment.id}`,
+                          dateTime: new Date(payment.paymentDate).toLocaleDateString('en-GB'),
+                          supplierName: party?.name || 'Unknown',
+                          supplierSub: party?.mobile || undefined,
+                          amount: parseFloat(payment.amount),
+                          method: payment.paymentMethod,
+                          notes: payment.notes || undefined,
+                        }))}>
+                          <Printer className="h-4 w-4" />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   );
                 })}
               {supplierPayments.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} className="text-center text-gray-500">
+                  <TableCell colSpan={6} className="text-center text-gray-500">
                     {t("No payments recorded yet", "இன்னும் பணம் பதிவு செய்யப்படவில்லை")}
                   </TableCell>
                 </TableRow>

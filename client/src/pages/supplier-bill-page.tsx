@@ -82,7 +82,7 @@ export default function SupplierBillPage() {
     queryKey: ["/api/parties"],
   });
 
-  const { data: purchaseVouchers = [] } = useQuery({
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({
     queryKey: ["/api/purchase-vouchers"],
     staleTime: 0, // Always fetch fresh data
     refetchOnWindowFocus: true, // Refresh when window gains focus
@@ -101,7 +101,7 @@ export default function SupplierBillPage() {
   });
 
   // Fetch supplier payments for selected party
-  const { data: supplierPayments = [], refetch: refetchPayments } = useQuery({
+  const { data: supplierPayments = [], refetch: refetchPayments } = useQuery<any[]>({
     queryKey: ["/api/supplier-payments/party", selectedPartyId],
     queryFn: async () => {
       if (!selectedPartyId) return [];
@@ -131,7 +131,7 @@ export default function SupplierBillPage() {
           if (data.bill.length > 0) {
             const firstItem = data.bill[0];
             setCharges({
-              commissionPercent: firstItem.commissionPercent || "10.0",
+              commissionPercent: firstItem.commissionPercent || "0",
               commission: parseFloat(firstItem.commission || "0"),
               marketFee: firstItem.marketFee || "0",
               transport: firstItem.transport || "0",
@@ -164,7 +164,7 @@ export default function SupplierBillPage() {
   const getAvailablePartiesForBilling = () => {
     // Only show parties that have at least one closed voucher
     const closedVouchers = purchaseVouchers.filter((v: any) => v.isActive === false);
-    const partiesWithClosedVouchers = [...new Set(closedVouchers.map((v: any) => v.partyId))];
+    const partiesWithClosedVouchers = Array.from(new Set(closedVouchers.map((v: any) => v.partyId)));
     
     console.log("Closed vouchers:", closedVouchers);
     console.log("Parties with closed vouchers:", partiesWithClosedVouchers);
@@ -492,9 +492,8 @@ export default function SupplierBillPage() {
 
     try {
       // Force ensure commissionPercent is always the percentage string
-      const safeCommissionPercent = typeof charges.commissionPercent === 'string' && parseFloat(charges.commissionPercent) <= 100 
-        ? charges.commissionPercent 
-        : "10.0";
+      const pct = parseFloat(charges.commissionPercent);
+      const safeCommissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? String(pct) : "0";
       
       const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
       const totalChargesPerItem = totalCharges / billItems.length;
@@ -505,8 +504,8 @@ export default function SupplierBillPage() {
         quantity: item.editedQuantity,
         price: item.editedPrice,
         total: item.total.toFixed(2),
-        commissionPercent: charges.commissionPercent,
-        commission: safeCommissionPercent,
+        commissionPercent: safeCommissionPercent,
+        // commission amount is derived server-side from commissionPercent
         marketFee: charges.marketFee,
         transport: charges.transport,
         iceCharges: charges.iceCharges,
@@ -539,10 +538,8 @@ export default function SupplierBillPage() {
     console.log("Debug - calculated commission:", charges.commission);
     
     // Force ensure commissionPercent is always the percentage string
-    const safeCommissionPercent = typeof charges.commissionPercent === 'string' && parseFloat(charges.commissionPercent) <= 100 
-      ? charges.commissionPercent 
-      : "10.0";
-    console.log("Debug - safeCommissionPercent:", safeCommissionPercent);
+    const pct = parseFloat(charges.commissionPercent);
+    const safeCommissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? String(pct) : "0";
     
     const mockPurchases = billItems.map((item, index) => ({
       id: index + 1,
@@ -552,7 +549,9 @@ export default function SupplierBillPage() {
       quantity: item.editedQuantity,
       price: item.editedPrice,
       total: item.total.toFixed(2),
-      commission: safeCommissionPercent,
+      commissionPercent: safeCommissionPercent,
+      commission: (item.total * (parseFloat(safeCommissionPercent) / 100)).toFixed(2),
+      netAmount: item.total.toFixed(2),
       marketFee: charges.marketFee,
       transport: charges.transport,
       iceCharges: charges.iceCharges,
@@ -984,7 +983,7 @@ export default function SupplierBillPage() {
                       className="bg-white"
                     />
                     <div className="text-xs text-gray-500 mt-1">
-                      = ₹{charges.commission.toFixed(2)} (Debug: {charges.commissionPercent}%)
+                      = ₹{charges.commission.toFixed(2)}
                     </div>
                   </div>
                   <div>
@@ -1260,13 +1259,18 @@ export default function SupplierBillPage() {
             price: item.editedPrice,
             total: item.total.toString(),
             billNumber: `SB-${selectedPartyId}-${billDate}`,
-            commission: charges.commissionPercent,
+            commissionPercent: charges.commissionPercent,
+            commission: (item.total * (parseFloat(charges.commissionPercent) || 0) / 100).toFixed(2),
+            netAmount: item.total.toFixed(2),
+            purchaseDate: new Date(billDate),
+            voucherId: null,
+            idempotencyKey: null,
             marketFee: charges.marketFee,
             transport: charges.transport,
             iceCharges: charges.iceCharges,
             boxCharges: charges.boxCharges,
             otherCharges: "0",
-            createdAt: new Date().toISOString(),
+            createdAt: new Date(),
             product: item.product,
             party: parties.find(p => p.id === selectedPartyId)!
           }))}

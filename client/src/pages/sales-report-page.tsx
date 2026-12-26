@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Download, Eye, TrendingUp, ArrowLeft, Filter } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF } from "@/utils/document-print";
 import { formatDate, parseDate } from "@/utils/date-formatter";
 import type { Sale, Customer, Product, Party } from "@shared/schema";
 import { Link } from "wouter";
@@ -62,11 +62,11 @@ export default function SalesReportPage() {
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     try {
-      generateEnglishPDF(data, filename, headers, title, { dateRange });
+      void generateReportPDF(data, filename, headers, title, { dateRange });
       
       toast({
         title: "Report Downloaded",
-        description: `${title} has been downloaded successfully in English`,
+        description: `${title} has been downloaded successfully`,
       });
     } catch (error) {
       console.error("Error generating PDF:", error);

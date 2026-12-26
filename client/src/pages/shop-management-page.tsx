@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { insertShopSchema, type Shop, type InsertShop } from "@shared/schema";
+import type { Shop } from "@shared/schema";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -11,16 +11,20 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, Building2, Phone, Mail, User, Edit3, X, Users } from "lucide-react";
+import { Plus, Building2, Phone, Mail, User, Edit3, X, Users, Lock, ShieldCheck } from "lucide-react";
+import { Link } from "wouter";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/hooks/use-auth";
+import { useEntitlements } from "@/hooks/use-entitlements";
+import { ApiError } from "@/lib/queryClient";
+import { normalizeList } from "@/types/api";
 import { z } from "zod";
 
 // Custom schema for shop form with phone numbers as array
 const shopFormSchema = z.object({
-  name: z.string().min(1, "Shop name is required"),
+  name: z.string().min(1, "Branch name is required"),
   tamilName: z.string().min(1, "Tamil name is required"),
   city: z.string().optional(),
   proprietorName: z.string().optional(),
@@ -36,42 +40,34 @@ type ShopFormData = z.infer<typeof shopFormSchema>;
 export default function ShopManagementPage() {
   const { t, language } = useLanguage();
   const { toast } = useToast();
-  const { user } = useAuth();
-  
-  // Check if user is admin or superadmin
-  if (!user || (user.role !== "admin" && user.role !== "superadmin" && user.role !== "super_admin")) {
-    return (
-      <div className="flex items-center justify-center min-h-screen">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-red-600 mb-4">
-            {t("Access Denied", "அனுமதி மறுக்கப்பட்டது")}
-          </h1>
-          <p className="text-muted-foreground">
-            {t("You don't have permission to access this page.", "இந்தப் பக்கத்தை அணுக உங்களுக்கு அனுமதி இல்லை.")}
-          </p>
-        </div>
-      </div>
-    );
-  }
+  const { user, isPlatformAdmin, isTenantAdmin } = useAuth();
+  const ent = useEntitlements();
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingShop, setEditingShop] = useState<Shop | null>(null);
   const [phoneNumbers, setPhoneNumbers] = useState<string[]>([""]);
 
-  const { data: allShops = [], isLoading } = useQuery<Shop[]>({
+  const { data: shopsData, isLoading } = useQuery({
     queryKey: ["/api/shops"],
+    queryFn: async (): Promise<Shop[]> => {
+      const res = await apiRequest("GET", "/api/shops");
+      return normalizeList<Shop>(await res.json().catch(() => []), "shops");
+    },
   });
-
-  // Super admin sees all shops, regular admin sees only their own shop
-  const shops = (user?.role === "superadmin" || user?.role === "super_admin") 
-    ? allShops 
-    : (user?.shopId ? allShops.filter(shop => shop.id === user.shopId) : []);
+  // Backend returns tenant-scoped shops (platform: all / support context).
+  const shops = shopsData ?? [];
 
   const { data: cities = [] } = useQuery<any[]>({
     queryKey: ["/api/cities"],
   });
 
+  const shopLimit = ent.limitState("shops");
+  const multiShopBlocked = !isPlatformAdmin && !ent.hasFeature("multiShop") && shops.length >= 1;
+  const atShopLimit = !isPlatformAdmin && (shopLimit.overLimit || multiShopBlocked);
+  const platformNeedsContext = isPlatformAdmin && !user?.selectedShopId;
+  const createBlocked = atShopLimit || platformNeedsContext;
+
   const createShopMutation = useMutation({
-    mutationFn: async (shop: InsertShop) => {
+    mutationFn: async (shop: Record<string, unknown>) => {
       const res = await apiRequest("POST", "/api/shops", shop);
       return await res.json();
     },
@@ -87,14 +83,16 @@ export default function ShopManagementPage() {
     onError: (error: Error) => {
       toast({
         title: t("Error", "பிழை"),
-        description: error.message,
+        description: error instanceof ApiError && error.upgradeUrl
+          ? `${error.message} ${t("See Billing to upgrade.", "மேம்படுத்த பில்லிங்கைப் பார்க்கவும்.")}`
+          : error.message,
         variant: "destructive",
       });
     },
   });
 
   const updateShopMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: Partial<InsertShop> }) => {
+    mutationFn: async ({ id, data }: { id: number; data: Record<string, unknown> }) => {
       const res = await apiRequest("PUT", `/api/shops/${id}`, data);
       return await res.json();
     },
@@ -175,7 +173,7 @@ export default function ShopManagementPage() {
   };
 
   const onSubmit = (data: ShopFormData) => {
-    const shopData: InsertShop = {
+    const shopData: Record<string, unknown> = {
       name: data.name,
       tamilName: data.tamilName,
       city: data.city || null,
@@ -189,64 +187,101 @@ export default function ShopManagementPage() {
 
     if (editingShop) {
       updateShopMutation.mutate({ id: editingShop.id, data: shopData });
+    } else if (createBlocked) {
+      toast({
+        title: t("Shop limit reached", "கடை வரம்பு எட்டப்பட்டது"),
+        description: platformNeedsContext
+          ? t("Select a business shop in support view first, from the Platform console.", "முதலில் பிளாட்ஃபார்ம் கன்சோலில் ஆதரவு பார்வையில் கடையைத் தேர்ந்தெடுக்கவும்.")
+          : t("Upgrade your plan in Billing to add more shops.", "மேலும் கடைகளைச் சேர்க்க பில்லிங்கில் திட்டத்தை மேம்படுத்தவும்."),
+        variant: "destructive",
+      });
     } else {
       createShopMutation.mutate(shopData);
     }
   };
 
+  if (!user || (!isTenantAdmin && !isPlatformAdmin)) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="text-center">
+          <h1 className="text-2xl font-bold text-red-600 mb-4">
+            {t("Access Denied", "அனுமதி மறுக்கப்பட்டது")}
+          </h1>
+          <p className="text-muted-foreground">
+            {t("Branch management is for the Shop Admin.", "கிளை மேலாண்மை கடை நிர்வாகிக்கு மட்டும்.")}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen">
+      <div className="flex items-center justify-center py-16">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-          <p>{language === "tamil" ? "ஏற்றுகிறது..." : "Loading..."}</p>
+          <p>{language === "ta" ? "ஏற்றுகிறது..." : "Loading..."}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="container mx-auto py-6 space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-3xl font-bold">
-            {t("Shop Management", "கடை மேலாண்மை")}
+    <div className="mx-auto w-full max-w-6xl space-y-5 overflow-x-hidden">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="ent-page-title">
+            {t("Branch Management", "கிளை மேலாண்மை")}
           </h1>
-          <p className="text-muted-foreground mt-2">
-            {t("Create and manage shop details including contact information", "தொடர்பு தகவல் உட்பட கடை விவரங்களை உருவாக்கி நிர்வகிக்கவும்")}
+          <p className="ent-page-subtitle mt-1">
+            {t("Shops in your business, with print-header details for bills.", "உங்கள் வணிகத்தின் கடைகள், பில்களுக்கான தலைப்பு விவரங்களுடன்.")}
           </p>
+          {!isPlatformAdmin && (
+            <p className="mt-2 text-sm font-medium">
+              {t("Branches", "கிளைகள்")}: {shops.length}
+              {shopLimit.limit !== null
+                ? ` / ${shopLimit.limit} ${t("in your plan", "உங்கள் திட்டத்தில்")}`
+                : ` (${t("unlimited in your plan", "திட்டத்தில் வரம்பற்றது")})`}
+              {ent.plan ? ` · ${ent.plan.name}` : ""}
+            </p>
+          )}
         </div>
         
         <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
           <DialogTrigger asChild>
-            <Button onClick={() => {
-              resetForm();
-              setIsCreateDialogOpen(true);
-            }}>
-              <Plus className="h-4 w-4 mr-2" />
-              {t("New Shop", "புதிய கடை")}
+            <Button
+              className="touch-48 bg-teal-600 text-white hover:bg-teal-700"
+              disabled={createBlocked}
+              title={createBlocked ? t("Shop limit reached for your plan", "உங்கள் திட்டத்தின் கடை வரம்பு எட்டப்பட்டது") : undefined}
+              onClick={() => {
+                resetForm();
+                setIsCreateDialogOpen(true);
+              }}
+            >
+              {createBlocked ? <Lock className="h-4 w-4 mr-2" /> : <Plus className="h-4 w-4 mr-2" />}
+              {t("New Branch", "புதிய கிளை")}
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[600px]">
+          <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[600px]">
             <DialogHeader>
               <DialogTitle>
                 {editingShop 
-                  ? t("Edit Shop Details", "கடை விவரங்களைத் திருத்தவும்")
-                  : t("Create New Shop", "புதிய கடை உருவாக்கவும்")
+                  ? t("Edit Branch Details", "கிளை விவரங்களைத் திருத்தவும்")
+                  : t("Create New Branch", "புதிய கிளை உருவாக்கவும்")
                 }
               </DialogTitle>
             </DialogHeader>
             
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="name"
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {language === "tamil" ? "கடையின் பெயர் (ஆங்கிலம்)" : "Shop Name (English)"}
+                          {language === "ta" ? "கடையின் பெயர் (ஆங்கிலம்)" : "Shop Name (English)"}
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="Fish Trading Co." {...field} />
@@ -262,7 +297,7 @@ export default function ShopManagementPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>
-                          {language === "tamil" ? "கடையின் பெயர் (தமிழ்)" : "Shop Name (Tamil)"}
+                          {language === "ta" ? "கடையின் பெயர் (தமிழ்)" : "Shop Name (Tamil)"}
                         </FormLabel>
                         <FormControl>
                           <Input placeholder="மீன் வர்த்தகம்" {...field} />
@@ -281,20 +316,20 @@ export default function ShopManagementPage() {
                     return (
                       <FormItem>
                         <FormLabel>
-                          {language === "tamil" ? "நகரம்" : "City"}
+                          {language === "ta" ? "நகரம்" : "City"}
                         </FormLabel>
                         <Select value={field.value || ""} onValueChange={field.onChange}>
                           <FormControl>
                             <SelectTrigger data-testid="select-city">
-                              <SelectValue placeholder={language === "tamil" ? "நகரத்தைத் தேர்ந்தெடுக்கவும்" : "Select a city"}>
-                                {selectedCity && (language === "tamil" ? selectedCity.tamilName : selectedCity.name)}
+                              <SelectValue placeholder={language === "ta" ? "நகரத்தைத் தேர்ந்தெடுக்கவும்" : "Select a city"}>
+                                {selectedCity && (language === "ta" ? selectedCity.tamilName : selectedCity.name)}
                               </SelectValue>
                             </SelectTrigger>
                           </FormControl>
                           <SelectContent>
                             {cities.map((city) => (
                               <SelectItem key={city.id} value={city.name} data-testid={`city-option-${city.id}`}>
-                                {language === "tamil" ? city.tamilName : city.name}
+                                {language === "ta" ? city.tamilName : city.name}
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -311,11 +346,11 @@ export default function ShopManagementPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel>
-                        {language === "tamil" ? "முகவரி" : "Address"}
+                        {language === "ta" ? "முகவரி" : "Address"}
                       </FormLabel>
                       <FormControl>
                         <Textarea 
-                          placeholder={language === "tamil" 
+                          placeholder={language === "ta" 
                             ? "கடையின் முழு முகவரி..." 
                             : "Full shop address..."} 
                           {...field} 
@@ -382,7 +417,7 @@ export default function ShopManagementPage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                   <FormField
                     control={form.control}
                     name="email"
@@ -423,10 +458,10 @@ export default function ShopManagementPage() {
                     <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                       <div className="space-y-0.5">
                         <FormLabel className="text-base">
-                          {language === "tamil" ? "செயலில் உள்ளது" : "Active"}
+                          {language === "ta" ? "செயலில் உள்ளது" : "Active"}
                         </FormLabel>
                         <div className="text-sm text-muted-foreground">
-                          {language === "tamil" 
+                          {language === "ta" 
                             ? "கடை செயல்பாடுகளை அனுமதிக்கவும்" 
                             : "Enable shop operations"}
                         </div>
@@ -447,7 +482,7 @@ export default function ShopManagementPage() {
                     variant="outline" 
                     onClick={() => setIsCreateDialogOpen(false)}
                   >
-                    {language === "tamil" ? "ரத்து" : "Cancel"}
+                    {language === "ta" ? "ரத்து" : "Cancel"}
                   </Button>
                   <Button type="submit" disabled={createShopMutation.isPending || updateShopMutation.isPending}>
                     {(createShopMutation.isPending || updateShopMutation.isPending)
@@ -464,12 +499,38 @@ export default function ShopManagementPage() {
         </Dialog>
       </div>
 
-      <div className="grid gap-6">
+      {platformNeedsContext && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-purple-200 bg-purple-50 px-4 py-3 text-sm text-purple-900" role="status">
+          <ShieldCheck className="h-5 w-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            <strong>{t("Platform Admin:", "பிளாட்ஃபார்ம் நிர்வாகி:")}</strong>{" "}
+            {t("shops belong to a business. To add or edit a shop, open the business in the Platform console and enter support view for one of its shops — a shop is never created without a business.", "கடைகள் ஒரு வணிகத்திற்கு உரியவை. கடையைச் சேர்க்க அல்லது திருத்த, பிளாட்ஃபார்ம் கன்சோலில் வணிகத்தைத் திறந்து ஆதரவு பார்வையில் நுழையவும்.")}
+          </span>
+          <Button asChild size="sm" variant="outline" className="border-purple-300 bg-white">
+            <Link href="/platform">{t("Platform console", "பிளாட்ஃபார்ம் கன்சோல்")}</Link>
+          </Button>
+        </div>
+      )}
+      {atShopLimit && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
+          <Lock className="h-5 w-5 shrink-0" />
+          <span className="min-w-0 flex-1">
+            {multiShopBlocked && shopLimit.limit === null
+              ? t("Your plan includes one branch. Upgrade to a multi-branch plan to add branches.", "உங்கள் திட்டத்தில் ஒரு கிளை உள்ளது. கிளைகளைச் சேர்க்க பல-கிளை திட்டத்திற்கு மேம்படுத்தவும்.")
+              : t(`You have reached your plan's shop limit (${shops.length}/${shopLimit.limit}). Upgrade to add more shops.`, `உங்கள் திட்டத்தின் கடை வரம்பை எட்டிவிட்டீர்கள் (${shops.length}/${shopLimit.limit}). மேலும் கடைகளுக்கு மேம்படுத்தவும்.`)}
+          </span>
+          <Button asChild size="sm" className="bg-teal-600 text-white hover:bg-teal-700">
+            <Link href="/billing">{t("Upgrade in Billing", "பில்லிங்கில் மேம்படுத்து")}</Link>
+          </Button>
+        </div>
+      )}
+
+      <div className="grid gap-4">
         {shops?.map((shop) => (
           <Card key={shop.id} className="relative">
             <CardHeader>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center space-x-3">
                   <div className="p-2 bg-primary/10 rounded-lg">
                     <Building2 className="h-6 w-6 text-primary" />
                   </div>
@@ -555,8 +616,8 @@ export default function ShopManagementPage() {
               <div className="mt-4 pt-4 border-t">
                 <div className="flex items-center text-sm text-muted-foreground">
                   <Users className="h-4 w-4 mr-1" />
-                  <span>{language === "tamil" ? "உருவாக்கப்பட்டது: " : "Created: "}</span>
-                  <span>{new Date(shop.createdAt).toLocaleDateString()}</span>
+                  <span>{language === "ta" ? "உருவாக்கப்பட்டது: " : "Created: "}</span>
+                  <span>{shop.createdAt ? new Date(shop.createdAt).toLocaleDateString() : '-'}</span>
                 </div>
               </div>
             </CardContent>
@@ -569,16 +630,16 @@ export default function ShopManagementPage() {
           <CardContent className="flex flex-col items-center justify-center py-12">
             <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
             <h3 className="text-lg font-medium mb-2">
-              {language === "tamil" ? "கடைகள் இல்லை" : "No Shops Found"}
+              {language === "ta" ? "கடைகள் இல்லை" : "No Shops Found"}
             </h3>
             <p className="text-muted-foreground text-center mb-4">
-              {language === "tamil" 
+              {language === "ta" 
                 ? "தொடங்க புதிய கடையை உருவாக்கவும்" 
                 : "Create a new shop to get started"}
             </p>
-            <Button onClick={() => setIsCreateDialogOpen(true)}>
+            <Button disabled={createBlocked} onClick={() => setIsCreateDialogOpen(true)}>
               <Plus className="h-4 w-4 mr-2" />
-              {language === "tamil" ? "முதல் கடையை உருவாக்கவும்" : "Create First Shop"}
+              {language === "ta" ? "முதல் கடையை உருவாக்கவும்" : "Create First Shop"}
             </Button>
           </CardContent>
         </Card>

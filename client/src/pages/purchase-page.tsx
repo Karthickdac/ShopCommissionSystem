@@ -23,7 +23,7 @@ interface PurchaseItem {
 }
 
 interface PurchaseFormData {
-  commission: string;
+  commissionPercent: string;
   marketFee: string;
   transport: string;
   otherCharges: string;
@@ -60,7 +60,7 @@ export default function PurchasePage() {
   const [isProcessingOCR, setIsProcessingOCR] = useState(false);
   const [ocrResult, setOcrResult] = useState<OCRPurchaseResult | null>(null);
   const [purchaseForm, setPurchaseForm] = useState<PurchaseFormData>({
-    commission: "0",
+    commissionPercent: "0",
     marketFee: "0",
     transport: "0",
     otherCharges: "0"
@@ -188,7 +188,8 @@ export default function PurchasePage() {
       quantity: item.quantity,
       price: item.rate,
       total: item.amount,
-      commission: (commission / validItems.length).toFixed(2),
+      commissionPercent: String(commissionPercent),
+      // commission amount derived server-side from commissionPercent
       marketFee: (marketFee / validItems.length).toFixed(2),
       transport: (transport / validItems.length).toFixed(2),
       otherCharges: (otherCharges / validItems.length).toFixed(2),
@@ -228,6 +229,14 @@ export default function PurchasePage() {
       quantity: item.quantity,
       price: item.rate,
       total: item.amount,
+      commissionPercent: String(commissionPercent),
+      commission: (parseFloat(item.amount) * commissionPercent / 100).toFixed(2),
+      marketFee: (marketFee / validItems.length).toFixed(2),
+      transport: (transport / validItems.length).toFixed(2),
+      iceCharges: "0",
+      boxCharges: "0",
+      netAmount: item.amount,
+      billNumber: null,
       purchaseDate: new Date(purchaseDate),
       createdAt: new Date(),
       product: products.find(p => p.id === item.productId)!,
@@ -244,7 +253,7 @@ export default function PurchasePage() {
     setPurchaseDate(new Date().toISOString().split('T')[0]);
     setOcrResult(null);
     setPurchaseForm({
-      commission: "0",
+      commissionPercent: "0",
       marketFee: "0",
       transport: "0",
       otherCharges: "0"
@@ -427,7 +436,7 @@ export default function PurchasePage() {
   const totalAmount = validItems.reduce((sum, item) => sum + parseFloat(item.amount), 0);
 
   // Calculate business charges
-  const commissionPercent = parseFloat(purchaseForm.commission) || 0;
+  const commissionPercent = parseFloat(purchaseForm.commissionPercent) || 0;
   const commission = (totalAmount * commissionPercent) / 100;
   const marketFee = parseFloat(purchaseForm.marketFee) || 0;
   const transport = parseFloat(purchaseForm.transport) || 0;
@@ -533,8 +542,8 @@ export default function PurchasePage() {
                     type="number"
                     step="0.1"
                     placeholder="0.0"
-                    value={purchaseForm.commission}
-                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, commission: e.target.value }))}
+                    value={purchaseForm.commissionPercent}
+                    onChange={(e) => setPurchaseForm(prev => ({ ...prev, commissionPercent: e.target.value }))}
                     className="bg-white"
                   />
                 </div>

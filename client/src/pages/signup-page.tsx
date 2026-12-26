@@ -1,0 +1,166 @@
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { CheckCircle2, Fish, Loader2 } from "lucide-react";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { LanguageToggle } from "@/components/language-toggle";
+import { useAuth, type SignupData } from "@/hooks/use-auth";
+import { useLanguage } from "@/lib/language-context";
+import { ApiError } from "@/lib/queryClient";
+
+export default function SignupPage() {
+  const { user, isLoading, signupMutation } = useAuth();
+  const { t } = useLanguage();
+  const [, setLocation] = useLocation();
+  const [form, setForm] = useState<SignupData>({
+    businessName: "", ownerName: "", mobile: "", email: "", password: "",
+    city: "", shopName: "", tamilName: "",
+  });
+  const [localError, setLocalError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && user) setLocation("/");
+  }, [isLoading, user, setLocation]);
+
+  const set = (key: keyof SignupData) => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((prev) => ({ ...prev, [key]: e.target.value }));
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocalError(null);
+    const mobile = form.mobile.replace(/[\s-]/g, "");
+    if (!form.businessName.trim() || !form.ownerName.trim()) {
+      setLocalError(t("Please enter your shop (business) name and your name.", "வணிகப் பெயர் மற்றும் உங்கள் பெயரை உள்ளிடவும்."));
+      return;
+    }
+    if (!/^(\+91)?[6-9]\d{9}$/.test(mobile)) {
+      setLocalError(t("Enter a valid 10-digit mobile number.", "சரியான 10 இலக்க மொபைல் எண்ணை உள்ளிடவும்."));
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setLocalError(t("Enter a valid email address.", "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."));
+      return;
+    }
+    if (form.password.length < 8) {
+      setLocalError(t("Password must be at least 8 characters.", "கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்."));
+      return;
+    }
+    signupMutation.mutate({
+      businessName: form.businessName.trim(),
+      ownerName: form.ownerName.trim(),
+      mobile,
+      email: form.email.trim(),
+      password: form.password,
+      city: form.city?.trim() || undefined,
+      shopName: form.shopName?.trim() || undefined,
+      tamilName: form.tamilName?.trim() || undefined,
+    });
+  };
+
+  const serverError = signupMutation.error as ApiError | null;
+  const isDuplicate = serverError?.status === 409;
+
+  return (
+    <div
+      className="relative flex min-h-dvh items-center justify-center overflow-x-hidden px-4 py-10"
+      style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 130%)" }}
+    >
+      <div className="absolute right-4 top-4"><LanguageToggle /></div>
+      <div className="mx-auto w-full max-w-lg">
+        <div className="mb-6 text-center">
+          <div className="mb-4 flex justify-center">
+            <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
+              <Fish className="h-10 w-10 text-white" />
+            </div>
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight text-white">
+            {t("Start your free trial", "உங்கள் இலவச சோதனையைத் தொடங்குங்கள்")}
+          </h1>
+          <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-slate-200">
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-teal-300" />{t("14 days free", "14 நாட்கள் இலவசம்")}</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-teal-300" />{t("No card required", "கார்டு தேவையில்லை")}</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-teal-300" />{t("Tamil bills from day one", "முதல் நாளிலிருந்து தமிழ் பில்கள்")}</span>
+          </p>
+        </div>
+
+        <Card className="border-0 bg-white shadow-[0_12px_32px_rgba(0,0,0,0.35)]">
+          <CardHeader className="pb-3 text-center">
+            <CardTitle className="text-xl">{t("Create your shop account", "உங்கள் கடைக் கணக்கை உருவாக்கவும்")}</CardTitle>
+            <CardDescription>
+              {t("You will be the Shop Admin. Add staff later from User Management.", "நீங்கள் கடை நிர்வாகியாக இருப்பீர்கள். பின்னர் பணியாளர்களைச் சேர்க்கலாம்.")}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {(localError || serverError) && (
+                <div className="ent-error" role="alert">
+                  {localError ?? serverError?.message}
+                  {isDuplicate && (
+                    <>
+                      {" "}
+                      <Link href="/auth" className="font-bold underline">
+                        {t("Sign in instead", "அதற்குப் பதிலாக உள் நுழையவும்")}
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="businessName">{t("Shop (business) name", "வணிகப் பெயர்")} *</Label>
+                  <Input id="businessName" className="h-12" value={form.businessName} onChange={set("businessName")} required autoComplete="organization" placeholder={t("e.g. Vaigai Fish Traders", "எ.கா. வைகை மீன் வர்த்தகம்")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="ownerName">{t("Your name", "உங்கள் பெயர்")} *</Label>
+                  <Input id="ownerName" className="h-12" value={form.ownerName} onChange={set("ownerName")} required autoComplete="name" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="mobile">{t("Mobile number", "மொபைல் எண்")} *</Label>
+                  <Input id="mobile" className="h-12" type="tel" inputMode="tel" value={form.mobile} onChange={set("mobile")} required autoComplete="tel" placeholder="98765 43210" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">{t("Email", "மின்னஞ்சல்")} *</Label>
+                  <Input id="email" className="h-12" type="email" value={form.email} onChange={set("email")} required autoComplete="email" placeholder="you@example.com" />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">{t("Password", "கடவுச்சொல்")} *</Label>
+                  <Input id="password" className="h-12" type="password" value={form.password} onChange={set("password")} required autoComplete="new-password" placeholder={t("At least 8 characters", "குறைந்தது 8 எழுத்துகள்")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="shopName">{t("First shop name (optional)", "முதல் கடை பெயர் (விருப்பம்)")}</Label>
+                  <Input id="shopName" className="h-12" value={form.shopName} onChange={set("shopName")} placeholder={t("Defaults to shop name", "வணிகப் பெயரே பயன்படும்")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="tamilName">{t("Shop name in Tamil (optional)", "கடை பெயர் தமிழில் (விருப்பம்)")}</Label>
+                  <Input id="tamilName" className="h-12" value={form.tamilName} onChange={set("tamilName")} placeholder="வைகை மீன் வர்த்தகம்" />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label htmlFor="city">{t("City (optional)", "நகரம் (விருப்பம்)")}</Label>
+                  <Input id="city" className="h-12" value={form.city} onChange={set("city")} autoComplete="address-level2" />
+                </div>
+              </div>
+              <Button
+                type="submit"
+                className="touch-48 h-14 w-full bg-teal-600 text-base font-bold text-white hover:bg-teal-700"
+                disabled={signupMutation.isPending}
+              >
+                {signupMutation.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
+                {signupMutation.isPending
+                  ? t("Creating your account…", "கணக்கு உருவாக்கப்படுகிறது…")
+                  : t("Start 14-day free trial", "14 நாள் இலவச சோதனை தொடங்கு")}
+              </Button>
+              <p className="text-center text-sm text-muted-foreground">
+                {t("Already have an account?", "ஏற்கனவே கணக்கு உள்ளதா?")}{" "}
+                <Link href="/auth" className="font-semibold text-teal-700 hover:underline">{t("Sign in", "உள் நுழை")}</Link>
+                {" · "}
+                <Link href="/pricing" className="font-semibold text-teal-700 hover:underline">{t("Pricing", "விலை")}</Link>
+              </p>
+            </form>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}

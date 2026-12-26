@@ -92,7 +92,7 @@ export default function SupplierBillsManagementPage() {
           purchaseDate: firstItem.purchaseDate?.toString() || new Date().toISOString(),
           items,
           salesTotal,
-          commissionPercent: firstItem.commissionPercent || "10",
+          commissionPercent: firstItem.commissionPercent || "0",
           commission,
           marketFee,
           transport,
