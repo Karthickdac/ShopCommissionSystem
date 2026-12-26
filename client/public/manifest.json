@@ -4,13 +4,13 @@
   "description": "Fish Market Management System",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#F4F7FA",
+  "theme_color": "#0B1F3A",
   "orientation": "portrait-primary",
   "scope": "/",
   "icons": [
     {
-      "src": "/vite.svg",
+      "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
@@ -26,7 +26,7 @@
       "short_name": "POS",
       "description": "Quick access to POS",
       "url": "/pos",
-      "icons": [{"src": "/vite.svg", "sizes": "96x96"}]
+      "icons": [{"src": "/icon.svg", "sizes": "96x96"}]
     }
   ]
 }

@@ -6,6 +6,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { Customer, Product, Collection, Sale, Place, Shop } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
+import { printBillDocument } from "@/utils/document-print";
 
 interface BillItem {
   productId: number;
@@ -19,7 +21,7 @@ interface BillTemplateProps {
   isOpen: boolean;
   onClose: () => void;
   billItems: BillItem[];
-  customer: Customer | null;
+  customer: CustomerWithBalance | null;
   total: number;
   billNo?: string;
 }
@@ -103,8 +105,8 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
     onSuccess: (data) => {
       if (data.success) {
         toast({
-          title: language === 'tamil' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
-          description: language === 'tamil' ? "பில் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Bill confirmation sent to customer",
+          title: language === 'ta' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
+          description: language === 'ta' ? "பில் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Bill confirmation sent to customer",
         });
       } else {
         throw new Error("Failed to send WhatsApp message");
@@ -112,193 +114,39 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
     },
     onError: (error) => {
       toast({
-        title: language === 'tamil' ? "WhatsApp செய்தி தோல்வி" : "WhatsApp failed",
-        description: error.message || (language === 'tamil' ? "செய்தி அனுப்ப முடியவில்லை" : "Could not send message"),
+        title: language === 'ta' ? "WhatsApp செய்தி தோல்வி" : "WhatsApp failed",
+        description: error.message || (language === 'ta' ? "செய்தி அனுப்ப முடியவில்லை" : "Could not send message"),
         variant: "destructive",
       });
     },
   });
 
   const printBill = () => {
-    const printContent = document.getElementById('print-bill-content');
-    if (printContent) {
-      const printWindow = window.open('', '_blank');
-      if (printWindow) {
-        printWindow.document.write(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>Fish Market PRO Bill</title>
-            <meta charset="UTF-8">
-            <style>
-              @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@300;400;500;700&display=swap');
-              
-              body {
-                font-family: 'Noto Sans Tamil', Arial, sans-serif;
-                font-size: 12px;
-                line-height: 1.2;
-                margin: 0;
-                padding: 20px;
-                background: white;
-              }
-              
-              .bill-container {
-                width: 80mm;
-                min-height: 120mm;
-                margin: 0 auto;
-                border: 1px solid #000;
-                background: white;
-                font-size: 9px;
-                max-width: 80mm;
-              }
-              
-              .header {
-                text-align: center;
-                border-bottom: 2px solid #000;
-                padding: 15px;
-                background: linear-gradient(135deg, #f8f9fa 0%, #e9ecef 100%);
-              }
-              
-              .company-name {
-                font-size: 14px;
-                font-weight: bold;
-                margin-bottom: 3px;
-                letter-spacing: 1px;
-                color: #2c5aa0;
-                text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
-              }
-              
-              .tagline {
-                font-size: 10px;
-                margin-bottom: 5px;
-                color: #e67e22;
-                font-weight: 600;
-              }
-              
-              .company-address {
-                font-size: 8px;
-                margin-bottom: 3px;
-                color: #333;
-                line-height: 1.1;
-              }
-              
-              .contact-info {
-                font-size: 8px;
-                color: #666;
-                margin-top: 3px;
-                line-height: 1.1;
-              }
-              
-              .bill-info {
-                display: flex;
-                justify-content: space-between;
-                padding: 8px 10px;
-                border-bottom: 1px solid #000;
-                font-size: 12px;
-              }
-              
-              .customer-info {
-                padding: 8px 10px;
-                border-bottom: 1px solid #000;
-                font-size: 12px;
-              }
-              
-              .items-table {
-                width: 100%;
-                border-collapse: collapse;
-                font-size: 12px;
-              }
-              
-              .items-table th {
-                padding: 8px 4px;
-                text-align: center;
-                border-bottom: 1px solid #000;
-                border-right: 1px solid #000;
-                font-weight: bold;
-                background: #f8f8f8;
-              }
-              
-              .items-table th:last-child {
-                border-right: none;
-              }
-              
-              .items-table td {
-                padding: 6px 4px;
-                border-right: 1px solid #000;
-                text-align: center;
-              }
-              
-              .items-table td:last-child {
-                border-right: none;
-              }
-              
-              .items-table td:first-child {
-                text-align: right;
-                font-weight: bold;
-              }
-              
-              .items-table td:last-child {
-                text-align: right;
-                font-weight: bold;
-              }
-              
-              .totals {
-                border-top: 1px dashed #000;
-                padding: 10px;
-                font-size: 12px;
-              }
-              
-              .total-row {
-                display: flex;
-                justify-content: space-between;
-                margin-bottom: 4px;
-                border-bottom: 1px solid #000;
-                padding-bottom: 4px;
-              }
-              
-              .final-total {
-                display: flex;
-                justify-content: space-between;
-                font-weight: bold;
-                font-size: 14px;
-                margin-top: 8px;
-                padding-top: 8px;
-                border-top: 2px solid #000;
-              }
-              
-              @media print {
-                body { margin: 0; padding: 0; font-size: 9px; }
-                .bill-container { 
-                  border: none; 
-                  width: 80mm; 
-                  min-height: 120mm;
-                  max-width: none; 
-                  page-break-after: always;
-                  font-size: 9px;
-                }
-                .customer-info div {
-                  font-size: 8px !important;
-                  white-space: nowrap !important;
-                  overflow: hidden !important;
-                  text-overflow: ellipsis !important;
-                }
-                @page {
-                  size: 80mm 120mm;
-                  margin: 0;
-                }
-              }
-            </style>
-          </head>
-          <body>
-            ${printContent.innerHTML}
-          </body>
-          </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
-        printWindow.close();
-      }
-    }
+    const place = customer ? places.find((pl) => pl.id === customer.placeId) : undefined;
+    printBillDocument({
+      shop: currentShop ?? {},
+      titleEn: "Sales Bill",
+      titleTa: "விற்பனை பில்",
+      billNo: billNo || undefined,
+      dateTime: `${formatDate(new Date())} ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
+      partyLabelEn: "Customer",
+      partyLabelTa: "வாடிக்கையாளர்",
+      partyName: customer?.name || "Walk-in Customer",
+      partySub: [customer?.englishName, place?.tamilName, customer?.mobile].filter(Boolean).join(" • ") || undefined,
+      items: billItems.map((item) => ({
+        name: item.product.tamilName || item.product.englishName,
+        nameSub: item.product.englishName,
+        qty: item.quantity, unit: "kg", rate: item.price, amount: item.total,
+      })),
+      summary: [
+        { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: getPreviousBalance() },
+        { labelEn: "Add: Bill Amount", labelTa: "சேர்: பில் தொகை", amount: total },
+        { labelEn: "Less: Today's Collection", labelTa: "குறை: இன்றைய வசூல்", amount: getCurrentDayCollection(), deduction: true },
+        { labelEn: "Total Balance", labelTa: "மொத்த பாக்கி", amount: parseFloat(customer?.currentBalance || "0"), bold: true },
+      ],
+      amountInWordsFor: Math.abs(parseFloat(customer?.currentBalance || "0")),
+      paper: "thermal80",
+    });
   };
 
   return (
@@ -323,7 +171,7 @@ export function BillTemplate({ isOpen, onClose, billItems, customer, total, bill
               >
                 <MessageCircle className="h-3 w-3 mr-1" />
                 {whatsappMutation.isPending 
-                  ? (language === 'tamil' ? "भेजा जा रहा..." : "Sending...") 
+                  ? (language === 'ta' ? "भेजा जा रहा..." : "Sending...") 
                   : "WhatsApp"
                 }
               </Button>
