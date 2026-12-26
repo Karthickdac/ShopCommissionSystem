@@ -1,49 +1,35 @@
 #!/usr/bin/env node
-
+// Production build — Fish Market PRO
+//
+// This is a thin wrapper around `npm run build`, kept for VPS/manual
+// workflows that already call it. There is exactly ONE production build
+// output:
+//   dist/index.js   — bundled Express server
+//   dist/public/    — built frontend, served by that server
+// Nothing is copied to server/public/ (that was a stale second path).
 import { execSync } from 'child_process';
-import { mkdirSync, cpSync, existsSync } from 'fs';
-import { join, dirname } from 'path';
+import { existsSync } from 'fs';
+import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
-console.log('🔨 Building Fish Trading POS for production...\n');
+console.log('Building Fish Market PRO for production (npm run build)...\n');
 
 try {
-  // Step 1: Build the frontend with Vite
-  console.log('📦 Building frontend...');
-  execSync('npx vite build', { stdio: 'inherit', cwd: __dirname });
-  
-  // Step 2: Ensure server/public directory exists
-  const serverPublicDir = join(__dirname, 'server', 'public');
-  if (!existsSync(serverPublicDir)) {
-    mkdirSync(serverPublicDir, { recursive: true });
+  execSync('npm run build', { stdio: 'inherit', cwd: __dirname });
+
+  for (const required of ['dist/index.js', 'dist/public/index.html']) {
+    if (!existsSync(join(__dirname, required))) {
+      throw new Error(`Build output missing: ${required}`);
+    }
   }
-  
-  // Step 3: Copy build output to where server expects it
-  const distPublicDir = join(__dirname, 'dist', 'public');
-  if (existsSync(distPublicDir)) {
-    console.log('📂 Copying build files to server directory...');
-    cpSync(distPublicDir, serverPublicDir, { recursive: true, force: true });
-    console.log('✅ Frontend files copied successfully');
-  } else {
-    throw new Error('Build output not found at dist/public');
-  }
-  
-  // Step 4: Build the backend
-  console.log('🔧 Building backend...');
-  execSync('npx esbuild server/index.ts --platform=node --packages=external --bundle --format=esm --outdir=dist', { 
-    stdio: 'inherit', 
-    cwd: __dirname 
-  });
-  
-  console.log('\n✨ Production build completed successfully!');
-  console.log('📁 Frontend files: server/public/');
-  console.log('📁 Backend files: dist/');
-  console.log('\n🚀 Ready for deployment with: npm start');
-  
+
+  console.log('\nProduction build completed successfully!');
+  console.log('  Server:   dist/index.js');
+  console.log('  Frontend: dist/public/');
+  console.log('\nStart with: npm start   (node dist/index.js)');
 } catch (error) {
-  console.error('\n❌ Build failed:', error.message);
+  console.error('\nBuild failed:', error.message);
   process.exit(1);
 }
