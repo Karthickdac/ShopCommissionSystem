@@ -1296,7 +1296,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         );
         const totalBillAmount = allBillSales.reduce((sum, row) => sum + parseFloat(row.total), 0);
         const freshCustomer = await storage.getCustomer(customerId);
-        whatsAppManager
+        await whatsAppManager
           .sendBillNotification(shopId, customer.mobile, {
             customer: freshCustomer || customer,
             billItems,
@@ -3120,6 +3120,49 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error fetching WhatsApp messages:", errMessage(error));
       res.status(500).json({ error: "Failed to fetch WhatsApp messages" });
+    }
+  });
+
+  // Manual recovery: retry one queued/failed message (dedupes stuck
+  // copies first, processes in-request so serverless cannot freeze it).
+  app.post("/api/whatsapp/messages/:shopId/:id/retry", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const result = await whatsAppManager.retryMessage(shopId, parseInt(req.params.id));
+      res.json({ success: result?.status === "sent", ...result });
+    } catch (error) {
+      res.status(error instanceof HttpError ? error.status : 500).json({ error: errMessage(error) });
+    }
+  });
+
+  app.post("/api/whatsapp/messages/:shopId/process", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      res.json(await whatsAppManager.processQueueNow(shopId));
+    } catch (error) {
+      res.status(error instanceof HttpError ? error.status : 500).json({ error: errMessage(error) });
+    }
+  });
+
+  // Backstop queue drain (Vercel Cron daily on Hobby; in-request
+  // processing is the primary path). Protected by CRON_SECRET when set.
+  app.get("/api/whatsapp/cron/process", async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    try {
+      const { db } = await import("./db");
+      const { whatsappMessageLog } = await import("../shared/schema");
+      const { eq, lte, and } = await import("drizzle-orm");
+      const rows = await db.selectDistinct({ shopId: whatsappMessageLog.shopId })
+        .from(whatsappMessageLog)
+        .where(and(eq(whatsappMessageLog.status, "queued"), lte(whatsappMessageLog.nextAttemptAt, new Date())))
+        .limit(20);
+      for (const row of rows) await whatsAppManager.processQueueNow(row.shopId).catch(() => undefined);
+      res.json({ success: true, shops: rows.length });
+    } catch (error) {
+      res.status(500).json({ error: errMessage(error) });
     }
   });
 

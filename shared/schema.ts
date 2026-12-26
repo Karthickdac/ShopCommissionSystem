@@ -861,6 +861,7 @@ export const whatsappMessageLog = pgTable("whatsapp_message_log", {
   attempts: integer("attempts").default(0).notNull(),
   error: text("error"),
   providerMessageId: text("provider_message_id"),
+  dedupeKey: text("dedupe_key"), // sha256 of shop|activity|recipient|message|media
   nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
   queuedAt: timestamp("queued_at").defaultNow().notNull(),
   sentAt: timestamp("sent_at"),

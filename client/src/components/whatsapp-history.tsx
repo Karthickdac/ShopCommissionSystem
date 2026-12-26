@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/lib/language-context";
 
 export interface WhatsAppMessageLogRow {
@@ -76,7 +78,16 @@ function statusBadgeClass(status: string): string {
  * when known), masked number, IST queued/sent times, and a truthful
  * status — "Sent" only for rows the provider accepted.
  */
-export function WhatsAppHistoryList({ rows }: { rows: WhatsAppMessageLogRow[] }) {
+export function WhatsAppHistoryList({ rows, shopId, onChanged }: { rows: WhatsAppMessageLogRow[]; shopId?: number; onChanged?: () => void }) {
+  const [retrying, setRetrying] = useState<number | null>(null);
+  const retry = async (id: number) => {
+    if (!shopId) return;
+    setRetrying(id);
+    try {
+      await fetch(`/api/whatsapp/messages/${shopId}/${id}/retry`, { method: "POST", credentials: "include" });
+      onChanged?.();
+    } finally { setRetrying(null); }
+  };
   const { t, language } = useLanguage();
   const sorted = [...rows].sort((a, b) => {
     const byTime = new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
@@ -111,12 +122,19 @@ export function WhatsAppHistoryList({ rows }: { rows: WhatsAppMessageLogRow[] })
                 {row.error ? ` · ${row.error}` : ""}
               </p>
             </div>
-            <Badge
-              variant={row.status === "queued" ? "secondary" : "default"}
-              className={statusBadgeClass(row.status)}
-            >
-              {statusLabel}
-            </Badge>
+            <span className="flex shrink-0 items-center gap-2">
+              {shopId && (row.status === "queued" || row.status === "failed") ? (
+                <Button size="sm" variant="outline" disabled={retrying === row.id} onClick={() => retry(row.id)}>
+                  {retrying === row.id ? t("Sending…", "அனுப்புகிறது…") : t("Retry", "மீண்டும் முயற்சி")}
+                </Button>
+              ) : null}
+              <Badge
+                variant={row.status === "queued" ? "secondary" : "default"}
+                className={statusBadgeClass(row.status)}
+              >
+                {statusLabel}
+              </Badge>
+            </span>
           </li>
         );
       })}

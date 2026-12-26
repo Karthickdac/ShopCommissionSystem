@@ -8,7 +8,8 @@
 // background, so POS/sale/collection flows never block or fail because
 // WhatsApp is down, and a disconnected provider leaves messages visibly
 // queued instead of fake-succeeding.
-import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { createHash } from "crypto";
 import { db } from "./db";
 import { customers, parties, shops, users, whatsappMessageLog, whatsappSettings } from "../shared/schema";
 import { EncryptionService } from "./encryption";
@@ -296,6 +297,30 @@ export class WhatsAppManager {
     }
     if (!selection.ready) return logSkipped(selection.reason, 501);
 
+    // Dedupe identical sends (triple-tap / POS retry): same shop +
+    // activity + recipient + exact message within 10 minutes returns the
+    // existing row instead of creating another copy to the customer.
+    const dedupeKey = createHash("sha256")
+      .update(`${shopId}|${activity}|${phone.digits}|${message}|${opts.mediaUrl ?? ""}`)
+      .digest("hex");
+    if (activity !== "test") {
+      const [existing] = await db.select().from(whatsappMessageLog)
+        .where(and(
+          eq(whatsappMessageLog.shopId, shopId),
+          eq(whatsappMessageLog.dedupeKey, dedupeKey),
+          inArray(whatsappMessageLog.status, ["queued", "sending", "sent"]),
+          gte(whatsappMessageLog.createdAt, new Date(Date.now() - 10 * 60_000)),
+        ))
+        .orderBy(desc(whatsappMessageLog.id)).limit(1);
+      if (existing) {
+        if (existing.status !== "sent") await this.processInRequest(shopId, existing.id);
+        const final = await this.messageStatus(shopId, existing.id).catch(() => null);
+        return { accepted: true, status: "queued", logId: existing.id, httpStatus: 202,
+          finalStatus: final?.status, finalError: final?.error ?? null,
+          providerMessageId: final?.providerMessageId ?? null };
+      }
+    }
+
     let row: { id: number } | undefined;
     try {
       row = await db.transaction(async (tx) => {
@@ -314,6 +339,7 @@ export class WhatsAppManager {
             mediaUrlEncrypted: opts.mediaUrl ? this.encryption.encrypt(opts.mediaUrl) : null,
             mediaFilename: opts.mediaFilename ?? null,
             status: "queued",
+            dedupeKey,
             nextAttemptAt: new Date(),
           })
           .returning({ id: whatsappMessageLog.id });
@@ -331,30 +357,88 @@ export class WhatsAppManager {
       // Lazy reconnect using the stored session; queue holds messages meanwhile.
       whatsAppWebManager.connect(shopId).catch(() => undefined);
     }
-    if (activity === "test" || activity === "custom") {
-      // Admin test sends must complete inside this invocation on
-      // serverless (no background worker to pick them up later). The
-      // lease owner may be another instance: its heartbeat drains the
-      // queue, so poll the log until sent/failed or the budget ends and
-      // report the ACTUAL outcome, not a generic "queued".
-      await Promise.race([
-        this.wake(shopId),
-        new Promise((r) => setTimeout(r, 45_000)),
-      ]).catch(() => undefined);
-      let final = row?.id ? await this.messageStatus(shopId, row.id).catch(() => null) : null;
-      const deadline = Date.now() + 10_000;
-      while (final && (final.status === "queued" || final.status === "sending") && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 2_000));
-        final = await this.messageStatus(shopId, row!.id).catch(() => final);
-      }
-      return {
-        accepted: true, status: "queued", logId: row?.id, httpStatus: 202,
-        finalStatus: final?.status, finalError: final?.error ?? null,
-        providerMessageId: (final as any)?.providerMessageId ?? null,
-      };
+    // Process IN-REQUEST for every activity. On serverless, returning
+    // first freezes the instance: the socket never connects, rows stick
+    // in "sending", and other instances claim copies and fight for the
+    // lease (the stuck RM Viji sale bill). Await the queue here; the
+    // caller response then reports the actual outcome.
+    const final = row?.id ? await this.processInRequest(shopId, row.id) : null;
+    return {
+      accepted: true, status: "queued", logId: row?.id, httpStatus: 202,
+      finalStatus: final?.status, finalError: final?.error ?? null,
+      providerMessageId: final?.providerMessageId ?? null,
+    };
+  }
+
+  /** Wake the queue and poll this row until sent/failed or budget ends. */
+  async processInRequest(shopId: number, logId: number) {
+    await Promise.race([
+      this.wake(shopId),
+      new Promise((r) => setTimeout(r, 50_000)),
+    ]).catch(() => undefined);
+    let final = await this.messageStatus(shopId, logId).catch(() => null);
+    const deadline = Date.now() + 8_000;
+    while (final && (final.status === "queued" || final.status === "sending") && Date.now() < deadline) {
+      // Owner may be another instance draining on heartbeat; also nudge.
+      void this.wake(shopId);
+      await new Promise((r) => setTimeout(r, 2_000));
+      final = await this.messageStatus(shopId, logId).catch(() => final);
     }
-    void this.wake(shopId);
-    return { accepted: true, status: "queued", logId: row?.id, httpStatus: 202 };
+    return final;
+  }
+
+  /**
+   * Manual recovery (admin Retry / Process queue): dedupe stuck copies
+   * of the same bill (keep latest, mark older superseded so the customer
+   * never receives it 3 times), reset the kept row, process in-request.
+   */
+  async retryMessage(shopId: number, logId: number) {
+    await this.assertShopTenant(shopId);
+    const [row] = await db.select().from(whatsappMessageLog)
+      .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.id, logId))).limit(1);
+    if (!row) throw new HttpError(404, "Message not found");
+    if (row.status === "sent") return this.messageStatus(shopId, logId);
+    await this.dedupeStuck(shopId);
+    await db.update(whatsappMessageLog)
+      .set({ status: "queued", attempts: 0, nextAttemptAt: new Date(), error: null, updatedAt: new Date() })
+      .where(and(eq(whatsappMessageLog.id, logId), inArray(whatsappMessageLog.status, ["queued", "sending", "failed", "skipped"])));
+    return this.processInRequest(shopId, logId);
+  }
+
+  async processQueueNow(shopId: number) {
+    await this.assertShopTenant(shopId);
+    await this.dedupeStuck(shopId);
+    await db.update(whatsappMessageLog)
+      .set({ nextAttemptAt: new Date(), updatedAt: new Date() })
+      .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.status, "queued")));
+    await Promise.race([this.wake(shopId), new Promise((r) => setTimeout(r, 50_000))]).catch(() => undefined);
+    return this.recentMessages(shopId, 10);
+  }
+
+  /** Mark older duplicate stuck rows superseded; keep the latest copy. */
+  async dedupeStuck(shopId: number): Promise<number> {
+    const rows = await db.select().from(whatsappMessageLog)
+      .where(and(eq(whatsappMessageLog.shopId, shopId),
+        inArray(whatsappMessageLog.status, ["queued", "sending"])))
+      .orderBy(desc(whatsappMessageLog.id));
+    const seen = new Map<string, number>();
+    let superseded = 0;
+    for (const row of rows) {
+      // Exact-message key when present; legacy rows (pre-dedupe) group by
+      // activity+recipient created within 2 minutes of the kept copy.
+      const key = row.dedupeKey ?? `${row.activity}|${row.recipient}`;
+      const keptAt = seen.get(key);
+      const created = row.createdAt?.getTime() ?? 0;
+      if (keptAt != null && (row.dedupeKey || Math.abs(keptAt - created) <= 2 * 60_000)) {
+        await db.update(whatsappMessageLog)
+          .set({ status: "skipped", error: "Duplicate of a newer copy of the same message — superseded, not sent", updatedAt: new Date() })
+          .where(and(eq(whatsappMessageLog.id, row.id), inArray(whatsappMessageLog.status, ["queued", "sending"])));
+        superseded += 1;
+      } else if (keptAt == null) {
+        seen.set(key, created);
+      }
+    }
+    return superseded;
   }
 
   // Activity wrappers (build the EN/Tamil template text, then enqueue).
@@ -477,7 +561,7 @@ export class WhatsAppManager {
       .select()
       .from(whatsappMessageLog)
       .where(eq(whatsappMessageLog.shopId, shopId));
-    const staleBefore = Date.now() - 3 * 60_000;
+    const staleBefore = Date.now() - 90_000;
     for (const row of rows) {
       // Delivered but later overwritten to sending/queued by a racing
       // processor: restore "sent" so it is never sent a second time.
@@ -709,6 +793,14 @@ export class WhatsAppManager {
                      error: "Deferred: subscription suspended/expired", updatedAt: new Date() })
               .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.status, "queued")));
             break;
+          }
+          // Only the instance holding the live socket may claim rows.
+          // Previously every instance claimed a row first, then fought
+          // for the lease: losers burned attempts with Connection
+          // Closed / Socket destroyed and rows stuck in "sending".
+          if (!whatsAppWebManager.isConnected(shopId)) {
+            const ok = await whatsAppWebManager.ensureConnected(shopId, 40_000);
+            if (!ok) break; // owner elsewhere drains, or creds unpaired
           }
           const transport = await this.transportFor(shopId, next.provider);
           const outcome = await processNextJob({

@@ -528,7 +528,7 @@ export default function WhatsAppSettings() {
           </CardHeader>
           <CardContent>
             {messagesQuery.data && messagesQuery.data.length > 0 ? (
-              <WhatsAppHistoryList rows={messagesQuery.data.slice(0, 12)} />
+              <WhatsAppHistoryList rows={messagesQuery.data.slice(0, 12)} shopId={shopId ?? undefined} onChanged={() => messagesQuery.refetch()} />
             ) : (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 {t("No WhatsApp messages yet. Bills and receipts will appear here.", "இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள் மற்றும் ரசீதுகள் இங்கே தோன்றும்.")}

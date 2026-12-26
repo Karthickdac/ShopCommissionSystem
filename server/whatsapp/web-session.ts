@@ -515,6 +515,42 @@ class WhatsAppWebManager {
   }
 
   /**
+   * Connect-on-demand with stored creds. A destroyed/closed socket or a
+   * stale "error" state (e.g. "Socket destroyed" after a serverless
+   * freeze / lease takeover) is NOT logged-out: creds usually remain
+   * valid, so clear the stale local state and reconnect WITHOUT a QR.
+   * Only waiting_for_scan (no valid creds) or conflict cooldown stops us.
+   * Returns true only when THIS instance holds the live socket — the
+   * queue must not claim rows otherwise (non-owners burning attempts
+   * while fighting for the lease caused Connection Closed failures).
+   */
+  async ensureConnected(shopId: number, timeoutMs = 40_000): Promise<boolean> {
+    if (this.isConnected(shopId)) return true;
+    if (!(await hasStoredSession(shopId))) return false;
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const session = this.sessions.get(shopId);
+      if (session && session.state === "error" && !session.connecting) {
+        // Stale terminal error in this instance; creds are paired, retry.
+        if (/conflict|passkey/i.test(session.lastError || "")) return false;
+        session.state = "disconnected";
+        session.lastError = null;
+        session.generation = 0;
+        session.leaseLost = false;
+        session.intentionalStop = false;
+        session.reconnectAttempts = 0;
+      }
+      const status = await this.connect(shopId).catch(() => null);
+      if (this.isConnected(shopId)) return true;
+      if (status?.state === "waiting_for_scan") return false;
+      if (status?.state === "error" && /conflict|passkey/i.test(status.lastError || "")) return false;
+      if (await this.waitConnected(shopId, 4_000)) return true;
+      await new Promise((r) => setTimeout(r, 1_500));
+    }
+    return this.isConnected(shopId);
+  }
+
+  /**
    * Start (or reuse) the shop's ONE socket. Idempotent:
    * - The in-memory session + connecting promise are created
    *   SYNCHRONOUSLY, before any await, so concurrent calls in this
@@ -827,34 +863,16 @@ class WhatsAppWebManager {
       isReady: async () => this.isConnected(shopId) || (await hasStoredSession(shopId)),
       send: async (job: QueueJob): Promise<TransportResult> => {
         if (!this.isConnected(shopId)) {
-          // Connect-on-demand through the same idempotent, lease-gated
-          // path. If another instance owns the socket we must NOT spawn
-          // a competing one (440 conflict). Two cases:
-          //  - owner alive: its heartbeat drains this queue row itself;
-          //    we wait, then report retryable if it still has not sent.
-          //  - owner frozen/dead (serverless): its lease expires within
-          //    LEASE_MS, then THIS instance acquires and connects with
-          //    the stored creds. So keep retrying connect until the
-          //    deadline instead of failing after one held-lease answer.
-          const deadline = Date.now() + 45_000;
-          let lastError: string | null = null;
-          while (Date.now() < deadline && !this.isConnected(shopId)) {
-            const status = await this.connect(shopId).catch(() => null);
-            if (status?.state === "error") {
-              return { ok: false, error: status.lastError || "WhatsApp Web conflict", retryable: true };
-            }
-            if (await this.waitConnected(shopId, 5_000)) break;
-            const session = this.sessions.get(shopId);
-            if (session?.state === "waiting_for_scan") {
-              return { ok: false, error: "WhatsApp Web is not connected yet — scan the QR code in WhatsApp settings", retryable: true };
-            }
-            lastError = status?.lastError ?? lastError;
-            await new Promise((r) => setTimeout(r, 2_000));
+          const paired = await hasStoredSession(shopId);
+          if (!paired) {
+            return { ok: false, error: "WhatsApp Web is not connected yet — scan the QR code in WhatsApp settings", retryable: true };
           }
-          if (!this.isConnected(shopId)) {
+          const ok = await this.ensureConnected(shopId, 40_000);
+          if (!ok) {
+            const status = await this.getStatus(shopId).catch(() => null);
             return {
               ok: false,
-              error: lastError || "WhatsApp Web could not connect in time (session owned by another instance); message stays queued and will retry",
+              error: status?.lastError || "WhatsApp Web could not reconnect in time; message stays queued and will retry automatically",
               retryable: true,
             };
           }
@@ -866,7 +884,6 @@ class WhatsAppWebManager {
         const sock = session.sock;
         const jid = `${job.recipientDigits}@s.whatsapp.net`;
         try {
-          // Confirm the number is on WhatsApp and use the canonical JID.
           const [check] = (await sock.onWhatsApp(jid)) ?? [];
           if (check && !check.exists) {
             return { ok: false, error: "Number is not on WhatsApp", retryable: false };
@@ -874,25 +891,30 @@ class WhatsAppWebManager {
           const target = check?.jid || jid;
           let sent;
           if (job.mediaUrl) {
-            const isPdf = /\.pdf($|\?)/i.test(job.mediaUrl) || /\.pdf$/i.test(job.mediaFilename || "");
-            sent = isPdf
-              ? await sock.sendMessage(target, {
-                  document: { url: job.mediaUrl },
-                  mimetype: "application/pdf",
-                  fileName: job.mediaFilename || "bill.pdf",
-                  caption: job.message,
-                })
-              : await sock.sendMessage(target, {
-                  image: { url: job.mediaUrl },
-                  caption: job.message,
-                });
+            try {
+              const isPdf = /\.pdf($|\?)/i.test(job.mediaUrl) || /\.pdf$/i.test(job.mediaFilename || "");
+              sent = isPdf
+                ? await sock.sendMessage(target, {
+                    document: { url: job.mediaUrl },
+                    mimetype: "application/pdf",
+                    fileName: job.mediaFilename || "bill.pdf",
+                    caption: job.message,
+                  })
+                : await sock.sendMessage(target, {
+                    image: { url: job.mediaUrl },
+                    caption: job.message,
+                  });
+            } catch {
+              // Bill image/PDF generation or fetch must never block the
+              // bill itself: fall back to the full text bill.
+              sent = await sock.sendMessage(target, { text: job.message });
+            }
           } else {
             sent = await sock.sendMessage(target, { text: job.message });
           }
           return { ok: true, providerMessageId: sent?.key?.id ?? undefined };
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e);
-          // Restriction signals: stop hammering, let backoff + admin decide.
           const retryable = !/not.*whatsapp|invalid.*jid|banned|forbidden/i.test(message);
           return { ok: false, error: message.slice(0, 300), retryable };
         }

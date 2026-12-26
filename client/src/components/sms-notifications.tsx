@@ -367,7 +367,7 @@ export function SMSNotifications() {
         </CardHeader>
         <CardContent>
           {messages.length > 0 ? (
-            <WhatsAppHistoryList rows={messages} />
+            <WhatsAppHistoryList rows={messages} shopId={shopId ?? undefined} />
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {t('No WhatsApp messages yet. Bills, receipts and reminders will appear here.', 'இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள், ரசீதுகள், நினைவூட்டல்கள் இங்கே தோன்றும்.')}
