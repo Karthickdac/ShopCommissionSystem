@@ -1,5 +1,6 @@
-// Simple in-memory template storage
-// In production, this should be stored in database or config files
+// WhatsApp message templates. Defaults live in code (below); per-shop
+// overrides are stored in whatsapp_templates scoped by shop_id, so one
+// tenant's wording can never leak into another tenant's messages.
 
 interface TemplateData {
   englishTemplate: string;
@@ -248,7 +249,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 
 🙏 உங்கள் பணத்தை விரைவில் செலுத்துவோம். உங்கள் வணிக கூட்டுறவுக்கு நன்றி!
 
-📞 *தொடர்பு:* 9994646156, 7358337470
+📞 *தொடர்பு:* {{shop_phone}}
 🏪 *KMM FISH TRADERS*`
     });
   }
@@ -260,7 +261,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
       return this.getDefaultTemplate(templateId, language);
     }
     const selectedTemplate = language === 'tamil' ? template.tamilTemplate : template.englishTemplate;
-    console.log(`Retrieved template ${templateId} (${language}): ${selectedTemplate.substring(0, 100)}...`);
+    
     return selectedTemplate;
   }
 
@@ -274,7 +275,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
     }
     
     this.templates.set(templateId, existing);
-    console.log(`Template ${templateId} (${language}) saved successfully`);
+    
   }
 
   getAllTemplates() {
@@ -340,8 +341,52 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
   private getDefaultTemplate(templateId: string, language: 'english' | 'tamil'): string {
     // Fallback default template
     return language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟\n\nவணக்கம் *{{customer_name}}*,\n\nதகவல்: {{message}}\n\n📞 *தொடர்பு:* 7010923391\n🏪 *KMM FISH TRADERS*` :
-      `🐟 *KMM FISH TRADERS* 🐟\n\nHello *{{customer_name}}*,\n\nMessage: {{message}}\n\n📞 *Contact:* 7010923391\n🏪 *KMM FISH TRADERS*`;
+      `🐟 *KMM FISH TRADERS* 🐟\n\nவணக்கம் *{{customer_name}}*,\n\nதகவல்: {{message}}\n\n📞 *தொடர்பு:* {{shop_phone}}\n🏪 *KMM FISH TRADERS*` :
+      `🐟 *KMM FISH TRADERS* 🐟\n\nHello *{{customer_name}}*,\n\nMessage: {{message}}\n\n📞 *Contact:* {{shop_phone}}\n🏪 *KMM FISH TRADERS*`;
+  }
+
+
+  /** Per-shop template (DB override, else code default). */
+  async getTemplateForShop(shopId: number, templateIdRaw: string, language: 'english' | 'tamil'): Promise<string> {
+    const templateId = templateIdRaw === 'collection_receipt' ? 'collection_confirmation' : templateIdRaw;
+    try {
+      const { db } = await import("./db");
+      const { whatsappTemplates } = await import("@shared/schema");
+      const { and, eq } = await import("drizzle-orm");
+      const [row] = await db.select().from(whatsappTemplates)
+        .where(and(eq(whatsappTemplates.shopId, shopId), eq(whatsappTemplates.templateId, templateId)))
+        .limit(1);
+      if (row) return language === 'tamil' ? row.tamilTemplate : row.englishTemplate;
+    } catch { /* fall through to default */ }
+    return this.getTemplate(templateId, language);
+  }
+
+  async saveTemplateForShop(shopId: number, templateIdRaw: string, language: 'english' | 'tamil', content: string): Promise<void> {
+    const templateId = templateIdRaw === 'collection_receipt' ? 'collection_confirmation' : templateIdRaw;
+    const { db } = await import("./db");
+    const { whatsappTemplates } = await import("@shared/schema");
+    const currentEn = await this.getTemplateForShop(shopId, templateId, 'english');
+    const currentTa = await this.getTemplateForShop(shopId, templateId, 'tamil');
+    await db.insert(whatsappTemplates).values({
+      shopId, templateId,
+      englishTemplate: language === 'english' ? content : currentEn,
+      tamilTemplate: language === 'tamil' ? content : currentTa,
+    }).onConflictDoUpdate({
+      target: [whatsappTemplates.shopId, whatsappTemplates.templateId],
+      set: language === 'english'
+        ? { englishTemplate: content, updatedAt: new Date() }
+        : { tamilTemplate: content, updatedAt: new Date() },
+    });
+  }
+
+  /** Same shape as getAllTemplates(), with this shop's overrides applied. */
+  async getAllTemplatesForShop(shopId: number) {
+    const base = this.getAllTemplates();
+    return Promise.all(base.map(async (t: any) => ({
+      ...t,
+      englishTemplate: await this.getTemplateForShop(shopId, t.id, 'english'),
+      tamilTemplate: await this.getTemplateForShop(shopId, t.id, 'tamil'),
+    })));
   }
 
   // Helper method to process template variables

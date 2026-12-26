@@ -4,13 +4,12 @@ import path from "path";
 import fs from "fs";
 import { setupAuth } from "./auth";
 import { storage } from "./storage";
-import { mtechWhatsAppService } from "./mtech-whatsapp-service";
-import { whatsAppManager } from './whatsapp-manager';
-import { insertWhatsappSettingsSchema } from '../shared/schema';
+import { whatsAppManager, type EnqueueResult } from './whatsapp-manager';
+import { whatsAppWebManager } from './whatsapp/web-session';
 import { templateStorage } from "./template-storage";
 import { billImageService } from "./bill-image-service";
 import { shopService } from "./shop-service";
-import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML } from "./pdf-generator";
+import { generateTamilPDF, createNetBalanceReportHTML, createCustomerWiseSalesReportHTML, createReportHTML, createBillHTML } from "./pdf-generator";
 import { objectStorageService } from "./objectStorage";
 import { requireRole, requireAuth, requireActiveUser } from "./middleware";
 import { requirePermission, requireShopAccess, getCurrentUserShops, requireSuperAdmin, requireShopAdmin } from "./middleware/shop-access";
@@ -18,33 +17,44 @@ import {
   insertShopSchema, insertPlaceSchema, insertPartySchema, insertCustomerSchema,
   insertProductSchema, insertPurchaseSchema, insertSaleSchema,
   insertCollectionSchema, insertSupplierPaymentSchema,
-  bankStatementTransactions, collections, shops
+  bankStatementTransactions, collections, shops, users as usersTable
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, inArray, sql } from "drizzle-orm";
 import multer from 'multer';
+import * as XLSX from "xlsx";
+import { seedCitiesForShop, seedPlacesForShop } from "./cities-seed";
+import {
+  ADMIN_ROLES, FINANCE_ROLES, MANAGER_ROLES, HttpError, effectiveShopId,
+  errMessage, getContext, idempotencyKeyFrom, isLegacySuperRole,
+  isPlatformAdmin, requestContext, requireSecret, saasErrorBody, sanitizeShop,
+  sanitizeUser, TENANT_ROLES, verifyFileSignature,
+} from "./security";
+import {
+  assertFeature, assertLiveLimit, assertWritable, getEntitlements,
+  incrementUsage, invalidateEntitlements, writeAudit,
+} from "./entitlements";
+import { registerSaasRoutes } from "./saas-routes";
+import { seedPlatformAdmin } from "./saas-service";
 
 // Function to extract transactions from text (works for both PDF and CSV)
 function extractTransactionsFromText(text: string) {
   const transactions = [];
   const allLines = text.split('\n');
   
-  console.log("=== TEXT EXTRACTION START ===");
-  console.log("Total lines before filtering:", allLines.length);
-  console.log("Text preview (first 500 chars):", text.substring(0, 500));
+  
+  
+  
   
   // Keep ALL lines with at least some content, don't filter too aggressively
   const lines = allLines.filter(line => line.trim().length > 0);
   
-  console.log("Lines after removing empty:", lines.length);
+  
   
   // Count lines with "pymt"
   const pymtLines = lines.filter(l => l.toLowerCase().includes('pymt'));
-  console.log(`Lines containing 'pymt': ${pymtLines.length}`);
-  if (pymtLines.length > 0) {
-    pymtLines.slice(0, 3).forEach((l, i) => console.log(`  Sample ${i}: ${l.substring(0, 100)}`));
-  }
   
+    
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     
@@ -53,9 +63,9 @@ function extractTransactionsFromText(text: string) {
     let pymtMatch = line.match(/pymt\s*([a-zA-Z]+)/i);
     
     if (pymtMatch) {
-      console.log(`Found pymt on line ${i}: ${line.substring(0, 100)}`);
+      
       const customerName = pymtMatch[1].trim();
-      console.log(`  Customer name: "${customerName}"`);
+      
       
       // Extract amounts: look for decimal numbers (handles both "5.00" and "8,219.82" formats)
       let amount = null;
@@ -63,7 +73,7 @@ function extractTransactionsFromText(text: string) {
       // Match all numbers including decimals and comma separators
       // Matches: 5.00, 5, 8,219.82, 8219.82, etc.
       const amountMatches = line.match(/\d+(?:[.,]\d+)*/g) || [];
-      console.log(`  Found numbers: ${amountMatches.join(' | ')}`);
+      
       
       if (amountMatches.length > 0) {
         // Parse and filter valid amounts
@@ -75,20 +85,17 @@ function extractTransactionsFromText(text: string) {
           })
           .filter(a => a.num > 0 && a.num < 1000000);
         
-        console.log(`  Valid amounts: ${amounts.map(a => a.num).join(' | ')}`);
+        
         
         if (amounts.length > 0) {
           // Sort and take smallest (payment, not balance)
           amounts.sort((a, b) => a.num - b.num);
           amount = amounts[0].str;
-          console.log(`  Selected amount: ${amount}`);
+          
         }
       }
       
-      if (!amount) {
-        console.log(`  No valid amounts found in: ${line}`);
-      }
-      
+            
       if (amount) {
         let date = new Date().toISOString().split('T')[0];
         const dateMatch = line.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/);
@@ -96,7 +103,7 @@ function extractTransactionsFromText(text: string) {
           date = dateMatch[1];
         }
         
-        console.log(`✓ SAVED: ${customerName} | ₹${amount} | ${date}`);
+        
         transactions.push({
           transactionDate: date,
           transactionTime: '',
@@ -109,7 +116,7 @@ function extractTransactionsFromText(text: string) {
     }
   }
   
-  console.log(`\n=== EXTRACTION COMPLETE: ${transactions.length} transactions ===`);
+  
   return transactions;
 }
 
@@ -118,11 +125,11 @@ function parseCSVToTransactions(csvText: string) {
   const lines = csvText.split('\n').filter(l => l.trim());
   const transactions = [];
   
-  console.log("CSV parsing - Total lines:", lines.length);
+  
   
   // Skip header rows if they exist
   const dataLines = lines.filter(l => l.toLowerCase().includes('pymt'));
-  console.log("CSV lines containing 'pymt':", dataLines.length);
+  
   
   for (const line of dataLines) {
     const parts = line.split(',').map(p => p.trim());
@@ -131,7 +138,7 @@ function parseCSVToTransactions(csvText: string) {
     const pymtPart = parts.find(p => p.toLowerCase().includes('pymt'));
     if (!pymtPart) continue;
     
-    console.log(`Found pymt part in CSV: ${pymtPart}`);
+    
     
     // Extract customer name from pymt entry
     const pymtMatch = pymtPart.match(/pymt\s*(.+)/i);
@@ -151,7 +158,7 @@ function parseCSVToTransactions(csvText: string) {
     }
     
     if (!amount) {
-      console.log(`CSV: No amount found for customer: ${customerName}`);
+      
       continue;
     }
     
@@ -164,7 +171,7 @@ function parseCSVToTransactions(csvText: string) {
       date = dateMatch[1];
     }
     
-    console.log(`CSV: Parsed transaction - ${customerName}, Amount: ${cleanAmount}, Date: ${date}`);
+    
     
     transactions.push({
       transactionDate: date,
@@ -176,13 +183,12 @@ function parseCSVToTransactions(csvText: string) {
     });
   }
   
-  console.log("CSV total transactions parsed:", transactions.length);
+  
   return transactions;
 }
 
 // Function to parse Excel file
 async function parseExcelToTransactions(buffer: Buffer) {
-  const XLSX = require('xlsx');
   const workbook = XLSX.read(buffer, { type: 'buffer' });
   const sheetName = workbook.SheetNames[0];
   const sheet = workbook.Sheets[sheetName];
@@ -191,79 +197,211 @@ async function parseExcelToTransactions(buffer: Buffer) {
   return parseCSVToTransactions(data);
 }
 
-// Initialize super admin and super shop on startup
-async function initializeSuperAdmin() {
+// Boot seeding: plans (idempotent, never overwrites edits) + platform admin
+// from PLATFORM_ADMIN_* (legacy ADMIN_* fallback). Fresh DB => platform
+// admin only, no tenant/shop; businesses arrive via /api/signup. A demo
+// tenant is seeded only with explicit SEED_DEMO_TENANT=true.
+async function seedSaas() {
   try {
-    // Check if Super shop exists
-    const existingSuperShop = await db.select().from(shops).where(sql`name = 'Super'`).limit(1);
-    
-    if (existingSuperShop.length === 0) {
-      // Create Super shop
-      const [superShop] = await db.insert(shops).values({
-        name: 'Super',
-        tamilName: 'சூப்பர்',
-        address: 'System Admin Shop',
-        phone: '',
-        email: '',
-        proprietorName: 'System',
-        businessType: 'fish_trading',
-        subscriptionType: 'enterprise',
-        isActive: true,
-      }).returning();
-      
-      console.log('Created Super shop with ID:', superShop.id);
-      
-      // Create or update superadmin user linked to Super shop
-      const existingUser = await storage.getUserByUsername('superadmin');
-      if (!existingUser) {
-        // Hash password using the same method as auth
-        const bcrypt = require('bcryptjs');
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash('Kathir@143', salt);
-        
-        await storage.createUser({
-          username: 'superadmin',
-          password: hashedPassword,
-          shopId: superShop.id,
-          role: 'super_admin',
-          isActive: true,
-          permissions: []
-        });
-        console.log('Created superadmin user linked to Super shop');
-      } else if (!existingUser.shopId || existingUser.shopId === 0) {
-        // Update existing superadmin to link to Super shop
-        await storage.updateUser(existingUser.id, { shopId: superShop.id });
-        console.log('Updated superadmin user to link to Super shop');
-      }
-    } else {
-      // Super shop exists, ensure superadmin is linked to it
-      const superShop = existingSuperShop[0];
-      const superAdminUser = await storage.getUserByUsername('superadmin');
-      
-      if (superAdminUser && (!superAdminUser.shopId || superAdminUser.shopId === 0)) {
-        await storage.updateUser(superAdminUser.id, { shopId: superShop.id });
-        console.log('Updated superadmin user to link to existing Super shop');
-      }
-    }
+    await seedPlatformAdmin();
   } catch (error) {
-    console.error('Error initializing super admin:', error);
+    console.error("Error during SaaS seeding:", errMessage(error));
   }
 }
 
+function requireShopId(req: Request): number {
+  const shopId = getContext()?.shopId ?? effectiveShopId(req);
+  if (!shopId) throw new HttpError(400, "Select a tenant shop before continuing", "SELECT_TENANT_SHOP");
+  return shopId;
+}
+
+/** WhatsApp configure / QR pairing / test / disconnect: tenant admin only
+ *  (platform admin via selected shop — managers cannot pair a number). */
+function requireWhatsAppAdmin(req: Request, res: Response, next: any) {
+  const user: any = req.user;
+  if (!user || !(isPlatformAdmin(user) || user.role === "admin")) {
+    return res.status(403).json({ error: "Shop admin access required for WhatsApp configuration" });
+  }
+  return requireShopAccess(req, res, next);
+}
+
+/** Honest queued semantics: 202 when queued for sending, otherwise the
+ *  reason (501 not configured / 409 activity off / 400 bad number). */
+function whatsappQueuedResponse(res: Response, result: EnqueueResult, queuedMessage: string) {
+  if (result.accepted) {
+    return res.status(202).json({ success: true, queued: true, logId: result.logId, message: queuedMessage });
+  }
+  return res.status(result.httpStatus).json({ success: false, queued: false, logId: result.logId, error: result.reason || "WhatsApp message was not queued" });
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Initialize super admin and super shop on startup
-  await initializeSuperAdmin();
-  
-  // Health check endpoint for Render and monitoring
-  app.get("/api/health", (req, res) => {
-    res.status(200).json({ 
-      status: "ok", 
-      timestamp: new Date().toISOString(),
-      service: "fish-trading-pos"
-    });
+  // Fail fast in production when secrets are missing (no fallback values).
+  requireSecret("SESSION_SECRET");
+  requireSecret("ENCRYPTION_KEY");
+  await seedSaas();
+  // WhatsApp queue + paired WhatsApp Web sessions resume in background;
+  // failures here never block the POS.
+  whatsAppManager.startWorker();
+  whatsAppManager.resumeWebSessions().catch(() => undefined);
+
+  app.get("/api/health", async (_req, res) => {
+    try {
+      await db.execute(sql`select 1`);
+      res.status(200).json({ status: "ok", database: "ok", timestamp: new Date().toISOString(), service: "fish-trading-pos" });
+    } catch {
+      res.status(503).json({ status: "error", database: "unavailable", timestamp: new Date().toISOString() });
+    }
   });
 
   setupAuth(app);
+
+  // Signed file download (bill images for WhatsApp). HMAC signature is the
+  // credential; keys are unguessable and signatures expire.
+  app.get("/api/files/:key", async (req, res) => {
+    const key = decodeURIComponent(req.params.key);
+    if (!verifyFileSignature(key, String(req.query.exp || ""), String(req.query.sig || ""))) {
+      return res.status(403).json({ error: "Invalid or expired file link" });
+    }
+    const data = await objectStorageService.readLocal(key);
+    if (!data) return res.status(404).json({ error: "File not found" });
+    const ext = key.split(".").pop()?.toLowerCase();
+    const type = ext === "pdf" ? "application/pdf" : ext === "svg" ? "image/svg+xml" : "image/jpeg";
+    res.setHeader("Content-Type", type);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(data);
+  });
+
+  // Global API guard: tenant isolation + entitlements.
+  // TenantId comes from the DB user only. Accessible shops =
+  // ({user.shopId} u accessibleShopIds) n tenant shops (tenant admins: all
+  // tenant shops). Explicit cross-tenant shopId -> 403; entity-by-id
+  // cross-tenant -> 404 via storage scoping. Platform admin: /api/platform/*
+  // unrestricted; business routes require a selected tenant shop.
+  // Public exceptions: health + signed files (above), auth routes, public
+  // plans, Razorpay webhook (HMAC-authenticated).
+  const PUBLIC_PATHS = new Set(["/plans", "/billing/webhook"]);
+  const READ_ONLY_ALLOWED = (method: string, path: string) =>
+    method === "GET" || method === "HEAD" ||
+    path === "/logout" || path === "/select-shop" ||
+    path.startsWith("/billing/") || path === "/tenant/export";
+  app.use("/api", async (req, res, next) => {
+    try {
+      const user: any = req.user;
+      const path = req.originalUrl.split("?")[0].replace(/^\/api/, "");
+      if (PUBLIC_PATHS.has(path)) return next();
+      if (!user) return res.status(401).json({ error: "Authentication required" });
+      if (!user.isActive) return res.status(403).json({ error: "Account is deactivated" });
+      const platform = isPlatformAdmin(user);
+      const role: string = user.role;
+      const denyUnless = (roles: string[]) => !platform && !roles.includes(role);
+      if (path.startsWith("/platform/") && !platform)
+        return res.status(403).json({ error: "Platform admin access required" });
+      if (req.method === "DELETE" && denyUnless(MANAGER_ROLES))
+        return res.status(403).json({ error: "Manager or admin access required to delete" });
+      if (path.startsWith("/users") && denyUnless(ADMIN_ROLES))
+        return res.status(403).json({ error: "Admin access required" });
+      if (path.startsWith("/reports") && denyUnless(FINANCE_ROLES))
+        return res.status(403).json({ error: "Finance access required for reports" });
+      if (path.startsWith("/bank-statement-transactions") && denyUnless(FINANCE_ROLES))
+        return res.status(403).json({ error: "Finance access required for bank statements" });
+      if ((path.startsWith("/test") || path === "/whatsapp/send" ||
+           path.startsWith("/whatsapp-templates/save") || path.startsWith("/whatsapp-templates/test")) &&
+          denyUnless(MANAGER_ROLES))
+        return res.status(403).json({ error: "Manager or admin access required" });
+
+      // Resolve tenant + accessible shops.
+      let tenantId: number | null = user.tenantId ?? null;
+      let selectedShopId = effectiveShopId(req);
+      let accessibleShopIds: number[] = [];
+      if (platform) {
+        if (selectedShopId != null) {
+          const shop = await storage.getShopUnscoped(selectedShopId);
+          if (!shop) {
+            selectedShopId = null;
+            (req.session as any).selectedShopId = null;
+          } else {
+            tenantId = shop.tenantId;
+            accessibleShopIds = (await storage.getTenantShops(tenantId)).map((x) => x.id);
+          }
+        }
+      } else {
+        if (!tenantId) return res.status(403).json({ error: "Account is not assigned to a business" });
+        const tenantShops = await storage.getTenantShops(tenantId);
+        const tenantShopIds = tenantShops.map((x) => x.id);
+        accessibleShopIds = role === "admin"
+          ? tenantShopIds
+          : Array.from(new Set([user.shopId, ...(user.accessibleShopIds || [])]))
+              .filter((id): id is number => typeof id === "number" && tenantShopIds.includes(id));
+        if (selectedShopId == null || !accessibleShopIds.includes(selectedShopId)) {
+          selectedShopId = accessibleShopIds.includes(user.shopId) ? user.shopId : accessibleShopIds[0] ?? null;
+        }
+      }
+      // Explicit shopId (query/body/params shopId) outside access -> 403.
+      const requestedRaw = (req.query as any)?.shopId ?? (req.body as any)?.shopId ??
+        (req.params as any)?.shopId;
+      // Consolidated shop report: ?branch=all (or shopId=all) aggregates
+      // across the caller's accessible branches (shop admin: all own
+      // branches; branch staff: only assigned branches — storage scoping).
+      const consolidated = (req.query as any)?.branch === "all" || requestedRaw === "all";
+      (req as any).consolidatedBranches = consolidated;
+      if (requestedRaw != null && requestedRaw !== "" && requestedRaw !== "all") {
+        const requested = parseInt(String(requestedRaw), 10);
+        if (Number.isFinite(requested) && !accessibleShopIds.includes(requested)) {
+          return res.status(403).json({ error: "Access denied to this shop" });
+        }
+        if (Number.isFinite(requested) && !platform) selectedShopId = requested;
+      }
+      const isBusinessRoute = !path.startsWith("/platform/") &&
+        !path.startsWith("/billing/") && !path.startsWith("/tenant/") &&
+        path !== "/user" && path !== "/logout" && path !== "/select-shop" &&
+        path !== "/shops" && path !== "/shops/user";
+      if (platform && isBusinessRoute && selectedShopId == null) {
+        return res.status(400).json({
+          error: "Select a tenant shop before using business routes",
+          code: "SELECT_TENANT_SHOP",
+        });
+      }
+      const ent = tenantId ? await getEntitlements(tenantId).catch(() => null) : null;
+      const ctx = {
+        userId: user.id,
+        role,
+        tenantId,
+        isPlatformAdmin: platform,
+        shopId: selectedShopId,
+        accessibleShopIds,
+        effectiveStatus: ent?.effectiveStatus,
+        isReadOnly: ent?.isReadOnly ?? false,
+        features: ent?.features,
+        planCode: ent?.plan?.code ?? null,
+      };
+      // Read-only (suspended/expired): GETs, logout, select-shop, billing
+      // and export stay available; other mutations -> 402. Platform routes
+      // and platform fixing billing are exempt.
+      if (ent?.isReadOnly && !path.startsWith("/platform/") &&
+          !READ_ONLY_ALLOWED(req.method, path)) {
+        // Password change stays allowed so nobody is locked out.
+        const isOwnPasswordChange = req.method === "PATCH" &&
+          path === `/users/${user.id}` && req.body?.password &&
+          Object.keys(req.body).every((k) => k === "password");
+        if (!isOwnPasswordChange) {
+          return requestContext.run(ctx, async () => {
+            try {
+              await assertWritable(tenantId); // throws in enforce, logs in log mode
+              next();
+            } catch (e) {
+              if (e instanceof HttpError) return res.status(e.status).json(saasErrorBody(e));
+              next(e as any);
+            }
+          });
+        }
+      }
+      requestContext.run(ctx, () => next());
+    } catch (e) {
+      next(e as any);
+    }
+  });
+
+  registerSaasRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 
@@ -271,13 +409,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     limits: { fileSize: 10 * 1024 * 1024 } // 10MB limit
   });
 
-  // Get all shops (for login page shop selection - MUST come before any filtered routes)
+  // Shops are tenant-scoped; unauthenticated listing is gone (401 via guard).
   app.get("/api/shops", async (req, res) => {
     try {
-      const allShops = await db.select().from(shops);
-      res.json(allShops);
+      const visible = await storage.getAllShops(); // tenant/context-scoped
+      res.json(visible.map(sanitizeShop));
     } catch (error) {
-      console.error("Error fetching shops:", error);
+      console.error("Error fetching shops:", errMessage(error));
       res.status(500).json({ message: "Failed to fetch shops" });
     }
   });
@@ -285,47 +423,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/shops/user", requireAuth, async (req, res) => {
     try {
       const userShops = await storage.getShopsForUser(req.user!.id);
-      res.json(userShops);
+      res.json(userShops.map(sanitizeShop));
     } catch (error) {
       console.error("Error fetching user shops:", error);
       res.status(500).json({ message: "Failed to fetch user shops" });
     }
   });
 
-  app.get("/api/shops/:id", requireRole(["superadmin", "super_admin", "admin", "manager"]), async (req, res) => {
+  app.get("/api/shops/:id", requireRole(["admin", "manager"]), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const shop = await storage.getShop(id);
-      if (!shop) {
-        return res.status(404).json({ message: "Shop not found" });
-      }
-      res.json(shop);
+      if (!shop) return res.status(404).json({ message: "Shop not found" });
+      res.json(sanitizeShop(shop));
     } catch (error) {
-      console.error("Error fetching shop:", error);
+      console.error("Error fetching shop:", errMessage(error));
       res.status(500).json({ message: "Failed to fetch shop" });
     }
   });
 
-  app.post("/api/shops", requireRole(["superadmin", "super_admin", "admin"]), async (req, res) => {
+  app.post("/api/shops", requireRole(["admin"]), async (req, res) => {
     try {
-      const shop = insertShopSchema.parse(req.body);
-      const newShop = await storage.createShop(shop);
-      res.status(201).json(newShop);
+      const ctx = getContext();
+      if (!ctx?.tenantId) {
+        return res.status(400).json({ error: "Select a tenant shop first", code: "SELECT_TENANT_SHOP" });
+      }
+      await assertLiveLimit("shops", ctx.tenantId); // multiShop feature + maxShops
+      const { whatsappApiKey: _k, whatsappAccessToken: _t, tenantId: _tid, ...body } = req.body || {};
+      const shop = insertShopSchema.parse(body);
+      const newShop = await storage.createShop(shop as any);
+      await seedCitiesForShop(newShop.id); await seedPlacesForShop(newShop.id);
+      // WhatsApp is per shop/business by default: a new branch inherits the
+      // main branch's WhatsApp configuration (provider/toggles/pacing; the
+      // QR session itself stays with the branch that paired it) and print
+      // header, so bills carry the business branding + branch name.
+      try {
+        const branches = await storage.getTenantShops(ctx.tenantId);
+        const main = branches.find((b) => b.id !== newShop.id);
+        if (main) {
+          const { whatsappSettings, shopPrintHeaders } = await import("@shared/schema");
+          const [settings] = await db.select().from(whatsappSettings)
+            .where(eq(whatsappSettings.shopId, main.id)).limit(1);
+          if (settings) {
+            const { id: _i, shopId: _s, webConnectedNumber: _n, webConnectedName: _nm,
+              webLastConnectedAt: _lc, lastConnectionTest: _lt, connectionStatus: _cs,
+              lastError: _le, createdAt: _c, updatedAt: _u, ...copy } = settings as any;
+            await db.insert(whatsappSettings).values({ ...copy, shopId: newShop.id })
+              .onConflictDoNothing({ target: whatsappSettings.shopId });
+          }
+          const [header] = await db.select().from(shopPrintHeaders)
+            .where(eq(shopPrintHeaders.shopId, main.id)).limit(1);
+          if (header) {
+            await db.insert(shopPrintHeaders).values({
+              shopId: newShop.id, headerText: header.headerText,
+              footerText: header.footerText, logoUrl: header.logoUrl,
+            });
+          }
+        }
+      } catch (e) {
+        console.error("Branch WhatsApp/print inheritance skipped:", errMessage(e));
+      }
+      await writeAudit({
+        action: "branch.created", entityType: "shop", entityId: newShop.id,
+        metadata: { name: newShop.name }, ip: req.ip,
+      });
+      res.status(201).json(sanitizeShop(newShop));
     } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message, message: error.message });
+      }
       console.error("Error creating shop:", error);
-      res.status(500).json({ message: "Failed to create shop" });
+      res.status(400).json({ message: "Failed to create shop", error: errMessage(error) });
     }
   });
 
-  app.put("/api/shops/:id", requireRole(["superadmin", "super_admin", "admin"]), async (req, res) => {
+  app.put("/api/shops/:id", requireRole(["admin"]), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const shop = await storage.updateShop(id, req.body);
-      if (!shop) {
-        return res.status(404).json({ message: "Shop not found" });
+      const { whatsappApiKey: _k, whatsappAccessToken: _t, id: _id, tenantId: _tid, ...body } = req.body || {};
+      // Reactivating a shop counts against the live shop limit.
+      if (body.isActive === true) {
+        const existing = await storage.getShop(id);
+        if (existing && !existing.isActive) await assertLiveLimit("shops");
       }
-      res.json(shop);
+      const shop = await storage.updateShop(id, body);
+      if (!shop) return res.status(404).json({ message: "Shop not found" });
+      await writeAudit({
+        action: "branch.updated", entityType: "shop", entityId: id,
+        metadata: { fields: Object.keys(body) }, ip: req.ip,
+      });
+      res.json(sanitizeShop(shop));
     } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message, message: error.message });
+      }
       console.error("Error updating shop:", error);
       res.status(500).json({ message: "Failed to update shop" });
     }
@@ -333,66 +524,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/user/shop", requireAuth, async (req, res) => {
     try {
-      const shop = await storage.getUserShop(req.user!.id);
-      if (!shop) {
-        return res.status(404).json({ message: "Shop not found" });
-      }
-      res.json(shop);
+      const shopId = getContext()?.shopId ?? (req.user as any)?.shopId;
+      const shop = shopId ? await storage.getShop(shopId) : undefined;
+      if (!shop) return res.status(404).json({ message: "Shop not found" });
+      res.json(sanitizeShop(shop));
     } catch (error) {
       console.error("Error fetching user shop:", error);
       res.status(500).json({ message: "Failed to fetch user shop" });
     }
   });
 
-  // Alias for current-shop endpoint - allows super admin to select any shop
   app.get("/api/current-shop", requireAuth, async (req, res) => {
     try {
-      // Super admin can access any shop - check query parameter
-      const selectedShopId = req.query.shopId ? parseInt(req.query.shopId as string) : null;
-      
-      if (req.user!.role === 'super_admin' && selectedShopId) {
-        // Super admin selecting a specific shop
-        const shop = await storage.getShop(selectedShopId);
-        if (!shop) {
-          return res.status(404).json({ message: "Shop not found" });
-        }
-        return res.json(shop);
-      }
-      
-      // Regular users get their assigned shop
-      const shop = await storage.getUserShop(req.user!.id);
-      if (!shop) {
-        return res.status(404).json({ message: "Shop not found" });
-      }
-      res.json(shop);
+      const shopId = getContext()?.shopId ?? effectiveShopId(req);
+      if (!shopId) return res.status(404).json({ message: "No shop selected" });
+      const shop = await storage.getShop(shopId);
+      if (!shop) return res.status(404).json({ message: "Shop not found" });
+      res.json(sanitizeShop(shop));
     } catch (error) {
-      console.error("Error fetching current shop:", error);
+      console.error("Error fetching current shop:", errMessage(error));
       res.status(500).json({ message: "Failed to fetch current shop" });
     }
   });
 
+  // User management (tenant admin; platform via selected tenant shop)
+  const safeUser = (user: any) => ({
+    id: user.id, username: user.username, role: user.role, shopId: user.shopId,
+    tenantId: user.tenantId, isPlatformAdmin: Boolean(user.isPlatformAdmin),
+    email: user.email ?? null, mobile: user.mobile ?? null, fullName: user.fullName ?? null,
+    accessibleShopIds: user.accessibleShopIds || [],
+    canAccessMultipleShops: Boolean(user.canAccessMultipleShops),
+    isActive: user.isActive, permissions: user.permissions || [],
+    lastLoginAt: user.lastLoginAt, createdAt: user.createdAt,
+  });
+  const isTenantAdminReq = (req: Request) =>
+    isPlatformAdmin(req.user as any) || (req.user as any)?.role === "admin";
 
-  // User management routes (Admin only)
   app.get("/api/users", requireAuth, async (req, res) => {
     try {
-      // Check if user has admin or super_admin role
-      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-      
-      const users = await storage.getAllUsers();
-      // Remove password from response and include permissions
-      const safeUsers = users.map(user => ({
-        id: user.id,
-        username: user.username,
-        role: user.role,
-        shopId: user.shopId,
-        isActive: user.isActive,
-        permissions: user.permissions || [],
-        lastLoginAt: user.lastLoginAt,
-        createdAt: user.createdAt
-      }));
-      res.json(safeUsers);
+      if (!isTenantAdminReq(req)) return res.status(403).json({ message: "Admin access required" });
+      const list = await storage.getAllUsers(); // tenant-scoped
+      res.json(list.map(safeUser));
     } catch (error) {
       console.error("Error fetching users:", error);
       res.status(500).json({ message: "Failed to fetch users" });
@@ -401,87 +573,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/users", requireAuth, async (req, res) => {
     try {
-      // Check if user has admin or super_admin role
-      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
-      const { username, password, role, shopId } = req.body;
-      
+      if (!isTenantAdminReq(req)) return res.status(403).json({ message: "Admin access required" });
+      const ctx = getContext();
+      if (!ctx?.tenantId) return res.status(400).json({ error: "Select a tenant shop first", code: "SELECT_TENANT_SHOP" });
+      const { username, password, role, shopId, email, mobile, fullName, accessibleShopIds } = req.body || {};
       if (!username || !password || !role) {
         return res.status(400).json({ message: "Username, password, and role are required" });
       }
-
-      // Validate role
-      const validRoles = ['superadmin', 'super_admin', 'admin', 'manager', 'accountant', 'cashier', 'salesman'];
-      if (!validRoles.includes(role)) {
-        return res.status(400).json({ message: "Invalid role" });
+      if (isLegacySuperRole(role)) {
+        return res.status(403).json({ message: "Legacy super-admin roles cannot be created; use admin" });
       }
-
-      // Determine shop assignment
-      let assignedShopId = shopId || req.user?.shopId || 1;
-      
-      // Super admin can assign users to any shop, regular admin only to their own
-      if (req.user?.role === 'admin' && shopId && shopId !== req.user?.shopId) {
-        return res.status(403).json({ message: "Regular admins can only create users for their own shop" });
+      if (!TENANT_ROLES.includes(role)) return res.status(400).json({ message: "Invalid role" });
+      if (String(password).length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters" });
       }
-
+      await assertLiveLimit("users", ctx.tenantId);
+      const assignedShopId = shopId ? parseInt(String(shopId), 10) : ctx.shopId;
+      if (!assignedShopId) return res.status(400).json({ message: "A shop is required for the new user" });
       const newUser = await storage.createUser({
-        username,
-        password,
-        role,
-        shopId: assignedShopId,
-        permissions: [],
-        isActive: true
+        username: String(username).trim(), password: String(password), role,
+        shopId: assignedShopId, email: email || null, mobile: mobile || null,
+        fullName: fullName || null,
+        accessibleShopIds: Array.isArray(accessibleShopIds)
+          ? accessibleShopIds.map((x: any) => parseInt(String(x), 10)).filter(Number.isFinite)
+          : [assignedShopId],
+        permissions: [], isActive: true,
+      } as any);
+      await writeAudit({
+        action: "user.created", entityType: "user", entityId: newUser.id,
+        metadata: { username: newUser.username, role: newUser.role, shopId: newUser.shopId }, ip: req.ip,
       });
-
-      // Remove password from response
-      const safeUser = {
-        id: newUser.id,
-        username: newUser.username,
-        role: newUser.role,
-        shopId: newUser.shopId,
-        isActive: newUser.isActive,
-        permissions: newUser.permissions || [],
-        createdAt: newUser.createdAt
-      };
-
-      res.status(201).json(safeUser);
+      res.status(201).json(safeUser(newUser));
     } catch (error: any) {
-      console.error("Error creating user:", error);
-      
-      // Handle specific database errors
-      if (error.code === '23505') {
-        // Unique constraint violation
-        if (error.detail?.includes('username')) {
-          return res.status(400).json({ message: "Username already exists. Please use a different username" });
-        }
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message, message: error.message });
       }
-      
+      if (error.code === "23505") {
+        return res.status(409).json({ message: "Username, email or mobile already exists" });
+      }
+      console.error("Error creating user:", error);
       res.status(500).json({ message: "Failed to create user. Please try again" });
     }
   });
 
   app.delete("/api/users/:id", requireAuth, async (req, res) => {
     try {
-      // Check if user has admin or super_admin role
-      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
+      if (!isTenantAdminReq(req)) return res.status(403).json({ message: "Admin access required" });
       const userId = parseInt(req.params.id);
-      
-      // Prevent admin from deleting themselves
-      if (userId === req.user?.id) {
-        return res.status(400).json({ message: "Cannot delete your own account" });
-      }
-
+      if (userId === req.user?.id) return res.status(400).json({ message: "Cannot delete your own account" });
+      const target = await storage.getUser(userId); // cross-tenant -> 404
+      if (!target || target.isPlatformAdmin) return res.status(404).json({ message: "User not found" });
       const deleted = await storage.deleteUser(userId);
-      
-      if (!deleted) {
-        return res.status(404).json({ message: "User not found" });
-      }
-
+      if (!deleted) return res.status(404).json({ message: "User not found" });
+      await writeAudit({
+        action: "user.deleted", entityType: "user", entityId: userId,
+        metadata: { username: target.username }, ip: req.ip,
+      });
       res.json({ message: "User deleted successfully" });
     } catch (error) {
       console.error("Error deleting user:", error);
@@ -489,88 +636,78 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Update user (role, permissions, status)
   app.patch("/api/users/:id", requireAuth, async (req, res) => {
     try {
-      // Check if user has admin or super_admin role
-      if (!['superadmin', 'super_admin', 'admin'].includes(req.user?.role || '')) {
+      const userId = parseInt(req.params.id);
+      const isSelf = userId === req.user?.id;
+      const bodyKeys = Object.keys(req.body || {});
+      const selfPasswordOnly = isSelf && bodyKeys.length > 0 && bodyKeys.every((k) => k === "password");
+      if (!isTenantAdminReq(req) && !selfPasswordOnly) {
         return res.status(403).json({ message: "Admin access required" });
       }
-
-      const userId = parseInt(req.params.id);
-      const { role, isActive, permissions } = req.body;
-      
-      // Validate role if provided
-      if (role) {
-        const validRoles = ['superadmin', 'super_admin', 'admin', 'manager', 'accountant', 'cashier', 'salesman'];
-        if (!validRoles.includes(role)) {
-          return res.status(400).json({ message: "Invalid role" });
-        }
-      }
-
-      const updates: any = {};
-      if (role !== undefined) updates.role = role;
-      if (isActive !== undefined) updates.isActive = isActive;
-      if (permissions !== undefined) updates.permissions = permissions;
-      
-      const updatedUser = await storage.updateUser(userId, updates);
-      
-      if (!updatedUser) {
+      const { role, isActive, permissions, password, shopId: newShopId,
+              email, mobile, fullName, accessibleShopIds } = req.body || {};
+      const target = isSelf && selfPasswordOnly
+        ? await storage.getUserUnscoped(userId)
+        : await storage.getUser(userId); // cross-tenant -> 404
+      if (!target || (target.isPlatformAdmin && !isSelf)) {
         return res.status(404).json({ message: "User not found" });
       }
-
-      // Remove password from response
-      const safeUser = {
-        id: updatedUser.id,
-        username: updatedUser.username,
-        role: updatedUser.role,
-        shopId: updatedUser.shopId,
-        isActive: updatedUser.isActive,
-        permissions: updatedUser.permissions || [],
-        lastLoginAt: updatedUser.lastLoginAt,
-        createdAt: updatedUser.createdAt
-      };
-
-      res.json(safeUser);
-    } catch (error) {
+      if (role && isLegacySuperRole(role)) {
+        return res.status(403).json({ message: "Legacy super-admin roles cannot be granted; use admin" });
+      }
+      if (role && !TENANT_ROLES.includes(role)) return res.status(400).json({ message: "Invalid role" });
+      // Reactivating counts against the live user limit.
+      if (isActive === true && !target.isActive) await assertLiveLimit("users");
+      const updates: any = {};
+      if (role !== undefined && !selfPasswordOnly) updates.role = role;
+      if (isActive !== undefined && !selfPasswordOnly) updates.isActive = isActive;
+      if (permissions !== undefined && !selfPasswordOnly) {
+        if (!Array.isArray(permissions) || permissions.some((x: any) => typeof x !== "string")) {
+          return res.status(400).json({ message: "permissions must be an array of strings" });
+        }
+        updates.permissions = permissions;
+      }
+      if (password !== undefined) {
+        if (String(password).length < 8) {
+          return res.status(400).json({ message: "Password must be at least 8 characters" });
+        }
+        updates.password = String(password);
+      }
+      if (!selfPasswordOnly) {
+        if (newShopId !== undefined) updates.shopId = newShopId ? parseInt(String(newShopId), 10) : null;
+        if (email !== undefined) updates.email = email || null;
+        if (mobile !== undefined) updates.mobile = mobile || null;
+        if (fullName !== undefined) updates.fullName = fullName || null;
+        if (accessibleShopIds !== undefined) {
+          if (!Array.isArray(accessibleShopIds)) return res.status(400).json({ message: "accessibleShopIds must be an array" });
+          updates.accessibleShopIds = accessibleShopIds.map((x: any) => parseInt(String(x), 10)).filter(Number.isFinite);
+        }
+      }
+      const updatedUser = await storage.updateUser(userId, updates);
+      if (!updatedUser) return res.status(404).json({ message: "User not found" });
+      await writeAudit({
+        action: selfPasswordOnly ? "user.password_changed" : "user.updated",
+        entityType: "user", entityId: userId,
+        metadata: { fields: Object.keys(updates).filter((k) => k !== "password"),
+                    role: updates.role, shopAccessChanged: accessibleShopIds !== undefined },
+        ip: req.ip,
+      });
+      res.json(safeUser(updatedUser));
+    } catch (error: any) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message, message: error.message });
+      }
+      if (error.code === "23505") return res.status(409).json({ message: "Username, email or mobile already exists" });
       console.error("Error updating user:", error);
       res.status(500).json({ message: "Failed to update user" });
-    }
-  });
-
-
-
-  // Shop API endpoints
-  app.get("/api/current-shop", async (req, res) => {
-    try {
-      if (!req.user?.id) {
-        return res.status(401).json({ error: "Not authenticated" });
-      }
-      const shop = await shopService.getShopForUser(req.user.id);
-      res.json(shop);
-    } catch (error) {
-      console.error("Error fetching current shop:", error);
-      res.status(500).json({ error: "Internal server error" });
-    }
-  });
-
-  app.get("/api/shop/:id", async (req, res) => {
-    try {
-      const shopId = parseInt(req.params.id);
-      const shop = await shopService.getShopById(shopId);
-      res.json(shop);
-    } catch (error) {
-      console.error("Error fetching shop:", error);
-      res.status(500).json({ error: "Internal server error" });
     }
   });
 
   // Cities routes
   app.get("/api/cities", async (req, res) => {
     try {
-      // For shop management page, always return all cities so admins can assign cities to their shop
-      // Super admin sees all cities, regular admins see all cities too for assignment purposes
-      const citiesList = await storage.getAllCities();
+      const citiesList = await storage.getAllCities(effectiveShopId(req) ?? undefined);
       res.json(citiesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch cities" });
@@ -580,8 +717,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/cities", async (req, res) => {
     try {
       const { name, tamilName } = req.body;
-      const shopId = req.user?.shopId || 1;
-      const city = await storage.createCity(shopId, name, tamilName);
+      if (!name || !tamilName) return res.status(400).json({ message: "name and tamilName are required" });
+      const city = await storage.createCity(requireShopId(req), name, tamilName);
       res.status(201).json(city);
     } catch (error) {
       res.status(400).json({ message: "Failed to create city" });
@@ -591,33 +728,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
-      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
-      
-      // For superadmin, return all places
-      if (isSuperAdmin) {
-        const allPlaces = await storage.getAllPlaces();
-        return res.json(allPlaces);
-      }
-      
-      // For regular users, filter by their shop's city
-      let cityId: number | undefined;
-      
-      if (req.user?.shopId) {
-        const shop = await storage.getShop(req.user.shopId);
-        if (shop?.city) {
-          const cities = await storage.getAllCities();
-          const city = cities.find((c: any) => c.name === shop.city);
-          if (city) {
-            cityId = city.id;
-          }
-        }
-      }
-      
-      // Fetch places by city, or all places if no city is configured for the shop
-      const places = cityId ? await storage.getPlacesByCity(cityId) : await storage.getAllPlaces();
+      const places = await storage.getAllPlaces(effectiveShopId(req) ?? undefined);
       res.json(places);
     } catch (error) {
-      console.error("Error fetching places:", error);
+      console.error("Error fetching places:", errMessage(error));
       res.status(500).json({ message: "Failed to fetch places" });
     }
   });
@@ -628,8 +742,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // If cityId not provided, try to get it from shop's city field
       if (!cityId) {
-        const shop = await storage.getShop(req.user?.shopId || 1);
-        const cities = await storage.getAllCities();
+        const shop = await storage.getShop(requireShopId(req));
+        const cities = await storage.getAllCities(requireShopId(req));
         const shopCity = cities.find((c: any) => c.name === shop?.city);
         
         if (shopCity) {
@@ -638,12 +752,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { englishName, tamilName } = req.body;
-      console.log("Creating place with:", { englishName, tamilName, cityId });
       
+      
+      if (cityId && !(await storage.getCity(parseInt(cityId)))) {
+        return res.status(400).json({ message: "Invalid city for this shop" });
+      }
       const place = insertPlaceSchema.parse({
         englishName,
         tamilName,
-        cityId: cityId
+        cityId: cityId ? parseInt(cityId) : null,
+        shopId: requireShopId(req),
       });
       const newPlace = await storage.createPlace(place);
       res.status(201).json(newPlace);
@@ -664,7 +782,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedPlace);
     } catch (error) {
       console.error("Error updating place:", error);
-      res.status(400).json({ message: "Invalid place data", error: error.message });
+      res.status(400).json({ message: "Invalid place data", error: errMessage(error) });
     }
   });
 
@@ -679,7 +797,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedPlace);
     } catch (error) {
       console.error("Error updating place:", error);
-      res.status(400).json({ message: "Invalid place data", error: error.message });
+      res.status(400).json({ message: "Invalid place data", error: errMessage(error) });
     }
   });
 
@@ -699,7 +817,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Parties routes
   app.get("/api/parties", async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      const shopId = effectiveShopId(req) ?? undefined;
       const parties = await storage.getAllParties(shopId);
       res.json(parties);
     } catch (error) {
@@ -711,7 +829,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const party = insertPartySchema.parse({
         ...req.body,
-        shopId: req.user?.shopId || 1
+        shopId: requireShopId(req)
       });
       const newParty = await storage.createParty(party);
       res.status(201).json(newParty);
@@ -731,7 +849,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedParty);
     } catch (error) {
       console.error("Error updating party:", error);
-      res.status(400).json({ message: "Invalid party data", error: error.message });
+      res.status(400).json({ message: "Invalid party data", error: errMessage(error) });
     }
   });
 
@@ -746,7 +864,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedParty);
     } catch (error) {
       console.error("Error updating party:", error);
-      res.status(400).json({ message: "Invalid party data", error: error.message });
+      res.status(400).json({ message: "Invalid party data", error: errMessage(error) });
     }
   });
 
@@ -768,7 +886,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { placeId } = req.query;
       // Super admin sees all customers, regular users see only their shop's customers
-      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
+      const shopId = effectiveShopId(req) ?? undefined;
       if (placeId) {
         const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
         res.json(customers);
@@ -783,31 +901,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/customers", async (req, res) => {
     try {
-      console.log("Creating customer - request body:", req.body);
-      console.log("Photo fields in request:", {
-        profilePhoto: req.body.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: req.body.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: req.body.aadhaarBackPhoto ? "Present" : "Missing"
-      });
+      
+      
       
       const customer = insertCustomerSchema.parse({
         ...req.body,
-        shopId: req.user?.shopId || 1
+        shopId: requireShopId(req)
       });
       
-      console.log("Parsed customer data:", customer);
-      console.log("Parsed photo fields:", {
-        profilePhoto: customer.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: customer.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: customer.aadhaarBackPhoto ? "Present" : "Missing"
-      });
+      
+      
       
       const newCustomer = await storage.createCustomer(customer);
-      console.log("Created customer:", newCustomer);
+      
       res.status(201).json(newCustomer);
     } catch (error) {
       console.error("Error creating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: error.message });
+      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
     }
   });
 
@@ -822,32 +932,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedCustomer);
     } catch (error) {
       console.error("Error updating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: error.message });
+      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
     }
   });
 
   app.patch("/api/customers/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      console.log("Updating customer ID:", id, "with body:", req.body);
-      console.log("Update photo fields in request:", {
-        profilePhoto: req.body.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: req.body.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: req.body.aadhaarBackPhoto ? "Present" : "Missing"
-      });
+      
+      
       
       const updates = insertCustomerSchema.partial().parse(req.body);
-      console.log("Parsed updates:", updates);
+      
       
       const updatedCustomer = await storage.updateCustomer(id, updates);
       if (!updatedCustomer) {
         return res.status(404).json({ message: "Customer not found" });
       }
-      console.log("Updated customer:", updatedCustomer);
+      
       res.json(updatedCustomer);
     } catch (error) {
       console.error("Error updating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: error.message });
+      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
     }
   });
 
@@ -868,7 +974,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/products", async (req, res) => {
     try {
       // Super admin sees all products, regular users see only their shop's products
-      const shopId = (req.user?.role === "superadmin" || req.user?.role === "super_admin") ? undefined : req.user?.shopId;
+      const shopId = effectiveShopId(req) ?? undefined;
       const products = await storage.getAllProducts(shopId);
       res.json(products);
     } catch (error) {
@@ -880,7 +986,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const product = insertProductSchema.parse({
         ...req.body,
-        shopId: req.user?.shopId || 1
+        shopId: requireShopId(req)
       });
       const newProduct = await storage.createProduct(product);
       res.status(201).json(newProduct);
@@ -900,7 +1006,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedProduct);
     } catch (error) {
       console.error("Error updating product:", error);
-      res.status(400).json({ message: "Invalid product data", error: error.message });
+      res.status(400).json({ message: "Invalid product data", error: errMessage(error) });
     }
   });
 
@@ -915,7 +1021,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedProduct);
     } catch (error) {
       console.error("Error updating product:", error);
-      res.status(400).json({ message: "Invalid product data", error: error.message });
+      res.status(400).json({ message: "Invalid product data", error: errMessage(error) });
     }
   });
 
@@ -935,10 +1041,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Purchases routes
   app.get("/api/purchases", async (req, res) => {
     try {
-      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
-      const shopId = isSuperAdmin
-        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
-        : (req.user?.shopId || undefined);
+      const shopId = effectiveShopId(req) ?? undefined;
       const purchasesList = await storage.getAllPurchases(shopId);
       res.json(purchasesList);
     } catch (error) {
@@ -948,99 +1051,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/purchases", requireAuth, async (req, res) => {
     try {
-      // Get user's shop from the authenticated user
-      const userShop = await storage.getUserShop(req.user!.id);
-      if (!userShop) {
-        return res.status(400).json({ error: "User not associated with any shop" });
+      const shopId = requireShopId(req);
+      // Canonical commission: commissionPercent is the input, commission
+      // (amount), total and netAmount are always recomputed server-side in
+      // storage. Legacy clients that wrote the percent into `commission`
+      // are tolerated only when commissionPercent is absent.
+      const commissionPercent =
+        req.body.commissionPercent != null
+          ? req.body.commissionPercent
+          : req.body.commission != null && parseFloat(req.body.commission) <= 100
+            ? req.body.commission
+            : 10;
+      const purchaseDate = new Date(req.body.purchaseDate);
+      if (isNaN(purchaseDate.getTime())) {
+        return res.status(400).json({ error: "Invalid purchaseDate" });
       }
-
-      // Parse and validate the purchase data
-      const totalSaleAmount = parseFloat(req.body.total);
-      const commissionPercent = parseFloat(req.body.commissionPercent || "10"); // Default 10%
-      const marketFee = parseFloat(req.body.marketFee || "0");
-      const transport = parseFloat(req.body.transport || "0");
-      const iceCharges = parseFloat(req.body.iceCharges || "0");
-      const boxCharges = parseFloat(req.body.boxCharges || "0");
-      
-      // Calculate commission as percentage of total sale amount
-      const commissionAmount = (totalSaleAmount * commissionPercent) / 100;
-      
-      // Net amount = Total sale - (commission + all charges)
-      // Example: ₹10,000 - (₹1,000 commission + ₹1,000 charges) = ₹8,000 to supplier
-      const netAmount = totalSaleAmount - commissionAmount - marketFee - transport - iceCharges - boxCharges;
-      
-      const purchaseData = {
-        ...req.body,
-        shopId: userShop.id, // Add shopId from authenticated user
-        purchaseDate: new Date(req.body.purchaseDate),
-        partyId: parseInt(req.body.partyId),
-        productId: parseInt(req.body.productId),
-        quantity: req.body.quantity.toString(),
-        price: req.body.price.toString(),
-        total: totalSaleAmount.toString(),
-        commissionPercent: commissionPercent.toString(),
-        commission: commissionAmount.toString(),
-        marketFee: marketFee.toString(),
-        transport: transport.toString(),
-        iceCharges: iceCharges.toString(),
-        boxCharges: boxCharges.toString(),
-        netAmount: netAmount.toString(),
-      };
-      
-      let purchase;
-      try {
-        purchase = insertPurchaseSchema.parse(purchaseData);
-      } catch (schemaError) {
-        console.error("Schema validation error:", schemaError);
-        return res.status(400).json({ 
-          error: "Invalid data format", 
-          details: schemaError instanceof Error ? schemaError.message : "Schema validation failed"
-        });
-      }
-      
-      // Additional server-side validations
-      const { partyId, productId, quantity, price } = purchase;
-      
-      // Validate party exists
-      const party = await storage.getParty(partyId);
-      if (!party) {
-        return res.status(400).json({ error: "Invalid supplier/party ID" });
-      }
-      
-      // Validate product exists
-      const product = await storage.getProduct(productId);
-      if (!product) {
-        return res.status(400).json({ error: "Invalid product ID" });
-      }
-      
-      // Validate numeric ranges
-      const qty = parseFloat(purchase.quantity);
-      const prc = parseFloat(purchase.price);
-      
-      if (qty <= 0 || qty > 10000) {
-        return res.status(400).json({ error: "Invalid quantity range (0-10000)" });
-      }
-      
-      if (prc <= 0 || prc > 100000) {
-        return res.status(400).json({ error: "Invalid price range (₹0-100000)" });
-      }
-      
-      // Validate purchase date is not in future
-      const purchaseDate = new Date(purchase.purchaseDate);
       const today = new Date();
       today.setHours(23, 59, 59, 999);
       if (purchaseDate > today) {
         return res.status(400).json({ error: "Purchase date cannot be in the future" });
       }
-
+      const partyId = parseInt(req.body.partyId);
+      const productId = parseInt(req.body.productId);
+      if (!(await storage.getParty(partyId))) {
+        return res.status(400).json({ error: "Invalid supplier/party ID for this shop" });
+      }
+      if (!(await storage.getProduct(productId))) {
+        return res.status(400).json({ error: "Invalid product ID for this shop" });
+      }
+      const purchase = insertPurchaseSchema.parse({
+        shopId,
+        partyId,
+        productId,
+        quantity: String(req.body.quantity),
+        price: String(req.body.price),
+        total: "0", // recomputed server-side
+        commissionPercent: String(commissionPercent),
+        commission: "0", // derived server-side
+        marketFee: String(req.body.marketFee ?? 0),
+        transport: String(req.body.transport ?? 0),
+        iceCharges: String(req.body.iceCharges ?? 0),
+        boxCharges: String(req.body.boxCharges ?? 0),
+        netAmount: "0", // recomputed server-side
+        purchaseDate,
+        billNumber: req.body.billNumber || null,
+        idempotencyKey: idempotencyKeyFrom(req),
+      });
       const newPurchase = await storage.createPurchase(purchase);
-      
       res.status(201).json(newPurchase);
     } catch (error) {
-      console.error("Purchase creation error:", error);
-      res.status(400).json({ 
-        message: "Invalid purchase data", 
-        details: error instanceof Error ? error.message : "Unknown error" 
+      console.error("Purchase creation error:", errMessage(error));
+      res.status(error instanceof HttpError ? error.status : 400).json({
+        message: "Invalid purchase data",
+        details: errMessage(error),
       });
     }
   });
@@ -1067,8 +1130,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/purchases/:id", requireAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = req.body;
-      
+      const { shopId: _s, idempotencyKey: _k, total: _t, commission: _c, netAmount: _n, ...updates } = req.body || {};
+      if (updates.purchaseDate) updates.purchaseDate = new Date(updates.purchaseDate);
       const updated = await storage.updatePurchase(id, updates);
       if (!updated) {
         return res.status(404).json({ message: "Purchase not found" });
@@ -1099,10 +1162,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Sales routes
   app.get("/api/sales", async (req, res) => {
     try {
-      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
-      const shopId = isSuperAdmin
-        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
-        : (req.user?.shopId || undefined);
+      const shopId = (req as any).consolidatedBranches
+        ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
       const salesList = await storage.getAllSales(shopId);
       res.json(salesList);
     } catch (error) {
@@ -1113,7 +1174,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Generate bill number endpoint
   app.post("/api/sales/generate-bill-no", requireAuth, async (req, res) => {
     try {
-      const billNo = await storage.generateBillNo();
+      const billNo = await storage.generateBillNo(requireShopId(req));
       res.json({ billNo });
     } catch (error) {
       console.error("Error generating bill number:", error);
@@ -1121,89 +1182,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/sales", async (req, res) => {
+  app.post("/api/sales", requireAuth, async (req, res) => {
     try {
-      // Use provided bill number or generate a new one
-      const billNo = req.body.billNo || await storage.generateBillNo();
-      
-      if (!billNo) {
-        throw new Error("Failed to generate bill number");
+      const shopId = requireShopId(req);
+      const customerId = parseInt(req.body.customerId);
+      const partyId = parseInt(req.body.partyId);
+      const productId = parseInt(req.body.productId);
+      const saleDate = new Date(req.body.saleDate || Date.now());
+      if (isNaN(saleDate.getTime())) return res.status(400).json({ message: "Invalid saleDate" });
+      const customer = await storage.getCustomer(customerId);
+      if (!customer) return res.status(400).json({ message: "Invalid customer for this shop" });
+      if (!(await storage.getParty(partyId))) {
+        return res.status(400).json({ message: "Invalid party for this shop" });
       }
-      
-      // Parse and validate the sale data
-      const saleData = {
-        billNo,
-        customerId: parseInt(req.body.customerId),
-        partyId: parseInt(req.body.partyId),
-        productId: parseInt(req.body.productId),
-        voucherId: req.body.voucherId ? parseInt(req.body.voucherId) : null, // Include voucher ID
-        quantity: req.body.quantity.toString(),
-        price: req.body.price.toString(),
-        total: req.body.total.toString(),
-        saleDate: new Date(req.body.saleDate),
-        paid: req.body.paid || false,
-        shopId: req.user?.shopId || 1,
-      };
-      
-      const sale = insertSaleSchema.parse(saleData);
+      if (!(await storage.getProduct(productId))) {
+        return res.status(400).json({ message: "Invalid product for this shop" });
+      }
+      // total is recomputed server-side (quantity x price); bill number is
+      // allocated atomically when the client does not supply one for a
+      // multi-line bill.
+      const sale = insertSaleSchema.parse({
+        billNo: req.body.billNo || "",
+        customerId,
+        partyId,
+        productId,
+        voucherId: req.body.voucherId ? parseInt(req.body.voucherId) : null,
+        quantity: String(req.body.quantity),
+        price: String(req.body.price),
+        total: "0",
+        saleDate,
+        shopId,
+        idempotencyKey: idempotencyKeyFrom(req),
+      });
       const newSale = await storage.createSale(sale);
-      
-      // Automatically send WhatsApp bill notification if customer has phone number
-      try {
-        const customer = await storage.getCustomer(newSale.customerId);
-        
-        if (customer && customer.mobile) {
-          // Get all sales for this bill
-          const allBillSales = await storage.getSalesByBillNo(billNo);
-          
-          // Build bill items
-          const billItems = await Promise.all(
-            allBillSales.map(async (s) => {
-              const product = await storage.getProduct(s.productId);
-              return {
-                product,
-                quantity: parseFloat(s.quantity),
-                price: parseFloat(s.price),
-                total: parseFloat(s.total)
-              };
-            })
-          );
-          
-          // Calculate totals
-          const totalBillAmount = allBillSales.reduce((sum, s) => sum + parseFloat(s.total), 0);
-          const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
-          
-          // Send WhatsApp notification in background (don't wait for it)
-          const billData = {
-            customer,
+
+      // Best-effort WhatsApp bill notification: queued in background, never
+      // blocks or fails the sale. Only when configured + activity enabled.
+      const waConfig = customer.mobile ? await whatsAppManager.getWhatsAppConfig(shopId).catch(() => null) : null;
+      if (customer.mobile && waConfig?.activities.sale_bill && (await whatsAppManager.isConfigured(shopId))) {
+        const allBillSales = await storage.getSalesByBillNo(newSale.billNo);
+        const billItems = await Promise.all(
+          allBillSales.map(async (row) => ({
+            product: await storage.getProduct(row.productId),
+            quantity: parseFloat(row.quantity),
+            price: parseFloat(row.price),
+            total: parseFloat(row.total),
+          })),
+        );
+        const totalBillAmount = allBillSales.reduce((sum, row) => sum + parseFloat(row.total), 0);
+        const freshCustomer = await storage.getCustomer(customerId);
+        whatsAppManager
+          .sendBillNotification(shopId, customer.mobile, {
+            customer: freshCustomer || customer,
             billItems,
             total: totalBillAmount,
-            billNo,
-            previousBalance,
-            totalCollected: 0
-          };
-          
-          whatsAppManager.sendBillNotification(
-            newSale.shopId,
-            customer.mobile,
-            billData
-          ).catch(error => {
-            console.error('WhatsApp bill notification failed (non-blocking):', error.message);
-          });
-          
-          console.log(`WhatsApp bill notification queued for ${customer.name} (${customer.mobile})`);
-        }
-      } catch (whatsappError) {
-        // Don't fail the sale if WhatsApp fails
-        console.error('WhatsApp notification error (non-blocking):', whatsappError);
+            billNo: newSale.billNo,
+            previousBalance: parseFloat(freshCustomer?.currentBalance || "0") - totalBillAmount,
+            totalCollected: 0,
+          })
+          .catch((error) =>
+            console.error("WhatsApp bill notification failed (non-blocking):", errMessage(error)),
+          );
       }
-      
       res.status(201).json(newSale);
     } catch (error) {
-      console.error("Sale creation error:", error);
-      res.status(400).json({ 
-        message: "Invalid sale data", 
-        details: error instanceof Error ? error.message : "Unknown error" 
+      if (error instanceof HttpError && error.code) {
+        return res.status(error.status).json(saasErrorBody(error));
+      }
+      console.error("Sale creation error:", errMessage(error));
+      res.status(error instanceof HttpError ? error.status : 400).json({
+        message: "Invalid sale data",
+        details: errMessage(error),
       });
     }
   });
@@ -1260,15 +1309,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
       const result = await whatsAppManager.sendBillNotification(
         shopId,
-        customer.mobile,
-        billData
+        customer.mobile || "",
+        billData,
+        { activity: "sale_bill", language: language === "english" ? "english" : "tamil" },
       );
-
-      if (result) {
-        res.json({ success: true, message: "Bill confirmation sent successfully" });
-      } else {
-        res.status(500).json({ success: false, error: "Failed to send WhatsApp message" });
-      }
+      return whatsappQueuedResponse(res, result, "Bill confirmation queued for WhatsApp sending");
     } catch (error) {
       console.error("WhatsApp confirmation error:", error);
       res.status(500).json({ 
@@ -1288,7 +1333,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Get all sales for this customer on this date
-      const allSales = await storage.getAllSales();
+      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
       const customerDaySales = allSales.filter(sale => {
         const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
         return sale.customerId === parseInt(customerId) && saleDate === date;
@@ -1350,15 +1395,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       };
       const result = await whatsAppManager.sendBillNotification(
         shopId,
-        customer.mobile,
-        billData
+        customer.mobile || "",
+        billData,
+        { activity: "consolidated_bill", language: language === "english" ? "english" : "tamil" },
       );
-
-      if (result) {
-        res.json({ success: true, message: "Consolidated bill confirmation sent successfully" });
-      } else {
-        res.status(500).json({ success: false, error: "Failed to send WhatsApp message" });
-      }
+      return whatsappQueuedResponse(res, result, "Consolidated bill queued for WhatsApp sending");
     } catch (error) {
       console.error("Consolidated WhatsApp confirmation error:", error);
       res.status(500).json({ 
@@ -1372,7 +1413,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/sales/whatsapp-confirmation-legacy", requireAuth, async (req, res) => {
     try {
       const { customer, billItems, total, billNo, language } = req.body;
-      const shopId = req.user?.shopId || 1;
+      const shopId = requireShopId(req);
       
       if (!customer || !billItems || !total || !billNo) {
         return res.status(400).json({ error: "Missing required fields" });
@@ -1388,13 +1429,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         totalCollected: 0
       };
       
-      const success = await whatsAppManager.sendBillNotification(
+      const result = await whatsAppManager.sendBillNotification(
         shopId,
-        customer.mobile,
-        billData
+        customer.mobile || "",
+        billData,
+        { activity: "sale_bill", language: language === "english" ? "english" : "tamil" },
       );
-
-      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+      return whatsappQueuedResponse(res, result, "WhatsApp bill queued for sending");
     } catch (error) {
       console.error("WhatsApp confirmation error:", error);
       res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
@@ -1404,10 +1445,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Collections routes
   app.get("/api/collections", requireAuth, async (req, res) => {
     try {
-      const isSuperAdmin = req.user?.role === 'superadmin' || req.user?.role === 'super_admin';
-      const shopId = isSuperAdmin
-        ? ((req.session as any).selectedShopId || req.user?.shopId || undefined)
-        : (req.user?.shopId || undefined);
+      const shopId = (req as any).consolidatedBranches
+        ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
       const collectionsList = await storage.getAllCollections(shopId);
       res.json(collectionsList);
     } catch (error) {
@@ -1437,14 +1476,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/collections", requireAuth, async (req, res) => {
     try {
+      const customerId = parseInt(req.body.customerId);
+      if (!(await storage.getCustomer(customerId))) {
+        return res.status(400).json({ message: "Invalid customer for this shop" });
+      }
+      const collectionDate = new Date(req.body.collectionDate || Date.now());
+      if (isNaN(collectionDate.getTime())) {
+        return res.status(400).json({ message: "Invalid collectionDate" });
+      }
       const collectionData = {
-        shopId: req.body.shopId || req.user?.shopId || 1,
-        customerId: parseInt(req.body.customerId),
+        shopId: requireShopId(req),
+        customerId,
         placeId: req.body.placeId ? parseInt(req.body.placeId) : null,
-        amount: req.body.amount.toString(),
+        amount: String(req.body.amount),
         paymentType: req.body.paymentType || "cash",
-        collectionDate: new Date(req.body.collectionDate),
+        collectionDate,
         notes: req.body.notes || null,
+        idempotencyKey: idempotencyKeyFrom(req),
       };
       
       const collection = insertCollectionSchema.parse(collectionData);
@@ -1467,10 +1515,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.patch("/api/collections/:id", requireAuth, async (req, res) => {
     try {
       const collectionId = parseInt(req.params.id);
-      const updates = req.body;
-      
-      // Validate the updates
+      const { shopId: _s, idempotencyKey: _k, ...updates } = req.body || {};
       const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      if (validatedUpdates.customerId && !(await storage.getCustomer(validatedUpdates.customerId))) {
+        return res.status(400).json({ message: "Invalid customer for this shop" });
+      }
       
       const updatedCollection = await storage.updateCollection(collectionId, validatedUpdates);
       
@@ -1489,10 +1538,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/collections/:id", requireAuth, async (req, res) => {
     try {
       const collectionId = parseInt(req.params.id);
-      const updates = req.body;
-      
-      // Validate the updates
+      const { shopId: _s, idempotencyKey: _k, ...updates } = req.body || {};
       const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      if (validatedUpdates.customerId && !(await storage.getCustomer(validatedUpdates.customerId))) {
+        return res.status(400).json({ message: "Invalid customer for this shop" });
+      }
       
       const updatedCollection = await storage.updateCollection(collectionId, validatedUpdates);
       
@@ -1524,51 +1574,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Test image-based WhatsApp notification endpoint
-  app.post("/api/test/whatsapp-image", async (req, res) => {
+  // Test image-based WhatsApp notification (manager/admin only via guard;
+  // recipient must be supplied explicitly — no hardcoded test number).
+  app.post("/api/test/whatsapp-image", requireAuth, async (req, res) => {
     try {
-      const testBillData = {
-        customer: {
-          id: 1,
-          name: "Test Customer",
-          mobile: "919994646156"
-        } as any,
-        billItems: [
-          {
-            product: { tamilName: "சங்கரா", englishName: "Sankara" },
-            quantity: 2.5,
-            price: 150.00,
-            total: 375.00
-          }
-        ],
-        total: 375.00,
-        billNo: "TEST-001",
-        date: new Date().toLocaleDateString(),
-        previousBalance: 500.00,
-        currentBalance: 875.00
-      };
-
-      const billData = {
-        customer: testBillData.customer,
-        billItems: testBillData.billItems,
-        total: testBillData.total,
-        billNo: testBillData.billNo,
-        previousBalance: testBillData.previousBalance || 0,
-        totalCollected: 0
-      };
-      const result = await whatsAppManager.sendBillNotification(1, testBillData.customer.mobile, billData);
-
-      res.json({ 
-        success: result, 
-        imageUrl: undefined,
-        message: result ? "Image-based WhatsApp notification sent successfully" : "Failed to send notification"
-      });
+      const mobile = String(req.body?.mobile || req.body?.phoneNumber || "").trim();
+      if (!mobile) return res.status(400).json({ success: false, error: "mobile is required" });
+      const shopId = requireShopId(req);
+      if (!(await whatsAppManager.isConfigured(shopId))) {
+        return res.status(501).json({ success: false, error: "WhatsApp not configured for this shop" });
+      }
+      const result = await whatsAppManager.sendCustomMessage(
+        shopId,
+        mobile,
+        "Test bill notification from Fish Market PRO. WhatsApp sending is working.",
+        "test",
+      );
+      return whatsappQueuedResponse(res, result, "Test WhatsApp notification queued");
     } catch (error) {
-      console.error("Test WhatsApp image error:", error);
-      res.status(500).json({ 
-        success: false,
-        error: error instanceof Error ? error.message : "Unknown error"
-      });
+      console.error("Test WhatsApp image error:", errMessage(error));
+      res.status(500).json({ success: false, error: errMessage(error) });
     }
   });
 
@@ -1576,7 +1601,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/collections/whatsapp-confirmation", requireAuth, async (req, res) => {
     try {
       const { customer, collectionAmount, remainingBalance, receiptNo, paymentType, language } = req.body;
-      const shopId = req.user?.shopId || customer?.shopId || 1;
+      const shopId = requireShopId(req);
       
       if (!customer || !collectionAmount) {
         return res.status(400).json({ error: "Missing required fields" });
@@ -1589,9 +1614,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         paymentType: paymentType || 'Cash',
         receiptNo: receiptNo || ''
       };
-      const success = await whatsAppManager.sendCollectionConfirmation(shopId, customer.mobile, collectionData);
-
-      res.json({ success, message: success ? "WhatsApp message sent" : "Failed to send WhatsApp message" });
+      const result = await whatsAppManager.sendCollectionConfirmation(shopId, customer.mobile, collectionData, {
+        language: language === "english" ? "english" : "tamil",
+      });
+      return whatsappQueuedResponse(res, result, "WhatsApp collection receipt queued for sending");
     } catch (error) {
       console.error("WhatsApp collection confirmation error:", error);
       res.status(500).json({ error: "Failed to send WhatsApp confirmation" });
@@ -1613,7 +1639,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const outstandingAmount = parseFloat(customer.currentBalance || '0');
-      const shopId = req.user?.shopId || customer.shopId || 1;
+      const shopId = requireShopId(req);
       
       // Get place's English name
       let placeEnglishName = '';
@@ -1625,7 +1651,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Send payment reminder via WhatsApp using proper template
       const result = await whatsAppManager.sendPaymentReminder(
         shopId,
-        customer.mobile,
+        customer.mobile || "",
         customer.name,
         customer.englishName || customer.name,
         placeEnglishName,
@@ -1633,13 +1659,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         language
       );
 
-      res.json({ 
-        success: result, 
-        message: result ? 
-          `Payment reminder sent via WhatsApp` : 
-          "Failed to send payment reminder via WhatsApp",
-        details: { whatsapp: result }
-      });
+      return whatsappQueuedResponse(res, result, "Payment reminder queued for WhatsApp sending");
     } catch (error) {
       console.error("Payment reminder error:", error);
       res.status(500).json({ error: "Failed to send payment reminder" });
@@ -1650,7 +1670,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/customers/payment-reminder", requireAuth, async (req, res) => {
     try {
       const { customerId, language = 'tamil' } = req.body;
-      const shopId = req.user?.shopId || 1;
+      const shopId = requireShopId(req);
       
       if (!customerId) {
         return res.status(400).json({ error: "Customer ID is required" });
@@ -1670,17 +1690,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         placeEnglishName = place?.englishName || '';
       }
 
-      const success = await whatsAppManager.sendPaymentReminder(
+      const result = await whatsAppManager.sendPaymentReminder(
         shopId,
-        customer.mobile,
+        customer.mobile || "",
         customer.name,
         customer.englishName || customer.name,
         placeEnglishName,
         outstandingAmount,
         language
       );
-
-      res.json({ success, message: success ? "Payment reminder sent" : "Failed to send payment reminder" });
+      return whatsappQueuedResponse(res, result, "Payment reminder queued for WhatsApp sending");
     } catch (error) {
       console.error("WhatsApp payment reminder error:", error);
       res.status(500).json({ error: "Failed to send payment reminder" });
@@ -1696,37 +1715,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Phone number is required" });
       }
 
-      console.log(`Testing WhatsApp reminder to ${phoneNumber} for customer ${customerName} with amount ₹${amount}`);
+      
 
-      // Create a test customer object
-      const testCustomer = {
-        id: 999,
-        name: customerName,
-        englishName: customerName,
-        mobile: phoneNumber,
-        currentBalance: amount
-      };
-
-      // Test WhatsApp reminder using database settings
       const result = await whatsAppManager.sendCustomMessage(
-        1,
+        requireShopId(req),
         phoneNumber,
-        `Test Payment Reminder: Outstanding balance ₹${amount.toFixed(2)}`
+        `Test Payment Reminder: Outstanding balance ₹${Number(amount).toFixed(2)}`,
+        "test",
       );
-
-      res.json({ 
-        success: result, 
-        message: result ? 
-          `WhatsApp reminder sent successfully to ${phoneNumber}` : 
-          "Failed to send WhatsApp reminder",
-        testCustomer
-      });
+      return whatsappQueuedResponse(res, result, "Test WhatsApp reminder queued");
     } catch (error) {
       console.error("Test WhatsApp reminder error:", error);
       res.status(500).json({ 
         error: "Failed to test WhatsApp reminder", 
-        details: error.message,
-        mtechConfigured: !!(process.env.MTECH_INSTANCE_ID && process.env.MTECH_ACCESS_TOKEN)
+        details: errMessage(error),
+        whatsappConfigured: await whatsAppManager.isConfigured(requireShopId(req)).catch(() => false)
       });
     }
   });
@@ -1741,13 +1744,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const customers = [];
-      console.log(`Processing ${customerIds.length} customer IDs for bulk reminders...`);
+      
       
       for (const id of customerIds) {
         const customer = await storage.getCustomer(parseInt(id));
         if (customer) {
           const outstandingAmount = parseFloat(customer.currentBalance || '0');
-          console.log(`Customer ${customer.name}: Balance ₹${outstandingAmount}, Minimum ₹${minOutstanding}, Mobile: ${customer.mobile}`);
+          
           
           if (outstandingAmount >= minOutstanding) {
             customers.push({
@@ -1755,12 +1758,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
               amount: outstandingAmount,
               daysOverdue: 0 // Can be calculated based on payment history
             });
-            console.log(`✅ Added ${customer.name} to reminder list`);
+            
           } else {
-            console.log(`❌ Skipped ${customer.name} - balance below minimum`);
+            
           }
         } else {
-          console.log(`❌ Customer not found for ID: ${id}`);
+          
         }
       }
 
@@ -1774,7 +1777,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Send bulk payment reminders via WhatsApp using proper template
-      const shopId = req.user?.shopId || 1;
+      const shopId = requireShopId(req);
       let successCount = 0;
       let failedCount = 0;
       
@@ -1782,20 +1785,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         try {
           const result = await whatsAppManager.sendPaymentReminder(
             shopId,
-            customerData.customer.mobile,
+            customerData.customer.mobile || "",
             customerData.customer.name,
+            customerData.customer.englishName || customerData.customer.name,
+            "",
             customerData.amount,
             language
           );
-          if (result) {
+          if (result.accepted) {
             successCount++;
-            console.log(`✅ Sent payment reminder to ${customerData.customer.name}`);
+            
           } else {
             failedCount++;
-            console.log(`❌ Failed to send reminder to ${customerData.customer.name}`);
+            
           }
         } catch (error) {
-          console.error(`Failed to send reminder to ${customerData.customer.name}:`, error);
+          console.error("Failed to queue payment reminder:", errMessage(error));
           failedCount++;
         }
       }
@@ -1804,9 +1809,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json({ 
         success: result.success > 0,
-        message: result.success > 0 ? 
-          `Sent ${result.success} WhatsApp reminders successfully` :
-          `Failed to send WhatsApp reminders`,
+        message: result.success > 0 ?
+          `Queued ${result.success} WhatsApp payment reminders (sent one-by-one with pacing)` :
+          `No WhatsApp reminders queued — check WhatsApp settings/connection`,
         details: {
           total: { success: result.success, failed: result.failed }
         }
@@ -1831,33 +1836,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
       const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
-      const todaySales = await storage.getSalesByDateRange(startOfDay, endOfDay);
-      const todayCollections = await storage.getCollectionsByDateRange(startOfDay, endOfDay);
+      const todaySales = await storage.getSalesByDateRange(startOfDay, endOfDay, requireShopId(req));
+      const todayCollections = await storage.getCollectionsByDateRange(startOfDay, endOfDay, requireShopId(req));
       
       const totalSales = todaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
       const totalCollections = todayCollections.reduce((sum, col) => sum + parseFloat(col.amount), 0);
       
       // Calculate total outstanding from all customers
-      const allCustomers = await storage.getAllCustomers();
+      const allCustomers = await storage.getAllCustomers(effectiveShopId(req) ?? undefined);
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
-      // Send daily report via WhatsApp using database settings
-      const shopId = req.user?.shopId || 1;
-      const reportMessage = `📊 Daily Report for ${today.toLocaleDateString()}
-      
-Sales Today: ${todaySales.length} (₹${totalSales.toFixed(2)})
-Collections: ${todayCollections.length} (₹${totalCollections.toFixed(2)})
-Outstanding: ₹${totalOutstanding.toFixed(2)}`;
-
-      const result = await whatsAppManager.sendCustomMessage(shopId, adminMobile, reportMessage);
-
-      res.json({ 
-        success: result, 
-        message: result ? 
-          `Daily report sent via WhatsApp` : 
-          "Failed to send daily report via WhatsApp",
-        details: { whatsapp: result }
-      });
+      const shopId = requireShopId(req);
+      const result = await whatsAppManager.sendDailySummary(shopId, adminMobile, {
+        salesCount: todaySales.length,
+        totalSales,
+        collectionsCount: todayCollections.length,
+        totalCollections,
+        totalOutstanding,
+      }, { language: language === "tamil" ? "tamil" : "english" });
+      return whatsappQueuedResponse(res, result, "Daily summary queued for WhatsApp sending");
     } catch (error) {
       console.error("Daily SMS report error:", error);
       res.status(500).json({ error: "Failed to send daily SMS report" });
@@ -1867,7 +1864,7 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
   // WhatsApp Template Management API
   app.get("/api/whatsapp-templates", requireAuth, async (req, res) => {
     try {
-      const templates = templateStorage.getAllTemplates();
+      const templates = await templateStorage.getAllTemplatesForShop(requireShopId(req));
       res.json(templates);
     } catch (error) {
       console.error("Error fetching WhatsApp templates:", error);
@@ -1883,8 +1880,9 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
         return res.status(400).json({ error: "Missing required fields" });
       }
 
-      // Save to template storage
-      templateStorage.saveTemplate(templateId, language, content);
+      await templateStorage.saveTemplateForShop(
+        requireShopId(req), String(templateId),
+        language === "tamil" ? "tamil" : "english", String(content));
 
       res.json({ 
         success: true, 
@@ -1908,15 +1906,9 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
       const processedTemplate = templateStorage.processTemplate(template, testData || {});
 
       // Send test message using database settings
-      const shopId = req.user?.shopId || 1;
-      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, processedTemplate);
-
-      res.json({ 
-        success: result, 
-        message: result ? 
-          `Test message sent successfully to ${mobile}` : 
-          "Failed to send test message"
-      });
+      const shopId = requireShopId(req);
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, processedTemplate, "test");
+      return whatsappQueuedResponse(res, result, "Test WhatsApp message queued");
     } catch (error) {
       console.error("Error testing WhatsApp template:", error);
       res.status(500).json({ error: "Failed to test WhatsApp template" });
@@ -1932,22 +1924,12 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
-      console.log(`Testing WhatsApp template with mobile: ${mobile}`);
+      
 
       // Test WhatsApp message using database settings
-      const shopId = req.user?.shopId || 1;
-      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, message);
-      
-      res.json({ 
-        success: result, 
-        message: result ? 
-          `Test WhatsApp message sent successfully. Check your WhatsApp for delivery!` : 
-          "Failed to send test WhatsApp message",
-        mobile: mobile,
-        details: { 
-          whatsapp: result
-        }
-      });
+      const shopId = requireShopId(req);
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, message, "test");
+      return whatsappQueuedResponse(res, result, "Test WhatsApp message queued. Check your WhatsApp for delivery.");
     } catch (error) {
       console.error("Test message error:", error);
       res.status(500).json({ error: "Failed to send test message" });
@@ -1958,14 +1940,18 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
   app.get("/api/reports/sales", async (req, res) => {
     try {
       const { startDate, endDate } = req.query;
+      // ?branch=all => consolidated across accessible branches of the shop.
+      const branchScope = (req as any).consolidatedBranches
+        ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
       if (startDate && endDate) {
         const sales = await storage.getSalesByDateRange(
           new Date(startDate as string),
-          new Date(endDate as string)
+          new Date(endDate as string),
+          branchScope
         );
         res.json(sales);
       } else {
-        const sales = await storage.getAllSales();
+        const sales = await storage.getAllSales(branchScope);
         res.json(sales);
       }
     } catch (error) {
@@ -1976,14 +1962,17 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
   app.get("/api/reports/collections", async (req, res) => {
     try {
       const { startDate, endDate } = req.query;
+      const branchScope = (req as any).consolidatedBranches
+        ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
       if (startDate && endDate) {
         const collections = await storage.getCollectionsByDateRange(
           new Date(startDate as string),
-          new Date(endDate as string)
+          new Date(endDate as string),
+          branchScope
         );
         res.json(collections);
       } else {
-        const collections = await storage.getAllCollections();
+        const collections = await storage.getAllCollections(branchScope);
         res.json(collections);
       }
     } catch (error) {
@@ -1991,35 +1980,37 @@ Outstanding: ₹${totalOutstanding.toFixed(2)}`;
     }
   });
 
-  // WhatsApp notification endpoint
-  app.post("/api/whatsapp/send", async (req, res) => {
+  // WhatsApp notification endpoint (real send; honest 501 when unconfigured)
+  app.post("/api/whatsapp/send", requireAuth, async (req, res) => {
     try {
-      const { to, message } = req.body;
-      
-      // Mock WhatsApp integration - replace with actual Twilio implementation
-      console.log(`Sending WhatsApp to ${to}: ${message}`);
-      
-      // In production, use Twilio API:
-      // const twilioClient = require('twilio')(accountSid, authToken);
-      // await twilioClient.messages.create({
-      //   from: 'whatsapp:+14155238886',
-      //   to: `whatsapp:${to}`,
-      //   body: message
-      // });
-      
-      res.json({ success: true, message: "WhatsApp notification sent" });
+      const { to, message } = req.body || {};
+      if (!to || !message) return res.status(400).json({ success: false, error: "to and message are required" });
+      const shopId = requireShopId(req);
+      const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl : undefined;
+      const result = mediaUrl
+        ? await whatsAppManager.sendMediaMessage(shopId, String(to), String(message), mediaUrl, req.body?.filename)
+        : await whatsAppManager.sendCustomMessage(shopId, String(to), String(message));
+      return whatsappQueuedResponse(res, result, "WhatsApp notification queued for sending");
     } catch (error) {
-      res.status(500).json({ message: "Failed to send WhatsApp notification" });
+      console.error("WhatsApp send error:", errMessage(error));
+      res.status(500).json({ success: false, message: "Failed to send WhatsApp notification" });
     }
   });
 
   // OCR routes
-  app.post("/api/ocr/analyze-sales", async (req, res) => {
+  app.post("/api/ocr/analyze-sales", requireAuth, async (req, res) => {
     try {
+      await assertFeature("ocr", "OCR");
+      if (!process.env.ANTHROPIC_API_KEY) {
+        return res.status(501).json({ error: "OCR not configured: ANTHROPIC_API_KEY is not set" });
+      }
       const { image, language } = req.body;
       
-      if (!image) {
+      if (!image || typeof image !== "string") {
         return res.status(400).json({ error: "No image provided" });
+      }
+      if (image.length > 14_000_000) {
+        return res.status(413).json({ error: "Image too large (max ~10MB)" });
       }
 
       const Anthropic = (await import('@anthropic-ai/sdk')).default;
@@ -2087,18 +2078,21 @@ Please respond with a JSON object in this exact format:
 
       let result;
       try {
-        result = JSON.parse(response.content[0].text);
+        result = JSON.parse((response.content[0] as any)?.text || "{}");
       } catch (parseError) {
         // If JSON parsing fails, create a basic response
         result = {
           items: [],
-          rawText: response.content[0].text,
+          rawText: (response.content[0] as any)?.text || "",
           error: "Could not parse structured data from OCR response"
         };
       }
 
+      const tid = getContext()?.tenantId;
+      if (tid) await incrementUsage(tid, "ocr_count").catch(() => undefined);
       res.json(result);
     } catch (error) {
+      if (error instanceof HttpError && error.code) return res.status(error.status).json(saasErrorBody(error));
       console.error("OCR analysis error:", error);
       res.status(500).json({ 
         error: "OCR analysis failed",
@@ -2108,15 +2102,19 @@ Please respond with a JSON object in this exact format:
   });
 
   // OCR Purchase processing route
-  app.post("/api/ocr/purchase", async (req, res) => {
+  app.post("/api/ocr/purchase", requireAuth, async (req, res) => {
     try {
+      await assertFeature("ocr", "OCR");
       if (!process.env.ANTHROPIC_API_KEY) {
-        return res.status(500).json({ error: "Anthropic API key not configured" });
+        return res.status(501).json({ error: "OCR not configured: ANTHROPIC_API_KEY is not set" });
       }
 
       const { image, language = "english" } = req.body;
-      if (!image) {
+      if (!image || typeof image !== "string") {
         return res.status(400).json({ error: "Image data is required" });
+      }
+      if (image.length > 14_000_000) {
+        return res.status(413).json({ error: "Image too large (max ~10MB)" });
       }
 
       const Anthropic = (await import('@anthropic-ai/sdk')).default;
@@ -2207,18 +2205,21 @@ Please respond with a JSON object in this format:
 
       let result;
       try {
-        result = JSON.parse(response.content[0].text);
+        result = JSON.parse((response.content[0] as any)?.text || "{}");
       } catch (parseError) {
         // If JSON parsing fails, create a basic response
         result = {
           items: [],
-          rawText: response.content[0].text,
+          rawText: (response.content[0] as any)?.text || "",
           error: "Could not parse structured data from OCR response"
         };
       }
 
+      const tid = getContext()?.tenantId;
+      if (tid) await incrementUsage(tid, "ocr_count").catch(() => undefined);
       res.json(result);
     } catch (error) {
+      if (error instanceof HttpError && error.code) return res.status(error.status).json(saasErrorBody(error));
       console.error("OCR purchase analysis error:", error);
       res.status(500).json({ 
         error: "OCR purchase analysis failed",
@@ -2230,14 +2231,7 @@ Please respond with a JSON object in this format:
   // Purchase Voucher routes
   app.get("/api/purchase-vouchers", requireAuth, async (req: any, res: Response) => {
     try {
-      const user = req.user as any;
-      const userShop = await storage.getUserShop(user.id);
-      
-      if (!userShop) {
-        return res.status(400).json({ error: "User not associated with any shop" });
-      }
-
-      const vouchers = await storage.getAllPurchaseVouchers(userShop.id);
+      const vouchers = await storage.getAllPurchaseVouchers(requireShopId(req));
       res.json(vouchers);
     } catch (error) {
       console.error("Error fetching purchase vouchers:", error);
@@ -2247,21 +2241,14 @@ Please respond with a JSON object in this format:
 
   app.post("/api/purchase-vouchers", requireAuth, async (req: any, res: Response) => {
     try {
-      const user = req.user as any;
-      const userShop = await storage.getUserShop(user.id);
-      
-      if (!userShop) {
-        return res.status(400).json({ error: "User not associated with any shop" });
-      }
-
       const voucherData = {
-        shopId: userShop.id,
+        shopId: requireShopId(req),
         voucherDate: new Date(req.body.voucherDate),
         partyId: Number(req.body.partyId),
         productId: Number(req.body.productId),
         estimatedQuantity: req.body.estimatedQuantity.toString(),
         estimatedPrice: req.body.estimatedPrice.toString(),
-        estimatedTotal: req.body.estimatedTotal.toString(),
+        estimatedTotal: String(req.body.estimatedTotal ?? 0), // recomputed server-side
       };
 
       const voucher = await storage.createPurchaseVoucher(voucherData);
@@ -2283,9 +2270,9 @@ Please respond with a JSON object in this format:
       const updates = {
         partyId: req.body.partyId ? parseInt(req.body.partyId) : undefined,
         productId: req.body.productId ? parseInt(req.body.productId) : undefined,
-        estimatedQuantity: req.body.estimatedQuantity ? parseFloat(req.body.estimatedQuantity) : undefined,
-        estimatedPrice: req.body.estimatedPrice ? parseFloat(req.body.estimatedPrice) : undefined,
-        estimatedTotal: req.body.estimatedTotal ? parseFloat(req.body.estimatedTotal) : undefined,
+        estimatedQuantity: req.body.estimatedQuantity ? String(req.body.estimatedQuantity) : undefined,
+        estimatedPrice: req.body.estimatedPrice ? String(req.body.estimatedPrice) : undefined,
+        estimatedTotal: req.body.estimatedTotal ? String(req.body.estimatedTotal) : undefined,
         voucherDate: req.body.voucherDate ? new Date(req.body.voucherDate) : undefined,
       };
 
@@ -2336,8 +2323,7 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Invalid party ID" });
       }
 
-      const sales = await storage.getSalesByPartyProduct(partyId, 0); // Get all products for this party
-      const allSales = await storage.getAllSales();
+      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
       const partySales = allSales.filter(sale => sale.partyId === partyId);
       
       res.json(partySales);
@@ -2373,14 +2359,14 @@ Please respond with a JSON object in this format:
       }
 
       // Step 1: Mark sales as billed
-      await storage.markSalesAsBilled(saleIds, billDate);
+      await storage.markSalesAsBilled(saleIds.map((id: any) => parseInt(id)).filter(Number.isFinite), billDate);
       
       // Step 2: Get the sales that were just billed
-      const allSales = await storage.getAllSales();
+      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
       const billedSales = allSales.filter(sale => saleIds.includes(sale.id));
       
       // Step 3: Close related vouchers for each unique party
-      const uniquePartyIds = [...new Set(billedSales.map(sale => sale.partyId))];
+      const uniquePartyIds = Array.from(new Set(billedSales.map(sale => sale.partyId)));
       
       for (const partyId of uniquePartyIds) {
         // Get all active vouchers for this party
@@ -2389,11 +2375,11 @@ Please respond with a JSON object in this format:
         // Close all vouchers for this party since we've generated a bill
         for (const voucher of activeVouchers) {
           await storage.closePurchaseVoucher(voucher.id);
-          console.log(`Closed voucher ${voucher.id} for party ${partyId} - Sale completed`);
+          
         }
       }
       
-      console.log(`Completed sale workflow: Marked ${saleIds.length} sales as billed and closed vouchers for parties: ${uniquePartyIds.join(', ')}`);
+      
       
       res.json({ 
         success: true, 
@@ -2415,10 +2401,11 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Invalid sale ID" });
       }
 
-      console.log(`Updating sale ${id} with data:`, req.body);
+      
 
       // Validate and convert numeric fields to strings for database storage
-      const updates: any = { ...req.body };
+      const { shopId: _s, idempotencyKey: _k, ...restBody } = req.body || {};
+      const updates: any = { ...restBody };
       
       if (updates.quantity !== undefined) {
         const qty = parseFloat(updates.quantity);
@@ -2450,7 +2437,7 @@ Please respond with a JSON object in this format:
         return res.status(404).json({ message: "Sale not found" });
       }
 
-      console.log(`Successfully updated sale ${id}:`, updatedSale);
+      
       res.json(updatedSale);
     } catch (error) {
       console.error("Error updating sale:", error);
@@ -2481,7 +2468,7 @@ Please respond with a JSON object in this format:
   // Supplier Payment routes
   app.get("/api/supplier-payments", requireAuth, async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      const shopId = effectiveShopId(req) ?? undefined;
       const payments = await storage.getAllSupplierPayments(shopId);
       res.json(payments);
     } catch (error) {
@@ -2492,13 +2479,22 @@ Please respond with a JSON object in this format:
 
   app.post("/api/supplier-payments", requireAuth, async (req, res) => {
     try {
+      const partyId = parseInt(req.body.partyId);
+      if (!(await storage.getParty(partyId))) {
+        return res.status(400).json({ message: "Invalid party for this shop" });
+      }
+      const paymentDate = new Date(req.body.paymentDate || Date.now());
+      if (isNaN(paymentDate.getTime())) {
+        return res.status(400).json({ message: "Invalid paymentDate" });
+      }
       const paymentData = {
-        shopId: req.user?.shopId || 1,
-        partyId: parseInt(req.body.partyId),
-        amount: req.body.amount.toString(),
-        paymentDate: new Date(req.body.paymentDate),
+        shopId: requireShopId(req),
+        partyId,
+        amount: String(req.body.amount),
+        paymentDate,
         paymentMethod: req.body.paymentMethod || "cash",
         notes: req.body.notes || null,
+        idempotencyKey: idempotencyKeyFrom(req),
       };
       
       const payment = insertSupplierPaymentSchema.parse(paymentData);
@@ -2528,7 +2524,7 @@ Please respond with a JSON object in this format:
   app.get("/api/bill-number/:billType", requireAuth, async (req, res) => {
     try {
       const { billType } = req.params;
-      const shopId = parseInt(req.query.shopId as string) || 1;
+      const shopId = requireShopId(req);
       const prefix = req.query.prefix as string;
 
       const billNumber = await storage.getNextBillNumber(shopId, billType, prefix);
@@ -2542,27 +2538,47 @@ Please respond with a JSON object in this format:
   // Generate Tamil PDF reports with proper Unicode support
   app.post("/api/generate-tamil-pdf", requireAuth, async (req, res) => {
     try {
-      const { reportType, data, title, html, filename } = req.body;
-      
+      const { reportType, data } = req.body;
+      if (reportType !== "bill") await assertFeature("reportsPdf", "PDF reports");
+      const filename = String(req.body.filename || `${reportType || "report"}-report.pdf`)
+        .replace(/[^a-zA-Z0-9._-]/g, "_");
+
+      // Shop header always comes from the server-side shop record, never
+      // from the request body. Arbitrary client HTML is NOT accepted:
+      // rendering it in Chromium would be an SSRF/XSS surface. Clients
+      // send structured report/bill data (shared/print-documents.ts).
+      const shop = await storage.getShop(requireShopId(req)).catch(() => null);
+      const printShop = shop ? {
+        name: shop.name, tamilName: shop.tamilName,
+        proprietorName: (shop as any).proprietorName, address: shop.address,
+        phone: shop.phone, email: (shop as any).email, gstNumber: (shop as any).gstNumber,
+      } : {};
+
       let htmlContent = '';
-      
-      if (reportType === 'net-balance') {
-        htmlContent = createNetBalanceReportHTML(data);
-      } else if (reportType === 'customer-history') {
-        // Use provided HTML content for customer history
-        htmlContent = html || '';
+      let paper: "A4" | "A4-landscape" | "thermal80" | "thermal58" | undefined;
+
+      if (reportType === 'report' && req.body.report) {
+        const report = req.body.report;
+        if (!Array.isArray(report.headers) || report.headers.length > 20
+          || !Array.isArray(report.rows) || report.rows.length > 5000) {
+          return res.status(400).json({ message: "Report too large" });
+        }
+        htmlContent = createReportHTML({ ...report, shop: printShop });
+        paper = report.paper ?? (report.headers.length > 6 ? "A4-landscape" : "A4");
+      } else if (reportType === 'bill' && req.body.bill) {
+        htmlContent = createBillHTML({ ...req.body.bill, shop: printShop });
+        paper = req.body.bill.paper ?? "thermal80";
+      } else if (reportType === 'net-balance') {
+        htmlContent = createNetBalanceReportHTML({ ...data, shop: printShop });
       } else if (reportType === 'customer-wise-sales') {
-        // Use provided HTML content for customer-wise sales
-        htmlContent = html || createCustomerWiseSalesReportHTML(data);
-      } else if (html) {
-        // Generic HTML content provided directly
-        htmlContent = html;
+        htmlContent = createCustomerWiseSalesReportHTML({ ...data, shop: printShop });
+        paper = "A4-landscape";
       } else {
         return res.status(400).json({ message: "Unsupported report type" });
       }
       
       // Generate PDF using Puppeteer with Tamil font support
-      const pdfBuffer = await generateTamilPDF(htmlContent, filename || `${reportType}-report.pdf`);
+      const pdfBuffer = await generateTamilPDF(htmlContent, filename || `${reportType}-report.pdf`, { paper });
       
       // Set headers for PDF download
       res.setHeader('Content-Type', 'application/pdf');
@@ -2573,6 +2589,7 @@ Please respond with a JSON object in this format:
       res.send(pdfBuffer);
       
     } catch (error) {
+      if (error instanceof HttpError && error.code) return res.status(error.status).json(saasErrorBody(error));
       console.error("Error generating Tamil PDF:", error);
       res.status(500).json({ message: "Failed to generate PDF" });
     }
@@ -2582,22 +2599,16 @@ Please respond with a JSON object in this format:
   app.post("/api/test-whatsapp", requireAuth, async (req, res) => {
     try {
       const { mobile, message } = req.body;
-      const shopId = req.user?.shopId || 1;
+      const shopId = requireShopId(req);
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
       }
 
-      const testMessage = message || "🐟 *KMM FISH TRADERS* 🐟\n\nTest message - WhatsApp service is working!\n\n📞 Contact: 7010923391\n🏪 KMM FISH TRADERS";
+      const testMessage = message || "Test message - WhatsApp service is working!";
       
-      // Use whatsAppManager to get the configured provider
-      const success = await whatsAppManager.sendCustomMessage(shopId, mobile, testMessage);
-
-      res.json({ 
-        success, 
-        message: success ? "Test WhatsApp message sent successfully" : "Failed to send test WhatsApp message",
-        mobile: mobile
-      });
+      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, testMessage, "test");
+      return whatsappQueuedResponse(res, result, "Test WhatsApp message queued");
     } catch (error) {
       console.error("Test WhatsApp error:", error);
       res.status(500).json({ error: "Failed to test WhatsApp service" });
@@ -2611,7 +2622,7 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "No file uploaded" });
       }
 
-      const shopId = req.user?.shopId;
+      const shopId = effectiveShopId(req);
       if (!shopId) {
         return res.status(400).json({ error: "Shop ID required" });
       }
@@ -2623,16 +2634,16 @@ Please respond with a JSON object in this format:
 
         if (fileExt === 'csv') {
           // Parse CSV file
-          console.log('Processing CSV file');
+          
           const csvText = req.file.buffer.toString('utf-8');
           transactions = parseCSVToTransactions(csvText);
         } else if (fileExt === 'xlsx' || fileExt === 'xls') {
           // Parse Excel file
-          console.log('Processing Excel file');
+          
           transactions = await parseExcelToTransactions(req.file.buffer);
         } else {
           // Assume PDF or text file - extract all printable ASCII
-          console.log('Processing as text/PDF file');
+          
           let text = '';
           
           for (let i = 0; i < req.file.buffer.length; i++) {
@@ -2651,7 +2662,7 @@ Please respond with a JSON object in this format:
             });
           }
           
-          console.log(`Extracted ${text.length} characters, first 200: ${text.substring(0, 200)}`);
+          
           transactions = extractTransactionsFromText(text);
         }
 
@@ -2683,7 +2694,7 @@ Please respond with a JSON object in this format:
   // Bank Statement Transaction routes
   app.get("/api/bank-statement-transactions", requireAuth, async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      const shopId = effectiveShopId(req);
       if (!shopId) {
         return res.status(400).json({ error: "Shop ID required" });
       }
@@ -2702,7 +2713,7 @@ Please respond with a JSON object in this format:
 
   app.post("/api/bank-statement-transactions/upload", requireAuth, async (req, res) => {
     try {
-      const shopId = req.user?.shopId;
+      const shopId = effectiveShopId(req);
       if (!shopId) {
         return res.status(400).json({ error: "Shop ID required" });
       }
@@ -2734,14 +2745,14 @@ Please respond with a JSON object in this format:
         
         // Validate required fields
         if (!cleanTransaction.amount || !cleanTransaction.transactionNote || !cleanTransaction.bankReference) {
-          console.log('Skipping transaction with missing required fields:', cleanTransaction);
+          
           continue;
         }
         
         // Validate amount is a valid number
         const amountNum = parseFloat(cleanTransaction.amount);
         if (isNaN(amountNum) || amountNum <= 0) {
-          console.log('Skipping transaction with invalid amount:', cleanTransaction.amount);
+          
           continue;
         }
         
@@ -2778,7 +2789,7 @@ Please respond with a JSON object in this format:
           .limit(1);
 
         if (existingTransaction.length > 0) {
-          console.log(`Skipping duplicate transaction: ${cleanTransaction.bankReference} on ${cleanTransaction.transactionDate}`);
+          
           continue;
         }
 
@@ -2796,7 +2807,7 @@ Please respond with a JSON object in this format:
             .limit(1);
 
           if (existingCollection.length > 0) {
-            console.log(`Skipping duplicate collection for customer ${extractedCustomerId} on ${cleanTransaction.transactionDate} with amount ${cleanTransaction.amount}`);
+            
             continue;
           }
         }
@@ -2830,7 +2841,7 @@ Please respond with a JSON object in this format:
   app.post("/api/bank-statement-transactions/:id/process", requireAuth, async (req, res) => {
     try {
       const transactionId = parseInt(req.params.id);
-      const shopId = req.user?.shopId;
+      const shopId = requireShopId(req);
       const { customerId, placeId } = req.body; // Allow overriding customer/place
       
       // Get the transaction
@@ -2889,14 +2900,10 @@ Please respond with a JSON object in this format:
         amount: transaction.amount.toString(),
         paymentType: transaction.paymentMode,
         collectionDate: new Date(transaction.transactionDate),
-        notes: `Bank statement transaction: ${transaction.transactionNote}`
-      });
-      
-      // Update customer balance
-      await storage.updateCustomerBalance(
-        finalCustomerId, 
-        -transactionAmount
-      );
+        notes: `Bank statement transaction: ${transaction.transactionNote}`,
+        // Retry-safe: reprocessing the same bank row returns the same collection.
+        idempotencyKey: `bank-statement:${transaction.id}`,
+      } as any);
       
       // Mark transaction as processed
       await db.update(bankStatementTransactions)
@@ -2905,7 +2912,7 @@ Please respond with a JSON object in this format:
           collectionId: collection.id,
           extractedCustomerId: finalCustomerId // Update if overridden
         })
-        .where(eq(bankStatementTransactions.id, transactionId));
+        .where(and(eq(bankStatementTransactions.id, transactionId), eq(bankStatementTransactions.shopId, shopId!)));
       
       res.json({ 
         success: true,
@@ -2919,144 +2926,209 @@ Please respond with a JSON object in this format:
   });
 
   // WhatsApp Management API Routes
-  app.get("/api/whatsapp/settings/:shopId", requireAuth, requireShopAccess, async (req, res) => {
+  // Configure / QR pairing / test / disconnect are shop-admin only.
+  // Recommended provider: WhatsApp Web QR pairing with the shop's own
+  // business number (low-volume transactional messages, no bulk).
+  app.get("/api/whatsapp/settings/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
       const config = await whatsAppManager.getWhatsAppConfig(shopId);
-      
-      if (!config) {
-        return res.status(404).json({ error: "WhatsApp settings not found" });
-      }
-      
-      const sanitizedConfig = {
+      const webStatus = await whatsAppWebManager.getStatus(shopId);
+      res.json({
         provider: config.provider,
         isEnabled: config.isEnabled,
         isTestMode: config.isTestMode,
         defaultLanguage: config.defaultLanguage,
         mtechInstanceId: config.mtechInstanceId,
         mtechApiUrl: config.mtechApiUrl,
-      };
-      
-      res.json(sanitizedConfig);
+        hasAccessToken: config.hasAccessToken,
+        activities: config.activities,
+        sendDelayMs: config.sendDelayMs,
+        dailyCap: config.dailyCap,
+        web: webStatus,
+      });
     } catch (error) {
-      console.error("Error fetching WhatsApp settings:", error);
+      console.error("Error fetching WhatsApp settings:", errMessage(error));
       res.status(500).json({ error: "Failed to fetch WhatsApp settings" });
     }
   });
 
-  app.post("/api/whatsapp/settings/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+  app.post("/api/whatsapp/settings/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
-      // Add shopId to the request body for validation
-      const settingsData = { ...req.body, shopId };
-      const settings = insertWhatsappSettingsSchema.parse(settingsData);
-      
-      await whatsAppManager.saveWhatsAppSettings(shopId, settings);
-      
-      res.json({ success: true, message: "WhatsApp settings saved successfully" });
+      const body = req.body || {};
+      const provider = ["whatsapp_web", "mtech", "none"].includes(body.provider) ? body.provider : undefined;
+      const activities: Record<string, boolean> = {};
+      if (body.activities && typeof body.activities === "object") {
+        for (const [key, value] of Object.entries(body.activities)) {
+          if (typeof value === "boolean") activities[key] = value;
+        }
+      }
+      if (provider === "whatsapp_web") await assertFeature("whatsappWeb", "WhatsApp Web");
+      const saved = await whatsAppManager.saveWhatsAppSettings(shopId, {
+        provider,
+        isEnabled: typeof body.isEnabled === "boolean" ? body.isEnabled : undefined,
+        isTestMode: typeof body.isTestMode === "boolean" ? body.isTestMode : undefined,
+        defaultLanguage: body.defaultLanguage === "english" ? "english" : body.defaultLanguage === "tamil" ? "tamil" : undefined,
+        mtechInstanceId: typeof body.mtechInstanceId === "string" ? body.mtechInstanceId : undefined,
+        // Only replace the stored token when a new one is actually supplied.
+        mtechAccessToken: typeof body.mtechAccessToken === "string" && body.mtechAccessToken ? body.mtechAccessToken : undefined,
+        mtechApiUrl: typeof body.mtechApiUrl === "string" ? body.mtechApiUrl : undefined,
+        sendDelayMs: Number.isFinite(Number(body.sendDelayMs)) && body.sendDelayMs != null ? Number(body.sendDelayMs) : undefined,
+        dailyCap: Number.isFinite(Number(body.dailyCap)) && body.dailyCap != null ? Number(body.dailyCap) : undefined,
+        activities,
+      } as any);
+      await writeAudit({
+        action: "whatsapp.settings_saved", entityType: "shop", entityId: shopId,
+        metadata: { provider: saved.provider, isEnabled: saved.isEnabled }, ip: req.ip,
+      });
+      res.json({
+        success: true,
+        message: "WhatsApp settings saved successfully",
+        provider: saved.provider,
+        isEnabled: saved.isEnabled,
+        activities: saved.activities,
+        sendDelayMs: saved.sendDelayMs,
+        dailyCap: saved.dailyCap,
+      });
     } catch (error) {
-      console.error("Error saving WhatsApp settings:", error);
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message });
+      }
+      console.error("Error saving WhatsApp settings:", errMessage(error));
       res.status(500).json({ error: "Failed to save WhatsApp settings" });
     }
   });
 
-  app.post("/api/whatsapp/test/:shopId", requireAuth, requireShopAccess, async (req, res) => {
+  // WhatsApp Web QR pairing (shop admin only; QR image is a credential).
+  app.get("/api/whatsapp/web/status/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      res.json(await whatsAppWebManager.getStatus(shopId));
+    } catch (error) {
+      console.error("Error fetching WhatsApp Web status:", errMessage(error));
+      res.status(500).json({ error: "Failed to fetch WhatsApp Web status" });
+    }
+  });
+
+  app.post("/api/whatsapp/web/connect/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      await assertFeature("whatsappWeb", "WhatsApp Web");
+      // Connecting implies the shop wants WhatsApp Web as provider, enabled.
+      await whatsAppManager.saveWhatsAppSettings(shopId, { provider: "whatsapp_web", isEnabled: true });
+      const status = await whatsAppWebManager.connect(shopId);
+      await writeAudit({
+        action: "whatsapp.web_connect_started", entityType: "shop", entityId: shopId, ip: req.ip,
+      });
+      res.json(status);
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message });
+      }
+      console.error("Error connecting WhatsApp Web:", errMessage(error));
+      res.status(500).json({ error: "Failed to start WhatsApp Web connection" });
+    }
+  });
+
+  app.post("/api/whatsapp/web/disconnect/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const status = await whatsAppWebManager.disconnect(shopId);
+      await writeAudit({
+        action: "whatsapp.web_disconnected", entityType: "shop", entityId: shopId, ip: req.ip,
+      });
+      res.json({ success: true, message: "WhatsApp Web disconnected and session removed", ...status });
+    } catch (error) {
+      console.error("Error disconnecting WhatsApp Web:", errMessage(error));
+      res.status(500).json({ error: "Failed to disconnect WhatsApp Web" });
+    }
+  });
+
+  app.get("/api/whatsapp/messages/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      const limit = parseInt(String(req.query.limit || "30"), 10);
+      res.json(await whatsAppManager.recentMessages(shopId, Number.isFinite(limit) ? limit : 30));
+    } catch (error) {
+      console.error("Error fetching WhatsApp messages:", errMessage(error));
+      res.status(500).json({ error: "Failed to fetch WhatsApp messages" });
+    }
+  });
+
+  app.post("/api/whatsapp/test/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
       const result = await whatsAppManager.testConnection(shopId);
-      
       res.json(result);
     } catch (error) {
-      console.error("Error testing WhatsApp connection:", error);
+      console.error("Error testing WhatsApp connection:", errMessage(error));
       res.status(500).json({ error: "Connection test failed" });
     }
   });
 
-  app.post("/api/whatsapp/send-message/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+  app.post("/api/whatsapp/send-message/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
-      const { mobile, message } = req.body;
-      
+      const { mobile, message } = req.body || {};
       if (!mobile || !message) {
         return res.status(400).json({ error: "Mobile and message are required" });
       }
-      
-      const result = await whatsAppManager.sendCustomMessage(shopId, mobile, message);
-      
-      res.json({ success: result, message: result ? "Message sent successfully" : "Failed to send message" });
+      const result = await whatsAppManager.sendCustomMessage(shopId, String(mobile), String(message), "test");
+      return whatsappQueuedResponse(res, result, "Test message queued for WhatsApp sending");
     } catch (error) {
-      console.error("Error sending WhatsApp message:", error);
+      console.error("Error sending WhatsApp message:", errMessage(error));
       res.status(500).json({ error: "Failed to send message" });
     }
   });
 
-  app.post("/api/whatsapp/clear-cache/:shopId", requireAuth, requireShopAdmin, async (req, res) => {
+  app.post("/api/whatsapp/clear-cache/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);
       whatsAppManager.clearCache(shopId);
-      
       res.json({ success: true, message: "WhatsApp cache cleared successfully" });
     } catch (error) {
-      console.error("Error clearing WhatsApp cache:", error);
+      console.error("Error clearing WhatsApp cache:", errMessage(error));
       res.status(500).json({ error: "Failed to clear cache" });
     }
   });
 
-  // Supplier WhatsApp Bill Sending
+  // Supplier WhatsApp Bill Sending (commission bill; optional bill PDF/image
+  // attachment via mediaUrl/pdfUrl — generated by the bill PDF flow).
   app.post("/api/whatsapp/send-supplier-bill", requireAuth, async (req, res) => {
     try {
-      const { partyId, billNumber, items, salesTotal, commissionPercent, commissionAmount, 
+      const { partyId, billNumber, items, salesTotal, commissionPercent, commissionAmount,
               marketFee, transport, iceCharges, boxCharges, netAmount, date } = req.body;
-
-      // Get party info
       const party = await storage.getParty(partyId);
-      if (!party) {
-        return res.status(404).json({ error: "Supplier not found" });
-      }
-
-      if (!party.mobile) {
-        return res.status(400).json({ error: "Supplier does not have a mobile number" });
-      }
-
-      // Get user's shop info
-      const userShop = await storage.getUserShop(req.user!.id);
-      const shopId = userShop?.shopId || 1;
-
-      // Get product info for items
-      const itemsList = await Promise.all(items.map(async (item: any) => {
+      if (!party) return res.status(404).json({ error: "Supplier not found" });
+      if (!party.mobile) return res.status(400).json({ error: "Supplier does not have a mobile number" });
+      const shopId = requireShopId(req);
+      const itemsList = await Promise.all((items || []).map(async (item: any) => {
         const product = await storage.getProduct(item.productId);
         return `• ${product?.englishName || 'Unknown'}: ${item.quantity} x ₹${parseFloat(item.price).toFixed(2)} = ₹${parseFloat(item.total).toFixed(2)}`;
       }));
-
-      // Get the supplier bill template
-      const template = templateStorage.getTemplate('supplier_bill', 'english');
-      
-      // Process the template with variables
-      const message = templateStorage.processTemplate(template, {
-        supplier_name: party.name,
-        bill_number: billNumber,
-        date: date,
-        items_list: itemsList.join('\n'),
-        sales_total: parseFloat(salesTotal).toFixed(2),
-        commission_percent: commissionPercent,
-        commission_amount: parseFloat(commissionAmount).toFixed(2),
-        market_fee: parseFloat(marketFee).toFixed(2),
-        transport: parseFloat(transport).toFixed(2),
-        ice_charges: parseFloat(iceCharges).toFixed(2),
-        box_charges: parseFloat(boxCharges).toFixed(2),
-        net_amount: parseFloat(netAmount).toFixed(2)
+      const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl
+        : typeof req.body?.pdfUrl === "string" ? req.body.pdfUrl : undefined;
+      const result = await whatsAppManager.sendSupplierBill(shopId, party.mobile, {
+        supplierName: party.name,
+        billNumber,
+        date,
+        itemsList: itemsList.join('\n'),
+        salesTotal: parseFloat(salesTotal),
+        commissionPercent,
+        commissionAmount: parseFloat(commissionAmount),
+        marketFee: parseFloat(marketFee),
+        transport: parseFloat(transport),
+        iceCharges: parseFloat(iceCharges),
+        boxCharges: parseFloat(boxCharges),
+        netAmount: parseFloat(netAmount),
+      }, {
+        mediaUrl,
+        mediaFilename: mediaUrl ? `supplier_bill_${billNumber}.pdf` : undefined,
       });
-
-      // Send WhatsApp message
-      const result = await whatsAppManager.sendCustomMessage(shopId, party.mobile, message);
-
-      if (result) {
-        res.json({ success: true, message: "Supplier bill sent successfully via WhatsApp" });
-      } else {
-        res.status(500).json({ error: "Failed to send WhatsApp message" });
-      }
+      return whatsappQueuedResponse(res, result, "Supplier bill queued for WhatsApp sending");
     } catch (error) {
-      console.error("Error sending supplier bill via WhatsApp:", error);
+      console.error("Error sending supplier bill via WhatsApp:", errMessage(error));
       res.status(500).json({ error: "Failed to send supplier bill" });
     }
   });
@@ -3065,57 +3137,29 @@ Please respond with a JSON object in this format:
   app.post("/api/whatsapp/send-supplier-payment-reminder", requireAuth, async (req, res) => {
     try {
       const { partyId } = req.body;
-
-      // Get party info
       const party = await storage.getParty(partyId);
-      if (!party) {
-        return res.status(404).json({ error: "Supplier not found" });
-      }
-
-      if (!party.mobile) {
-        return res.status(400).json({ error: "Supplier does not have a mobile number" });
-      }
-
-      // Calculate supplier balance
+      if (!party) return res.status(404).json({ error: "Supplier not found" });
+      if (!party.mobile) return res.status(400).json({ error: "Supplier does not have a mobile number" });
       const purchases = await storage.getPurchasesByParty(partyId);
       const supplierPayments = await storage.getSupplierPaymentsByParty(partyId);
-
       const totalPurchases = purchases.reduce((sum, p) => sum + parseFloat(p.netAmount || p.total), 0);
       const totalPayments = supplierPayments.reduce((sum, p) => sum + parseFloat(p.amount), 0);
       const balanceDue = totalPurchases - totalPayments;
-
-      // Get the last bill info
-      const lastBill = purchases.sort((a, b) => 
+      const lastBill = purchases.sort((a, b) =>
         new Date(b.purchaseDate || 0).getTime() - new Date(a.purchaseDate || 0).getTime()
       )[0];
-
-      // Get the supplier payment reminder template
-      const template = templateStorage.getTemplate('supplier_payment_reminder', 'english');
-      
-      // Process the template with variables
-      const message = templateStorage.processTemplate(template, {
-        supplier_name: party.name,
-        total_purchases: totalPurchases.toFixed(2),
-        payments_made: totalPayments.toFixed(2),
-        balance_due: balanceDue.toFixed(2),
-        last_bill_date: lastBill ? new Date(lastBill.purchaseDate || Date.now()).toLocaleDateString('en-GB') : 'N/A',
-        last_bill_number: lastBill?.billNumber || 'N/A'
+      const shopId = requireShopId(req);
+      const result = await whatsAppManager.sendSupplierPaymentReminder(shopId, party.mobile, {
+        supplierName: party.name,
+        totalPurchases,
+        paymentsMade: totalPayments,
+        balanceDue,
+        lastBillDate: lastBill ? new Date(lastBill.purchaseDate || Date.now()).toLocaleDateString('en-GB') : 'N/A',
+        lastBillNumber: lastBill?.billNumber || 'N/A',
       });
-
-      // Get user's shop
-      const userShop = await storage.getUserShop(req.user!.id);
-      const shopId = userShop?.shopId || 1;
-
-      // Send WhatsApp message
-      const result = await whatsAppManager.sendCustomMessage(shopId, party.mobile, message);
-
-      if (result) {
-        res.json({ success: true, message: "Payment reminder sent successfully via WhatsApp" });
-      } else {
-        res.status(500).json({ error: "Failed to send WhatsApp message" });
-      }
+      return whatsappQueuedResponse(res, result, "Supplier payment reminder queued for WhatsApp sending");
     } catch (error) {
-      console.error("Error sending supplier payment reminder:", error);
+      console.error("Error sending supplier payment reminder:", errMessage(error));
       res.status(500).json({ error: "Failed to send payment reminder" });
     }
   });
@@ -3134,29 +3178,6 @@ Please respond with a JSON object in this format:
     } catch (error) {
       console.error("Error fetching shop:", error);
       res.status(500).json({ error: "Failed to fetch shop information" });
-    }
-  });
-
-  app.get("/api/current-shop", requireAuth, async (req, res) => {
-    try {
-      const userId = req.user?.id;
-      if (!userId) {
-        return res.status(401).json({ error: "User not authenticated" });
-      }
-      
-      const shop = await shopService.getShopForUser(userId);
-      
-      if (!shop) {
-        // Return default shop info as fallback
-        const defaultShop = shopService.getDefaultShopInfo();
-        return res.json(defaultShop);
-      }
-      
-      res.json(shop);
-    } catch (error) {
-      console.error("Error fetching current shop:", error);
-      const defaultShop = shopService.getDefaultShopInfo();
-      res.json(defaultShop);
     }
   });
 

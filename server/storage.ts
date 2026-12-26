@@ -1,1470 +1,1139 @@
 import session from "express-session";
 import createMemoryStore from "memorystore";
 import connectPg from "connect-pg-simple";
-import { db, pool } from "./db";
-import { eq, sql, and, gte, lt } from "drizzle-orm";
-import { 
-  shops, users, places, parties, customers, products, purchases, sales, collections, purchaseVouchers, supplierPayments, billCounters, bankStatementTransactions, cities
-} from "@shared/schema";
+import { db } from "./db";
+import { eq, sql, and, or, gte, lt, inArray, isNull, type SQL } from "drizzle-orm";
 import {
+  shops, users, places, parties, customers, products, purchases, sales, collections,
+  purchaseVouchers, supplierPayments, billCounters, cities, customerOpeningBalances,
+  tenants,
+} from "@shared/schema";
+import type {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
   Customer, InsertCustomer, Product, InsertProduct,
   Purchase, InsertPurchase, Sale, InsertSale,
   Collection, InsertCollection, PurchaseVoucher, InsertPurchaseVoucher,
-  SupplierPayment, InsertSupplierPayment, BillCounter, InsertBillCounter,
-  BankStatementTransaction, InsertBankStatementTransaction
+  SupplierPayment, InsertSupplierPayment, BillCounter,
 } from "@shared/schema";
+import {
+  getContext, hashPassword, HttpError, isLegacySuperRole, money, numField,
+  planLimitError, round2,
+} from "./security";
+import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
+import { computePurchaseAmounts, ledgerBalance } from "./money";
 
 const MemoryStore = createMemoryStore(session);
 const PostgresSessionStore = connectPg(session);
 
-export interface IStorage {
-  // Shop methods
-  getAllShops(): Promise<Shop[]>;
-  getShopsForUser(userId: number): Promise<Shop[]>;
-  getShop(id: number): Promise<Shop | undefined>;
-  createShop(shop: InsertShop): Promise<Shop>;
-  updateShop(id: number, shop: Partial<InsertShop>): Promise<Shop | undefined>;
-  getUserShop(userId: number): Promise<Shop | undefined>;
-  updateShopUserCount(shopId: number): Promise<void>;
-  
-  // Purchase Voucher methods
-  getAllPurchaseVouchers(shopId: number): Promise<PurchaseVoucher[]>;
-  getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined>;
-  createPurchaseVoucher(voucher: InsertPurchaseVoucher): Promise<PurchaseVoucher>;
-  updatePurchaseVoucher(id: number, updates: Partial<InsertPurchaseVoucher>): Promise<PurchaseVoucher | undefined>;
-  closePurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined>;
-  getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
-  getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]>;
-  
-  // User methods
-  getUser(id: number): Promise<User | undefined>;
-  getUserByUsername(username: string, shopId?: number): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
-  updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined>;
-  deleteUser(id: number): Promise<boolean>;
-  getUsersByShop(shopId: number): Promise<User[]>;
-  getAllUsers(): Promise<User[]>;
-  updateUserLastLogin(id: number): Promise<void>;
-  grantShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
-  revokeShopAccess(userId: number, shopIds: number[]): Promise<User | undefined>;
-  
-  // City methods
-  getAllCities(shopId?: number): Promise<any[]>;
-  getCity(id: number): Promise<any | undefined>;
-  createCity(shopId: number, name: string, tamilName: string): Promise<any>;
-  updatePlace(id: number, cityId: number): Promise<Place | undefined>;
-
-  // Place methods
-  getAllPlaces(shopId?: number): Promise<Place[]>;
-  getPlace(id: number): Promise<Place | undefined>;
-  getPlacesByCity(cityId: number): Promise<Place[]>;
-  createPlace(place: InsertPlace): Promise<Place>;
-  deletePlace(id: number): Promise<boolean>;
-  
-  // Party methods
-  getAllParties(shopId?: number): Promise<Party[]>;
-  getParty(id: number): Promise<Party | undefined>;
-  createParty(party: InsertParty): Promise<Party>;
-  updateParty(id: number, party: Partial<InsertParty>): Promise<Party | undefined>;
-  deleteParty(id: number): Promise<boolean>;
-  
-  // Customer methods
-  getAllCustomers(shopId?: number): Promise<Customer[]>;
-  getCustomer(id: number): Promise<Customer | undefined>;
-  getCustomersByPlace(placeId: number): Promise<Customer[]>;
-  createCustomer(customer: InsertCustomer): Promise<Customer>;
-  updateCustomer(id: number, customer: Partial<InsertCustomer>): Promise<Customer | undefined>;
-  deleteCustomer(id: number): Promise<boolean>;
-  updateCustomerBalance(id: number, amount: number): Promise<Customer | undefined>;
-  
-  // Product methods
-  getAllProducts(shopId?: number): Promise<Product[]>;
-  getProduct(id: number): Promise<Product | undefined>;
-  createProduct(product: InsertProduct): Promise<Product>;
-  updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
-  deleteProduct(id: number): Promise<boolean>;
-  
-  // Purchase methods
-  getAllPurchases(shopId?: number): Promise<Purchase[]>;
-  getPurchasesByShop(shopId: number): Promise<Purchase[]>;
-  getPurchase(id: number): Promise<Purchase | undefined>;
-  createPurchase(purchase: InsertPurchase): Promise<Purchase>;
-  getPurchasesByParty(partyId: number): Promise<Purchase[]>;
-  getPurchasesByProduct(productId: number): Promise<Purchase[]>;
-  getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]>;
-  updatePurchase(id: number, purchase: Partial<InsertPurchase>): Promise<Purchase | undefined>;
-  deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean>;
-  
-  // Sale methods
-  getAllSales(shopId?: number): Promise<Sale[]>;
-  getSale(id: number): Promise<Sale | undefined>;
-  createSale(sale: InsertSale): Promise<Sale>;
-  updateSale(id: number, sale: Partial<InsertSale>): Promise<Sale | undefined>;
-  deleteSale(id: number): Promise<boolean>;
-  getSalesByCustomer(customerId: number): Promise<Sale[]>;
-  getSalesByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Sale[]>;
-  getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]>;
-  getUnbilledSalesByParty(partyId: number): Promise<Sale[]>;
-  markSalesAsBilled(saleIds: number[], billDate: string): Promise<void>;
-  generateBillNo(): Promise<string>;
-  
-  // Collection methods
-  getAllCollections(shopId?: number): Promise<Collection[]>;
-  getCollection(id: number): Promise<Collection | undefined>;
-  createCollection(collection: InsertCollection): Promise<Collection>;
-  updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined>;
-  deleteCollection(id: number): Promise<boolean>;
-  getCollectionsByCustomer(customerId: number): Promise<Collection[]>;
-  getCollectionsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Collection[]>;
-  
-  // Supplier Payment methods
-  getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]>;
-  getSupplierPayment(id: number): Promise<SupplierPayment | undefined>;
-  createSupplierPayment(payment: InsertSupplierPayment): Promise<SupplierPayment>;
-  getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]>;
-  getSupplierPaymentsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<SupplierPayment[]>;
-
-  // Bill Counter methods
-  getNextBillNumber(shopId: number, billType: string, prefix?: string): Promise<string>;
-  initializeBillCounter(shopId: number, billType: string, prefix?: string): Promise<BillCounter>;
-  
-  // Shop management
-  getShops(): Promise<Shop[]>;
-  getShop(id: number): Promise<Shop | undefined>;
-  createShop(shop: InsertShop): Promise<Shop>;
-  updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop>;
-  
-  sessionStore: session.SessionStore;
+// ---------------------------------------------------------------------------
+// Tenant + shop scoping. The auth guard (server/routes.ts) puts the
+// authenticated user, their tenant (from the DB user, never client input)
+// and effective shop into AsyncLocalStorage; every query below is then
+// scoped automatically, so a handler that forgets a check still cannot cross
+// tenants. No context = boot/seed/internal only. Platform admin must select
+// a tenant shop first; with none selected, business queries see nothing.
+// parties/places shop_id is NOT NULL since migration 0002.
+// ---------------------------------------------------------------------------
+function scopeIds(): number[] | null {
+  const ctx = getContext();
+  if (!ctx) return null;
+  const ids = [ctx.shopId, ...ctx.accessibleShopIds].filter(
+    (v): v is number => typeof v === "number",
+  );
+  return ids.length ? Array.from(new Set(ids)) : [-1];
 }
+function scopeCond(col: any): SQL | undefined {
+  const ids = scopeIds();
+  if (!ids) return undefined;
+  return inArray(col, ids);
+}
+function whereAll(...conds: (SQL | undefined)[]): SQL | undefined {
+  const c = conds.filter(Boolean) as SQL[];
+  return c.length ? and(...c) : undefined;
+}
+/** Stamp/force shopId on a create payload; writes go to the effective shop. */
+function forceShop<T extends Record<string, any>>(data: T, required = true): T {
+  const ctx = getContext();
+  const out: any = { ...data };
+  if (ctx) {
+    if (ctx.shopId == null) {
+      throw new HttpError(400, ctx.isPlatformAdmin
+        ? "Select a tenant shop before creating records"
+        : "User is not assigned to a shop");
+    }
+    // A payload shopId is honoured only when it is an accessible shop;
+    // otherwise the effective shop wins (guard already 403s explicit
+    // cross-tenant shopIds in query/body).
+    if (!(typeof out.shopId === "number" && ctx.accessibleShopIds.includes(out.shopId))) {
+      out.shopId = ctx.shopId;
+    }
+  }
+  if (required && (out.shopId == null || out.shopId === 0)) {
+    throw new HttpError(400, "Select a shop before creating records");
+  }
+  return out;
+}
+/** Updates may never move a row to another shop/tenant. */
+function stripShopMove<T extends Record<string, any>>(updates: T): T {
+  const out: any = { ...updates };
+  delete out.shopId;
+  delete out.tenantId;
+  delete out.id;
+  delete out.createdAt;
+  return out;
+}
+const isUniqueViolation = (e: any) =>
+  e?.code === "23505" || /unique|duplicate key/i.test(String(e?.message || ""));
 
-export class MemStorage implements IStorage {
-  private users: Map<number, User>;
-  private places: Map<number, Place>;
-  private parties: Map<number, Party>;
-  private customers: Map<number, Customer>;
-  private products: Map<number, Product>;
-  private purchases: Map<number, Purchase>;
-  private sales: Map<number, Sale>;
-  private collections: Map<number, Collection>;
-  private supplierPayments: Map<number, SupplierPayment>;
-  private billCounters: Map<string, number>; // key: shopId_billType, value: currentNumber
-  private currentId: number;
-  private billCounter: number;
-  public sessionStore: session.SessionStore;
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+export class DatabaseStorage {
+  public sessionStore: session.Store;
 
   constructor() {
-    this.users = new Map();
-    this.places = new Map();
-    this.parties = new Map();
-    this.customers = new Map();
-    this.products = new Map();
-    this.purchases = new Map();
-    this.sales = new Map();
-    this.collections = new Map();
-    this.supplierPayments = new Map();
-    this.billCounters = new Map();
-    this.currentId = 1;
-    this.billCounter = 1000;
-    this.sessionStore = new MemoryStore({
-      checkPeriod: 86400000,
-    });
+    // Postgres-backed sessions whenever a database is configured (survives
+    // restarts, works behind Render/Railway); memory only as a dev fallback.
+    this.sessionStore = process.env.DATABASE_URL
+      ? new PostgresSessionStore({
+          conString: process.env.DATABASE_URL,
+          createTableIfMissing: true,
+          tableName: "session",
+        })
+      : new MemoryStore({ checkPeriod: 86400000, max: 1000 });
   }
 
-  // User methods
-  async getUser(id: number): Promise<User | undefined> {
-    return this.users.get(id);
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = this.currentId++;
-    const user: User = { ...insertUser, id, createdAt: new Date() };
-    this.users.set(id, user);
-    return user;
-  }
-
-  // Place methods - Using PostgreSQL version below
-  async getPlace(id: number): Promise<Place | undefined> {
-    return this.places.get(id);
-  }
-
-  async createPlace(insertPlace: InsertPlace): Promise<Place> {
-    const id = this.currentId++;
-    const place: Place = { ...insertPlace, id, createdAt: new Date() };
-    this.places.set(id, place);
-    return place;
-  }
-
-  async updatePlace(id: number, updates: Partial<InsertPlace>): Promise<Place | undefined> {
-    const place = this.places.get(id);
-    if (!place) return undefined;
-    const updated = { ...place, ...updates };
-    this.places.set(id, updated);
-    return updated;
-  }
-
-  async deletePlace(id: number): Promise<boolean> {
-    return this.places.delete(id);
-  }
-
-  // Party methods - Using PostgreSQL version below
-  async getParty(id: number): Promise<Party | undefined> {
-    return this.parties.get(id);
-  }
-
-  async createParty(insertParty: InsertParty): Promise<Party> {
-    const id = this.currentId++;
-    const party: Party = { ...insertParty, id, createdAt: new Date() };
-    this.parties.set(id, party);
-    return party;
-  }
-
-  async updateParty(id: number, updates: Partial<InsertParty>): Promise<Party | undefined> {
-    const party = this.parties.get(id);
-    if (!party) return undefined;
-    const updated = { ...party, ...updates };
-    this.parties.set(id, updated);
-    return updated;
-  }
-
-  async deleteParty(id: number): Promise<boolean> {
-    return this.parties.delete(id);
-  }
-
-  // Customer methods - Using PostgreSQL version below
-  async getCustomer(id: number): Promise<Customer | undefined> {
-    return this.customers.get(id);
-  }
-
-  async getCustomersByPlace(placeId: number): Promise<Customer[]> {
-    return Array.from(this.customers.values()).filter(
-      customer => customer.placeId === placeId
-    );
-  }
-
-  async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
-    const id = this.currentId++;
-    const customer: Customer = { 
-      ...insertCustomer, 
-      id, 
-      currentBalance: insertCustomer.openingBalance || "0",
-      createdAt: new Date() 
-    };
-    this.customers.set(id, customer);
-    return customer;
-  }
-
-  async updateCustomer(id: number, updates: Partial<InsertCustomer>): Promise<Customer | undefined> {
-    const customer = this.customers.get(id);
-    if (!customer) return undefined;
-    const updated = { ...customer, ...updates };
-    this.customers.set(id, updated);
-    return updated;
-  }
-
-  async deleteCustomer(id: number): Promise<boolean> {
-    return this.customers.delete(id);
-  }
-
-  async updateCustomerBalance(id: number, amount: number): Promise<Customer | undefined> {
-    const customer = this.customers.get(id);
-    if (!customer) return undefined;
-    const currentBalance = parseFloat(customer.currentBalance || "0");
-    const newBalance = currentBalance + amount;
-    customer.currentBalance = newBalance.toString();
-    this.customers.set(id, customer);
-    return customer;
-  }
-
-  // Product methods - Using PostgreSQL version below
-  async getProduct(id: number): Promise<Product | undefined> {
-    return this.products.get(id);
-  }
-
-  async createProduct(insertProduct: InsertProduct): Promise<Product> {
-    const id = this.currentId++;
-    const product: Product = { ...insertProduct, id, createdAt: new Date() };
-    this.products.set(id, product);
-    return product;
-  }
-
-  async updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product | undefined> {
-    const product = this.products.get(id);
-    if (!product) return undefined;
-    const updated = { ...product, ...updates };
-    this.products.set(id, updated);
-    return updated;
-  }
-
-  async deleteProduct(id: number): Promise<boolean> {
-    return this.products.delete(id);
-  }
-
-  // Purchase methods
-  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
-    const all = Array.from(this.purchases.values());
-    return shopId ? all.filter(p => p.shopId === shopId) : all;
-  }
-
-  async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
-    return Array.from(this.purchases.values()).filter(p => p.shopId === shopId);
-  }
-
-  async getPurchase(id: number): Promise<Purchase | undefined> {
-    return this.purchases.get(id);
-  }
-
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const id = this.currentId++;
-    const purchase: Purchase = { ...insertPurchase, id, createdAt: new Date() };
-    this.purchases.set(id, purchase);
-    return purchase;
-  }
-
-  async getPurchasesByParty(partyId: number): Promise<Purchase[]> {
-    return Array.from(this.purchases.values()).filter(
-      purchase => purchase.partyId === partyId
-    );
-  }
-
-  async getPurchasesByProduct(productId: number): Promise<Purchase[]> {
-    return Array.from(this.purchases.values()).filter(
-      purchase => purchase.productId === productId
-    );
-  }
-
-  async getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]> {
-    const targetDate = new Date(date);
-    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
-    
-    return Array.from(this.purchases.values()).filter(purchase => {
-      const purchaseDate = new Date(purchase.purchaseDate);
-      return purchase.partyId === partyId && 
-             purchaseDate >= startOfDay && 
-             purchaseDate < endOfDay;
-    });
-  }
-
-  async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
-    const purchase = this.purchases.get(id);
-    if (!purchase) return undefined;
-    const updated = { ...purchase, ...updates };
-    this.purchases.set(id, updated);
-    return updated;
-  }
-
-  async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
-    const targetDate = new Date(date);
-    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
-    
-    const toDelete = Array.from(this.purchases.entries()).filter(([id, purchase]) => {
-      const purchaseDate = new Date(purchase.purchaseDate);
-      return purchase.partyId === partyId && 
-             purchaseDate >= startOfDay && 
-             purchaseDate < endOfDay;
-    });
-    
-    toDelete.forEach(([id]) => this.purchases.delete(id));
-    return toDelete.length > 0;
-  }
-
-  // Sale methods
-  async getAllSales(): Promise<Sale[]> {
-    return Array.from(this.sales.values());
-  }
-
-  async getSale(id: number): Promise<Sale | undefined> {
-    return this.sales.get(id);
-  }
-
-  async createSale(insertSale: InsertSale): Promise<Sale> {
-    const id = this.currentId++;
-    const billNo = await this.generateBillNo();
-    const sale: Sale = { 
-      ...insertSale, 
-      id, 
-      billNo,
-      isPrinted: false,
-      createdAt: new Date() 
-    };
-    this.sales.set(id, sale);
-    
-    // Update customer balance
-    const total = parseFloat(sale.total);
-    await this.updateCustomerBalance(sale.customerId, total);
-    
-    return sale;
-  }
-
-  async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
-    const existingSale = this.sales.get(id);
-    if (!existingSale) return undefined;
-
-    const originalTotal = parseFloat(existingSale.total);
-    const updatedSale = { ...existingSale, ...updates };
-    this.sales.set(id, updatedSale);
-
-    // If total amount changed, update customer balance
-    if (updates.total && originalTotal !== parseFloat(updates.total)) {
-      const newTotal = parseFloat(updates.total);
-      const difference = newTotal - originalTotal;
-      await this.updateCustomerBalance(existingSale.customerId, difference);
-    }
-
-    return updatedSale;
-  }
-
-  async deleteSale(id: number): Promise<boolean> {
-    const sale = this.sales.get(id);
-    if (!sale) return false;
-
-    this.sales.delete(id);
-    
-    // Reverse customer balance update
-    const amount = -parseFloat(sale.total);
-    await this.updateCustomerBalance(sale.customerId, amount);
-
-    return true;
-  }
-
-  async getSalesByCustomer(customerId: number): Promise<Sale[]> {
-    return Array.from(this.sales.values()).filter(
-      sale => sale.customerId === customerId
-    );
-  }
-
-  async getSalesByDateRange(startDate: Date, endDate: Date): Promise<Sale[]> {
-    return Array.from(this.sales.values()).filter(
-      sale => sale.saleDate >= startDate && sale.saleDate <= endDate
-    );
-  }
-
-  async generateBillNo(): Promise<string> {
-    return (this.billCounter++).toString();
-  }
-
-  // Collection methods
-  async getAllCollections(): Promise<Collection[]> {
-    return Array.from(this.collections.values());
-  }
-
-  async getCollection(id: number): Promise<Collection | undefined> {
-    return this.collections.get(id);
-  }
-
-  async createCollection(insertCollection: InsertCollection): Promise<Collection> {
-    const id = this.currentId++;
-    const collection: Collection = { ...insertCollection, id, createdAt: new Date() };
-    this.collections.set(id, collection);
-    
-    // Update customer balance
-    const amount = -parseFloat(collection.amount);
-    await this.updateCustomerBalance(collection.customerId, amount);
-    
-    return collection;
-  }
-
-  async updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined> {
-    const existingCollection = this.collections.get(id);
-    if (!existingCollection) return undefined;
-    
-    // If amount or customer is changing, we need to adjust balances
-    const oldAmount = parseFloat(existingCollection.amount);
-    const newAmount = updates.amount ? parseFloat(updates.amount) : oldAmount;
-    const oldCustomerId = existingCollection.customerId;
-    const newCustomerId = updates.customerId || oldCustomerId;
-    
-    // Create updated collection
-    const updatedCollection: Collection = {
-      ...existingCollection,
-      ...updates,
-      amount: updates.amount || existingCollection.amount,
-      collectionDate: updates.collectionDate || existingCollection.collectionDate,
-      notes: updates.notes !== undefined ? updates.notes : existingCollection.notes
-    };
-    
-    // Update in memory
-    this.collections.set(id, updatedCollection);
-    
-    // Adjust customer balances if needed
-    if (oldCustomerId !== newCustomerId) {
-      // Reverse the old collection (add back the old amount)
-      await this.updateCustomerBalance(oldCustomerId, oldAmount);
-      // Apply the new collection (subtract the new amount)
-      await this.updateCustomerBalance(newCustomerId, -newAmount);
-    } else if (oldAmount !== newAmount) {
-      // Same customer, different amount
-      const difference = newAmount - oldAmount;
-      await this.updateCustomerBalance(oldCustomerId, -difference);
-    }
-    
-    return updatedCollection;
-  }
-
-  async deleteCollection(id: number): Promise<boolean> {
-    const collection = this.collections.get(id);
-    if (!collection) return false;
-    
-    // Reverse the balance update
-    const amount = parseFloat(collection.amount);
-    await this.updateCustomerBalance(collection.customerId, amount);
-    
-    return this.collections.delete(id);
-  }
-
-  async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {
-    return Array.from(this.collections.values()).filter(
-      collection => collection.customerId === customerId
-    );
-  }
-
-  async getCollectionsByDateRange(startDate: Date, endDate: Date): Promise<Collection[]> {
-    return Array.from(this.collections.values()).filter(
-      collection => collection.collectionDate >= startDate && collection.collectionDate <= endDate
-    );
-  }
-
-  // Supplier Payment methods
-  async getAllSupplierPayments(): Promise<SupplierPayment[]> {
-    return Array.from(this.supplierPayments.values());
-  }
-
-  async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
-    return this.supplierPayments.get(id);
-  }
-
-  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
-    const id = this.currentId++;
-    const payment: SupplierPayment = { ...insertPayment, id, createdAt: new Date() };
-    this.supplierPayments.set(id, payment);
-    return payment;
-  }
-
-  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
-    return Array.from(this.supplierPayments.values()).filter(
-      payment => payment.partyId === partyId
-    );
-  }
-
-  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date): Promise<SupplierPayment[]> {
-    return Array.from(this.supplierPayments.values()).filter(
-      payment => payment.paymentDate >= startDate && payment.paymentDate <= endDate
-    );
-  }
-
-  // Bill Counter methods
-  async getNextBillNumber(shopId: number, billType: string, prefix: string = ""): Promise<string> {
-    const key = `${shopId}_${billType}`;
-    let currentNumber = this.billCounters.get(key) || 0;
-    currentNumber++;
-    this.billCounters.set(key, currentNumber);
-    
-    // Format bill number with prefix and zero-padding
-    const paddedNumber = currentNumber.toString().padStart(4, '0');
-    return prefix ? `${prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
-  }
-
-  async initializeBillCounter(shopId: number, billType: string, prefix: string = ""): Promise<BillCounter> {
-    // For memory storage, we don't need to persist this
-    const key = `${shopId}_${billType}`;
-    if (!this.billCounters.has(key)) {
-      this.billCounters.set(key, 0);
-    }
-    
-    return {
-      id: this.currentId++,
-      shopId,
-      billType,
-      prefix: prefix || "",
-      currentNumber: this.billCounters.get(key) || 0,
-      nextNumber: (this.billCounters.get(key) || 0) + 1,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-  }
-}
-
-// Database Storage Implementation
-export class DatabaseStorage implements IStorage {
-  public sessionStore: session.SessionStore;
-
-  constructor() {
-    this.sessionStore = new MemoryStore({
-      checkPeriod: 86400000, // prune expired entries every 24h
-      max: 1000, // Maximum number of sessions to store
-    });
-  }
-
-  // Shop methods
+  // ---- Shops -------------------------------------------------------------
+  /** Tenant shops visible to the context: tenant user -> own accessible
+   *  shops; platform with selected shop -> that tenant's shops; platform
+   *  without selection -> none (use /api/platform/*); no context -> all. */
   async getAllShops(): Promise<Shop[]> {
-    return await db.select().from(shops).orderBy(shops.name);
+    const ctx = getContext();
+    if (!ctx) return db.select().from(shops).orderBy(shops.name);
+    if (ctx.tenantId != null && ctx.isPlatformAdmin) {
+      return db.select().from(shops).where(eq(shops.tenantId, ctx.tenantId)).orderBy(shops.name);
+    }
+    const ids = scopeIds();
+    if (!ids) return db.select().from(shops).orderBy(shops.name);
+    return db.select().from(shops).where(inArray(shops.id, ids)).orderBy(shops.name);
   }
-
+  async getShops(): Promise<Shop[]> {
+    return this.getAllShops();
+  }
+  async getTenantShops(tenantId: number): Promise<Shop[]> {
+    return db.select().from(shops).where(eq(shops.tenantId, tenantId)).orderBy(shops.name);
+  }
   async getShopsForUser(userId: number): Promise<Shop[]> {
     const user = await this.getUser(userId);
     if (!user) return [];
-
-    // Super admin gets all shops
-    if (user.role === 'super_admin') {
-      return await this.getAllShops();
+    if (user.isPlatformAdmin) {
+      const ctx = getContext();
+      return ctx?.tenantId ? this.getTenantShops(ctx.tenantId) : [];
     }
-
-    // Get user's accessible shops
-    const shopIds = [user.shopId, ...user.accessibleShopIds].filter(Boolean);
-    if (shopIds.length === 0) return [];
-
-    return await db.select().from(shops)
-      .where(sql`${shops.id} = ANY(${shopIds}::integer[])`)
-      .orderBy(shops.name);
+    if (!user.tenantId) return [];
+    const tenantShops = await this.getTenantShops(user.tenantId);
+    const allowed = new Set([user.shopId, ...(user.accessibleShopIds || [])]);
+    // Tenant admins see all their tenant's shops; others only assigned ones.
+    if (user.role === "admin") return tenantShops;
+    return tenantShops.filter((shop) => allowed.has(shop.id));
   }
-
   async getShop(id: number): Promise<Shop | undefined> {
-    const [shop] = await db.select().from(shops).where(eq(shops.id, id));
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const ctx = getContext();
+    const [shop] = await db.select().from(shops).where(eq(shops.id, id)).limit(1);
+    if (!shop) return undefined;
+    if (!ctx) return shop;
+    if (ctx.isPlatformAdmin) return ctx.shopId === id || ctx.tenantId === shop.tenantId ? shop : undefined;
+    return shop.tenantId === ctx.tenantId && scopeIds()!.includes(id) ? shop : undefined;
+  }
+  /** Unscoped shop lookup for internal/platform paths (caller authorizes). */
+  async getShopUnscoped(id: number): Promise<Shop | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [shop] = await db.select().from(shops).where(eq(shops.id, id)).limit(1);
     return shop || undefined;
   }
-
-  async createShop(insertShop: InsertShop): Promise<Shop> {
-    const [shop] = await db
-      .insert(shops)
-      .values(insertShop)
-      .returning();
+  async createShop(insertShop: InsertShop & { tenantId?: number }): Promise<Shop> {
+    const ctx = getContext();
+    const tenantId = ctx?.tenantId ?? insertShop.tenantId;
+    if (!tenantId) throw new HttpError(400, "Select a tenant shop / sign in as a tenant admin before creating a shop");
+    const { tenantId: _t, subscriptionType: _st, subscriptionExpiresAt: _se,
+      maxUsers: _mu, currentUserCount: _cuc, whatsappApiKey: _k,
+      whatsappAccessToken: _a, ...rest } = insertShop as any;
+    const [shop] = await db.insert(shops).values({ ...rest, tenantId }).returning();
+    invalidateEntitlements(tenantId);
     return shop;
   }
-
   async updateShop(id: number, updates: Partial<InsertShop>): Promise<Shop | undefined> {
-    const [shop] = await db
-      .update(shops)
-      .set(updates)
-      .where(eq(shops.id, id))
-      .returning();
+    const existing = await this.getShop(id);
+    if (!existing) return undefined;
+    const { id: _id, createdAt: _c, tenantId: _t, subscriptionType: _st,
+      subscriptionExpiresAt: _se, maxUsers: _mu, currentUserCount: _cuc,
+      ...safe } = updates as any;
+    const [shop] = await db.update(shops).set(safe).where(eq(shops.id, id)).returning();
+    if (shop) invalidateEntitlements(shop.tenantId);
     return shop || undefined;
   }
-
   async getUserShop(userId: number): Promise<Shop | undefined> {
-    const [result] = await db
-      .select({
-        id: shops.id,
-        name: shops.name,
-        tamilName: shops.tamilName,
-        proprietorName: shops.proprietorName,
-        address: shops.address,
-        phone: shops.phone,
-        email: shops.email,
-        gstNumber: shops.gstNumber,
-        businessType: shops.businessType,
-        subscriptionType: shops.subscriptionType,
-        subscriptionExpiresAt: shops.subscriptionExpiresAt,
-        maxUsers: shops.maxUsers,
-        currentUserCount: shops.currentUserCount,
-        isActive: shops.isActive,
-        createdAt: shops.createdAt,
-      })
+    const [shop] = await db
+      .select({ shop: shops })
       .from(users)
       .innerJoin(shops, eq(users.shopId, shops.id))
       .where(eq(users.id, userId));
-    return result || undefined;
+    return shop?.shop || undefined;
   }
+  /** @deprecated legacy current_user_count is no longer maintained. */
+  async updateShopUserCount(_shopId: number): Promise<void> { /* no-op */ }
 
-  async updateShopUserCount(shopId: number): Promise<void> {
-    const userCount = await db.select({ count: sql<number>`count(*)` }).from(users)
-      .where(and(eq(users.shopId, shopId), eq(users.isActive, true)));
-    
-    await db.update(shops)
-      .set({ currentUserCount: userCount[0].count })
-      .where(eq(shops.id, shopId));
-  }
-
-  // User methods
+  // ---- Users (passwords always scrypt-hashed here, centrally) ------------
+  /** Context-checked user lookup: tenant users only see own-tenant users;
+   *  platform sees the selected tenant's users (or itself). Cross-tenant
+   *  ids behave as not-found. No context = internal (auth/boot). */
   async getUser(id: number): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.id, id));
-    return user || undefined;
-  }
-
-  async getUsersByShop(shopId: number): Promise<User[]> {
-    return await db.select().from(users).where(eq(users.shopId, shopId));
-  }
-
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    const [user] = await db.select().from(users).where(eq(users.username, username));
-    return user || undefined;
-  }
-
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const [user] = await db
-      .insert(users)
-      .values({
-        ...insertUser,
-        role: insertUser.role || "cashier",
-        permissions: insertUser.permissions || [],
-        canAccessMultipleShops: insertUser.canAccessMultipleShops || false,
-        accessibleShopIds: insertUser.accessibleShopIds || []
-      })
-      .returning();
-    
-    // Update shop user count
-    if (user.shopId) {
-      await this.updateShopUserCount(user.shopId);
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+    if (!user) return undefined;
+    const ctx = getContext();
+    if (!ctx || ctx.userId === id) return user;
+    if (ctx.isPlatformAdmin) {
+      return ctx.tenantId != null && user.tenantId === ctx.tenantId ? user : undefined;
     }
-    
+    return user.tenantId === ctx.tenantId && !user.isPlatformAdmin ? user : undefined;
+  }
+  /** Unscoped lookup for auth/platform internals (caller authorizes). */
+  async getUserUnscoped(id: number): Promise<User | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+    return user || undefined;
+  }
+  async getUsersByShop(shopId: number): Promise<User[]> {
+    const shop = await this.getShop(shopId);
+    if (getContext() && !shop) return [];
+    return db.select().from(users).where(eq(users.shopId, shopId));
+  }
+  async getUserByUsername(username: string, tenantId?: number): Promise<User | undefined> {
+    const conds: SQL[] = [eq(users.username, username)];
+    if (tenantId) conds.push(eq(users.tenantId, tenantId));
+    const rows = await db.select().from(users).where(and(...conds)).limit(2);
+    return rows.length === 1 ? rows[0] : undefined;
+  }
+  async findUsersByIdentifier(identifier: string): Promise<User[]> {
+    const id = identifier.trim();
+    const mobile = id.replace(/\D/g, "");
+    const conds: SQL[] = [eq(users.username, id), eq(users.email, id.toLowerCase())];
+    if (mobile.length >= 10) {
+      const ten = mobile.length > 10 ? mobile.slice(-10) : mobile;
+      conds.push(eq(users.mobile, ten));
+    }
+    return db.select().from(users).where(or(...conds)).limit(10);
+  }
+  private async validateTenantShops(tenantId: number, shopIds: (number | null | undefined)[]) {
+    const ids = Array.from(new Set(shopIds.filter((v): v is number => typeof v === "number")));
+    if (!ids.length) return ids;
+    const rows = await db.select({ id: shops.id }).from(shops)
+      .where(and(eq(shops.tenantId, tenantId), inArray(shops.id, ids)));
+    if (rows.length !== ids.length) {
+      throw new HttpError(403, "Shop does not belong to your business");
+    }
+    return ids;
+  }
+  async createUser(insertUser: InsertUser & { tenantId?: number }): Promise<User> {
+    const ctx = getContext();
+    const tenantId = ctx && !ctx.isPlatformAdmin ? ctx.tenantId : (ctx?.tenantId ?? insertUser.tenantId ?? null);
+    if (!tenantId) throw new HttpError(400, "A tenant is required to create a user");
+    const role = insertUser.role || "cashier";
+    if (isLegacySuperRole(role)) {
+      throw new HttpError(403, "Legacy super-admin roles cannot be created; use admin");
+    }
+    const accessible = await this.validateTenantShops(tenantId, insertUser.accessibleShopIds || []);
+    const shopId = insertUser.shopId ?? accessible[0] ?? ctx?.shopId ?? null;
+    if (shopId != null) await this.validateTenantShops(tenantId, [shopId]);
+    const { tenantId: _t, isPlatformAdmin: _p, ...rest } = insertUser as any;
+    const [user] = await db.insert(users).values({
+      ...rest,
+      tenantId,
+      isPlatformAdmin: false,
+      email: insertUser.email ? String(insertUser.email).trim().toLowerCase() : null,
+      mobile: insertUser.mobile ? String(insertUser.mobile).replace(/\D/g, "").slice(-10) : null,
+      password: await hashPassword(insertUser.password),
+      role,
+      shopId,
+      permissions: insertUser.permissions || [],
+      canAccessMultipleShops: accessible.length > 1,
+      accessibleShopIds: accessible.length ? accessible : shopId ? [shopId] : [],
+    }).returning();
+    invalidateEntitlements(tenantId);
     return user;
   }
-
   async deleteUser(id: number): Promise<boolean> {
-    try {
-      const user = await this.getUser(id);
-      if (!user) return false;
-
-      await db.delete(users).where(eq(users.id, id));
-      
-      // Update shop user count
-      if (user.shopId) {
-        await this.updateShopUserCount(user.shopId);
-      }
-      
-      return true;
-    } catch (error) {
-      console.error("Error deleting user:", error);
-      return false;
-    }
+    const user = await this.getUser(id);
+    if (!user || user.isPlatformAdmin) return false;
+    const deleted = await db.delete(users)
+      .where(and(eq(users.id, id), eq(users.isPlatformAdmin, false)))
+      .returning({ id: users.id });
+    if (deleted.length && user.tenantId) invalidateEntitlements(user.tenantId);
+    return deleted.length > 0;
   }
-
   async updateUser(id: number, updates: Partial<InsertUser>): Promise<User | undefined> {
-    const [user] = await db
-      .update(users)
-      .set(updates)
-      .where(eq(users.id, id))
-      .returning();
+    const existing = await this.getUser(id);
+    if (!existing) return undefined;
+    const safe: any = { ...updates };
+    delete safe.id;
+    delete safe.createdAt;
+    delete safe.tenantId;
+    delete safe.isPlatformAdmin;
+    if (safe.role && isLegacySuperRole(safe.role)) {
+      throw new HttpError(403, "Legacy super-admin roles cannot be granted; use admin");
+    }
+    if (existing.isPlatformAdmin && getContext()?.userId !== id) return undefined;
+    if (existing.tenantId) {
+      if (safe.shopId != null) await this.validateTenantShops(existing.tenantId, [safe.shopId]);
+      if (Array.isArray(safe.accessibleShopIds)) {
+        safe.accessibleShopIds = await this.validateTenantShops(existing.tenantId, safe.accessibleShopIds);
+        safe.canAccessMultipleShops = safe.accessibleShopIds.length > 1;
+      }
+    }
+    if (safe.email !== undefined) safe.email = safe.email ? String(safe.email).trim().toLowerCase() : null;
+    if (safe.mobile !== undefined) safe.mobile = safe.mobile ? String(safe.mobile).replace(/\D/g, "").slice(-10) : null;
+    if (safe.password) safe.password = await hashPassword(safe.password);
+    const [user] = await db.update(users).set(safe).where(eq(users.id, id)).returning();
+    if (user?.tenantId) invalidateEntitlements(user.tenantId);
     return user || undefined;
   }
-
   async getAllUsers(): Promise<User[]> {
-    return await db.select().from(users).orderBy(users.username);
+    const ctx = getContext();
+    if (!ctx) return db.select().from(users).orderBy(users.username);
+    if (!ctx.tenantId) return [];
+    return db.select().from(users)
+      .where(and(eq(users.tenantId, ctx.tenantId), eq(users.isPlatformAdmin, false)))
+      .orderBy(users.username);
   }
-
   async updateUserLastLogin(id: number): Promise<void> {
-    await db.update(users)
-      .set({ lastLoginAt: new Date() })
-      .where(eq(users.id, id));
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, id));
   }
-
   async grantShopAccess(userId: number, shopIds: number[]): Promise<User | undefined> {
     const user = await this.getUser(userId);
-    if (!user) return undefined;
-
-    const updatedShopIds = [...new Set([...user.accessibleShopIds, ...shopIds])];
-    
-    const [updatedUser] = await db
-      .update(users)
-      .set({ 
-        accessibleShopIds: updatedShopIds,
-        canAccessMultipleShops: true
-      })
-      .where(eq(users.id, userId))
-      .returning();
-    
-    return updatedUser || undefined;
+    if (!user?.tenantId) return undefined;
+    const valid = await this.validateTenantShops(user.tenantId, shopIds);
+    const merged = Array.from(new Set([...(user.accessibleShopIds || []), ...valid]));
+    const [updated] = await db.update(users)
+      .set({ accessibleShopIds: merged, canAccessMultipleShops: merged.length > 1 })
+      .where(eq(users.id, userId)).returning();
+    return updated || undefined;
   }
-
   async revokeShopAccess(userId: number, shopIds: number[]): Promise<User | undefined> {
     const user = await this.getUser(userId);
     if (!user) return undefined;
-
-    const updatedShopIds = user.accessibleShopIds.filter(id => !shopIds.includes(id));
-    
-    const [updatedUser] = await db
-      .update(users)
-      .set({ 
-        accessibleShopIds: updatedShopIds,
-        canAccessMultipleShops: updatedShopIds.length > 0
-      })
-      .where(eq(users.id, userId))
-      .returning();
-    
-    return updatedUser || undefined;
+    const remaining = (user.accessibleShopIds || []).filter((id) => !shopIds.includes(id));
+    const [updated] = await db.update(users)
+      .set({ accessibleShopIds: remaining, canAccessMultipleShops: remaining.length > 1 })
+      .where(eq(users.id, userId)).returning();
+    return updated || undefined;
+  }
+  async countUsers(): Promise<number> {
+    const [row] = await db.select({ count: sql<number>`count(*)::int` }).from(users);
+    return row?.count ?? 0;
+  }
+  async getTenant(tenantId: number) {
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+    return tenant || undefined;
   }
 
-  // Place methods
+  // ---- Cities / places / parties -----------------------------------------
+  async getAllCities(shopId?: number): Promise<any[]> {
+    const cond = whereAll(shopId ? eq(cities.shopId, shopId) : undefined, scopeCond(cities.shopId));
+    const q = db.select().from(cities);
+    return cond ? q.where(cond) : q;
+  }
+  async getCity(id: number): Promise<any | undefined> {
+    const [city] = await db
+      .select()
+      .from(cities)
+      .where(whereAll(eq(cities.id, id), scopeCond(cities.shopId)));
+    return city || undefined;
+  }
+  async createCity(shopId: number, name: string, tamilName: string): Promise<any> {
+    const data = forceShop({ shopId, name, tamilName });
+    const [city] = await db.insert(cities).values(data).returning();
+    return city;
+  }
   async getAllPlaces(shopId?: number): Promise<Place[]> {
-    // Places are filtered by cityId, not shopId. Get all places by default.
-    return await db.select().from(places);
+    const cond = whereAll(
+      shopId ? eq(places.shopId, shopId) : undefined,
+      scopeCond(places.shopId),
+    );
+    const q = db.select().from(places);
+    return cond ? q.where(cond) : q;
   }
-
   async getPlace(id: number): Promise<Place | undefined> {
-    const [place] = await db.select().from(places).where(eq(places.id, id));
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [place] = await db
+      .select()
+      .from(places)
+      .where(whereAll(eq(places.id, id), scopeCond(places.shopId)));
     return place || undefined;
   }
-
+  async getPlacesByCity(cityId: number): Promise<Place[]> {
+    return db
+      .select()
+      .from(places)
+      .where(whereAll(eq(places.cityId, cityId), scopeCond(places.shopId)));
+  }
   async createPlace(insertPlace: InsertPlace): Promise<Place> {
-    const [place] = await db
-      .insert(places)
-      .values(insertPlace)
-      .returning();
+    const data = forceShop({ ...insertPlace });
+    const [place] = await db.insert(places).values(data).returning();
     return place;
   }
-
   async updatePlace(id: number, updates: Partial<InsertPlace>): Promise<Place | undefined> {
+    const existing = await this.getPlace(id);
+    if (!existing) return undefined;
+    const set: any = stripShopMove(updates);
     const [updated] = await db
       .update(places)
-      .set(updates)
-      .where(eq(places.id, id))
+      .set(set)
+      .where(whereAll(eq(places.id, id), scopeCond(places.shopId)))
       .returning();
     return updated || undefined;
   }
-
   async deletePlace(id: number): Promise<boolean> {
-    const result = await db.delete(places).where(eq(places.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
+    const deleted = await db
+      .delete(places)
+      .where(whereAll(eq(places.id, id), scopeCond(places.shopId)))
+      .returning({ id: places.id });
+    return deleted.length > 0;
   }
-
-  async getPlacesByCity(cityId: number): Promise<Place[]> {
-    return await db.select().from(places).where(eq(places.cityId, cityId));
-  }
-
-  // Party methods
   async getAllParties(shopId?: number): Promise<Party[]> {
-    // Return all parties (not filtered by shop)
-    return await db.select().from(parties);
+    const cond = whereAll(
+      shopId ? eq(parties.shopId, shopId) : undefined,
+      scopeCond(parties.shopId),
+    );
+    const q = db.select().from(parties);
+    return cond ? q.where(cond) : q;
   }
-
   async getParty(id: number): Promise<Party | undefined> {
-    const [party] = await db.select().from(parties).where(eq(parties.id, id));
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [party] = await db
+      .select()
+      .from(parties)
+      .where(whereAll(eq(parties.id, id), scopeCond(parties.shopId)));
     return party || undefined;
   }
-
   async createParty(insertParty: InsertParty): Promise<Party> {
-    const [party] = await db
-      .insert(parties)
-      .values({
-        ...insertParty,
-        address: insertParty.address || null,
-        mobile: insertParty.mobile || null
-      })
-      .returning();
+    const data = forceShop({ ...insertParty });
+    const [party] = await db.insert(parties).values(data).returning();
     return party;
   }
-
   async updateParty(id: number, updates: Partial<InsertParty>): Promise<Party | undefined> {
+    const existing = await this.getParty(id);
+    if (!existing) return undefined;
+    const set: any = stripShopMove(updates);
     const [updated] = await db
       .update(parties)
-      .set(updates)
-      .where(eq(parties.id, id))
+      .set(set)
+      .where(whereAll(eq(parties.id, id), scopeCond(parties.shopId)))
       .returning();
     return updated || undefined;
   }
-
   async deleteParty(id: number): Promise<boolean> {
-    const result = await db.delete(parties).where(eq(parties.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
+    const deleted = await db
+      .delete(parties)
+      .where(whereAll(eq(parties.id, id), scopeCond(parties.shopId)))
+      .returning({ id: parties.id });
+    return deleted.length > 0;
   }
 
-  // Customer methods
+  // ---- Customers + ledger-derived balances --------------------------------
+  // currentBalance = openingBalance + sum(sales.total) - sum(collections.amount)
+  private async attachBalances(rows: any[]): Promise<Customer[]> {
+    if (!rows.length) return rows;
+    const ids = rows.map((r) => r.id);
+    const [opening, saleSums, collectionSums] = await Promise.all([
+      db
+        .select()
+        .from(customerOpeningBalances)
+        .where(inArray(customerOpeningBalances.customerId, ids)),
+      db
+        .select({
+          customerId: sales.customerId,
+          total: sql<string>`coalesce(sum(${sales.total}),0)`,
+        })
+        .from(sales)
+        .where(inArray(sales.customerId, ids))
+        .groupBy(sales.customerId),
+      db
+        .select({
+          customerId: collections.customerId,
+          total: sql<string>`coalesce(sum(${collections.amount}),0)`,
+        })
+        .from(collections)
+        .where(inArray(collections.customerId, ids))
+        .groupBy(collections.customerId),
+    ]);
+    const openBy = new Map(opening.map((o) => [`${o.shopId}:${o.customerId}`, parseFloat(o.openingBalance)]));
+    const saleBy = new Map(saleSums.map((s) => [s.customerId, parseFloat(s.total)]));
+    const collBy = new Map(collectionSums.map((c) => [c.customerId, parseFloat(c.total)]));
+    return rows.map((r) => {
+      const openingBalance = openBy.get(`${r.shopId}:${r.id}`) ?? 0;
+      const current = openingBalance + (saleBy.get(r.id) ?? 0) - (collBy.get(r.id) ?? 0);
+      return { ...r, openingBalance: money(openingBalance), currentBalance: ledgerBalance(openingBalance, saleBy.get(r.id) ?? 0, collBy.get(r.id) ?? 0) };
+    });
+  }
   async getAllCustomers(shopId?: number): Promise<Customer[]> {
-    // Customers are filtered by shopId
-    if (shopId) {
-      return await db.select().from(customers).where(eq(customers.shopId, shopId));
-    }
-    return await db.select().from(customers);
+    const cond = whereAll(shopId ? eq(customers.shopId, shopId) : undefined, scopeCond(customers.shopId));
+    const q = db.select().from(customers);
+    return this.attachBalances(cond ? await q.where(cond) : await q);
   }
-
   async getCustomer(id: number): Promise<Customer | undefined> {
-    const [customer] = await db.select().from(customers).where(eq(customers.id, id));
-    return customer || undefined;
-  }
-
-  async getCustomersByPlace(placeId: number): Promise<Customer[]> {
-    return await db.select().from(customers).where(eq(customers.placeId, placeId));
-  }
-
-  async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
-    console.log("PostgresStorage - createCustomer - insertCustomer:", insertCustomer);
-    console.log("PostgresStorage - Photo fields:", {
-      profilePhoto: insertCustomer.profilePhoto ? "Present" : "Missing",
-      aadhaarFrontPhoto: insertCustomer.aadhaarFrontPhoto ? "Present" : "Missing", 
-      aadhaarBackPhoto: insertCustomer.aadhaarBackPhoto ? "Present" : "Missing"
-    });
-    
+    if (!Number.isInteger(id) || id <= 0) return undefined;
     const [customer] = await db
-      .insert(customers)
-      .values({
-        ...insertCustomer,
-        address: insertCustomer.address || null,
-        mobile: insertCustomer.mobile || null,
-        placeId: insertCustomer.placeId || null,
-        aadhaar: insertCustomer.aadhaar || null,
-        referredBy: insertCustomer.referredBy || null,
-        openingBalance: insertCustomer.openingBalance || null,
-        currentBalance: insertCustomer.currentBalance || null,
-        creditLimit: insertCustomer.creditLimit || null,
-        profilePhoto: insertCustomer.profilePhoto || null,
-        aadhaarFrontPhoto: insertCustomer.aadhaarFrontPhoto || null,
-        aadhaarBackPhoto: insertCustomer.aadhaarBackPhoto || null,
-        dateOfBirth: insertCustomer.dateOfBirth || null,
-        fatherName: insertCustomer.fatherName || null,
-        gender: insertCustomer.gender || null
-      })
-      .returning();
-    
-    console.log("PostgresStorage - created customer:", customer);
-    return customer;
-  }
-
-  async updateCustomer(id: number, updates: Partial<InsertCustomer>): Promise<Customer | undefined> {
-    console.log("PostgresStorage - updateCustomer - id:", id, "updates:", updates);
-    console.log("PostgresStorage - Update photo fields:", {
-      profilePhoto: updates.profilePhoto ? "Present" : "Missing",
-      aadhaarFrontPhoto: updates.aadhaarFrontPhoto ? "Present" : "Missing", 
-      aadhaarBackPhoto: updates.aadhaarBackPhoto ? "Present" : "Missing"
-    });
-    
-    const [updated] = await db
-      .update(customers)
-      .set(updates)
-      .where(eq(customers.id, id))
-      .returning();
-    
-    console.log("PostgresStorage - updated customer:", updated);
-    return updated || undefined;
-  }
-
-  async deleteCustomer(id: number): Promise<boolean> {
-    const result = await db.delete(customers).where(eq(customers.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
-  }
-
-  async updateCustomerBalance(id: number, amount: number): Promise<Customer | undefined> {
-    const customer = await this.getCustomer(id);
+      .select()
+      .from(customers)
+      .where(whereAll(eq(customers.id, id), scopeCond(customers.shopId)));
     if (!customer) return undefined;
-    
-    const currentBalance = parseFloat(customer.currentBalance || "0");
-    const newBalance = (currentBalance + amount).toString();
-    
-    return await this.updateCustomer(id, { currentBalance: newBalance });
+    return (await this.attachBalances([customer]))[0];
+  }
+  async getCustomersByPlace(placeId: number): Promise<Customer[]> {
+    const rows = await db
+      .select()
+      .from(customers)
+      .where(whereAll(eq(customers.placeId, placeId), scopeCond(customers.shopId)));
+    return this.attachBalances(rows);
+  }
+  async createCustomer(insertCustomer: InsertCustomer): Promise<Customer> {
+    const { openingBalance, currentBalance: _ignored, ...rest } = insertCustomer as any;
+    const data = forceShop(rest);
+    const opening = openingBalance != null && openingBalance !== ""
+      ? numField(openingBalance, "openingBalance", { min: -1e9 })
+      : 0;
+    const created = await db.transaction(async (tx) => {
+      const [customer] = await tx.insert(customers).values(data).returning();
+      await tx
+        .insert(customerOpeningBalances)
+        .values({ shopId: customer.shopId, customerId: customer.id, openingBalance: money(opening) })
+        .onConflictDoUpdate({
+          target: [customerOpeningBalances.shopId, customerOpeningBalances.customerId],
+          set: { openingBalance: money(opening), updatedAt: new Date() },
+        });
+      return customer;
+    });
+    return (await this.attachBalances([created]))[0];
+  }
+  async updateCustomer(id: number, updates: Partial<InsertCustomer>): Promise<Customer | undefined> {
+    const { openingBalance, currentBalance: _ignored, ...rest } = updates as any;
+    const existing = await this.getCustomer(id);
+    if (!existing) return undefined;
+    await db.transaction(async (tx) => {
+      if (Object.keys(stripShopMove(rest)).length) {
+        await tx
+          .update(customers)
+          .set(stripShopMove(rest))
+          .where(whereAll(eq(customers.id, id), scopeCond(customers.shopId)));
+      }
+      if (openingBalance != null && openingBalance !== "") {
+        const opening = numField(openingBalance, "openingBalance", { min: -1e9 });
+        await tx
+          .insert(customerOpeningBalances)
+          .values({ shopId: existing.shopId, customerId: id, openingBalance: money(opening) })
+          .onConflictDoUpdate({
+            target: [customerOpeningBalances.shopId, customerOpeningBalances.customerId],
+            set: { openingBalance: money(opening), updatedAt: new Date() },
+          });
+      }
+    });
+    return this.getCustomer(id);
+  }
+  async deleteCustomer(id: number): Promise<boolean> {
+    const deleted = await db
+      .delete(customers)
+      .where(whereAll(eq(customers.id, id), scopeCond(customers.shopId)))
+      .returning({ id: customers.id });
+    return deleted.length > 0;
+  }
+  /** @deprecated Balances are ledger-derived; kept as a no-op for old callers. */
+  async updateCustomerBalance(id: number, _amount: number): Promise<Customer | undefined> {
+    return this.getCustomer(id);
   }
 
-  // Product methods
+  // ---- Products ------------------------------------------------------------
   async getAllProducts(shopId?: number): Promise<Product[]> {
-    if (shopId) {
-      return await db.select().from(products).where(eq(products.shopId, shopId));
-    }
-    return await db.select().from(products);
+    const cond = whereAll(shopId ? eq(products.shopId, shopId) : undefined, scopeCond(products.shopId));
+    const q = db.select().from(products);
+    return cond ? q.where(cond) : q;
   }
-
   async getProduct(id: number): Promise<Product | undefined> {
-    const [product] = await db.select().from(products).where(eq(products.id, id));
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [product] = await db
+      .select()
+      .from(products)
+      .where(whereAll(eq(products.id, id), scopeCond(products.shopId)));
     return product || undefined;
   }
-
   async createProduct(insertProduct: InsertProduct): Promise<Product> {
-    const [product] = await db
-      .insert(products)
-      .values({
-        ...insertProduct,
-        unit: insertProduct.unit || "kg"
-      })
-      .returning();
+    const data = forceShop({ ...insertProduct, unit: insertProduct.unit || "kg" });
+    numField(data.price, "price", { exclusiveMin: true });
+    const [product] = await db.insert(products).values(data).returning();
     return product;
   }
-
   async updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product | undefined> {
+    if ((updates as any).price != null) numField((updates as any).price, "price", { exclusiveMin: true });
     const [updated] = await db
       .update(products)
-      .set(updates)
-      .where(eq(products.id, id))
+      .set(stripShopMove(updates))
+      .where(whereAll(eq(products.id, id), scopeCond(products.shopId)))
       .returning();
     return updated || undefined;
   }
-
   async deleteProduct(id: number): Promise<boolean> {
-    const result = await db.delete(products).where(eq(products.id, id));
-    return result.rowCount ? result.rowCount > 0 : false;
+    const deleted = await db
+      .delete(products)
+      .where(whereAll(eq(products.id, id), scopeCond(products.shopId)))
+      .returning({ id: products.id });
+    return deleted.length > 0;
   }
 
-  // Purchase methods
-  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
-    if (shopId) {
-      return await db.select().from(purchases)
-        .where(eq(purchases.shopId, shopId))
-        .orderBy(purchases.purchaseDate);
-    }
-    return await db.select().from(purchases).orderBy(purchases.purchaseDate);
-  }
-
-  async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
-    return await db.select().from(purchases)
-      .where(eq(purchases.shopId, shopId))
-      .orderBy(purchases.purchaseDate);
-  }
-
-  async getPurchase(id: number): Promise<Purchase | undefined> {
-    const [purchase] = await db.select().from(purchases).where(eq(purchases.id, id));
-    return purchase || undefined;
-  }
-
-  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const [purchase] = await db
-      .insert(purchases)
-      .values(insertPurchase)
-      .returning();
-    return purchase;
-  }
-
-  async getPurchasesByParty(partyId: number): Promise<Purchase[]> {
-    return await db.select().from(purchases).where(eq(purchases.partyId, partyId));
-  }
-
-  async getPurchasesByProduct(productId: number): Promise<Purchase[]> {
-    return await db.select().from(purchases).where(eq(purchases.productId, productId));
-  }
-
-  async getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]> {
-    const targetDate = new Date(date);
-    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
-    
-    return await db.select().from(purchases).where(
-      and(
-        eq(purchases.partyId, partyId),
-        gte(purchases.purchaseDate, startOfDay),
-        lt(purchases.purchaseDate, endOfDay)
-      )
-    );
-  }
-
-  async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
-    const [updated] = await db
-      .update(purchases)
-      .set(updates)
-      .where(eq(purchases.id, id))
-      .returning();
-    return updated || undefined;
-  }
-
-  async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
-    const targetDate = new Date(date);
-    const startOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate());
-    const endOfDay = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate() + 1);
-    
-    const result = await db.delete(purchases).where(
-      and(
-        eq(purchases.partyId, partyId),
-        gte(purchases.purchaseDate, startOfDay),
-        lt(purchases.purchaseDate, endOfDay)
-      )
-    );
-    return result.rowCount ? result.rowCount > 0 : false;
-  }
-
-  // Sale methods
-  async getAllSales(shopId?: number): Promise<Sale[]> {
-    if (shopId) {
-      return await db.select().from(sales)
-        .where(eq(sales.shopId, shopId))
-        .orderBy(sales.saleDate);
-    }
-    return await db.select().from(sales).orderBy(sales.saleDate);
-  }
-
-  async getSale(id: number): Promise<Sale | undefined> {
-    const [sale] = await db.select().from(sales).where(eq(sales.id, id));
-    return sale || undefined;
-  }
-
-  async createSale(insertSale: InsertSale): Promise<Sale> {
-    const [sale] = await db
-      .insert(sales)
-      .values(insertSale)
-      .returning();
-    
-    // Update customer balance
-    const amount = parseFloat(sale.total);
-    await this.updateCustomerBalance(sale.customerId, amount);
-    
-    return sale;
-  }
-
-  async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
-    const originalSale = await this.getSale(id);
-    if (!originalSale) return undefined;
-
-    const [updatedSale] = await db
-      .update(sales)
-      .set(updates)
-      .where(eq(sales.id, id))
-      .returning();
-
-    // If total amount changed, update customer balance
-    if (updates.total && originalSale.total !== updates.total) {
-      const originalAmount = parseFloat(originalSale.total);
-      const newAmount = parseFloat(updates.total);
-      const difference = newAmount - originalAmount;
-      await this.updateCustomerBalance(originalSale.customerId, difference);
-    }
-
-    return updatedSale || undefined;
-  }
-
-  async deleteSale(id: number): Promise<boolean> {
-    const sale = await this.getSale(id);
-    if (!sale) return false;
-
-    const result = await db.delete(sales).where(eq(sales.id, id));
-    
-    // Reverse customer balance update
-    const amount = -parseFloat(sale.total);
-    await this.updateCustomerBalance(sale.customerId, amount);
-
-    return result.rowCount ? result.rowCount > 0 : false;
-  }
-
-  async getSalesByCustomer(customerId: number): Promise<Sale[]> {
-    return await db.select().from(sales).where(eq(sales.customerId, customerId));
-  }
-
-  async getSalesByBillNo(billNo: string): Promise<Sale[]> {
-    return await db.select().from(sales).where(eq(sales.billNo, billNo));
-  }
-
-  async getSalesByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Sale[]> {
-    const conditions = [
-      gte(sales.saleDate, startDate),
-      lt(sales.saleDate, endDate)
-    ];
-    if (shopId) conditions.push(eq(sales.shopId, shopId));
-    return await db.select().from(sales)
-      .where(and(...conditions))
-      .orderBy(sales.saleDate);
-  }
-
-  async generateBillNo(): Promise<string> {
-    // Get the highest bill number and increment
-    const result = await db.select({ 
-      maxBillNo: sql<string>`MAX(bill_no)` 
-    }).from(sales);
-    
-    const maxBillNo = result[0]?.maxBillNo;
-    
-    if (!maxBillNo) {
-      return `BILL-000001`;
-    }
-    
-    // Extract number from BILL-XXXXXX format
-    const match = maxBillNo.match(/BILL-(\d+)/);
-    if (match) {
-      const nextNumber = parseInt(match[1]) + 1;
-      return `BILL-${nextNumber.toString().padStart(6, '0')}`;
-    }
-    
-    // Fallback if format doesn't match
-    return `BILL-000001`;
-  }
-
-  // Collection methods
-  async getAllCollections(shopId?: number): Promise<Collection[]> {
-    if (shopId) {
-      return await db.select().from(collections)
-        .where(eq(collections.shopId, shopId))
-        .orderBy(collections.collectionDate);
-    }
-    return await db.select().from(collections).orderBy(collections.collectionDate);
-  }
-
-  async getCollection(id: number): Promise<Collection | undefined> {
-    const [collection] = await db.select().from(collections).where(eq(collections.id, id));
-    return collection || undefined;
-  }
-
-  async createCollection(insertCollection: InsertCollection): Promise<Collection> {
-    const [collection] = await db
-      .insert(collections)
-      .values({
-        ...insertCollection,
-        notes: insertCollection.notes || null
-      })
-      .returning();
-    
-    // Update customer balance
-    const amount = -parseFloat(collection.amount);
-    await this.updateCustomerBalance(collection.customerId, amount);
-    
-    return collection;
-  }
-
-  async updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined> {
-    const existingCollection = await this.getCollection(id);
-    if (!existingCollection) return undefined;
-    
-    // If amount or customer is changing, we need to adjust balances
-    const oldAmount = parseFloat(existingCollection.amount);
-    const newAmount = updates.amount ? parseFloat(updates.amount) : oldAmount;
-    const oldCustomerId = existingCollection.customerId;
-    const newCustomerId = updates.customerId || oldCustomerId;
-    
-    // Prepare the update data
-    const updateData: any = {};
-    if (updates.customerId !== undefined) updateData.customerId = updates.customerId;
-    if (updates.amount !== undefined) updateData.amount = updates.amount.toString();
-    if (updates.collectionDate !== undefined) updateData.collectionDate = updates.collectionDate;
-    if (updates.notes !== undefined) updateData.notes = updates.notes;
-    
-    const result = await db.update(collections)
-      .set(updateData)
-      .where(eq(collections.id, id))
-      .returning();
-    
-    if (result.length > 0) {
-      // Adjust customer balances if needed
-      if (oldCustomerId !== newCustomerId) {
-        // Reverse the old collection (add back the old amount)
-        await this.updateCustomerBalance(oldCustomerId, oldAmount);
-        // Apply the new collection (subtract the new amount)
-        await this.updateCustomerBalance(newCustomerId, -newAmount);
-      } else if (oldAmount !== newAmount) {
-        // Same customer, different amount
-        const difference = newAmount - oldAmount;
-        await this.updateCustomerBalance(oldCustomerId, -difference);
-      }
-      
-      return result[0];
-    }
-    
-    return undefined;
-  }
-
-  async deleteCollection(id: number): Promise<boolean> {
-    // Get the collection first to reverse balance update
-    const collection = await this.getCollection(id);
-    if (!collection) return false;
-    
-    // Delete the collection
-    const result = await db.delete(collections).where(eq(collections.id, id));
-    
-    if (result.rowCount && result.rowCount > 0) {
-      // Reverse the balance update
-      const amount = parseFloat(collection.amount);
-      await this.updateCustomerBalance(collection.customerId, amount);
-      return true;
-    }
-    
-    return false;
-  }
-
-  async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {
-    return await db.select().from(collections).where(eq(collections.customerId, customerId));
-  }
-
-  async getCollectionsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Collection[]> {
-    const conditions = [
-      gte(collections.collectionDate, startDate),
-      lt(collections.collectionDate, endDate)
-    ];
-    if (shopId) conditions.push(eq(collections.shopId, shopId));
-    return await db.select().from(collections)
-      .where(and(...conditions))
-      .orderBy(collections.collectionDate);
-  }
-
-  // Purchase Voucher methods
-  async getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]> {
-    if (shopId) {
-      const vouchersList = await db.select().from(purchaseVouchers)
-        .where(eq(purchaseVouchers.shopId, shopId));
-      return vouchersList;
-    }
-    
-    const vouchersList = await db.select().from(purchaseVouchers);
-    return vouchersList;
-  }
-
-  async getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
-    const [voucher] = await db.select().from(purchaseVouchers)
-      .where(eq(purchaseVouchers.id, id));
-    return voucher || undefined;
-  }
-
-  async createPurchaseVoucher(insertVoucher: InsertPurchaseVoucher): Promise<PurchaseVoucher> {
-    const [voucher] = await db.insert(purchaseVouchers)
-      .values(insertVoucher)
-      .returning();
-    return voucher;
-  }
-
-  async getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
-    const vouchersList = await db.select().from(purchaseVouchers)
-      .where(eq(purchaseVouchers.partyId, partyId));
-    return vouchersList;
-  }
-
-  async updatePurchaseVoucher(id: number, updates: Partial<InsertPurchaseVoucher>): Promise<PurchaseVoucher | undefined> {
-    const [voucher] = await db.update(purchaseVouchers)
-      .set(updates)
-      .where(eq(purchaseVouchers.id, id))
-      .returning();
-    return voucher || undefined;
-  }
-
-  async closePurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
-    const [voucher] = await db.update(purchaseVouchers)
-      .set({ isActive: false })
-      .where(eq(purchaseVouchers.id, id))
-      .returning();
-    return voucher || undefined;
-  }
-
-
-
-  async getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
-    return await db.select().from(purchaseVouchers)
-      .where(and(
-        eq(purchaseVouchers.partyId, partyId),
-        eq(purchaseVouchers.isActive, true)
-      ));
-  }
-
-  async getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]> {
-    return await db.select().from(sales)
-      .where(and(
-        eq(sales.partyId, partyId),
-        eq(sales.productId, productId)
-      ));
-  }
-
-  async getUnbilledSalesByParty(partyId: number): Promise<Sale[]> {
-    const salesList = await db.select().from(sales)
-      .where(and(
-        eq(sales.partyId, partyId),
-        eq(sales.isIncludedInSupplierBill, false)
-      ));
-    return salesList;
-  }
-
-  async markSalesAsBilled(saleIds: number[], billDate: string): Promise<void> {
-    if (saleIds.length === 0) return;
-    const billDateObj = new Date(billDate);
-    // Single bulk update instead of N+1 individual updates
-    await db.update(sales)
-      .set({
-        isIncludedInSupplierBill: true,
-        supplierBillDate: billDateObj
-      })
-      .where(sql`${sales.id} = ANY(ARRAY[${sql.raw(saleIds.join(','))}]::integer[])`);
-  }
-
-  // Supplier Payment methods
-  async getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]> {
-    if (shopId) {
-      return await db.select().from(supplierPayments).where(eq(supplierPayments.shopId, shopId));
-    }
-    return await db.select().from(supplierPayments);
-  }
-
-  async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
-    const [payment] = await db.select().from(supplierPayments).where(eq(supplierPayments.id, id));
-    return payment || undefined;
-  }
-
-  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
-    const [payment] = await db
-      .insert(supplierPayments)
-      .values({
-        ...insertPayment,
-        notes: insertPayment.notes || null
-      })
-      .returning();
-    return payment;
-  }
-
-  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
-    return await db.select().from(supplierPayments).where(eq(supplierPayments.partyId, partyId));
-  }
-
-  async getSupplierPaymentsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<SupplierPayment[]> {
-    const conditions = [
-      gte(supplierPayments.paymentDate, startDate),
-      lt(supplierPayments.paymentDate, endDate)
-    ];
-    if (shopId) conditions.push(eq(supplierPayments.shopId, shopId));
-    return await db.select().from(supplierPayments)
-      .where(and(...conditions))
-      .orderBy(supplierPayments.paymentDate);
-  }
-
-  // Bill Counter methods
-  async getNextBillNumber(shopId: number, billType: string, prefix: string = ""): Promise<string> {
-    // Try to get existing counter or create new one
-    const [counter] = await db.select().from(billCounters)
-      .where(and(eq(billCounters.shopId, shopId), eq(billCounters.billType, billType)));
-    
-    if (counter) {
-      // Update existing counter
-      const nextNumber = counter.currentNumber + 1;
-      await db.update(billCounters)
-        .set({ 
-          currentNumber: nextNumber, 
-          nextNumber: nextNumber + 1,
-          updatedAt: new Date()
-        })
-        .where(eq(billCounters.id, counter.id));
-      
-      const paddedNumber = nextNumber.toString().padStart(4, '0');
-      return counter.prefix ? `${counter.prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
+  // ---- Bill counters (atomic upsert + row lock inside the caller's tx) -----
+  private async nextBillNumberTx(
+    tx: Tx, shopId: number, billType: string, prefix: string, pad: number,
+  ): Promise<string> {
+    const [existing] = await tx
+      .select()
+      .from(billCounters)
+      .where(and(eq(billCounters.shopId, shopId), eq(billCounters.billType, billType)))
+      .for("update");
+    let n: number;
+    if (existing) {
+      n = existing.currentNumber + 1;
+      await tx
+        .update(billCounters)
+        .set({ currentNumber: n, nextNumber: n + 1, updatedAt: new Date() })
+        .where(eq(billCounters.id, existing.id));
+      prefix = existing.prefix || prefix;
     } else {
-      // Create new counter
-      const newCounter = await this.initializeBillCounter(shopId, billType, prefix);
-      const paddedNumber = "0001";
-      return newCounter.prefix ? `${newCounter.prefix}${paddedNumber}` : `${billType.toUpperCase()}-${paddedNumber}`;
+      // Seed from existing sale bills so a migrated DB doesn't reuse numbers.
+      let seed = 0;
+      if (billType === "sale_bill") {
+        const [row] = await tx
+          .select({
+            max: sql<number>`coalesce(max(nullif(regexp_replace(${sales.billNo}, '\\D', '', 'g'), '')::int), 0)`,
+          })
+          .from(sales)
+          .where(eq(sales.shopId, shopId));
+        seed = row?.max ?? 0;
+      }
+      n = seed + 1;
+      const inserted = await tx
+        .insert(billCounters)
+        .values({ shopId, billType, prefix, currentNumber: n, nextNumber: n + 1 })
+        .onConflictDoNothing({ target: [billCounters.shopId, billCounters.billType] })
+        .returning();
+      if (!inserted.length) {
+        // Lost a race: retry against the now-existing row.
+        return this.nextBillNumberTx(tx, shopId, billType, prefix, pad);
+      }
     }
+    return `${prefix}${String(n).padStart(pad, "0")}`;
   }
-
-  async initializeBillCounter(shopId: number, billType: string, prefix: string = ""): Promise<BillCounter> {
-    const defaultPrefix = prefix || (billType === 'supplier_bill' ? 'SB-' : `${billType.toUpperCase()}-`);
-    
-    const [counter] = await db
+  async getNextBillNumber(shopId: number, billType: string, prefix = ""): Promise<string> {
+    const effectivePrefix = prefix || (billType === "supplier_bill" ? "SB-" : `${billType.toUpperCase()}-`);
+    return db.transaction((tx) => this.nextBillNumberTx(tx, shopId, billType, effectivePrefix, 4));
+  }
+  async generateBillNo(shopId?: number): Promise<string> {
+    const ctx = getContext();
+    const target = shopId ?? ctx?.shopId ?? undefined;
+    if (!target) throw new HttpError(400, "Select a shop before generating a bill number");
+    return db.transaction((tx) => this.nextBillNumberTx(tx, target, "sale_bill", "BILL-", 6));
+  }
+  async initializeBillCounter(shopId: number, billType: string, prefix = ""): Promise<BillCounter> {
+    const effectivePrefix = prefix || (billType === "supplier_bill" ? "SB-" : `${billType.toUpperCase()}-`);
+    await db
       .insert(billCounters)
-      .values({
-        shopId,
-        billType,
-        prefix: defaultPrefix,
-        currentNumber: 1,
-        nextNumber: 2,
-      })
-      .returning();
+      .values({ shopId, billType, prefix: effectivePrefix, currentNumber: 0, nextNumber: 1 })
+      .onConflictDoNothing({ target: [billCounters.shopId, billCounters.billType] });
+    const [counter] = await db
+      .select()
+      .from(billCounters)
+      .where(and(eq(billCounters.shopId, shopId), eq(billCounters.billType, billType)));
     return counter;
   }
 
-  // City management methods
-  async getAllCities(shopId?: number): Promise<any[]> {
-    if (shopId) {
-      return await db.select().from(cities).where(eq(cities.shopId, shopId));
+  // ---- Purchases (canonical commission, server-recomputed) -----------------
+  private computePurchase(data: any) {
+    return { ...data, ...computePurchaseAmounts(data) };
+  }
+  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
+    const cond = whereAll(shopId ? eq(purchases.shopId, shopId) : undefined, scopeCond(purchases.shopId));
+    const q = db.select().from(purchases).orderBy(purchases.purchaseDate);
+    return cond ? q.where(cond) : q;
+  }
+  async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
+    return this.getAllPurchases(shopId);
+  }
+  async getPurchase(id: number): Promise<Purchase | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [purchase] = await db
+      .select()
+      .from(purchases)
+      .where(whereAll(eq(purchases.id, id), scopeCond(purchases.shopId)));
+    return purchase || undefined;
+  }
+  async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
+    const data = this.computePurchase(forceShop({ ...insertPurchase }));
+    if (data.idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(purchases)
+        .where(and(eq(purchases.shopId, data.shopId), eq(purchases.idempotencyKey, data.idempotencyKey)));
+      if (existing) return existing;
     }
-    return await db.select().from(cities);
+    try {
+      return await db.transaction(async (tx) => {
+        const [purchase] = await tx.insert(purchases).values(data).returning();
+        return purchase;
+      });
+    } catch (e) {
+      if (data.idempotencyKey && isUniqueViolation(e)) {
+        const [existing] = await db
+          .select()
+          .from(purchases)
+          .where(and(eq(purchases.shopId, data.shopId), eq(purchases.idempotencyKey, data.idempotencyKey)));
+        if (existing) return existing;
+      }
+      throw e;
+    }
   }
-
-  async getCity(id: number): Promise<any | undefined> {
-    const [city] = await db.select().from(cities).where(eq(cities.id, id));
-    return city || undefined;
+  async getPurchasesByParty(partyId: number): Promise<Purchase[]> {
+    return db
+      .select()
+      .from(purchases)
+      .where(whereAll(eq(purchases.partyId, partyId), scopeCond(purchases.shopId)));
   }
-
-  async createCity(shopId: number, name: string, tamilName: string): Promise<any> {
-    const [city] = await db
-      .insert(cities)
-      .values({ shopId, name, tamilName })
+  async getPurchasesByProduct(productId: number): Promise<Purchase[]> {
+    return db
+      .select()
+      .from(purchases)
+      .where(whereAll(eq(purchases.productId, productId), scopeCond(purchases.shopId)));
+  }
+  async getPurchasesByPartyAndDate(partyId: number, date: string): Promise<Purchase[]> {
+    const target = new Date(date);
+    const start = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+    const end = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 1);
+    return db
+      .select()
+      .from(purchases)
+      .where(
+        whereAll(
+          eq(purchases.partyId, partyId),
+          gte(purchases.purchaseDate, start),
+          lt(purchases.purchaseDate, end),
+          scopeCond(purchases.shopId),
+        ),
+      );
+  }
+  async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
+    const existing = await this.getPurchase(id);
+    if (!existing) return undefined;
+    const merged = this.computePurchase({ ...existing, ...stripShopMove(updates), id: undefined, createdAt: undefined });
+    delete merged.id;
+    delete merged.createdAt;
+    const [updated] = await db
+      .update(purchases)
+      .set(merged)
+      .where(whereAll(eq(purchases.id, id), scopeCond(purchases.shopId)))
       .returning();
-    return city;
+    return updated || undefined;
+  }
+  async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
+    const target = new Date(date);
+    const start = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+    const end = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 1);
+    const deleted = await db
+      .delete(purchases)
+      .where(
+        whereAll(
+          eq(purchases.partyId, partyId),
+          gte(purchases.purchaseDate, start),
+          lt(purchases.purchaseDate, end),
+          scopeCond(purchases.shopId),
+        ),
+      )
+      .returning({ id: purchases.id });
+    return deleted.length > 0;
   }
 
-  // Shop management methods
-  async getShops(): Promise<Shop[]> {
-    return await db.select().from(shops);
+  // ---- Sales ---------------------------------------------------------------
+  private computeSale(data: any) {
+    const quantity = numField(data.quantity, "quantity", { exclusiveMin: true, max: 100000 });
+    const price = numField(data.price, "price", { exclusiveMin: true, max: 10000000 });
+    return { ...data, quantity: String(quantity), price: money(price), total: money(quantity * price) };
+  }
+  async getAllSales(shopId?: number): Promise<Sale[]> {
+    const cond = whereAll(shopId ? eq(sales.shopId, shopId) : undefined, scopeCond(sales.shopId));
+    const q = db.select().from(sales).orderBy(sales.saleDate);
+    return cond ? q.where(cond) : q;
+  }
+  async getSale(id: number): Promise<Sale | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [sale] = await db
+      .select()
+      .from(sales)
+      .where(whereAll(eq(sales.id, id), scopeCond(sales.shopId)));
+    return sale || undefined;
+  }
+  async createSale(insertSale: InsertSale): Promise<Sale> {
+    const data = this.computeSale(forceShop({ ...insertSale }));
+    if (data.idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(sales)
+        .where(and(eq(sales.shopId, data.shopId), eq(sales.idempotencyKey, data.idempotencyKey)));
+      if (existing) return existing;
+    }
+    try {
+      const sale = await db.transaction(async (tx) => {
+        if (!data.billNo) {
+          data.billNo = await this.nextBillNumberTx(tx, data.shopId, "sale_bill", "BILL-", 6);
+        }
+        // SaaS bill limit: a distinct bill (tenant + shop + billNo) counts
+        // once per IST month. Extra lines on an existing bill and idempotent
+        // retries (handled above) never consume usage. The claim is atomic
+        // inside this transaction — at the limit the whole sale rolls back.
+        const ctx = getContext();
+        const tenantId = ctx?.tenantId ?? (await tx.select({ tenantId: shops.tenantId })
+          .from(shops).where(eq(shops.id, data.shopId)).limit(1))[0]?.tenantId;
+        if (tenantId) {
+          const [existingLine] = await tx.select({ id: sales.id }).from(sales)
+            .where(and(eq(sales.shopId, data.shopId), eq(sales.billNo, data.billNo))).limit(1);
+          if (!existingLine) {
+            const ent = await getEntitlements(tenantId);
+            const claimed = await claimUsageTx(tx, tenantId, "bills_count", ent?.limits.maxBillsPerMonth ?? null);
+            if (!claimed) throw planLimitError("bills this month");
+          }
+        }
+        const [inserted] = await tx.insert(sales).values(data).returning();
+        return inserted;
+      });
+      const tid = getContext()?.tenantId;
+      if (tid) invalidateEntitlements(tid);
+      return sale;
+    } catch (e) {
+      if (data.idempotencyKey && isUniqueViolation(e)) {
+        const [existing] = await db
+          .select()
+          .from(sales)
+          .where(and(eq(sales.shopId, data.shopId), eq(sales.idempotencyKey, data.idempotencyKey)));
+        if (existing) return existing;
+      }
+      throw e;
+    }
+  }
+  async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
+    const existing = await this.getSale(id);
+    if (!existing) return undefined;
+    const merged = this.computeSale({ ...existing, ...stripShopMove(updates) });
+    delete merged.id;
+    delete merged.createdAt;
+    return db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(sales)
+        .set(merged)
+        .where(whereAll(eq(sales.id, id), scopeCond(sales.shopId)))
+        .returning();
+      return updated || undefined;
+    });
+  }
+  async deleteSale(id: number): Promise<boolean> {
+    const deleted = await db
+      .delete(sales)
+      .where(whereAll(eq(sales.id, id), scopeCond(sales.shopId)))
+      .returning({ id: sales.id });
+    return deleted.length > 0;
+  }
+  async getSalesByCustomer(customerId: number): Promise<Sale[]> {
+    return db
+      .select()
+      .from(sales)
+      .where(whereAll(eq(sales.customerId, customerId), scopeCond(sales.shopId)));
+  }
+  async getSalesByBillNo(billNo: string): Promise<Sale[]> {
+    return db
+      .select()
+      .from(sales)
+      .where(whereAll(eq(sales.billNo, billNo), scopeCond(sales.shopId)));
+  }
+  async getSalesByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Sale[]> {
+    return db
+      .select()
+      .from(sales)
+      .where(
+        whereAll(
+          gte(sales.saleDate, startDate),
+          lt(sales.saleDate, endDate),
+          shopId ? eq(sales.shopId, shopId) : undefined,
+          scopeCond(sales.shopId),
+        ),
+      )
+      .orderBy(sales.saleDate);
+  }
+  async getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]> {
+    return db
+      .select()
+      .from(sales)
+      .where(
+        whereAll(eq(sales.partyId, partyId), eq(sales.productId, productId), scopeCond(sales.shopId)),
+      );
+  }
+  async getUnbilledSalesByParty(partyId: number): Promise<Sale[]> {
+    return db
+      .select()
+      .from(sales)
+      .where(
+        whereAll(
+          eq(sales.partyId, partyId),
+          eq(sales.isIncludedInSupplierBill, false),
+          scopeCond(sales.shopId),
+        ),
+      );
+  }
+  async markSalesAsBilled(saleIds: number[], billDate: string): Promise<void> {
+    if (!saleIds.length) return;
+    await db.transaction(async (tx) => {
+      await tx
+        .update(sales)
+        .set({ isIncludedInSupplierBill: true, supplierBillDate: new Date(billDate) })
+        .where(whereAll(inArray(sales.id, saleIds), scopeCond(sales.shopId)));
+    });
   }
 
+  // ---- Collections -----------------------------------------------------------
+  async getAllCollections(shopId?: number): Promise<Collection[]> {
+    const cond = whereAll(shopId ? eq(collections.shopId, shopId) : undefined, scopeCond(collections.shopId));
+    const q = db.select().from(collections).orderBy(collections.collectionDate);
+    return cond ? q.where(cond) : q;
+  }
+  async getCollection(id: number): Promise<Collection | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [collection] = await db
+      .select()
+      .from(collections)
+      .where(whereAll(eq(collections.id, id), scopeCond(collections.shopId)));
+    return collection || undefined;
+  }
+  async createCollection(insertCollection: InsertCollection): Promise<Collection> {
+    const data: any = forceShop({ ...insertCollection, notes: insertCollection.notes || null });
+    data.amount = money(numField(data.amount, "amount", { exclusiveMin: true }));
+    if (data.idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(collections)
+        .where(and(eq(collections.shopId, data.shopId), eq(collections.idempotencyKey, data.idempotencyKey)));
+      if (existing) return existing;
+    }
+    try {
+      return await db.transaction(async (tx) => {
+        const [collection] = await tx.insert(collections).values(data).returning();
+        return collection;
+      });
+    } catch (e) {
+      if (data.idempotencyKey && isUniqueViolation(e)) {
+        const [existing] = await db
+          .select()
+          .from(collections)
+          .where(and(eq(collections.shopId, data.shopId), eq(collections.idempotencyKey, data.idempotencyKey)));
+        if (existing) return existing;
+      }
+      throw e;
+    }
+  }
+  async updateCollection(id: number, updates: Partial<InsertCollection>): Promise<Collection | undefined> {
+    const safe: any = stripShopMove(updates);
+    if (safe.amount != null) safe.amount = money(numField(safe.amount, "amount", { exclusiveMin: true }));
+    if (safe.collectionDate != null) safe.collectionDate = new Date(safe.collectionDate);
+    const [updated] = await db
+      .update(collections)
+      .set(safe)
+      .where(whereAll(eq(collections.id, id), scopeCond(collections.shopId)))
+      .returning();
+    return updated || undefined;
+  }
+  async deleteCollection(id: number): Promise<boolean> {
+    const deleted = await db
+      .delete(collections)
+      .where(whereAll(eq(collections.id, id), scopeCond(collections.shopId)))
+      .returning({ id: collections.id });
+    return deleted.length > 0;
+  }
+  async getCollectionsByCustomer(customerId: number): Promise<Collection[]> {
+    return db
+      .select()
+      .from(collections)
+      .where(whereAll(eq(collections.customerId, customerId), scopeCond(collections.shopId)));
+  }
+  async getCollectionsByDateRange(startDate: Date, endDate: Date, shopId?: number): Promise<Collection[]> {
+    return db
+      .select()
+      .from(collections)
+      .where(
+        whereAll(
+          gte(collections.collectionDate, startDate),
+          lt(collections.collectionDate, endDate),
+          shopId ? eq(collections.shopId, shopId) : undefined,
+          scopeCond(collections.shopId),
+        ),
+      )
+      .orderBy(collections.collectionDate);
+  }
+
+  // ---- Purchase vouchers -----------------------------------------------------
+  async getAllPurchaseVouchers(shopId?: number): Promise<PurchaseVoucher[]> {
+    const cond = whereAll(
+      shopId ? eq(purchaseVouchers.shopId, shopId) : undefined,
+      scopeCond(purchaseVouchers.shopId),
+    );
+    const q = db.select().from(purchaseVouchers);
+    return cond ? q.where(cond) : q;
+  }
+  async getPurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [voucher] = await db
+      .select()
+      .from(purchaseVouchers)
+      .where(whereAll(eq(purchaseVouchers.id, id), scopeCond(purchaseVouchers.shopId)));
+    return voucher || undefined;
+  }
+  async createPurchaseVoucher(insertVoucher: InsertPurchaseVoucher): Promise<PurchaseVoucher> {
+    const data: any = forceShop({ ...insertVoucher });
+    const qty = numField(data.estimatedQuantity, "estimatedQuantity", { exclusiveMin: true });
+    const price = numField(data.estimatedPrice, "estimatedPrice", { exclusiveMin: true });
+    data.estimatedQuantity = String(qty);
+    data.estimatedPrice = money(price);
+    data.estimatedTotal = money(qty * price);
+    data.voucherDate = new Date(data.voucherDate);
+    const [voucher] = await db.insert(purchaseVouchers).values(data).returning();
+    return voucher;
+  }
+  async getPurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
+    return db
+      .select()
+      .from(purchaseVouchers)
+      .where(whereAll(eq(purchaseVouchers.partyId, partyId), scopeCond(purchaseVouchers.shopId)));
+  }
+  async getActivePurchaseVouchersByParty(partyId: number): Promise<PurchaseVoucher[]> {
+    return db
+      .select()
+      .from(purchaseVouchers)
+      .where(
+        whereAll(
+          eq(purchaseVouchers.partyId, partyId),
+          eq(purchaseVouchers.isActive, true),
+          scopeCond(purchaseVouchers.shopId),
+        ),
+      );
+  }
+  async updatePurchaseVoucher(
+    id: number,
+    updates: Partial<InsertPurchaseVoucher>,
+  ): Promise<PurchaseVoucher | undefined> {
+    const existing = await this.getPurchaseVoucher(id);
+    if (!existing) return undefined;
+    const merged: any = { ...existing, ...stripShopMove(updates) };
+    const qty = numField(merged.estimatedQuantity, "estimatedQuantity", { exclusiveMin: true });
+    const price = numField(merged.estimatedPrice, "estimatedPrice", { exclusiveMin: true });
+    merged.estimatedQuantity = String(qty);
+    merged.estimatedPrice = money(price);
+    merged.estimatedTotal = money(qty * price);
+    merged.voucherDate = new Date(merged.voucherDate);
+    delete merged.id;
+    delete merged.createdAt;
+    const [voucher] = await db
+      .update(purchaseVouchers)
+      .set(merged)
+      .where(whereAll(eq(purchaseVouchers.id, id), scopeCond(purchaseVouchers.shopId)))
+      .returning();
+    return voucher || undefined;
+  }
+  async closePurchaseVoucher(id: number): Promise<PurchaseVoucher | undefined> {
+    const [voucher] = await db
+      .update(purchaseVouchers)
+      .set({ isActive: false })
+      .where(whereAll(eq(purchaseVouchers.id, id), scopeCond(purchaseVouchers.shopId)))
+      .returning();
+    return voucher || undefined;
+  }
+
+  // ---- Supplier payments -------------------------------------------------------
+  async getAllSupplierPayments(shopId?: number): Promise<SupplierPayment[]> {
+    const cond = whereAll(
+      shopId ? eq(supplierPayments.shopId, shopId) : undefined,
+      scopeCond(supplierPayments.shopId),
+    );
+    const q = db.select().from(supplierPayments);
+    return cond ? q.where(cond) : q;
+  }
+  async getSupplierPayment(id: number): Promise<SupplierPayment | undefined> {
+    if (!Number.isInteger(id) || id <= 0) return undefined;
+    const [payment] = await db
+      .select()
+      .from(supplierPayments)
+      .where(whereAll(eq(supplierPayments.id, id), scopeCond(supplierPayments.shopId)));
+    return payment || undefined;
+  }
+  async createSupplierPayment(insertPayment: InsertSupplierPayment): Promise<SupplierPayment> {
+    const data: any = forceShop({ ...insertPayment, notes: insertPayment.notes || null });
+    data.amount = money(numField(data.amount, "amount", { exclusiveMin: true }));
+    data.paymentDate = new Date(data.paymentDate);
+    if (data.idempotencyKey) {
+      const [existing] = await db
+        .select()
+        .from(supplierPayments)
+        .where(
+          and(
+            eq(supplierPayments.shopId, data.shopId),
+            eq(supplierPayments.idempotencyKey, data.idempotencyKey),
+          ),
+        );
+      if (existing) return existing;
+    }
+    try {
+      return await db.transaction(async (tx) => {
+        const [payment] = await tx.insert(supplierPayments).values(data).returning();
+        return payment;
+      });
+    } catch (e) {
+      if (data.idempotencyKey && isUniqueViolation(e)) {
+        const [existing] = await db
+          .select()
+          .from(supplierPayments)
+          .where(
+            and(
+              eq(supplierPayments.shopId, data.shopId),
+              eq(supplierPayments.idempotencyKey, data.idempotencyKey),
+            ),
+          );
+        if (existing) return existing;
+      }
+      throw e;
+    }
+  }
+  async getSupplierPaymentsByParty(partyId: number): Promise<SupplierPayment[]> {
+    return db
+      .select()
+      .from(supplierPayments)
+      .where(whereAll(eq(supplierPayments.partyId, partyId), scopeCond(supplierPayments.shopId)));
+  }
+  async getSupplierPaymentsByDateRange(
+    startDate: Date, endDate: Date, shopId?: number,
+  ): Promise<SupplierPayment[]> {
+    return db
+      .select()
+      .from(supplierPayments)
+      .where(
+        whereAll(
+          gte(supplierPayments.paymentDate, startDate),
+          lt(supplierPayments.paymentDate, endDate),
+          shopId ? eq(supplierPayments.shopId, shopId) : undefined,
+          scopeCond(supplierPayments.shopId),
+        ),
+      )
+      .orderBy(supplierPayments.paymentDate);
+  }
 }
 
 export const storage = new DatabaseStorage();
