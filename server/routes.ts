@@ -241,8 +241,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   await seedSaas();
   // WhatsApp queue + paired WhatsApp Web sessions resume in background;
   // failures here never block the POS.
-  whatsAppManager.startWorker();
-  whatsAppManager.resumeWebSessions().catch(() => undefined);
+  // Serverless (Vercel) cannot hold the WhatsApp Web socket/worker
+  // between invocations: skip background resume there. QR pairing and
+  // sends are best-effort while a function instance stays warm; a
+  // long-lived host (Render/VPS) is the reliable WhatsApp Web home.
+  if (!process.env.VERCEL) {
+    whatsAppManager.startWorker();
+    whatsAppManager.resumeWebSessions().catch(() => undefined);
+  }
 
   app.get("/api/health", async (_req, res) => {
     try {

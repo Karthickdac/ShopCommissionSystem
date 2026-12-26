@@ -10,7 +10,11 @@ if (!process.env.DATABASE_URL) {
 
 // Create postgres connection
 export const pool = postgres(process.env.DATABASE_URL, {
-  max: 10,
+  // Serverless (Vercel): one connection per function instance; use a
+  // pooled DATABASE_URL (Neon pooler). Long-lived server: small pool.
+  max: process.env.VERCEL ? 1 : 10,
+  // Neon/pgbouncer transaction pooling does not support prepared stmts.
+  prepare: false,
   idle_timeout: 30,
   connect_timeout: 10,
   // Managed Postgres (Neon/Render/Railway) usually needs TLS; enable with
