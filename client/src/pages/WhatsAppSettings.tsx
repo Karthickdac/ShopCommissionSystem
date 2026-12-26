@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
+import { WhatsAppHistoryList, type WhatsAppMessageLogRow } from "@/components/whatsapp-history";
 import {
   WHATSAPP_ACTIVITY_META,
   DEFAULT_ACTIVITY_TOGGLES,
@@ -54,30 +55,7 @@ interface Settings {
   web: WebStatus;
 }
 
-interface MessageLogRow {
-  id: number;
-  activity: string;
-  provider: string;
-  recipient: string;
-  status: string;
-  attempts: number;
-  error: string | null;
-  queuedAt: string;
-  sentAt: string | null;
-  createdAt: string;
-}
-
-const ACTIVITY_LABELS: Record<string, [string, string]> = {
-  sale_bill: ["Sale bill", "விற்பனை பில்"],
-  consolidated_bill: ["Consolidated bill", "ஒருங்கிணைந்த பில்"],
-  collection_receipt: ["Collection receipt", "வசூல் ரசீது"],
-  customer_reminder: ["Customer reminder", "வாடிக்கையாளர் நினைவூட்டல்"],
-  supplier_bill: ["Supplier bill", "சப்ளையர் பில்"],
-  supplier_payment_reminder: ["Supplier payment reminder", "சப்ளையர் பணம் நினைவூட்டல்"],
-  daily_summary: ["Daily summary", "தினசரி சுருக்கம்"],
-  test: ["Test message", "சோதனை செய்தி"],
-  custom: ["Custom message", "தனிப்பயன் செய்தி"],
-};
+type MessageLogRow = WhatsAppMessageLogRow;
 
 function statusBadge(status: WebStatus | undefined, t: (en: string, ta: string) => string) {
   switch (status?.state) {
@@ -550,28 +528,7 @@ export default function WhatsAppSettings() {
           </CardHeader>
           <CardContent>
             {messagesQuery.data && messagesQuery.data.length > 0 ? (
-              <ul className="divide-y">
-                {messagesQuery.data.slice(0, 12).map((row) => (
-                  <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">
-                        {ACTIVITY_LABELS[row.activity] ? t(ACTIVITY_LABELS[row.activity][0], ACTIVITY_LABELS[row.activity][1]) : row.activity}
-                        <span className="ml-2 font-normal text-muted-foreground">{row.recipient}</span>
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {new Date(row.createdAt).toLocaleString("en-IN")}
-                        {row.error ? ` · ${row.error}` : ""}
-                      </p>
-                    </div>
-                    <Badge
-                      variant={row.status === "sent" ? "default" : row.status === "failed" ? "destructive" : "secondary"}
-                      className={row.status === "sent" ? "bg-emerald-600 hover:bg-emerald-600" : ""}
-                    >
-                      {row.status}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
+              <WhatsAppHistoryList rows={messagesQuery.data.slice(0, 12)} />
             ) : (
               <p className="py-6 text-center text-sm text-muted-foreground">
                 {t("No WhatsApp messages yet. Bills and receipts will appear here.", "இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள் மற்றும் ரசீதுகள் இங்கே தோன்றும்.")}

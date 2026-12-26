@@ -10,12 +10,13 @@
 // queued instead of fake-succeeding.
 import { and, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { db } from "./db";
-import { shops, whatsappMessageLog, whatsappSettings } from "../shared/schema";
+import { customers, parties, shops, whatsappMessageLog, whatsappSettings } from "../shared/schema";
 import { EncryptionService } from "./encryption";
 import { whatsAppWebManager, hasStoredSession } from "./whatsapp/web-session";
 import { maskPhone, normalizePhone } from "./whatsapp/phone";
 import {
   processNextJob,
+  MAX_ATTEMPTS,
   isActivityEnabled,
   startOfDayIST,
   type QueueJob,
@@ -464,26 +465,89 @@ export class WhatsAppManager {
     return this.enqueueMessage(shopId, activity, mobile, message, { mediaUrl, mediaFilename: filename });
   }
 
+  /**
+   * Reconcile rows stuck in "sending": a serverless instance can die (or a
+   * duplicate processor can race) after markSending. A row with sentAt /
+   * providerMessageId was delivered -> "sent". Otherwise, if it has been
+   * sending implausibly long, requeue it (bounded by MAX_ATTEMPTS) instead
+   * of showing "sending" forever.
+   */
+  async reconcileStaleSending(shopId: number): Promise<void> {
+    const rows = await db
+      .select()
+      .from(whatsappMessageLog)
+      .where(and(eq(whatsappMessageLog.shopId, shopId), eq(whatsappMessageLog.status, "sending")));
+    const staleBefore = Date.now() - 3 * 60_000;
+    for (const row of rows) {
+      if (row.sentAt || row.providerMessageId) {
+        await db.update(whatsappMessageLog)
+          .set({ status: "sent", error: null, updatedAt: new Date() })
+          .where(and(eq(whatsappMessageLog.id, row.id), eq(whatsappMessageLog.status, "sending")));
+        continue;
+      }
+      const since = (row.updatedAt ?? row.queuedAt ?? row.createdAt)?.getTime() ?? 0;
+      if (since > staleBefore) continue;
+      const attempts = (row.attempts ?? 0) + 1;
+      if (attempts >= MAX_ATTEMPTS) {
+        await db.update(whatsappMessageLog)
+          .set({ status: "failed", attempts, error: "Sending was interrupted repeatedly; please resend", updatedAt: new Date() })
+          .where(and(eq(whatsappMessageLog.id, row.id), eq(whatsappMessageLog.status, "sending")));
+      } else {
+        await db.update(whatsappMessageLog)
+          .set({ status: "queued", attempts, nextAttemptAt: new Date(), error: "Recovered from interrupted sending; retrying", updatedAt: new Date() })
+          .where(and(eq(whatsappMessageLog.id, row.id), eq(whatsappMessageLog.status, "sending")));
+      }
+    }
+  }
+
   async recentMessages(shopId: number, limit = 30) {
     await this.assertShopTenant(shopId);
+    await this.reconcileStaleSending(shopId).catch(() => undefined);
     const rows = await db
       .select()
       .from(whatsappMessageLog)
       .where(eq(whatsappMessageLog.shopId, shopId))
-      .orderBy(desc(whatsappMessageLog.createdAt))
+      .orderBy(desc(whatsappMessageLog.createdAt), desc(whatsappMessageLog.id))
       .limit(Math.min(Math.max(limit, 1), 100));
-    return rows.map((row) => ({
-      id: row.id,
-      activity: row.activity,
-      provider: row.provider,
-      recipient: maskPhone(row.recipient),
-      status: row.status,
-      attempts: row.attempts,
-      error: row.error,
-      queuedAt: row.queuedAt,
-      sentAt: row.sentAt,
-      createdAt: row.createdAt,
-    }));
+    // Resolve recipient names (customer/supplier/shop admin) by phone so
+    // history reads "Customer reminder · அனு.ராஜா +91 ******463", not just
+    // a masked number.
+    const nameByDigits = new Map<string, { name: string; englishName: string | null }>();
+    const addName = (mobile: string | null, name: string, englishName: string | null) => {
+      const n = normalizePhone(mobile);
+      if (n && !nameByDigits.has(n.digits)) nameByDigits.set(n.digits, { name, englishName });
+    };
+    const [custRows, partyRows, shopRow] = await Promise.all([
+      db.select({ name: customers.name, englishName: customers.englishName, mobile: customers.mobile })
+        .from(customers).where(eq(customers.shopId, shopId)),
+      db.select({ name: parties.name, mobile: parties.mobile })
+        .from(parties).where(eq(parties.shopId, shopId)),
+      db.select({ name: shops.name, phone: shops.phone }).from(shops).where(eq(shops.id, shopId)).limit(1),
+    ]);
+    for (const c of custRows) addName(c.mobile, c.name, c.englishName);
+    for (const party of partyRows) addName(party.mobile, party.name, null);
+    if (shopRow[0]?.phone) addName(shopRow[0].phone, "Shop admin (you)", "Shop admin (you)");
+    return rows.map((row) => {
+      const digits = normalizePhone(row.recipient)?.digits ?? row.recipient.replace(/\D/g, "");
+      const who = nameByDigits.get(digits)
+        ?? nameByDigits.get(`91${digits.slice(-10)}`);
+      return {
+        id: row.id,
+        activity: row.activity,
+        provider: row.provider,
+        recipient: maskPhone(row.recipient),
+        recipientName: who?.name ?? null,
+        recipientEnglishName: who?.englishName ?? null,
+        status: row.status,
+        attempts: row.attempts,
+        error: row.error,
+        providerMessageId: row.providerMessageId,
+        queuedAt: row.queuedAt,
+        sentAt: row.sentAt,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      };
+    });
   }
 
   async messageStatus(shopId: number, logId: number) {
@@ -511,7 +575,7 @@ export class WhatsAppManager {
             lte(whatsappMessageLog.nextAttemptAt, now),
           ),
         )
-        .orderBy(whatsappMessageLog.queuedAt)
+        .orderBy(whatsappMessageLog.queuedAt, whatsappMessageLog.id)
         .limit(1);
       if (!row) return null;
       let message = "";
@@ -540,34 +604,39 @@ export class WhatsAppManager {
       return job;
     },
     markSending: async (id) => {
-      await db
+      // Atomic claim: only one processor (across serverless instances)
+      // can move queued -> sending. Losers get false and must not send
+      // or touch the row again.
+      const claimed = await db
         .update(whatsappMessageLog)
         .set({ status: "sending", updatedAt: new Date() })
-        .where(eq(whatsappMessageLog.id, id));
+        .where(and(eq(whatsappMessageLog.id, id), eq(whatsappMessageLog.status, "queued")))
+        .returning({ id: whatsappMessageLog.id });
+      return claimed.length > 0;
     },
     markSent: async (id, providerMessageId) => {
       await db
         .update(whatsappMessageLog)
         .set({ status: "sent", sentAt: new Date(), error: null, providerMessageId: providerMessageId ?? null, updatedAt: new Date() })
-        .where(eq(whatsappMessageLog.id, id));
+        .where(and(eq(whatsappMessageLog.id, id), eq(whatsappMessageLog.status, "sending")));
     },
     markRetry: async (id, attempts, nextAttemptAt, error) => {
       await db
         .update(whatsappMessageLog)
         .set({ status: "queued", attempts, nextAttemptAt, error: error.slice(0, 500), updatedAt: new Date() })
-        .where(eq(whatsappMessageLog.id, id));
+        .where(and(eq(whatsappMessageLog.id, id), eq(whatsappMessageLog.status, "sending")));
     },
     markFailed: async (id, attempts, error) => {
       await db
         .update(whatsappMessageLog)
         .set({ status: "failed", attempts, error: error.slice(0, 500), updatedAt: new Date() })
-        .where(eq(whatsappMessageLog.id, id));
+        .where(and(eq(whatsappMessageLog.id, id), eq(whatsappMessageLog.status, "sending")));
     },
     defer: async (id, nextAttemptAt, reason) => {
       await db
         .update(whatsappMessageLog)
         .set({ status: "queued", nextAttemptAt, error: reason.slice(0, 500), updatedAt: new Date() })
-        .where(eq(whatsappMessageLog.id, id));
+        .where(and(eq(whatsappMessageLog.id, id), eq(whatsappMessageLog.status, "queued")));
     },
     sentTodayCount: async (shopId, dayStart) => {
       const [row] = await db
@@ -604,6 +673,7 @@ export class WhatsAppManager {
     if (existing) return existing;
     const run = (async () => {
       try {
+        await this.reconcileStaleSending(shopId).catch(() => undefined);
         for (;;) {
           const config = await this.getWhatsAppConfig(shopId);
           // Peek the next job's provider so a provider switch doesn't strand
@@ -640,7 +710,7 @@ export class WhatsAppManager {
             settings: { sendDelayMs: config.sendDelayMs, dailyCap: config.dailyCap },
             sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
           });
-          if (outcome === "idle" || outcome.startsWith("deferred")) break;
+          if (outcome === "idle" || outcome === "already_claimed" || outcome.startsWith("deferred")) break;
           // sent/failed/retry: continue with the next due job (pacing is
           // enforced inside processNextJob via lastSentAt + sendDelayMs).
         }

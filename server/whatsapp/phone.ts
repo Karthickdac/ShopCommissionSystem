@@ -55,7 +55,13 @@ export function maskPhone(raw: unknown): string {
   const normalized = normalizePhone(raw);
   const digits = normalized?.digits ?? String(raw ?? "").replace(/\D/g, "");
   if (digits.length < 7) return "***";
-  return `+${digits.slice(0, digits.length - 10 > 0 ? digits.length - 10 : 2)} ******${digits.slice(-3)}`;
+  // Legacy log rows can carry a malformed prefix (e.g. 11 digits starting
+  // with the mobile itself, which used to render as "+7 ******470").
+  // If the last 10 digits are an Indian mobile, it is an Indian number.
+  const last10 = digits.slice(-10);
+  if (INDIAN_MOBILE.test(last10)) return `+91 ******${digits.slice(-3)}`;
+  const country = digits.length > 10 ? digits.slice(0, digits.length - 10) : "";
+  return `${country ? `+${country} ` : ""}******${digits.slice(-3)}`;
 }
 
 /** Display form for the connected shop number (admin's own number, unmasked). */

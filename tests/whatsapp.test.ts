@@ -33,6 +33,10 @@ test("phone normalization: invalid numbers rejected, never guessed", () => {
     assert.equal(isValidPhone(raw as any), false);
   }
   assert.match(maskPhone("9876543210"), /^\+\d+ \*\*\*\*\*\*\d{3}$/);
+  assert.equal(maskPhone("919876543210"), "+91 ******210");
+  // Legacy malformed prefix (11 digits starting with the mobile) must not
+  // render as "+9 ******210" / "+7 ******470".
+  assert.equal(maskPhone("98765432109"), "+91 ******109");
   assert.ok(!maskPhone("9876543210").includes("98765"));
 });
 
@@ -80,7 +84,7 @@ function mockStore(jobs: any[], sentToday = 0, lastSent: number | null = null) {
     state,
     store: {
       nextDue: async () => state.jobs[0] ?? null,
-      markSending: async () => undefined,
+      markSending: async () => true,
       markSent: async (id: number, providerMessageId?: string) => {
         state.sent.push({ id, providerMessageId });
         state.jobs.shift();
@@ -209,4 +213,20 @@ test("templates: bill/collection/reminder render EN + Tamil with shop vars fille
   );
   assert.match(reminder, /1250\.00/);
   assert.ok(!reminder.includes("{{shop_name}}"));
+});
+
+test("queue: losing the atomic claim does not send or touch the row", async () => {
+  const { store, state } = mockStore([job()]);
+  (store as any).markSending = async () => false;
+  let sends = 0;
+  const outcome = await processNextJob({
+    shopId: 1,
+    store: store as any,
+    transport: { name: "mock", isReady: () => true, send: async () => { sends++; return { ok: true }; } },
+    settings: { sendDelayMs: 0, dailyCap: 200 },
+  });
+  assert.equal(outcome, "already_claimed");
+  assert.equal(sends, 0);
+  assert.equal(state.sent.length, 0);
+  assert.equal(state.failed.length, 0);
 });

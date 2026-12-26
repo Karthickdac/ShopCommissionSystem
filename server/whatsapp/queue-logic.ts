@@ -74,7 +74,8 @@ export interface WhatsAppTransport {
 export interface QueueStore {
   /** Next due queued job for the shop, or null. */
   nextDue(shopId: number, now: Date): Promise<QueueJob | null>;
-  markSending(id: number): Promise<void>;
+  /** Atomically claim a queued job; false = another processor owns it. */
+  markSending(id: number): Promise<boolean | void>;
   markSent(id: number, providerMessageId?: string): Promise<void>;
   /** Requeue for retry at nextAttemptAt (attempts already incremented by caller). */
   markRetry(id: number, attempts: number, nextAttemptAt: Date, error: string): Promise<void>;
@@ -97,6 +98,7 @@ export type ProcessOutcome =
   | "deferred_not_ready"
   | "deferred_daily_cap"
   | "deferred_rate_limit"
+  | "already_claimed"
   | "idle";
 
 /**
@@ -138,7 +140,11 @@ export async function processNextJob(opts: {
     }
   }
 
-  await opts.store.markSending(job.id);
+  // Atomic claim: on serverless, several instances can select the same
+  // queued row. Only the claim winner may send; losers must not touch the
+  // row (previously a loser overwrote "sent" back to "sending").
+  const claimed = await opts.store.markSending(job.id);
+  if (claimed === false) return "already_claimed";
   let result: TransportResult;
   try {
     result = await opts.transport.send(job);

@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { MessageSquare, Send, Users, AlertCircle, TrendingUp, Calendar, CheckCircle2, Settings } from 'lucide-react';
 import type { CustomerWithBalance } from "@/types/api";
+import { WhatsAppHistoryList, type WhatsAppMessageLogRow } from "@/components/whatsapp-history";
 
 interface WebStatus {
   state: string;
@@ -23,14 +24,7 @@ interface WebStatus {
   lastError: string | null;
 }
 
-interface MessageLogRow {
-  id: number;
-  activity: string;
-  recipient: string;
-  status: string;
-  error: string | null;
-  createdAt: string;
-}
+type MessageLogRow = WhatsAppMessageLogRow;
 
 /**
  * WhatsApp Notifications — everything sends through the shop's own
@@ -373,28 +367,7 @@ export function SMSNotifications() {
         </CardHeader>
         <CardContent>
           {messages.length > 0 ? (
-            <ul className="divide-y">
-              {messages.map((row) => (
-                <li key={row.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-                  <div className="min-w-0">
-                    <p className="truncate font-medium">
-                      {row.activity.replace(/_/g, ' ')}
-                      <span className="ml-2 font-normal text-muted-foreground">{row.recipient}</span>
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {new Date(row.createdAt).toLocaleString('en-IN')}
-                      {row.error ? ` · ${row.error}` : ''}
-                    </p>
-                  </div>
-                  <Badge
-                    variant={row.status === 'sent' ? 'default' : row.status === 'failed' ? 'destructive' : 'secondary'}
-                    className={row.status === 'sent' ? 'bg-emerald-600 hover:bg-emerald-600' : ''}
-                  >
-                    {row.status}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <WhatsAppHistoryList rows={messages} />
           ) : (
             <p className="py-6 text-center text-sm text-muted-foreground">
               {t('No WhatsApp messages yet. Bills, receipts and reminders will appear here.', 'இன்னும் WhatsApp செய்திகள் இல்லை. பில்கள், ரசீதுகள், நினைவூட்டல்கள் இங்கே தோன்றும்.')}
