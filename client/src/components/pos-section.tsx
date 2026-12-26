@@ -11,6 +11,33 @@ import { BillTemplate } from "./bill-template";
 import type { Place, Customer, Party, Product, Sale, Purchase } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
 
+/** Vibrant tile gradients (original colorful POS look). Deterministic per
+ *  tile so a place/customer/fish always keeps its colour. */
+const TILE_GRADIENTS = [
+  "linear-gradient(135deg,#f97316,#dc2626)", // orange-red
+  "linear-gradient(135deg,#06b6d4,#2563eb)", // cyan-blue
+  "linear-gradient(135deg,#22c55e,#15803d)", // green
+  "linear-gradient(135deg,#a855f7,#6d28d9)", // purple
+  "linear-gradient(135deg,#ec4899,#be123c)", // pink-rose
+  "linear-gradient(135deg,#eab308,#ea580c)", // yellow-orange
+  "linear-gradient(135deg,#14b8a6,#0f766e)", // teal
+  "linear-gradient(135deg,#3b82f6,#1e40af)", // blue
+  "linear-gradient(135deg,#f43f5e,#9f1239)", // rose
+  "linear-gradient(135deg,#84cc16,#3f6212)", // lime
+  "linear-gradient(135deg,#8b5cf6,#4338ca)", // violet-indigo
+  "linear-gradient(135deg,#0ea5e9,#0369a1)", // sky
+  "linear-gradient(135deg,#d946ef,#86198f)", // fuchsia
+  "linear-gradient(135deg,#10b981,#065f46)", // emerald
+  "linear-gradient(135deg,#fb7185,#e11d48)", // coral
+  "linear-gradient(135deg,#6366f1,#312e81)", // indigo
+];
+function tileStyle(seed: string | number): React.CSSProperties {
+  const s = String(seed);
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return { background: TILE_GRADIENTS[h % TILE_GRADIENTS.length] };
+}
+
 interface BillItem {
   productId: number;
   product: Product;
@@ -549,6 +576,12 @@ export function POSSection() {
             </button>
           </div>
           
+          {places.length === 0 && (
+            <div className="ent-empty mb-6">
+              <span className="text-3xl" aria-hidden>📍</span>
+              {t("No places yet — add your places in Masters, then they appear here as tiles.", "இன்னும் இடங்கள் இல்லை — Masters-இல் உங்கள் இடங்களைச் சேருங்கள்.")}
+            </div>
+          )}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
             {getFilteredPlaces().map((place, index) => {
             return (
@@ -556,11 +589,15 @@ export function POSSection() {
                 <button
                   onClick={() => handlePlaceSelect(place)}
                   className="pos-tile min-h-[104px] items-center justify-center text-center sm:min-h-[112px]"
+                  style={tileStyle(`place-${place.id}-${place.englishName}`)}
                   data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>
+                  <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl">
                     {place.tamilName}
                   </div>
+                  {place.englishName && place.englishName !== place.tamilName && (
+                    <div className="pos-tile-sub max-w-full truncate">{place.englishName}</div>
+                  )}
                 </button>
               </div>
             );
@@ -592,13 +629,19 @@ export function POSSection() {
                 <button
                   onClick={() => handleCustomerSelect(customer)}
                   className="pos-tile min-h-[104px] sm:min-h-[112px]"
+                  style={tileStyle(`customer-${customer.id}-${customer.englishName || customer.name}`)}
                   data-testid={`button-select-customer-${customer.id}`}
                 >
-                  <div className="text-center flex-1 flex items-center justify-center">
-                    <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>{customer.name}</div>
+                  <div className="text-center flex-1 flex flex-col items-center justify-center gap-0.5 min-w-0">
+                    <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl">{customer.name}</div>
+                    {customer.englishName && customer.englishName !== customer.name && (
+                      <div className="pos-tile-sub max-w-full truncate">{customer.englishName}</div>
+                    )}
                   </div>
-                  <div className="text-base md:text-sm text-teal-700 text-center font-bold tabular-nums">
-                    {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
+                  <div className="flex justify-center">
+                    <span className="pos-tile-balance">
+                      {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
+                    </span>
                   </div>
                 </button>
               </div>
@@ -622,11 +665,15 @@ export function POSSection() {
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
                 className="pos-tile items-center justify-center text-center min-h-[104px]"
+                style={tileStyle(`party-${party.id}-${party.name}`)}
                 data-testid={`button-select-party-${party.id}`}
               >
-                <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>
+                <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl">
                   {party.name}
                 </div>
+                {(party as any).englishName && (party as any).englishName !== party.name && (
+                  <div className="pos-tile-sub max-w-full truncate">{(party as any).englishName}</div>
+                )}
               </button>
             );
           })}
@@ -662,27 +709,28 @@ export function POSSection() {
                     <div key={product.id} role="button" tabIndex={0}
                       aria-label={`${product.englishName} ${product.tamilName}`}
                       className={`pos-tile ${inCart > 0 ? "pos-tile-selected" : ""}`}
+                      style={tileStyle(`product-${product.id}-${product.englishName}`)}
                       onClick={() => addProduct(product)}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addProduct(product); } }}
                       data-testid={`button-select-product-${product.id}`}>
-                      {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}>{inCart}</span>}
+                      {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}>✓ {inCart}</span>}
                       <div className="flex items-start gap-2.5">
-                        <span className="pos-tile-initial" aria-hidden>{(product.englishName || product.tamilName || "?").charAt(0).toUpperCase()}</span>
+                        <span className="pos-tile-initial" aria-hidden>🐟</span>
                         <span className="min-w-0">
-                          <span className="block truncate text-lg font-extrabold leading-tight" style={{ color: "#0B1F3A" }}>{product.tamilName}</span>
-                          <span className="block truncate text-sm font-medium text-slate-500">{product.englishName}</span>
+                          <span className="block text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">{product.tamilName}</span>
+                          <span className="pos-tile-sub block truncate">{product.englishName}</span>
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-1">
-                        <span className="ent-chip-success">{t("Available", "கிடைக்கும்")}</span>
-                        <span className="text-xs font-semibold text-slate-500">/ {product.unit || "kg"}</span>
+                        <span className="pos-tile-chip">● {t("Available", "கிடைக்கும்")}</span>
+                        <span className="text-xs font-bold text-white/90">/ {product.unit || "kg"}</span>
                       </div>
-                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                        <span className="font-bold text-teal-700">₹</span>
+                      <div className="flex items-center gap-1 rounded-xl bg-white p-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="pl-1.5 font-extrabold text-teal-700" style={{ textShadow: "none" }}>₹</span>
                         <Input type="text" inputMode="numeric" pattern="[0-9]*"
                           defaultValue={Math.floor(parseFloat(product.price))}
                           aria-label={`${product.englishName} price`}
-                          className="touch-48 h-12 w-full text-lg font-extrabold text-center tabular-nums"
+                          className="touch-48 h-12 w-full border-0 bg-white text-lg font-extrabold text-center tabular-nums shadow-none" style={{ color: "#0B1F3A", textShadow: "none" }}
                           onClick={(e) => (e.target as HTMLInputElement).select()}
                           onBlur={(e) => {
                             const value = e.target.value.replace(/[^0-9]/g, '');

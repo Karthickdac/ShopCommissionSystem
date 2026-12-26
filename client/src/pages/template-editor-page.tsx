@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { SidebarLayout } from "@/components/sidebar-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -99,7 +98,7 @@ export default function TemplateEditorPage() {
   };
 
   return (
-    <SidebarLayout currentPage="templates">
+    <>
       <div className="p-6">
         <div className="flex items-center justify-between mb-6">
           <div className="flex items-center space-x-4">
@@ -369,6 +368,6 @@ export default function TemplateEditorPage() {
           </div>
         </div>
       </div>
-    </SidebarLayout>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { db } from "./db";
-import { cities, places } from "@shared/schema";
+import { cities } from "@shared/schema";
 import { eq } from "drizzle-orm";
 
 export const tamilNaduCities = [
@@ -70,22 +70,11 @@ export async function seedCitiesForShop(shopId: number) {
   }
 }
 
-/** POS starts with Place tiles; a fresh shop must not dead-end with zero places.
- * Seed one place per seeded city (only when the shop has no places yet). */
-export async function seedPlacesForShop(shopId: number) {
-  try {
-    const existing = await db.select().from(places).where(eq(places.shopId, shopId));
-    if (existing.length > 0) return;
-    const shopCities = await db.select().from(cities).where(eq(cities.shopId, shopId));
-    const source = shopCities.length
-      ? shopCities.map((c) => ({ name: c.name, tamilName: c.tamilName, cityId: c.id }))
-      : tamilNaduCities.map((c) => ({ ...c, cityId: null as number | null }));
-    await db.insert(places).values(
-      source.map((p) => ({ shopId, cityId: p.cityId, englishName: p.name, tamilName: p.tamilName })),
-    );
-  } catch (error) {
-    console.error("Error seeding places:", error);
-  }
+/** Places are shop-specific (POS tiles). Do NOT seed default places:
+ *  a new shop starts with zero places and adds/imports its own.
+ *  Kept as a no-op so existing call sites stay valid. */
+export async function seedPlacesForShop(_shopId: number) {
+  return;
 }
 
 /** Transaction-safe variants for signup: throw on error so the whole
@@ -97,14 +86,8 @@ export async function seedCitiesForShopTx(tx: any, shopId: number) {
     tamilNaduCities.map((city) => ({ shopId, name: city.name, tamilName: city.tamilName })),
   ).returning();
 }
-export async function seedPlacesForShopTx(tx: any, shopId: number) {
-  const existing = await tx.select().from(places).where(eq(places.shopId, shopId));
-  if (existing.length > 0) return;
-  const shopCities = await tx.select().from(cities).where(eq(cities.shopId, shopId));
-  const source = shopCities.length
-    ? shopCities.map((c: any) => ({ name: c.name, tamilName: c.tamilName, cityId: c.id }))
-    : tamilNaduCities.map((c) => ({ ...c, cityId: null as number | null }));
-  await tx.insert(places).values(
-    source.map((p: any) => ({ shopId, cityId: p.cityId, englishName: p.name, tamilName: p.tamilName })),
-  );
+export async function seedPlacesForShopTx(_tx: any, _shopId: number) {
+  // No default places (see seedPlacesForShop). Signup creates the shop
+  // with zero places; the shop adds/imports its own place tiles.
+  return;
 }

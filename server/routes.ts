@@ -2576,6 +2576,7 @@ Please respond with a JSON object in this format:
         paper = req.body.bill.paper ?? "thermal80";
       } else if (reportType === 'net-balance') {
         htmlContent = createNetBalanceReportHTML({ ...data, shop: printShop });
+        paper = "A4";
       } else if (reportType === 'customer-wise-sales') {
         htmlContent = createCustomerWiseSalesReportHTML({ ...data, shop: printShop });
         paper = "A4-landscape";

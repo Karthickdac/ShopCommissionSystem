@@ -244,7 +244,7 @@ function shopHeadHtml(shop: PrintShop): string {
   ].filter(Boolean).map(escapeHtml).join(" &nbsp;•&nbsp; ");
   return `<div class="shop-head">
     ${shop.proprietorName ? `<div class="proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
-    ${shop.tamilName ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
+    ${shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
     <div class="shop-en">${escapeHtml(shop.name || "Fish Traders")}</div>
     ${meta ? `<div class="shop-meta">${meta}</div>` : ""}
     ${shop.headerText ? `<div class="print-header">${escapeHtml(shop.headerText)}</div>` : ""}
@@ -357,4 +357,174 @@ export function buildReportHtml(doc: ReportDocument, fontCss: string): string {
     ${footHtml(doc.shop, doc.footerNote)}
     <div class="generated">Generated on ${escapeHtml(generated)}</div>`;
   return wrap(doc.titleEn, paper, fontCss, body);
+}
+
+// --- Net Balance report (older Crystal Reports format) ---------------------
+// Title "Net Balance as on - DD/Mon/YYYY", columns
+// SNo | விபரம் (Details) | பற்று (Debit) | வரவு (Credit), grouped by place
+// (uppercase group header), detail "Tamil name - phone / note / -",
+// group subtotals, page C/o + B/f, Grand Total. A4 portrait.
+
+export interface NetBalanceCustomer {
+  id?: number;
+  name?: string | null;
+  englishName?: string | null;
+  mobile?: string | null;
+  address?: string | null;
+  placeEnglish?: string | null;
+  placeTamil?: string | null;
+  balance: number | string;
+}
+
+export interface NetBalanceDocument {
+  shop: PrintShop;
+  /** Pre-formatted, e.g. "26/Dec/2026". */
+  asOn: string;
+  customers: NetBalanceCustomer[];
+}
+
+export interface NetBalanceLine {
+  kind: "group" | "customer" | "subtotal";
+  sno?: number;
+  detail: string;
+  debit: number;
+  credit: number;
+}
+
+export interface NetBalanceGroup {
+  place: string;
+  lines: NetBalanceLine[];
+  debit: number;
+  credit: number;
+  count: number;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Indian grouping, 2 decimals, no ₹ (older report style): 3,35,185.25 */
+export function formatIndian(value: number | string | null | undefined): string {
+  return num(value).toLocaleString("en-IN", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+  });
+}
+
+/** "Tamil name - phone", else "Tamil name - note/place", else "Tamil name - -". */
+export function netBalanceDetail(c: NetBalanceCustomer): string {
+  const name = (c.name || c.englishName || "").trim();
+  const mobile = String(c.mobile ?? "").replace(/\D/g, "");
+  if (mobile.length >= 10) return `${name} - ${mobile.slice(-10)}`;
+  // Imported opening balances carry address
+  // "Place: X · <note> · SNo N · Opening balance as on …" — note is the
+  // segment after Place when it isn't the SNo segment.
+  const address = String(c.address ?? "");
+  if (/Opening balance as on/i.test(address)) {
+    const parts = address.split("·").map((p) => p.trim());
+    const note = parts.length > 1 && !/^SNo\b/i.test(parts[1]) ? parts[1] : "";
+    return `${name} - ${note || "-"}`;
+  }
+  const note = (c.placeTamil || "").trim();
+  return `${name} - ${note || "-"}`;
+}
+
+/**
+ * Group by place. Group order = first appearance in customer-id order
+ * (imported data keeps the older report's group order); "Other"/no place
+ * last. Within a group, customer-id (original) order. Zero balances are
+ * kept out by the caller if desired; here they count as neither column.
+ */
+export function buildNetBalanceGroups(customers: NetBalanceCustomer[]): {
+  groups: NetBalanceGroup[]; totalDebit: number; totalCredit: number; count: number;
+} {
+  const sorted = [...customers].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
+  const byPlace = new Map<string, NetBalanceCustomer[]>();
+  for (const c of sorted) {
+    const place = (c.placeEnglish || "").trim().toUpperCase() || "-";
+    if (!byPlace.has(place)) byPlace.set(place, []);
+    byPlace.get(place)!.push(c);
+  }
+  const places = Array.from(byPlace.keys()).sort((a, b) => {
+    const last = (p: string) => (p === "OTHER" || p === "-" ? 1 : 0);
+    return last(a) - last(b);
+  });
+  let sno = 0, totalDebit = 0, totalCredit = 0;
+  const groups: NetBalanceGroup[] = places.map((place) => {
+    const rows = byPlace.get(place)!;
+    let debit = 0, credit = 0;
+    const lines: NetBalanceLine[] = [{ kind: "group", detail: place, debit: 0, credit: 0 }];
+    for (const c of rows) {
+      const bal = round2(num(c.balance));
+      const d = bal > 0 ? bal : 0;
+      const cr = bal < 0 ? Math.abs(bal) : 0;
+      debit = round2(debit + d); credit = round2(credit + cr);
+      lines.push({ kind: "customer", sno: ++sno, detail: netBalanceDetail(c), debit: d, credit: cr });
+    }
+    lines.push({ kind: "subtotal", detail: "", debit, credit });
+    totalDebit = round2(totalDebit + debit);
+    totalCredit = round2(totalCredit + credit);
+    return { place, lines, debit, credit, count: rows.length };
+  });
+  return { groups, totalDebit, totalCredit, count: sorted.length };
+}
+
+const NB_LINES_PER_PAGE = 28;
+
+export function buildNetBalanceHtml(doc: NetBalanceDocument, fontCss: string): string {
+  const { groups, totalDebit, totalCredit, count } = buildNetBalanceGroups(doc.customers);
+  const allLines = groups.flatMap((g) => g.lines);
+  const pages: NetBalanceLine[][] = [];
+  for (let i = 0; i < allLines.length; i += NB_LINES_PER_PAGE) {
+    pages.push(allLines.slice(i, i + NB_LINES_PER_PAGE));
+  }
+  if (!pages.length) pages.push([]);
+  let cumDebit = 0, cumCredit = 0;
+  const money = (v: number) => (v ? formatIndian(v) : "");
+  const body = pages.map((lines, pageIdx) => {
+    const bfDebit = cumDebit, bfCredit = cumCredit;
+    for (const l of lines) {
+      if (l.kind === "customer") { cumDebit = round2(cumDebit + l.debit); cumCredit = round2(cumCredit + l.credit); }
+    }
+    const isLast = pageIdx === pages.length - 1;
+    const rows = lines.map((l) => {
+      if (l.kind === "group") {
+        return `<tr class="nb-group"><td></td><td>${escapeHtml(l.detail)}</td><td></td><td></td></tr>`;
+      }
+      if (l.kind === "subtotal") {
+        return `<tr class="nb-subtotal"><td></td><td></td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td></tr>`;
+      }
+      return `<tr><td class="ctr">${l.sno}</td><td>${escapeHtml(l.detail)}</td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td></tr>`;
+    }).join("");
+    return `<div class="nb-page${isLast ? "" : " nb-break"}">
+      ${pageIdx === 0 ? shopHeadHtml(doc.shop) : ""}
+      <div class="nb-title"><span>Net Balance as on - ${escapeHtml(doc.asOn)}</span><span class="nb-pageno">${pageIdx + 1}</span></div>
+      ${pageIdx === 0 ? `<div class="nb-records">Records: ${count}</div>` : ""}
+      <table class="nb-table">
+        <colgroup><col style="width:8%"><col style="width:56%"><col style="width:18%"><col style="width:18%"></colgroup>
+        <thead><tr><th class="ctr">SNo</th><th>விபரம்</th><th class="num">பற்று</th><th class="num">வரவு</th></tr></thead>
+        <tbody>
+          ${pageIdx > 0 ? `<tr class="nb-carry"><td></td><td class="num">B/f</td><td class="num">${formatIndian(bfDebit)}</td><td class="num">${formatIndian(bfCredit)}</td></tr>` : ""}
+          ${rows || `<tr><td colspan="4" class="ctr">No records / பதிவுகள் இல்லை</td></tr>`}
+          ${isLast
+            ? `<tr class="nb-grand"><td></td><td>Grand Total</td><td class="num">${formatIndian(totalDebit)}</td><td class="num">${formatIndian(totalCredit)}</td></tr>`
+            : `<tr class="nb-carry"><td></td><td class="num">C/o</td><td class="num">${formatIndian(cumDebit)}</td><td class="num">${formatIndian(cumCredit)}</td></tr>`}
+        </tbody>
+      </table>
+      ${isLast ? footHtml(doc.shop) : ""}
+    </div>`;
+  }).join("");
+  const css = `
+    .nb-page{page-break-inside:avoid;}
+    .nb-break{page-break-after:always;break-after:page;}
+    .nb-title{display:flex;justify-content:space-between;align-items:baseline;font-size:13pt;font-weight:700;color:${NAVY};margin:2px 0 4px;}
+    .nb-pageno{font-size:10pt;font-weight:600;color:#475569;}
+    .nb-records{font-size:9pt;color:#475569;margin-bottom:6px;}
+    .nb-table th{background:#fff;color:${NAVY};border:none;border-bottom:1.5px solid ${NAVY};font-size:10.5pt;padding:4px 8px;}
+    .nb-table td{border:none;border-bottom:1px solid #e2e8f0;padding:3.5px 8px;font-size:10pt;}
+    .nb-table tbody tr:nth-child(even){background:#fff;}
+    .nb-group td{font-weight:800;color:${NAVY};letter-spacing:.03em;padding-top:9px;border-bottom:none;background:#f1f5f9;}
+    .nb-subtotal td{font-weight:700;color:${NAVY};border-top:1px solid #94a3b8;border-bottom:3px double #94a3b8;}
+    .nb-carry td{font-weight:700;color:#334155;}
+    .nb-grand td{font-weight:800;color:${NAVY};font-size:11pt;border-top:2px solid ${NAVY};border-bottom:3px double ${NAVY};background:#ecfdf5;}
+  `;
+  const html = wrap(`Net Balance as on - ${doc.asOn}`, "A4", fontCss, body);
+  return html.replace("</style>", `${css}</style>`);
 }

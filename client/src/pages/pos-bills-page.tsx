@@ -6,7 +6,6 @@ import { Label } from "@/components/ui/label";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Printer, Eye, Calendar, User } from "lucide-react";
-import { SidebarLayout } from "@/components/sidebar-layout";
 import { useLanguage } from "@/lib/language-context";
 import type { Sale, Customer } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
@@ -157,7 +156,7 @@ export default function POSBillsPage() {
   };
 
   return (
-    <SidebarLayout currentPage="pos-bills">
+    <>
       <div className="h-full bg-gray-50 p-6">
         <div className="max-w-7xl mx-auto">
           {/* Header */}
@@ -281,6 +280,6 @@ export default function POSBillsPage() {
           )}
         </div>
       </div>
-    </SidebarLayout>
+    </>
   );
 }

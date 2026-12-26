@@ -14,7 +14,9 @@
     "db:migrate": "drizzle-kit migrate",
     "db:push": "drizzle-kit push",
     "samples:pdf": "tsx scripts/generate-pdf-samples.ts",
-    "fonts:decode": "node scripts/decode-fonts.mjs"
+    "fonts:decode": "node scripts/decode-fonts.mjs",
+    "build:worker": "esbuild server/whatsapp-worker.ts --platform=node --packages=external --bundle --format=esm --outfile=dist/whatsapp-worker.js",
+    "start:worker": "NODE_ENV=production node dist/whatsapp-worker.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.37.0",

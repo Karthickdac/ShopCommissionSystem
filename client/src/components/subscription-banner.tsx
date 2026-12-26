@@ -135,15 +135,23 @@ export function SubscriptionBanner({ compact = false }: { compact?: boolean }) {
     );
   }
 
-  if (ent.nearOrOverLimits.length > 0 && !compact) {
-    const worst = ent.nearOrOverLimits[0];
+  // At-limit is not over-limit: a trial shop with 1/1 branches is fine and
+  // must not carry a permanent red banner. Only warn globally when usage
+  // actually exceeds the limit, or a monthly consumable (bills/WhatsApp)
+  // is about to run out. Structural limits (branches/users) warn at the
+  // action point (add branch/user) and in Billing instead.
+  const bannerLimits = ent.nearOrOverLimits.filter((l) =>
+    (l.limit !== null && l.used > l.limit) ||
+    ((l.key === "bills" || l.key === "whatsapp") && l.percent !== null && l.percent >= 90 && l.percent < 100));
+  if (bannerLimits.length > 0 && !compact) {
+    const worst = bannerLimits[0];
     const [en, ta] = LIMIT_LABELS[worst.key];
     return wrap(
       worst.overLimit ? "border-red-200 bg-red-50 text-red-900" : "border-amber-200 bg-amber-50 text-amber-900",
       <AlertTriangle className="h-4 w-4 shrink-0" />,
       <>
-        {worst.overLimit
-          ? t(`Plan limit reached for ${en} (${worst.used}/${worst.limit}).`, `${ta} வரம்பு எட்டப்பட்டது (${worst.used}/${worst.limit}).`)
+        {worst.limit !== null && worst.used > worst.limit
+          ? t(`Plan limit exceeded for ${en} (${worst.used}/${worst.limit}).`, `${ta} வரம்பு மீறப்பட்டது (${worst.used}/${worst.limit}).`)
           : t(`Approaching plan limit for ${en} (${worst.used}/${worst.limit}).`, `${ta} வரம்பை நெருங்குகிறீர்கள் (${worst.used}/${worst.limit}).`)}
       </>,
     );

@@ -82,7 +82,7 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 
 export class WhatsAppManager {
   private encryption = EncryptionService.getInstance();
-  private processing = new Set<number>();
+  private processing = new Map<number, Promise<void>>();
   private workerTimer: NodeJS.Timeout | null = null;
 
   constructor() {
@@ -364,7 +364,16 @@ export class WhatsAppManager {
       // Lazy reconnect using the stored session; queue holds messages meanwhile.
       whatsAppWebManager.connect(shopId).catch(() => undefined);
     }
-    this.wake(shopId);
+    if (activity === "test" || activity === "custom") {
+      // Admin test sends must complete inside this invocation on
+      // serverless (no background worker to pick them up later).
+      await Promise.race([
+        this.wake(shopId),
+        new Promise((r) => setTimeout(r, 40_000)),
+      ]).catch(() => undefined);
+    } else {
+      void this.wake(shopId);
+    }
     return { accepted: true, status: "queued", logId: row?.id, httpStatus: 202 };
   }
 
@@ -630,10 +639,10 @@ export class WhatsAppManager {
   }
 
   /** Kick the per-shop queue loop (safe to call repeatedly). */
-  wake(shopId: number): void {
-    if (this.processing.has(shopId)) return;
-    this.processing.add(shopId);
-    (async () => {
+  wake(shopId: number): Promise<void> {
+    const existing = this.processing.get(shopId);
+    if (existing) return existing;
+    const run = (async () => {
       try {
         for (;;) {
           const config = await this.getWhatsAppConfig(shopId);
@@ -681,6 +690,8 @@ export class WhatsAppManager {
         this.processing.delete(shopId);
       }
     })();
+    this.processing.set(shopId, run);
+    return run;
   }
 
   /** Periodic scan so deferred/queued messages resume after reconnects/restarts. */

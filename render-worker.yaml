@@ -1,0 +1,39 @@
+# Render Blueprint — WhatsApp worker ONLY (main app stays on Vercel).
+# Holds WhatsApp Web (Baileys) sockets + processes the DB message queue.
+# Uses the SAME Neon Postgres as Vercel. See WHATSAPP-WORKER.md.
+#
+# Free plan note: Render free web services sleep after ~15 min idle;
+# the WhatsApp socket drops while asleep and reconnects on wake
+# (open the worker URL /api/health, or send a test message). For
+# always-on reliability use plan: starter.
+services:
+  - type: web
+    name: shop-whatsapp-worker
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    numInstances: 1
+    buildCommand: npm ci --ignore-scripts && npm run build:worker
+    startCommand: npm run start:worker
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: WHATSAPP_WORKER
+        value: "true"
+      - key: TRUST_PROXY
+        value: "true"
+      # Entered by Karthick in the Render dashboard (never in this file):
+      # DATABASE_URL = same Neon pooled connection string as Vercel
+      # ENCRYPTION_KEY = same value as Vercel (see WHATSAPP-WORKER.md if unreadable)
+      - key: DATABASE_URL
+        sync: false
+      - key: ENCRYPTION_KEY
+        sync: false
+      # Worker-only session secret (any strong value; not shared with Vercel)
+      - key: SESSION_SECRET
+        generateValue: true

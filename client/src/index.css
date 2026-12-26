@@ -672,14 +672,19 @@
   .ent-chip-danger { @apply ent-chip bg-red-100 text-red-800; }
   .ent-chip-info { @apply ent-chip bg-sky-100 text-sky-800; }
   .ent-chip-neutral { @apply ent-chip bg-slate-100 text-slate-700; }
-  /* POS tiles: big touch targets, tap-to-add */
-  .pos-tile { @apply relative flex min-h-[112px] md:min-h-[128px] w-full flex-col justify-between gap-2 rounded-2xl border-2 border-transparent bg-white p-3 text-left transition-all duration-150; box-shadow: var(--shadow-sm); min-height: var(--touch-target); touch-action: manipulation; }
-  .pos-tile:hover { border-color: var(--teal-500); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+  /* POS tiles: colorful gradient tiles (like the original), big touch targets */
+  .pos-tile { @apply relative flex min-h-[112px] md:min-h-[128px] w-full flex-col justify-between gap-2 overflow-hidden rounded-2xl border-2 border-white/25 p-3 text-left text-white transition-all duration-150; background: linear-gradient(135deg,#0ea5e9,#2563eb); box-shadow: 0 8px 20px -6px rgba(11,31,58,.45), inset 0 1px 0 rgba(255,255,255,.35); min-height: var(--touch-target); touch-action: manipulation; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  .pos-tile::before { content:""; position:absolute; inset:0; pointer-events:none; background: radial-gradient(circle at 88% -10%, rgba(255,255,255,.38) 0 34%, transparent 55%), radial-gradient(circle at -12% 112%, rgba(0,0,0,.22) 0 38%, transparent 58%); }
+  .pos-tile > * { position: relative; z-index: 1; }
+  .pos-tile:hover { box-shadow: 0 14px 28px -8px rgba(11,31,58,.55), inset 0 1px 0 rgba(255,255,255,.4); transform: translateY(-3px); filter: saturate(1.12) brightness(1.05); }
   .pos-tile:active { transform: scale(.97); }
-  .pos-tile:focus-visible { outline: 3px solid var(--teal-500); outline-offset: 2px; }
-  .pos-tile-selected { border-color: var(--teal-600) !important; background: var(--teal-50); }
-  .pos-tile-initial { @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white; background: linear-gradient(135deg, var(--navy-800), var(--teal-600)); }
-  .pos-tile-badge { @apply absolute -right-2 -top-2 z-10 flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-sm font-extrabold text-white; background: var(--teal-600); box-shadow: var(--shadow-md); }
+  .pos-tile:focus-visible { outline: 3px solid #facc15; outline-offset: 2px; }
+  .pos-tile-selected { border-color: #fff !important; box-shadow: 0 0 0 3px #facc15, 0 14px 28px -8px rgba(11,31,58,.55) !important; }
+  .pos-tile-initial { @apply flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg font-extrabold text-white; background: rgba(255,255,255,.24); border: 1.5px solid rgba(255,255,255,.55); backdrop-filter: blur(2px); }
+  .pos-tile-badge { @apply absolute right-2 top-2 z-10 flex h-8 min-w-8 items-center justify-center gap-0.5 rounded-full px-1.5 text-sm font-extrabold; background: #facc15; color: #713f12; border: 2px solid #fff; box-shadow: var(--shadow-md); text-shadow: none; }
+  .pos-tile-sub { @apply text-sm font-semibold; color: rgba(255,255,255,.88); }
+  .pos-tile-chip { @apply inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold; background: rgba(255,255,255,.92); color: #065f46; text-shadow: none; }
+  .pos-tile-balance { @apply inline-flex max-w-full items-center justify-center rounded-full px-2.5 py-1 text-sm font-extrabold tabular-nums; background: rgba(255,255,255,.92); color: #0B1F3A; text-shadow: none; }
   .pos-cart { @apply ent-card; box-shadow: var(--shadow-md); }
   .touch-48 { min-height: var(--touch-target); min-width: var(--touch-target); }
 }

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { SidebarLayout } from "@/components/sidebar-layout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -92,7 +91,7 @@ export default function TemplatesPage() {
   ];
 
   return (
-    <SidebarLayout currentPage="templates">
+    <>
       <div className="p-6">
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800 mb-2">
@@ -203,6 +202,6 @@ export default function TemplatesPage() {
           </CardContent>
         </Card>
       </div>
-    </SidebarLayout>
+    </>
   );
 }

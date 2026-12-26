@@ -12,7 +12,7 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import {
-  buildBillHtml, buildReportHtml, formatINR,
+  buildBillHtml, buildReportHtml, buildNetBalanceHtml, formatINR,
   type BillDocument, type PaperSize, type PrintShop, type ReportDocument,
 } from "../shared/print-documents";
 import { printFontCss } from "./print-fonts";
@@ -163,24 +163,19 @@ const dateTimeOf = () => new Date().toLocaleString("en-IN", {
 });
 
 export const createNetBalanceReportHTML = (data: any): string => {
-  const customers: any[] = data?.customers ?? [];
-  const summary = data?.summary ?? {};
-  return createReportHTML({
-    shop: shopOf(data),
-    titleEn: "Net Balance Report",
-    titleTa: "நிகர இருப்பு அறிக்கை",
-    subtitle: `As on ${dateTimeOf()}`,
-    headers: ["S.No", "Customer / வாடிக்கையாளர்", "Place / இடம்", "Mobile", "Balance / இருப்பு"],
-    rows: customers.map((c, i) => [
-      i + 1, c.name ?? c.englishName ?? "", c.place ?? c.placeName ?? "",
-      c.mobile ?? "", Number(c.balance ?? c.currentBalance ?? 0),
-    ]),
-    totalsRow: ["", "Total / மொத்தம்", "", "", Number(summary.totalBalance ?? 0)],
-    summaryLines: [
-      `Total Customers / மொத்த வாடிக்கையாளர்கள்: ${summary.totalCustomers ?? customers.length}`,
-      `Total Net Balance / மொத்த நிகர இருப்பு: ${formatINR(summary.totalBalance ?? 0)}`,
-    ],
-  });
+  // Older Crystal Reports format: grouped by place, SNo | விபரம் | பற்று | வரவு,
+  // group subtotals, C/o + B/f, Grand Total (shared/print-documents.ts).
+  const customers: any[] = (data?.customers ?? []).map((c: any) => ({
+    id: c.id, name: c.name, englishName: c.englishName,
+    mobile: c.mobile, address: c.address,
+    placeEnglish: c.placeEnglish ?? c.place ?? c.placeName,
+    placeTamil: c.placeTamil,
+    balance: Number(c.balance ?? c.currentBalance ?? 0),
+  }));
+  const asOn = data?.asOn || new Date().toLocaleDateString("en-GB", {
+    day: "numeric", month: "short", year: "numeric",
+  }).replace(/\s+/g, "/");
+  return buildNetBalanceHtml({ shop: shopOf(data), asOn, customers }, printFontCss());
 };
 
 export const createCustomerWiseSalesReportHTML = (data: any): string => {

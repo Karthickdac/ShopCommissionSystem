@@ -4,11 +4,12 @@
 // Noto Sans + Noto Sans Tamil served from /fonts — no Google Fonts,
 // no transliteration, correct Tamil shaping by the browser).
 import {
-  buildBillHtml, buildReportHtml, fontFaceCss,
-  type BillDocument, type PrintShop, type ReportDocument,
+  buildBillHtml, buildReportHtml, buildNetBalanceHtml, fontFaceCss,
+  type BillDocument, type PrintShop, type ReportDocument, type NetBalanceDocument,
 } from "@shared/print-documents";
 
-export type { BillDocument, PrintShop, ReportDocument };
+export type { BillDocument, PrintShop, ReportDocument, NetBalanceDocument };
+export { buildNetBalanceGroups, netBalanceDetail, formatIndian } from "@shared/print-documents";
 export { formatINR, formatQty, amountInWords } from "@shared/print-documents";
 
 const clientFontCss = () => fontFaceCss((file) => `/fonts/${file}`);
@@ -38,6 +39,38 @@ export function openPrintDocument(html: string): boolean {
 
 export const printBillDocument = (doc: BillDocument) => openPrintDocument(billPrintHtml(doc));
 export const printReportDocument = (doc: ReportDocument) => openPrintDocument(reportPrintHtml(doc));
+export const netBalancePrintHtml = (doc: NetBalanceDocument) => buildNetBalanceHtml(doc, clientFontCss());
+export const printNetBalanceDocument = (doc: NetBalanceDocument) => openPrintDocument(netBalancePrintHtml(doc));
+
+/** Net Balance PDF (older grouped format); print-dialog fallback on Vercel. */
+export async function downloadNetBalancePDF(doc: NetBalanceDocument): Promise<boolean> {
+  const safeName = `Net_Balance_as_on_-_${doc.asOn.replace(/\//g, "_")}.pdf`;
+  try {
+    const response = await fetch("/api/generate-tamil-pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        reportType: "net-balance",
+        data: { customers: doc.customers, asOn: doc.asOn },
+        filename: safeName,
+      }),
+    });
+    if (!response.ok) throw new Error(`PDF service returned ${response.status}`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = safeName;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return true;
+  } catch (error) {
+    console.warn("Server PDF unavailable, opening print dialog instead:", error);
+    if (!printNetBalanceDocument(doc)) throw error;
+    return true;
+  }
+}
 
 export interface ReportPdfOptions {
   dateRange?: { startDate: string; endDate: string };

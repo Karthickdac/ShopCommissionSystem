@@ -442,6 +442,7 @@ export default function WhatsAppSettings() {
                 <li>{t("Go to Settings → Linked devices → Link a device.", "Settings → Linked devices → Link a device என்பதற்குச் செல்லவும்.")}</li>
                 <li>{t("Point the phone camera at the QR code shown here.", "இங்கே காட்டப்படும் QR குறியீட்டை தொலைபேசி கேமராவால் ஸ்கேன் செய்யவும்.")}</li>
                 <li>{t("Wait for “Connected”, then send yourself a test message below.", "“Connected” என்று வரும் வரை காத்திருந்து, கீழே உங்களுக்கே சோதனை செய்தி அனுப்பவும்.")}</li>
+                <li>{t("Keep this page open while pairing. If it shows disconnected, tap Reconnect and scan the fresh QR.", "இணைக்கும் போது இந்தப் பக்கத்தைத் திறந்து வைக்கவும். துண்டிக்கப்பட்டால் Reconnect தட்டி புதிய QR-ஐ ஸ்கேன் செய்யவும்.")}</li>
               </ol>
               <div className="flex gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-relaxed">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />

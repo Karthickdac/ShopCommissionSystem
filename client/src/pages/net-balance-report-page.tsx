@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,7 @@ import { ArrowLeft, FileText, Filter, Download, Search, TrendingUp, TrendingDown
 import { Link } from "wouter";
 
 
-import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { downloadNetBalancePDF, printNetBalanceDocument, buildNetBalanceGroups, formatIndian, type NetBalanceDocument } from "@/utils/document-print";
 import { useShop } from "@/hooks/use-shop";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
@@ -25,7 +25,7 @@ export default function NetBalanceReportPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedPlace, setSelectedPlace] = useState<string>("all");
   const [balanceFilter, setBalanceFilter] = useState<string>("all"); // all, positive, negative, zero
-  const [sortBy, setSortBy] = useState<string>("balance-desc"); // balance-desc, balance-asc, name-asc, name-desc
+  const [sortBy, setSortBy] = useState<string>("place-original"); // place-original (older report), balance-desc, balance-asc, name-asc, name-desc
 
   const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
@@ -63,6 +63,9 @@ export default function NetBalanceReportPage() {
         englishName: customer.englishName || "",
         mobile: customer.mobile || "",
         place: place?.tamilName || place?.englishName || "",
+        placeEnglish: place?.englishName || "",
+        placeTamil: place?.tamilName || "",
+        address: (customer as any).address || "",
         openingBalance: parseFloat(customer.openingBalance || "0"),
         currentBalance: netBalance,
         calculatedBalance,
@@ -109,11 +112,11 @@ export default function NetBalanceReportPage() {
           return (a.name || a.englishName).localeCompare(b.name || b.englishName);
         case "name-desc":
           return (b.name || b.englishName).localeCompare(a.name || a.englishName);
+        case "place-original":
         default:
-          // Default place-wise sorting, then by name
-          const placeCompare = a.place.localeCompare(b.place);
-          if (placeCompare !== 0) return placeCompare;
-          return (a.name || a.englishName).localeCompare(b.name || b.englishName);
+          // Older report order: original (id) order; grouping by place
+          // happens in buildNetBalanceGroups.
+          return a.id - b.id;
       }
     });
 
@@ -147,67 +150,64 @@ export default function NetBalanceReportPage() {
 
   const [showTamilPreview, setShowTamilPreview] = useState(false);
 
+  // Older Crystal Reports format: grouped by place, SNo | விபரம் | பற்று | வரவு.
+  const reportCustomers = useMemo(
+    () => filteredData.filter((c) => balanceFilter === "zero" || c.currentBalance !== 0),
+    [filteredData, balanceFilter],
+  );
+  const grouped = useMemo(
+    () => buildNetBalanceGroups(reportCustomers.map((c) => ({
+      id: c.id, name: c.name, englishName: c.englishName, mobile: c.mobile,
+      address: c.address, placeEnglish: c.placeEnglish, placeTamil: c.placeTamil,
+      balance: c.currentBalance,
+    }))),
+    [reportCustomers],
+  );
+  const asOn = useMemo(
+    () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replace(/\s+/g, "/"),
+    [],
+  );
+  const netBalanceDoc = (): NetBalanceDocument => ({
+    shop: shop ?? {},
+    asOn,
+    customers: reportCustomers.map((c) => ({
+      id: c.id, name: c.name, englishName: c.englishName, mobile: c.mobile,
+      address: c.address, placeEnglish: c.placeEnglish, placeTamil: c.placeTamil,
+      balance: c.currentBalance,
+    })),
+  });
+
   const exportToPDF = async () => {
     try {
-      console.log('Starting Net Balance PDF generation...');
-      console.log('Filtered data length:', filteredData.length);
-      
-      if (!filteredData || filteredData.length === 0) {
-        toast({
-          title: t("Error", "பிழை"),
-          description: t("No data available to generate PDF", "PDF உருவாக்க தரவு இல்லை"),
-          variant: "destructive",
-        });
+      if (!reportCustomers.length) {
+        toast({ title: t("Error", "பிழை"), description: t("No data available to generate PDF", "PDF உருவாக்க தரவு இல்லை"), variant: "destructive" });
         return;
       }
-
-      // Prepare simplified data for Net Balance PDF - only essential fields
-      const reportData = filteredData.map((customer, index) => ({
-        'SNo': index + 1,
-        'Customer Name': customer.name || customer.englishName || 'Unknown Customer',
-        'Balance': customer.currentBalance.toFixed(2)
-      }));
-
-      console.log('Report data prepared:', reportData.slice(0, 3)); // Log first 3 rows
-
-      const headers = ['SNo', 'Customer Name', 'Balance'];
-      
-      const currentDate = new Date().toLocaleDateString('en-GB', { 
-        day: 'numeric', 
-        month: 'short', 
-        year: 'numeric' 
-      }).replace(/\s+/g, '/');
-      
-      // Calculate total balance for footer
-      const totalBalance = filteredData.reduce((sum, customer) => sum + customer.currentBalance, 0);
-      
-      console.log('Using enhanced English PDF generator with proper number formatting...');
-      console.log('Report data sample:', reportData.slice(0, 2));
-      console.log('Headers:', headers);
-      console.log('Total balance:', totalBalance);
-      
-      await generateReportPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
-        showTotal: true,
-        totalLabel: 'Total Balance',
-        totalValue: `₹${totalBalance.toFixed(2)}`,
-        shopInfo: shop ?? null,
-        titleTa: "நிகர இருப்பு அறிக்கை",
-      });
-
-      toast({
-        title: "Net Balance Report Downloaded",
-        description: "Net Balance Report has been downloaded successfully",
-      });
-      
+      await downloadNetBalancePDF(netBalanceDoc());
+      toast({ title: "Net Balance Report Downloaded", description: "Net Balance Report has been downloaded successfully" });
     } catch (error: any) {
-      console.error('PDF generation failed with error:', error);
-      console.error('Error details:', error.message, error.stack);
-      toast({
-        title: t("Error", "பிழை"),
-        description: `Failed to generate PDF: ${error.message}`,
-        variant: "destructive",
-      });
+      toast({ title: t("Error", "பிழை"), description: `Failed to generate PDF: ${error.message}`, variant: "destructive" });
     }
+  };
+
+  const exportToCSV = () => {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const rows: string[] = [`Net Balance as on - ${asOn}`, "SNo,விபரம்,பற்று,வரவு"];
+    for (const g of grouped.groups) {
+      for (const l of g.lines) {
+        if (l.kind === "group") rows.push(["", esc(l.detail), "", ""].join(","));
+        else if (l.kind === "subtotal") rows.push(["", "", l.debit ? l.debit.toFixed(2) : "", l.credit ? l.credit.toFixed(2) : ""].join(","));
+        else rows.push([l.sno ?? "", esc(l.detail), l.debit ? l.debit.toFixed(2) : "", l.credit ? l.credit.toFixed(2) : ""].join(","));
+      }
+    }
+    rows.push(["", esc("Grand Total"), grouped.totalDebit.toFixed(2), grouped.totalCredit.toFixed(2)].join(","));
+    const blob = new Blob(["\ufeff" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `Net_Balance_as_on_-_${asOn.replace(/\//g, "_")}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   const handleTamilPreview = () => {
@@ -215,28 +215,7 @@ export default function NetBalanceReportPage() {
   };
 
   const handlePrint = () => {
-    const sortedCustomers = filteredData
-      .filter((customer) => customer.currentBalance !== 0)
-      .sort((a, b) => a.place.localeCompare(b.place)
-        || (a.name || a.englishName).localeCompare(b.name || b.englishName));
-    const totalDebit = sortedCustomers.reduce((sum, c) => sum + (c.currentBalance > 0 ? c.currentBalance : 0), 0);
-    const totalCredit = sortedCustomers.reduce((sum, c) => sum + (c.currentBalance < 0 ? Math.abs(c.currentBalance) : 0), 0);
-    printReportDocument({
-      shop: shop ?? {},
-      titleEn: "Net Balance Report",
-      titleTa: "நிகர இருப்பு அறிக்கை",
-      subtitle: `As on ${new Date().toLocaleDateString('en-GB')}`,
-      headers: ["S.No", "Customer / வாடிக்கையாளர்", "Place / இடம்", "Debit Balance", "Credit Balance"],
-      rows: sortedCustomers.map((customer, index) => [
-        index + 1,
-        customer.name || customer.englishName || "",
-        customer.place || "",
-        customer.currentBalance > 0 ? customer.currentBalance : "",
-        customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : "",
-      ]),
-      totalsRow: ["", "Total / மொத்தம்", "", totalDebit, totalCredit],
-      summaryLines: [`Net Balance / நிகர இருப்பு: ₹${(totalDebit - totalCredit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
-    });
+    printNetBalanceDocument(netBalanceDoc());
   };
   const getBalanceStatusColor = (balance: number) => {
     if (balance > 0) return "text-green-600";
@@ -277,6 +256,10 @@ export default function NetBalanceReportPage() {
             <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
               <Download className="h-4 w-4 mr-2" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
+            </Button>
+            <Button onClick={exportToCSV} variant="outline">
+              <Download className="h-4 w-4 mr-2" />
+              CSV
             </Button>
 
           </div>
@@ -384,6 +367,7 @@ export default function NetBalanceReportPage() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="place-original">{t("Place (Older Report Order)", "இடம் (பழைய அறிக்கை வரிசை)")}</SelectItem>
                     <SelectItem value="balance-desc">{t("Balance (High to Low)", "இருப்பு (அதிக முதல் குறைவு)")}</SelectItem>
                     <SelectItem value="balance-asc">{t("Balance (Low to High)", "இருப்பு (குறைவு முதல் அதிகம்)")}</SelectItem>
                     <SelectItem value="name-asc">{t("Name (A to Z)", "பெயர் (A முதல் Z)")}</SelectItem>
@@ -395,68 +379,59 @@ export default function NetBalanceReportPage() {
           </CardContent>
         </Card>
 
-        {/* Balance Report Table */}
+        {/* Balance Report Table — older format: grouped by place */}
         <Card>
           <CardHeader>
-            <CardTitle>{t("Customer Balance Details", "வாடிக்கையாளர் இருப்பு விவரங்கள்")}</CardTitle>
+            <CardTitle>Net Balance as on - {asOn}</CardTitle>
+            <div className="text-sm text-gray-500">{t("Records", "பதிவுகள்")}: {grouped.count}</div>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse">
                 <thead>
-                  <tr className="border-b bg-gray-50">
-                    <th className="text-left p-3 font-medium">{t("Customer", "வாடிக்கையாளர்")}</th>
-                    <th className="text-left p-3 font-medium">{t("Place", "இடம்")}</th>
-                    <th className="text-left p-3 font-medium">{t("Mobile", "மொபைல்")}</th>
-                    <th className="text-right p-3 font-medium">{t("Opening", "துவக்க இருப்பு")}</th>
-                    <th className="text-right p-3 font-medium">{t("Sales", "விற்பனை")}</th>
-                    <th className="text-right p-3 font-medium">{t("Collections", "வசூல்")}</th>
-                    <th className="text-right p-3 font-medium">{t("Balance", "இருப்பு")}</th>
-                    <th className="text-right p-3 font-medium">{t("Credit Limit", "கடன் வரம்பு")}</th>
-                    <th className="text-center p-3 font-medium">{t("Status", "நிலை")}</th>
+                  <tr className="border-b-2 border-gray-800">
+                    <th className="p-3 text-center font-bold w-16">SNo</th>
+                    <th className="p-3 text-left font-bold">விபரம்</th>
+                    <th className="p-3 text-right font-bold">பற்று</th>
+                    <th className="p-3 text-right font-bold">வரவு</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredData.map((customer) => (
-                    <tr key={customer.id} className="border-b hover:bg-gray-50">
-                      <td className="p-3">
-                        <div>
-                          <div className="font-medium">{customer.name}</div>
-                          {customer.englishName && (
-                            <div className="text-sm text-gray-600">{customer.englishName}</div>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 text-sm">{customer.place}</td>
-                      <td className="p-3 text-sm">{customer.mobile || "-"}</td>
-                      <td className="p-3 text-right">₹{customer.openingBalance.toFixed(2)}</td>
-                      <td className="p-3 text-right">₹{customer.totalSales.toFixed(2)}</td>
-                      <td className="p-3 text-right">₹{customer.totalCollections.toFixed(2)}</td>
-                      <td className={`p-3 text-right font-medium ${getBalanceStatusColor(customer.currentBalance)}`}>
-                        <div className="flex items-center justify-end space-x-1">
-                          {getBalanceIcon(customer.currentBalance)}
-                          <span>₹{Math.abs(customer.currentBalance).toFixed(2)}</span>
-                        </div>
-                      </td>
-                      <td className="p-3 text-right">₹{customer.creditLimit.toFixed(2)}</td>
-                      <td className="p-3 text-center">
-                        {customer.isOverLimit && (
-                          <Badge variant="destructive" className="text-xs">
-                            {t("Over Limit", "வரம்பு மீறல்")}
-                          </Badge>
-                        )}
-                        {customer.currentBalance === 0 && (
-                          <Badge variant="secondary" className="text-xs">
-                            {t("Cleared", "தீர்க்கப்பட்டது")}
-                          </Badge>
-                        )}
-                      </td>
-                    </tr>
+                  {grouped.groups.map((g) => (
+                    <Fragment key={g.place}>
+                      {g.lines.map((l, i) => l.kind === "group" ? (
+                        <tr key={`${g.place}-h`} className="bg-gray-100">
+                          <td className="p-3" />
+                          <td className="p-3 font-extrabold tracking-wide">{l.detail}</td>
+                          <td className="p-3" /><td className="p-3" />
+                        </tr>
+                      ) : l.kind === "subtotal" ? (
+                        <tr key={`${g.place}-s`} className="border-t border-gray-400 font-bold">
+                          <td className="p-3" /><td className="p-3" />
+                          <td className="p-3 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
+                          <td className="p-3 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                        </tr>
+                      ) : (
+                        <tr key={`${g.place}-${l.sno}`} className="border-b hover:bg-gray-50">
+                          <td className="p-3 text-center tabular-nums">{l.sno}</td>
+                          <td className="p-3">{l.detail}</td>
+                          <td className="p-3 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
+                          <td className="p-3 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                        </tr>
+                      ))}
+                    </Fragment>
                   ))}
+                  {grouped.count > 0 && (
+                    <tr className="border-t-2 border-gray-800 bg-emerald-50 font-extrabold">
+                      <td className="p-3" />
+                      <td className="p-3">Grand Total</td>
+                      <td className="p-3 text-right tabular-nums">{formatIndian(grouped.totalDebit)}</td>
+                      <td className="p-3 text-right tabular-nums">{formatIndian(grouped.totalCredit)}</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
-              
-              {filteredData.length === 0 && (
+              {grouped.count === 0 && (
                 <div className="text-center py-8 text-gray-500">
                   {t("No customers found matching the criteria", "நிபந்தனைகளுக்கு பொருந்தும் வாடிக்கையாளர்கள் இல்லை")}
                 </div>
@@ -485,7 +460,7 @@ export default function NetBalanceReportPage() {
             
             <div className="overflow-auto max-h-[calc(90vh-80px)]">
               <div className="p-8 print:p-4">
-                <TamilNetBalancePreview filteredData={filteredData} />
+                <TamilNetBalancePreview grouped={grouped} asOn={asOn} shopName={shop?.name || ""} shopTamilName={shop?.tamilName || ""} />
               </div>
             </div>
           </div>
@@ -495,156 +470,59 @@ export default function NetBalanceReportPage() {
   );
 }
 
-// Helper function to generate pages
-function generatePages(customers: any[], totalDebit: number, totalCredit: number, formattedDate: string) {
-  const itemsPerPage = 20; // Adjust based on how many rows fit on a page
-  const pages = [];
-  
-  for (let i = 0; i < customers.length; i += itemsPerPage) {
-    const pageCustomers = customers.slice(i, i + itemsPerPage);
-    const isLastPage = i + itemsPerPage >= customers.length;
-    
-    // Add serial numbers for this page
-    const customersWithSerial = pageCustomers.map((customer, index) => ({
-      ...customer,
-      serialNumber: i + index + 1
-    }));
-    
-    pages.push({
-      customers: customersWithSerial,
-      isLastPage,
-      pageNumber: pages.length + 1
-    });
-  }
-  
-  return pages;
-}
-
-// Tamil Preview Component
-function TamilNetBalancePreview({ filteredData }: { filteredData: any[] }) {
-  const today = new Date();
-  const formattedDate = `${today.getDate()}/${today.toLocaleString('default', { month: 'short' })}/${today.getFullYear()}`;
-  
-  // Filter only non-zero balances and sort by place, then by name
-  const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0)
-    .sort((a, b) => {
-      const placeCompare = a.place.localeCompare(b.place);
-      if (placeCompare !== 0) return placeCompare;
-      return (a.name || a.englishName).localeCompare(b.name || b.englishName);
-    });
-  
-  // Calculate totals
-  const totalDebit = nonZeroCustomers.reduce((sum, customer) => {
-    return sum + (customer.currentBalance > 0 ? customer.currentBalance : 0);
-  }, 0);
-  
-  const totalCredit = nonZeroCustomers.reduce((sum, customer) => {
-    return sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0);
-  }, 0);
-
+// Tamil Preview — same grouped older format as print/PDF.
+function TamilNetBalancePreview({ grouped, asOn, shopName, shopTamilName }: {
+  grouped: ReturnType<typeof buildNetBalanceGroups>;
+  asOn: string; shopName: string; shopTamilName: string;
+}) {
   return (
-    <div className="font-serif text-sm">
-      <style>{`
-        @media print {
-          * { -webkit-print-color-adjust: exact !important; color-adjust: exact !important; }
-          .print\\:hidden { display: none !important; }
-          .print\\:p-4 { padding: 1rem !important; }
-          body { 
-            font-family: 'Noto Sans Tamil', serif !important; 
-            margin: 0 !important;
-            padding: 0 !important;
-          }
-          .page-break { 
-            page-break-after: always !important; 
-            break-after: always !important;
-          }
-          .page-break:last-child { 
-            page-break-after: auto !important; 
-            break-after: auto !important;
-          }
-          .print-page {
-            width: 100% !important;
-            min-height: 100vh !important;
-            display: block !important;
-            padding: 1rem !important;
-            margin: 0 !important;
-            box-sizing: border-box !important;
-          }
-          table {
-            width: 100% !important;
-            border-collapse: collapse !important;
-            margin: 0 !important;
-          }
-          th, td {
-            border: 1px solid black !important;
-            padding: 8px !important;
-            font-size: 12px !important;
-          }
-          .modal-backdrop, .modal-content {
-            position: static !important;
-            background: white !important;
-            box-shadow: none !important;
-            border-radius: 0 !important;
-            max-width: none !important;
-            width: 100% !important;
-            height: auto !important;
-            overflow: visible !important;
-          }
-        }
-      `}</style>
-      
-      {/* Generate pages with breaks */}
-      {generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).map((page, pageIndex) => (
-        <div key={pageIndex} className={`print-page ${pageIndex < generatePages(nonZeroCustomers, totalDebit, totalCredit, formattedDate).length - 1 ? 'page-break' : ''}`}>
-          {/* Header */}
-          <div className="text-center mb-6">
-            <h1 className="text-lg font-bold">Net Balance as on - {formattedDate}</h1>
-            <div className="text-right text-sm mt-2">{pageIndex + 1}</div>
-          </div>
-          
-          {/* Table */}
-          <table className="w-full border-collapse border border-black text-sm">
-            <thead>
-              <tr>
-                <th className="border border-black p-2 text-center font-bold">SNo</th>
-                <th className="border border-black p-2 text-center font-bold">விபரம்</th>
-                <th className="border border-black p-2 text-center font-bold">பற்று</th>
-                <th className="border border-black p-2 text-center font-bold">வரவு</th>
-              </tr>
-            </thead>
-            <tbody>
-              {page.customers.map((customer, index) => {
-                const customerName = customer.name || customer.englishName || '';
-                const customerPlace = customer.place || '';
-                const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
-                
-                return (
-                  <tr key={customer.id}>
-                    <td className="border border-black p-2 text-center">{customer.serialNumber}</td>
-                    <td className="border border-black p-2">{displayName}</td>
-                    <td className="border border-black p-2 text-right">
-                      {customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}
-                    </td>
-                    <td className="border border-black p-2 text-right">
-                      {customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}
-                    </td>
-                  </tr>
-                );
-              })}
-              
-              {/* Total Row - only on last page */}
-              {page.isLastPage && (
-                <tr>
-                  <td className="border border-black p-2"></td>
-                  <td className="border border-black p-2"></td>
-                  <td className="border border-black p-2 text-right font-bold">{totalDebit.toFixed(2)}</td>
-                  <td className="border border-black p-2 text-right font-bold">{totalCredit.toFixed(2)}</td>
+    <div className="text-sm" style={{ fontFamily: "'Noto Sans','Noto Sans Tamil',sans-serif" }}>
+      <div className="text-center mb-4">
+        {shopTamilName && <div className="text-lg font-bold">{shopTamilName}</div>}
+        {shopName && <div className="font-bold tracking-wide">{shopName}</div>}
+        <h1 className="text-lg font-bold mt-2">Net Balance as on - {asOn}</h1>
+        <div className="text-sm text-gray-500">Records: {grouped.count}</div>
+      </div>
+      <table className="w-full border-collapse">
+        <thead>
+          <tr className="border-b-2 border-gray-800">
+            <th className="p-2 text-center font-bold w-16">SNo</th>
+            <th className="p-2 text-left font-bold">விபரம்</th>
+            <th className="p-2 text-right font-bold">பற்று</th>
+            <th className="p-2 text-right font-bold">வரவு</th>
+          </tr>
+        </thead>
+        <tbody>
+          {grouped.groups.map((g) => (
+            <Fragment key={g.place}>
+              {g.lines.map((l) => l.kind === "group" ? (
+                <tr key={`${g.place}-h`} className="bg-gray-100">
+                  <td className="p-2" /><td className="p-2 font-extrabold tracking-wide">{l.detail}</td>
+                  <td className="p-2" /><td className="p-2" />
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      ))}
+              ) : l.kind === "subtotal" ? (
+                <tr key={`${g.place}-s`} className="border-t border-gray-400 font-bold">
+                  <td className="p-2" /><td className="p-2" />
+                  <td className="p-2 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
+                  <td className="p-2 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                </tr>
+              ) : (
+                <tr key={`${g.place}-${l.sno}`} className="border-b">
+                  <td className="p-2 text-center tabular-nums">{l.sno}</td>
+                  <td className="p-2">{l.detail}</td>
+                  <td className="p-2 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
+                  <td className="p-2 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                </tr>
+              ))}
+            </Fragment>
+          ))}
+          <tr className="border-t-2 border-gray-800 bg-emerald-50 font-extrabold">
+            <td className="p-2" /><td className="p-2">Grand Total</td>
+            <td className="p-2 text-right tabular-nums">{formatIndian(grouped.totalDebit)}</td>
+            <td className="p-2 text-right tabular-nums">{formatIndian(grouped.totalCredit)}</td>
+          </tr>
+        </tbody>
+      </table>
     </div>
   );
 }
