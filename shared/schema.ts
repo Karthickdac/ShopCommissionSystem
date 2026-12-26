@@ -1,8 +1,167 @@
-import { pgTable, text, serial, integer, boolean, timestamp, numeric, unique, index } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, integer, boolean, timestamp, numeric, unique, uniqueIndex, index, jsonb, date, primaryKey, check } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { PlanFeatures } from "./saas";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+
+// ---------------------------------------------------------------------------
+// SaaS multi-tenancy. DOMAIN: each SHOP is a separate business with
+// BRANCHES. Internal mapping: tenants row = shop/business (subscription
+// owner); shops row = branch (operating location). Existing shops rows map
+// to a business + its default/main branch in migration 0002.
+// Business tables stay shop_id-scoped (tenant derived via shop) to avoid
+// money-flow drift; direct tenant_id only on the tables below + shops/users.
+// Platform super-admin is users.is_platform_admin (env-seeded), completely
+// separate from tenant admins; the legacy super_admin/superadmin roles confer
+// NO cross-tenant access.
+// ---------------------------------------------------------------------------
+export const tenants = pgTable("tenants", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  slug: text("slug").notNull().unique(),
+  ownerName: text("owner_name"),
+  email: text("email"),
+  mobile: text("mobile"),
+  gstNumber: text("gst_number"),
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  logoUrl: text("logo_url"),
+  brandColor: text("brand_color"),
+  status: text("status", { enum: ["active", "suspended"] }).default("active").notNull(),
+  suspendedReason: text("suspended_reason"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const plans = pgTable("plans", {
+  code: text("code", { enum: ["trial", "starter", "growth", "enterprise"] }).primaryKey(),
+  name: text("name").notNull(),
+  description: text("description"),
+  // PLACEHOLDER prices (paise) until Karthick confirms; platform-editable.
+  priceMonthlyPaise: integer("price_monthly_paise").default(0).notNull(),
+  priceYearlyPaise: integer("price_yearly_paise").default(0).notNull(),
+  maxShops: integer("max_shops"), // null = unlimited
+  maxUsers: integer("max_users"),
+  maxBillsPerMonth: integer("max_bills_per_month"),
+  maxWhatsappPerMonth: integer("max_whatsapp_per_month"),
+  features: jsonb("features").$type<PlanFeatures>().default({ multiShop: false, whatsappWeb: false, reportsPdf: false, ocr: false }).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  sortOrder: integer("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const subscriptions = pgTable("subscriptions", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull().unique(),
+  planCode: text("plan_code", { enum: ["trial", "starter", "growth", "enterprise"] })
+    .references(() => plans.code).notNull(),
+  status: text("status", { enum: ["trial", "active", "past_due", "suspended", "cancelled"] })
+    .default("trial").notNull(),
+  billingCycle: text("billing_cycle", { enum: ["monthly", "yearly"] }),
+  trialEndsAt: timestamp("trial_ends_at"),
+  currentPeriodStart: timestamp("current_period_start"),
+  currentPeriodEnd: timestamp("current_period_end"),
+  graceEndsAt: timestamp("grace_ends_at"),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").default(false).notNull(),
+  cancelledAt: timestamp("cancelled_at"),
+  suspendedAt: timestamp("suspended_at"),
+  suspendedReason: text("suspended_reason"),
+  razorpayCustomerId: text("razorpay_customer_id"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("subscriptions_status_period_end_idx").on(table.status, table.currentPeriodEnd),
+]);
+
+export const usageCounters = pgTable("usage_counters", {
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  periodStart: date("period_start").notNull(), // IST calendar month, YYYY-MM-01
+  billsCount: integer("bills_count").default(0).notNull(),
+  whatsappCount: integer("whatsapp_count").default(0).notNull(),
+  ocrCount: integer("ocr_count").default(0).notNull(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.tenantId, table.periodStart] }),
+]);
+
+export const billingInvoices = pgTable("billing_invoices", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  invoiceNumber: text("invoice_number").notNull().unique(),
+  planCode: text("plan_code", { enum: ["trial", "starter", "growth", "enterprise"] })
+    .references(() => plans.code).notNull(),
+  billingCycle: text("billing_cycle", { enum: ["monthly", "yearly"] }).notNull(),
+  amountPaise: integer("amount_paise").notNull(),
+  taxPaise: integer("tax_paise").default(0).notNull(),
+  totalPaise: integer("total_paise").notNull(),
+  currency: text("currency").default("INR").notNull(),
+  status: text("status", { enum: ["pending", "paid", "failed", "void"] }).default("pending").notNull(),
+  periodStart: timestamp("period_start"),
+  periodEnd: timestamp("period_end"),
+  razorpayOrderId: text("razorpay_order_id").unique(),
+  dueAt: timestamp("due_at"),
+  paidAt: timestamp("paid_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("billing_invoices_tenant_created_idx").on(table.tenantId, table.createdAt),
+]);
+
+export const billingPayments = pgTable("billing_payments", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").references(() => billingInvoices.id).notNull(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  provider: text("provider", { enum: ["razorpay", "manual"] }).notNull(),
+  providerPaymentId: text("provider_payment_id").unique(),
+  providerOrderId: text("provider_order_id"),
+  amountPaise: integer("amount_paise").notNull(),
+  status: text("status", { enum: ["captured", "failed", "refunded"] }).notNull(),
+  method: text("method"),
+  recordedByUserId: integer("recorded_by_user_id"),
+  raw: jsonb("raw").$type<Record<string, unknown>>(), // sanitized, never secrets
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("billing_payments_tenant_created_idx").on(table.tenantId, table.createdAt),
+]);
+
+export const auditLog = pgTable("audit_log", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id),
+  actorUserId: integer("actor_user_id"),
+  actorRole: text("actor_role"),
+  action: text("action").notNull(),
+  entityType: text("entity_type"),
+  entityId: text("entity_id"),
+  metadata: jsonb("metadata").$type<Record<string, unknown>>(), // sanitized
+  ip: text("ip"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("audit_log_tenant_created_idx").on(table.tenantId, table.createdAt),
+  index("audit_log_actor_created_idx").on(table.actorUserId, table.createdAt),
+]);
+
+// Schema only for now (no invite UI/flow yet).
+export const tenantInvites = pgTable("tenant_invites", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  email: text("email"),
+  mobile: text("mobile"),
+  role: text("role").notNull().default("cashier"),
+  shopIds: integer("shop_ids").array().default([]).notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  acceptedAt: timestamp("accepted_at"),
+  invitedBy: integer("invited_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  index("tenant_invites_tenant_idx").on(table.tenantId),
+]);
+
 export const shops = pgTable("shops", {
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   tamilName: text("tamil_name").notNull(),
@@ -13,13 +172,16 @@ export const shops = pgTable("shops", {
   email: text("email"),
   gstNumber: text("gst_number"),
   businessType: text("business_type").default("fish_trading").notNull(),
+  // DEPRECATED legacy per-shop subscription fields: superseded by tenant
+  // subscriptions/plans. Kept (not dropped) for existing DBs; never written
+  // or exposed by new code.
   subscriptionType: text("subscription_type", { enum: ["basic", "premium", "enterprise"] }).default("basic").notNull(),
   subscriptionExpiresAt: timestamp("subscription_expires_at"),
   maxUsers: integer("max_users").default(5).notNull(),
   currentUserCount: integer("current_user_count").default(0).notNull(),
   isActive: boolean("is_active").default(true).notNull(),
   // WhatsApp Integration Settings
-  whatsappProvider: text("whatsapp_provider", { enum: ["mtech", "gupshup", "none"] }).default("mtech"),
+  whatsappProvider: text("whatsapp_provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).default("mtech"),
   whatsappApiKey: text("whatsapp_api_key"), // Encrypted
   whatsappInstanceId: text("whatsapp_instance_id"), // MTech Instance ID or Gupshup App ID
   whatsappAccessToken: text("whatsapp_access_token"), // Encrypted - MTech Access Token
@@ -29,10 +191,19 @@ export const shops = pgTable("shops", {
   whatsappEnabled: boolean("whatsapp_enabled").default(false),
   whatsappTestMode: boolean("whatsapp_test_mode").default(true),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("shops_tenant_id_idx").on(table.tenantId),
+]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
+  // Null ONLY for the platform admin (is_platform_admin). Tenant users always
+  // belong to exactly one tenant (enforced by CHECK below).
+  tenantId: integer("tenant_id").references(() => tenants.id),
+  isPlatformAdmin: boolean("is_platform_admin").default(false).notNull(),
+  email: text("email"),
+  mobile: text("mobile"), // normalized 10-digit Indian mobile when set
+  fullName: text("full_name"),
   username: text("username").notNull(),
   password: text("password").notNull(),
   shopId: integer("shop_id").references(() => shops.id),
@@ -44,8 +215,12 @@ export const users = pgTable("users", {
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
-  // Username unique per shop
-  unique("users_username_shop_unique").on(table.username, table.shopId),
+  unique("users_tenant_username_unique").on(table.tenantId, table.username),
+  uniqueIndex("users_email_unique").on(table.email).where(sql`${table.email} IS NOT NULL`),
+  uniqueIndex("users_mobile_unique").on(table.mobile).where(sql`${table.mobile} IS NOT NULL`),
+  index("users_tenant_idx").on(table.tenantId),
+  index("users_tenant_active_idx").on(table.tenantId, table.isActive),
+  check("users_tenant_or_platform_check", sql`${table.isPlatformAdmin} OR ${table.tenantId} IS NOT NULL`),
 ]);
 
 // Cities table - shop contains cities
@@ -60,14 +235,19 @@ export const cities = pgTable("cities", {
 // Places table - city contains places
 export const places = pgTable("places", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   cityId: integer("city_id").references(() => cities.id),
   tamilName: text("tamil_name").notNull(),
   englishName: text("english_name").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("places_shop_id_idx").on(table.shopId),
+  index("places_city_id_idx").on(table.cityId),
+]);
 
 export const parties = pgTable("parties", {
   id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
   name: text("name").notNull(),
   mobile: text("mobile"),
   address: text("address"),
@@ -75,7 +255,9 @@ export const parties = pgTable("parties", {
   accountNumber: text("account_number"),
   ifscCode: text("ifsc_code"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("parties_shop_id_idx").on(table.shopId),
+]);
 
 // Shop-specific customer opening balances
 export const customerOpeningBalances = pgTable("customer_opening_balances", {
@@ -83,10 +265,15 @@ export const customerOpeningBalances = pgTable("customer_opening_balances", {
   shopId: integer("shop_id").references(() => shops.id).notNull(),
   customerId: integer("customer_id").references(() => customers.id).notNull(),
   openingBalance: numeric("opening_balance", { precision: 10, scale: 2 }).default("0").notNull(),
+  // DEPRECATED: balances are ledger-derived (opening + sales - collections).
+  // Column kept only so existing databases don't break; never read or written.
   currentBalance: numeric("current_balance", { precision: 10, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  unique("customer_opening_balances_shop_customer_unique").on(table.shopId, table.customerId),
+  index("customer_opening_balances_customer_idx").on(table.customerId),
+]);
 
 // Shop-specific print headers for bill printing
 export const shopPrintHeaders = pgTable("shop_print_headers", {
@@ -167,8 +354,10 @@ export const purchases = pgTable("purchases", {
   netAmount: numeric("net_amount", { precision: 10, scale: 2 }).default("0").notNull(),
   purchaseDate: timestamp("purchase_date").notNull(),
   billNumber: text("bill_number"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
+  uniqueIndex("purchases_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
   index("purchases_shop_id_idx").on(table.shopId),
   index("purchases_party_id_idx").on(table.partyId),
   index("purchases_date_idx").on(table.purchaseDate),
@@ -190,8 +379,11 @@ export const sales = pgTable("sales", {
   isPrinted: boolean("is_printed").default(false),
   isIncludedInSupplierBill: boolean("is_included_in_supplier_bill").default(false),
   supplierBillDate: timestamp("supplier_bill_date"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
+  // NOTE: no unique(shop_id, bill_no): one bill legitimately has many sale rows.
+  uniqueIndex("sales_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
   index("sales_shop_id_idx").on(table.shopId),
   index("sales_sale_date_idx").on(table.saleDate),
   index("sales_customer_id_idx").on(table.customerId),
@@ -208,8 +400,10 @@ export const collections = pgTable("collections", {
   paymentType: text("payment_type").default("cash").notNull(),
   collectionDate: timestamp("collection_date").notNull(),
   notes: text("notes"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
+  uniqueIndex("collections_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
   index("collections_shop_id_idx").on(table.shopId),
   index("collections_customer_id_idx").on(table.customerId),
   index("collections_date_idx").on(table.collectionDate),
@@ -225,8 +419,13 @@ export const supplierPayments = pgTable("supplier_payments", {
   paymentDate: timestamp("payment_date").notNull(),
   paymentMethod: text("payment_method").default("cash").notNull(), // cash, bank, upi, etc.
   notes: text("notes"),
+  idempotencyKey: text("idempotency_key"),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("supplier_payments_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+  index("supplier_payments_shop_id_idx").on(table.shopId),
+  index("supplier_payments_party_id_idx").on(table.partyId),
+]);
 
 // Bill counters for auto-incrementing bill numbers
 export const billCounters = pgTable("bill_counters", {
@@ -238,7 +437,9 @@ export const billCounters = pgTable("bill_counters", {
   nextNumber: integer("next_number").notNull().default(1),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  unique("bill_counters_shop_type_unique").on(table.shopId, table.billType),
+]);
 
 // Bank statement transactions for online payment processing
 export const bankStatementTransactions = pgTable("bank_statement_transactions", {
@@ -255,13 +456,15 @@ export const bankStatementTransactions = pgTable("bank_statement_transactions", 
   bankReference: text("bank_reference"),
   paymentMode: text("payment_mode").default("upi").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
-});
+}, (table) => [
+  index("bank_statement_shop_id_idx").on(table.shopId),
+]);
 
-// WhatsApp settings management
+// WhatsApp settings management (one row per shop)
 export const whatsappSettings = pgTable("whatsapp_settings", {
   id: serial("id").primaryKey(),
   shopId: integer("shop_id").references(() => shops.id).notNull(),
-  provider: text("provider", { enum: ["mtech", "gupshup"] }).notNull().default("mtech"),
+  provider: text("provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).notNull().default("whatsapp_web"),
   // MTech Configuration
   mtechInstanceId: text("mtech_instance_id"),
   mtechAccessToken: text("mtech_access_token"), // Encrypted
@@ -276,16 +479,83 @@ export const whatsappSettings = pgTable("whatsapp_settings", {
   isEnabled: boolean("is_enabled").default(false),
   isTestMode: boolean("is_test_mode").default(true),
   defaultLanguage: text("default_language", { enum: ["tamil", "english"] }).default("tamil"),
-  // Template Settings
+  // Activity toggles (which shop activities send WhatsApp messages)
   billNotificationEnabled: boolean("bill_notification_enabled").default(true),
+  consolidatedBillEnabled: boolean("consolidated_bill_enabled").default(true),
   collectionConfirmationEnabled: boolean("collection_confirmation_enabled").default(true),
+  customerReminderEnabled: boolean("customer_reminder_enabled").default(true),
+  supplierBillEnabled: boolean("supplier_bill_enabled").default(true),
+  supplierPaymentReminderEnabled: boolean("supplier_payment_reminder_enabled").default(true),
+  dailySummaryEnabled: boolean("daily_summary_enabled").default(true),
+  // Sending safety: spacing between messages + daily cap (anti-ban pacing)
+  sendDelayMs: integer("send_delay_ms").default(5000).notNull(),
+  dailyCap: integer("daily_cap").default(200).notNull(),
+  // WhatsApp Web linked-device identity (set when QR pairing succeeds;
+  // the session credentials themselves live encrypted in whatsapp_web_sessions)
+  webConnectedNumber: text("web_connected_number"),
+  webConnectedName: text("web_connected_name"),
+  webLastConnectedAt: timestamp("web_last_connected_at"),
   // Connection Status
   lastConnectionTest: timestamp("last_connection_test"),
   connectionStatus: text("connection_status", { enum: ["connected", "failed", "untested"] }).default("untested"),
   lastError: text("last_error"),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("whatsapp_settings_shop_unique").on(table.shopId),
+]);
+
+// WhatsApp Web (Baileys) linked-device auth state, per shop.
+// One row per Signal key: (shop_id, key_type, key_id). Values are
+// AES-256-GCM encrypted with ENCRYPTION_KEY (see server/encryption.ts) —
+// this table is equivalent to full access to the shop's WhatsApp account,
+// so it is never exposed through any API.
+export const whatsappWebSessions = pgTable("whatsapp_web_sessions", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  keyType: text("key_type").notNull(), // 'creds' | SignalDataTypeMap key
+  keyId: text("key_id").notNull(),
+  valueEncrypted: text("value_encrypted").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("whatsapp_web_sessions_shop_type_key_unique").on(table.shopId, table.keyType, table.keyId),
+  index("whatsapp_web_sessions_shop_idx").on(table.shopId),
+]);
+
+// WhatsApp message queue + log. Every send (any provider) is enqueued here
+// first and processed asynchronously, so POS/sale/collection flows never
+// block or fail because WhatsApp is down. Message body/media URL are stored
+// encrypted; the settings UI only ever sees masked recipient + status.
+export const whatsappMessageLog = pgTable("whatsapp_message_log", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  activity: text("activity", {
+    enum: [
+      "sale_bill", "consolidated_bill", "collection_receipt", "customer_reminder",
+      "supplier_bill", "supplier_payment_reminder", "daily_summary", "test", "custom",
+    ],
+  }).notNull(),
+  provider: text("provider", { enum: ["whatsapp_web", "mtech", "gupshup", "none"] }).notNull(),
+  recipient: text("recipient").notNull(), // normalized international digits
+  messageEncrypted: text("message_encrypted").notNull(),
+  mediaUrlEncrypted: text("media_url_encrypted"),
+  mediaFilename: text("media_filename"),
+  status: text("status", { enum: ["queued", "sending", "sent", "failed", "skipped"] })
+    .default("queued").notNull(),
+  attempts: integer("attempts").default(0).notNull(),
+  error: text("error"),
+  providerMessageId: text("provider_message_id"),
+  nextAttemptAt: timestamp("next_attempt_at").defaultNow().notNull(),
+  queuedAt: timestamp("queued_at").defaultNow().notNull(),
+  sentAt: timestamp("sent_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("whatsapp_message_log_shop_created_idx").on(table.shopId, table.createdAt),
+  index("whatsapp_message_log_status_next_idx").on(table.status, table.nextAttemptAt),
+  index("whatsapp_message_log_shop_status_idx").on(table.shopId, table.status),
+]);
 
 // Shop-specific WhatsApp templates
 export const whatsappTemplates = pgTable("whatsapp_templates", {
@@ -296,12 +566,21 @@ export const whatsappTemplates = pgTable("whatsapp_templates", {
   tamilTemplate: text("tamil_template").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("whatsapp_templates_shop_template_unique").on(table.shopId, table.templateId),
+]);
 
 // Insert schemas
 export const insertShopSchema = createInsertSchema(shops).omit({
   id: true,
   createdAt: true,
+  // Tenant is forced server-side from the authenticated context.
+  tenantId: true,
+  // Deprecated legacy subscription fields are never client-writable.
+  subscriptionType: true,
+  subscriptionExpiresAt: true,
+  maxUsers: true,
+  currentUserCount: true,
 });
 
 export const insertWhatsappSettingsSchema = createInsertSchema(whatsappSettings).omit({
@@ -311,6 +590,10 @@ export const insertWhatsappSettingsSchema = createInsertSchema(whatsappSettings)
   lastConnectionTest: true,
   connectionStatus: true,
   lastError: true,
+  // Set by the server when WhatsApp Web pairing succeeds, never by clients.
+  webConnectedNumber: true,
+  webConnectedName: true,
+  webLastConnectedAt: true,
 });
 
 export const insertWhatsappTemplateSchema = createInsertSchema(whatsappTemplates).omit({
@@ -323,6 +606,9 @@ export const insertUserSchema = createInsertSchema(users).omit({
   id: true,
   createdAt: true,
   lastLoginAt: true,
+  // Forced server-side; a client can never create a platform admin.
+  tenantId: true,
+  isPlatformAdmin: true,
 });
 
 export const insertPlaceSchema = createInsertSchema(places).omit({
@@ -350,6 +636,11 @@ export const insertPartySchema = createInsertSchema(parties).omit({
 export const insertCustomerSchema = createInsertSchema(customers).omit({
   id: true,
   createdAt: true,
+}).extend({
+  // Stored in customer_opening_balances; currentBalance is ledger-derived and
+  // accepted only for client compatibility (ignored on write).
+  openingBalance: z.union([z.string(), z.number()]).optional(),
+  currentBalance: z.union([z.string(), z.number()]).optional(),
 });
 
 export const insertProductSchema = createInsertSchema(products).omit({
@@ -427,7 +718,12 @@ export type InsertPlace = z.infer<typeof insertPlaceSchema>;
 export type Party = typeof parties.$inferSelect;
 export type InsertParty = z.infer<typeof insertPartySchema>;
 
-export type Customer = typeof customers.$inferSelect;
+// openingBalance/currentBalance are computed server-side (ledger-derived:
+// opening + sales - collections); they are not columns on customers.
+export type Customer = typeof customers.$inferSelect & {
+  openingBalance: string;
+  currentBalance: string;
+};
 export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
 
 export type Product = typeof products.$inferSelect;
@@ -462,3 +758,17 @@ export type InsertShopPrintHeader = z.infer<typeof insertShopPrintHeaderSchema>;
 
 export type WhatsappTemplate = typeof whatsappTemplates.$inferSelect;
 export type InsertWhatsappTemplate = z.infer<typeof insertWhatsappTemplateSchema>;
+
+export type WhatsappSettings = typeof whatsappSettings.$inferSelect;
+export type InsertWhatsappSettings = z.infer<typeof insertWhatsappSettingsSchema>;
+export type WhatsappWebSession = typeof whatsappWebSessions.$inferSelect;
+export type WhatsappMessageLog = typeof whatsappMessageLog.$inferSelect;
+
+export type Tenant = typeof tenants.$inferSelect;
+export type Plan = typeof plans.$inferSelect;
+export type Subscription = typeof subscriptions.$inferSelect;
+export type UsageCounter = typeof usageCounters.$inferSelect;
+export type BillingInvoice = typeof billingInvoices.$inferSelect;
+export type BillingPayment = typeof billingPayments.$inferSelect;
+export type AuditLogEntry = typeof auditLog.$inferSelect;
+export type TenantInvite = typeof tenantInvites.$inferSelect;

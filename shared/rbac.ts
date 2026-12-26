@@ -1,7 +1,14 @@
 // Role-Based Access Control (RBAC) System
 // Defines permissions and access levels for different user roles
 
-export type UserRole = 'superadmin' | 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
+// 'platform_admin' is the SaaS platform operator. Legacy 'super_admin' /
+// 'superadmin' rows mean the same thing and are labelled Platform Admin.
+// Tenant (business) roles never include a platform role.
+export type UserRole = 'platform_admin' | 'superadmin' | 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
+export type TenantRole = 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
+export const TENANT_ROLES: TenantRole[] = ['admin', 'manager', 'accountant', 'cashier', 'salesman'];
+export const isPlatformRole = (role?: string | null): boolean =>
+  role === 'platform_admin' || role === 'super_admin' || role === 'superadmin';
 
 export type Permission = 
   // Sales permissions
@@ -52,12 +59,15 @@ export type Permission =
   | 'reports.customer_wise'
   | 'reports.item_wise'
   | 'reports.party_wise'
-  | 'reports.export_pdf';
+  | 'reports.export_pdf'
+  | 'admin.billing'
+  | 'admin.business_settings'
+  | 'platform.console';
 
 // Role definitions with their permissions
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
-  superadmin: [
-    // Super Admin - Highest level access with all permissions across all shops
+  platform_admin: [
+    // Platform Admin - SaaS operator, all tenants (support view is audited server-side)
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
@@ -69,7 +79,23 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
     'masters.create', 'masters.update', 'masters.delete',
     'reports.sales', 'reports.purchase', 'reports.financial',
-    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf', 'admin.billing', 'admin.business_settings', 'platform.console'
+  ],
+
+  superadmin: [
+    // Legacy platform role - same permissions as platform_admin
+    'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
+    'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
+    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'finance.collections', 'finance.reports', 'finance.view_all_financial',
+    'finance.supplier_payments', 'finance.customer_statements',
+    'admin.users', 'admin.shop_settings', 'admin.system_config',
+    'admin.backup_restore', 'admin.view_logs',
+    'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
+    'masters.create', 'masters.update', 'masters.delete',
+    'reports.sales', 'reports.purchase', 'reports.financial',
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf', 'admin.billing', 'admin.business_settings', 'platform.console'
   ],
 
   super_admin: [
@@ -85,7 +111,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
     'masters.create', 'masters.update', 'masters.delete',
     'reports.sales', 'reports.purchase', 'reports.financial',
-    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf', 'admin.billing', 'admin.business_settings', 'platform.console'
   ],
   
   admin: [
@@ -101,7 +127,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
     'masters.create', 'masters.update', 'masters.delete',
     'reports.sales', 'reports.purchase', 'reports.financial',
-    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf'
+    'reports.customer_wise', 'reports.item_wise', 'reports.party_wise', 'reports.export_pdf', 'admin.billing', 'admin.business_settings'
   ],
   
   manager: [
@@ -152,7 +178,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
 
 // Helper functions for permission checking
 export function hasPermission(userRole: UserRole, permission: Permission): boolean {
-  return ROLE_PERMISSIONS[userRole].includes(permission);
+  return (ROLE_PERMISSIONS[userRole] ?? []).includes(permission);
 }
 
 export function hasAnyPermission(userRole: UserRole, permissions: Permission[]): boolean {
@@ -190,7 +216,11 @@ export const ROUTE_PERMISSIONS: Record<string, Permission[]> = {
   '/item-wise-sales': ['reports.item_wise'],
   '/party-wise-purchase': ['reports.party_wise'],
   '/net-balance': ['reports.financial'],
-  '/shop-management': ['admin.shop_settings']
+  '/shop-management': ['admin.shop_settings'],
+  '/billing': ['admin.billing'],
+  '/settings/business': ['admin.business_settings'],
+  '/onboarding': ['admin.business_settings'],
+  '/platform': ['platform.console']
 };
 
 // Feature-based permissions
@@ -214,10 +244,10 @@ export const ROLE_INFO: Record<UserRole, {
   color: string;
 }> = {
   admin: {
-    label: 'Administrator',
+    label: 'Shop Admin',
     labelTamil: 'நிர்வாகி',
-    description: 'Full system access and management',
-    descriptionTamil: 'முழு அமைப்பு அணுகல் மற்றும் நிர்வாகம்',
+    description: 'Full access to this business and its shops',
+    descriptionTamil: 'இந்த வணிகம் மற்றும் கடைகளுக்கு முழு அணுகல்',
     color: 'bg-red-100 text-red-800'
   },
   accountant: {
@@ -241,15 +271,22 @@ export const ROLE_INFO: Record<UserRole, {
     descriptionTamil: 'விற்பனை மற்றும் வாடிக்கையாளர் நிர்வாகம்',
     color: 'bg-yellow-100 text-yellow-800'
   },
+  platform_admin: {
+    label: 'Platform Admin',
+    labelTamil: 'பிளாட்ஃபார்ம் நிர்வாகி',
+    description: 'Platform operator — all businesses (support view)',
+    descriptionTamil: 'பிளாட்ஃபார்ம் நிர்வாகி — அனைத்து வணிகங்களும்',
+    color: 'bg-purple-100 text-purple-800'
+  },
   superadmin: {
-    label: 'Super Admin',
+    label: 'Platform Admin',
     labelTamil: 'சூப்பர் ஆட்மின்',
-    description: 'Complete system administration and all shop access',
+    description: 'Platform operator — all businesses (support view)',
     descriptionTamil: 'முழு அமைப்பு நிர்வாகம் மற்றும் அனைத்து கடை அணுகல்',
     color: 'bg-purple-100 text-purple-800'
   },
   super_admin: {
-    label: 'Super Administrator',
+    label: 'Platform Admin',
     labelTamil: 'சூப்பர் நிர்வாகி',
     description: 'Full system access and management',
     descriptionTamil: 'முழு அமைப்பு அணுகல் மற்றும் நிர்வாகம்',

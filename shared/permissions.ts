@@ -1,7 +1,7 @@
-// Role-based permissions system for multi-shop support
+// Role-based permissions system for multi-branch support
 
 export const PERMISSIONS = {
-  // Shop Management
+  // Branch Management
   'shop.view': 'View shop details',
   'shop.create': 'Create new shops',
   'shop.edit': 'Edit shop information',
@@ -56,12 +56,19 @@ export const PERMISSIONS = {
   'system.templates': 'Manage templates',
   'system.backup': 'Backup and restore',
   'system.logs': 'View system logs',
+  'billing.view': 'View subscription and billing',
+  'billing.manage': 'Manage subscription and plan',
+  'business.settings': 'Manage business profile and branding',
+  'platform.console': 'Access the platform admin console',
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
 
 export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
+  // Platform operator (legacy super_admin rows mean the same).
+  platform_admin: Object.keys(PERMISSIONS) as Permission[],
   super_admin: Object.keys(PERMISSIONS) as Permission[],
+  superadmin: Object.keys(PERMISSIONS) as Permission[],
   
   admin: [
     'shop.view', 'shop.edit', 'shop.settings',
@@ -72,6 +79,7 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'finance.view', 'finance.collections', 'finance.payments', 'finance.reports', 'finance.accounting',
     'reports.sales', 'reports.purchase', 'reports.financial', 'reports.export',
     'system.templates', 'system.backup',
+    'billing.view', 'billing.manage', 'business.settings',
   ],
   
   manager: [
@@ -129,8 +137,10 @@ export function getUserPermissions(userRole: string, userPermissions: string[]):
   return Array.from(allPermissions);
 }
 
-export function canAccessShop(user: { shopId: number | null, canAccessMultipleShops: boolean, accessibleShopIds: number[] }, shopId: number): boolean {
-  // Super admin can access all shops
+export function canAccessShop(user: { shopId: number | null, canAccessMultipleShops: boolean, accessibleShopIds: number[], isPlatformAdmin?: boolean, tenantId?: number | null }, shopId: number): boolean {
+  // Platform admin can access all shops (support view; audited server-side).
+  // Tenant users are additionally scoped to their tenant server-side.
+  if (user.isPlatformAdmin) return true;
   if (user.canAccessMultipleShops && user.accessibleShopIds.length === 0) {
     return true;
   }
