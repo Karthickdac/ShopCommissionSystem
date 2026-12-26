@@ -208,9 +208,16 @@ export const createCustomerWiseSalesReportHTML = (data: any): string => {
   });
 };
 
+const itemAmount = (i: any): number => {
+  const total = i.total ?? i.amount;
+  return total === undefined || total === null
+    ? (Number(i.quantity ?? i.qty) || 0) * (Number(i.price ?? i.rate) || 0)
+    : Number(total) || 0;
+};
+
 export const createSupplierBillHTML = (data: any): string => {
   const items: any[] = data?.items ?? [];
-  const gross = items.reduce((sum, i) => sum + Number(i.total ?? 0), 0);
+  const gross = items.reduce((sum, i) => sum + itemAmount(i), 0);
   const commissionPercent = Number(data?.commissionPercent ?? 0);
   const commission = Number(data?.commission ?? (gross * commissionPercent) / 100);
   const charges = [
@@ -232,9 +239,10 @@ export const createSupplierBillHTML = (data: any): string => {
     partyName: data?.supplierName ?? data?.partyName,
     partySub: data?.supplierMobile ?? data?.mobile,
     items: items.map((i) => ({
-      name: i.tamilName ?? i.product?.tamilName ?? i.name ?? i.product?.englishName ?? "Item",
-      nameSub: i.englishName ?? i.product?.englishName,
-      qty: i.quantity, unit: "kg", rate: i.price, amount: i.total,
+      name: i.tamilName || i.product?.tamilName || i.name || i.product?.englishName || i.englishName || "Item",
+      nameSub: i.englishName || i.product?.englishName,
+      qty: i.quantity ?? i.qty, unit: i.unit || i.product?.unit || "kg",
+      rate: i.price ?? i.rate, amount: itemAmount(i),
     })),
     charges,
     summary: [

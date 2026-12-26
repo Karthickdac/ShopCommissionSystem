@@ -73,10 +73,10 @@ class TemplateStorage {
 
 Kindly settle your payment at the earliest. Thank you for your cooperation.
 
-💳 *Quick UPI Payment:*
+{{#if upi_id}}💳 *Quick UPI Payment:*
 Click here to pay instantly:
 upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
-
+{{/if}}
 📞 *Contact:* {{shop_phone}}
 🏪 *{{shop_name}}*`,
       tamilTemplate: `🐟 *{{shop_name}}* 🐟
@@ -91,10 +91,10 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 
 தயவுசெய்து உங்கள் பணத்தை விரைவில் செலுத்தவும். உங்கள் ஒத்துழைப்புக்கு நன்றி.
 
-💳 *உடனடி UPI பணம் செலுத்துதல்:*
+{{#if upi_id}}💳 *உடனடி UPI பணம் செலுத்துதல்:*
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
 upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_english_name}}%20{{place_english_name}}
-
+{{/if}}
 📞 *தொடர்பு:* {{shop_phone}}
 🏪 *{{shop_name}}*`
     });
@@ -161,7 +161,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 🏪 *{{shop_name}}*`
     });
 
-    // Supplier Bill Template - for sending bills to suppliers (English only)
+    // Supplier Bill Template - for sending bills to suppliers (EN/Tamil)
     this.templates.set('supplier_bill', {
       englishTemplate: `🐟 *{{shop_name}}* 🐟
 📋 *Supplier Bill*
@@ -188,28 +188,28 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 📞 *Contact:* {{shop_phone}}
 🏪 *{{shop_name}}*`,
       tamilTemplate: `🐟 *{{shop_name}}* 🐟
-📋 *Supplier Bill*
+📋 *சப்ளையர் பில்*
 
-👤 Dear *{{supplier_name}}*,
+👤 அன்புள்ள *{{supplier_name}}*,
 
-📋 *Bill No:* {{bill_number}}
-📅 *Date:* {{date}}
+📋 *பில் எண்:* {{bill_number}}
+📅 *தேதி:* {{date}}
 
-🐟 *Items Sold:*
+🐟 *விற்ற பொருட்கள்:*
 {{items_list}}
 
-💰 *Sales Total:* ₹{{sales_total}}
-📊 *Commission ({{commission_percent}}%):* ₹{{commission_amount}}
-🏪 *Market Fee:* ₹{{market_fee}}
-🚚 *Transport:* ₹{{transport}}
-❄️ *Ice Charges:* ₹{{ice_charges}}
-📦 *Box Charges:* ₹{{box_charges}}
+💰 *விற்பனை மொத்தம்:* ₹{{sales_total}}
+📊 *கமிஷன் ({{commission_percent}}%):* ₹{{commission_amount}}
+🏪 *சந்தை கட்டணம்:* ₹{{market_fee}}
+🚚 *போக்குவரத்து:* ₹{{transport}}
+❄️ *பனிக்கட்டி கட்டணம்:* ₹{{ice_charges}}
+📦 *பெட்டி கட்டணம்:* ₹{{box_charges}}
 
-✅ *Net Amount Payable:* ₹{{net_amount}}
+✅ *செலுத்த வேண்டிய நிகர தொகை:* ₹{{net_amount}}
 
-📎 Please find attached bill PDF for your records.
+📎 உங்கள் பதிவுகளுக்காக பில் PDF இணைக்கப்பட்டுள்ளது.
 
-📞 *Contact:* {{shop_phone}}
+📞 *தொடர்பு:* {{shop_phone}}
 🏪 *{{shop_name}}*`
     });
 
@@ -233,8 +233,8 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 🙏 We will process your payment soon. Thank you for your business partnership!
 
 📞 *Contact:* {{shop_phone}}
-🏪 *KMM FISH TRADERS*`,
-      tamilTemplate: `🐟 *KMM FISH TRADERS* 🐟
+🏪 *{{shop_name}}*`,
+      tamilTemplate: `🐟 *{{shop_name}}* 🐟
 💰 *பணம் செலுத்த வேண்டிய அறிவிப்பு*
 
 👤 அன்புள்ள *{{supplier_name}}*,
@@ -252,7 +252,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 🙏 உங்கள் பணத்தை விரைவில் செலுத்துவோம். உங்கள் வணிக கூட்டுறவுக்கு நன்றி!
 
 📞 *தொடர்பு:* {{shop_phone}}
-🏪 *KMM FISH TRADERS*`
+🏪 *{{shop_name}}*`
     });
   }
 
@@ -316,7 +316,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
         id: 'supplier_bill',
         name: 'Supplier Bill',
         category: 'supplier_bill',
-        description: 'Sent to suppliers with bill details and PDF attachment (English only)',
+        description: 'Sent to suppliers with bill details and PDF attachment',
         variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount']
       },
       {
@@ -329,7 +329,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
     ];
 
     templateInfo.forEach(info => {
-      const template = this.templates.get(info.id);
+      const template = this.templates.get(info.id === 'collection_receipt' ? 'collection_confirmation' : info.id);
       result.push({
         ...info,
         englishTemplate: template?.englishTemplate || this.getDefaultTemplate(info.id, 'english'),
@@ -343,8 +343,8 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
   private getDefaultTemplate(templateId: string, language: 'english' | 'tamil'): string {
     // Fallback default template
     return language === 'tamil' ? 
-      `🐟 *KMM FISH TRADERS* 🐟\n\nவணக்கம் *{{customer_name}}*,\n\nதகவல்: {{message}}\n\n📞 *தொடர்பு:* {{shop_phone}}\n🏪 *KMM FISH TRADERS*` :
-      `🐟 *KMM FISH TRADERS* 🐟\n\nHello *{{customer_name}}*,\n\nMessage: {{message}}\n\n📞 *Contact:* {{shop_phone}}\n🏪 *KMM FISH TRADERS*`;
+      `🐟 *{{shop_name}}* 🐟\n\nவணக்கம் *{{customer_name}}*,\n\nதகவல்: {{message}}\n\n📞 *தொடர்பு:* {{shop_phone}}\n🏪 *{{shop_name}}*` :
+      `🐟 *{{shop_name}}* 🐟\n\nHello *{{customer_name}}*,\n\nMessage: {{message}}\n\n📞 *Contact:* {{shop_phone}}\n🏪 *{{shop_name}}*`;
   }
 
 
@@ -391,25 +391,21 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
     })));
   }
 
-  // Helper method to process template variables
+  // Helper method to process template variables.
+  // Order matters: conditionals first (so a value containing "{{#if …}}"
+  // can't inject a block), then literal replacement (function replacer, so
+  // "$&"/"$'"/"$$" in names/amounts are not treated as substitution
+  // patterns), then strip any leftover {{variables}} so an unfilled
+  // placeholder never reaches a customer.
   processTemplate(template: string, variables: Record<string, any>): string {
-    let processed = template;
-    
-    // Replace simple variables
+    let processed = template.replace(/{{#if (\w+)}}([\s\S]*?){{\/if}}/g, (match, condition, content) => {
+      const value = variables[condition];
+      return value && value !== '0' && value !== 0 ? content : '';
+    });
     Object.entries(variables).forEach(([key, value]) => {
-      const regex = new RegExp(`{{${key}}}`, 'g');
-      processed = processed.replace(regex, String(value));
+      processed = processed.replace(new RegExp(`{{${key}}}`, 'g'), () => String(value ?? ''));
     });
-
-    // Handle conditional blocks (simple implementation)
-    processed = processed.replace(/{{#if (\w+)}}([\s\S]*?){{\/if}}/g, (match, condition, content) => {
-      if (variables[condition] && variables[condition] !== '0' && variables[condition] !== 0) {
-        return content;
-      }
-      return '';
-    });
-
-    return processed;
+    return processed.replace(/{{[^{}]*}}/g, '');
   }
 }
 

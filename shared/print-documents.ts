@@ -354,7 +354,7 @@ th.num{text-align:right;}
 .doc-end{break-inside:avoid;}
 .generated{font-size:8pt;color:#94a3b8;text-align:right;margin-top:6px;}
 @media print{body{background:#fff;} .no-print{display:none!important;}}
-@media screen{body{padding:${"${thermal ? '10px 6px' : '24px'}"};}}
+@media screen{body{padding:${thermal ? "10px 6px" : "24px"};}}
 `;
 }
 
@@ -465,8 +465,10 @@ export function buildReportHtml(doc: ReportDocument, fontCss: string): string {
   const headers = doc.headers.map((h) => localizeLabel(h, lang));
   const headCls = doc.headers.map((h) => (MONEY_HEADER.test(h) || QTY_HEADER.test(h) ? "num" : ""));
   const rowHtml = (row: Array<string | number | null | undefined>) =>
-    `<tr>${doc.headers.map((h, i) => {
-      const cell = reportCell(h, row[i], lang);
+    // Render every cell the caller supplied — a row wider than the header
+    // list must not silently lose its trailing values.
+    `<tr>${Array.from({ length: Math.max(doc.headers.length, row.length) }, (_, i) => {
+      const cell = reportCell(doc.headers[i] ?? "", row[i], lang);
       return `<td class="${cell.cls}">${escapeHtml(cell.text)}</td>`;
     }).join("")}</tr>`;
   const generated = new Date().toLocaleString("en-IN", {

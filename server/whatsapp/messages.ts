@@ -26,18 +26,31 @@ const today = () => new Date().toLocaleDateString("en-GB"); // dd/mm/yyyy
 const money = (n: unknown) => (Number(n) || 0).toFixed(2);
 
 export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop?: ShopMessageInfo | null, templateOverride?: string): string {
-  const itemsList =
-    billData.billItems
-      ?.map((item: any, index: number) => {
-        const productName =
-          language === "tamil"
-            ? item.product?.tamilName || item.product?.englishName || "Product"
-            : item.product?.englishName || item.product?.tamilName || "Product";
-        return `${index + 1}. ${productName} - ${item.quantity} ${item.product?.unit || "kg"} @ ₹${money(item.price)} = ₹${money(item.total)}`;
-      })
-      .join("\n") || "";
+  // Every bill item renders — nested product shape (sale/consolidated
+  // callers) and flat shape (legacy/manual callers) alike; a missing item
+  // total is derived qty×rate so the lines always foot to the bill total.
+  const lines: Array<{ productName: string; quantity: number; unit: string; price: number; total: number }> =
+    (billData.billItems ?? []).map((item: any) => {
+    const tamilName = item.product?.tamilName || item.tamilName;
+    const englishName = item.product?.englishName || item.englishName || item.name;
+    const quantity = Number(item.quantity ?? item.qty) || 0;
+    const price = Number(item.price ?? item.rate) || 0;
+    const total = item.total ?? item.amount;
+    return {
+      productName: (language === "tamil" ? tamilName || englishName : englishName || tamilName) || "Product",
+      quantity,
+      unit: item.product?.unit || item.unit || "kg",
+      price,
+      total: total === undefined || total === null ? quantity * price : Number(total) || 0,
+    };
+  });
+  const itemsList = lines
+    .map((l, index) => `${index + 1}. ${l.productName} - ${l.quantity} ${l.unit} @ ₹${money(l.price)} = ₹${money(l.total)}`)
+    .join("\n");
   const previousBalance = Number(billData.previousBalance) || 0;
-  const billTotal = Number(billData.total) || 0;
+  const billTotal = billData.total === undefined || billData.total === null
+    ? lines.reduce((sum, l) => sum + l.total, 0)
+    : Number(billData.total) || 0;
   const totalCollected = Number(billData.totalCollected) || 0;
   const currentBalance = previousBalance + billTotal - totalCollected;
   const template = templateOverride || templateStorage.getTemplate("bill_confirmation", language);
@@ -45,7 +58,7 @@ export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop
     ...shopVars(shop),
     customer_name: billData.customer?.name || billData.customer?.englishName || "Customer",
     bill_no: billData.billNo || "N/A",
-    date: today(),
+    date: billData.date || billData.saleDate || today(),
     items_list: itemsList,
     total_amount: money(billTotal),
     previous_balance: money(previousBalance),
@@ -118,6 +131,16 @@ export function buildSupplierBillMessage(
   templateOverride?: string,
 ): string {
   const template = templateOverride || templateStorage.getTemplate("supplier_bill", language);
+  // Derive commission/net when a caller omits them so the bill always foots:
+  // net = sales − commission − market − transport − ice − box.
+  const commissionAmount = args.commissionAmount === undefined || args.commissionAmount === null
+    ? (Number(args.salesTotal) || 0) * (Number(args.commissionPercent) || 0) / 100
+    : Number(args.commissionAmount) || 0;
+  const netAmount = args.netAmount === undefined || args.netAmount === null
+    ? (Number(args.salesTotal) || 0) - commissionAmount
+      - (Number(args.marketFee) || 0) - (Number(args.transport) || 0)
+      - (Number(args.iceCharges) || 0) - (Number(args.boxCharges) || 0)
+    : Number(args.netAmount) || 0;
   return templateStorage.processTemplate(template, {
     ...shopVars(shop),
     supplier_name: args.supplierName,
@@ -126,12 +149,12 @@ export function buildSupplierBillMessage(
     items_list: args.itemsList,
     sales_total: money(args.salesTotal),
     commission_percent: args.commissionPercent,
-    commission_amount: money(args.commissionAmount),
+    commission_amount: money(commissionAmount),
     market_fee: money(args.marketFee),
     transport: money(args.transport),
     ice_charges: money(args.iceCharges),
     box_charges: money(args.boxCharges),
-    net_amount: money(args.netAmount),
+    net_amount: money(netAmount),
   });
 }
 

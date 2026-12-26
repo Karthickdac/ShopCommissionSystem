@@ -1283,8 +1283,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Best-effort WhatsApp bill notification: queued in background, never
       // blocks or fails the sale. Only when configured + activity enabled.
-      const waConfig = customer.mobile ? await whatsAppManager.getWhatsAppConfig(shopId).catch(() => null) : null;
-      if (customer.mobile && waConfig?.activities.sale_bill && (await whatsAppManager.isConfigured(shopId))) {
+      // Multi-item bills pass deferWhatsApp:true on every line and send ONE
+      // confirmation for the whole bill afterwards via
+      // POST /api/sales/whatsapp-confirmation — otherwise each line would
+      // notify with only the lines saved so far (partial bill).
+      const deferWhatsApp = req.body.deferWhatsApp === true;
+      const waConfig = !deferWhatsApp && customer.mobile ? await whatsAppManager.getWhatsAppConfig(shopId).catch(() => null) : null;
+      if (!deferWhatsApp && customer.mobile && waConfig?.activities.sale_bill && (await whatsAppManager.isConfigured(shopId))) {
         const allBillSales = await storage.getSalesByBillNo(newSale.billNo);
         const billItems = await Promise.all(
           allBillSales.map(async (row) => ({
@@ -1322,17 +1327,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Send WhatsApp bill confirmation manually
-  app.post("/api/sales/whatsapp-confirmation", async (req, res) => {
+  // Send WhatsApp bill confirmation manually (one message for the whole
+  // multi-item bill; clients defer per-line auto-notify and call this once
+  // after every line is saved). Authenticated + scoped to the caller's shop:
+  // a billNo from another shop is "not found", never messaged.
+  app.post("/api/sales/whatsapp-confirmation", requireAuth, async (req, res) => {
     try {
       const { billNo, language = 'english' } = req.body;
-      
+
       if (!billNo) {
         return res.status(400).json({ success: false, error: "Bill number is required" });
       }
+      const shopId = getContext()?.shopId ?? effectiveShopId(req);
+      if (!shopId) {
+        return res.status(400).json({ success: false, error: "Select a tenant shop before continuing" });
+      }
 
-      // Get all sales for this bill
-      const allBillSales = await storage.getSalesByBillNo(billNo);
+      // Get all sales for this bill, restricted to the caller's shop
+      const allBillSales = (await storage.getSalesByBillNo(billNo)).filter(
+        (sale) => sale.shopId === shopId,
+      );
       if (allBillSales.length === 0) {
         return res.status(404).json({ success: false, error: "Bill not found" });
       }
@@ -1363,7 +1377,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const previousBalance = parseFloat(customer.currentBalance) - totalBillAmount;
 
       // Send bill notification via WhatsApp using database settings
-      const shopId = allBillSales[0].shopId;
       const billData = {
         customer,
         billItems,
@@ -1389,7 +1402,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Send consolidated WhatsApp bill confirmation for daily customer sales
-  app.post("/api/sales/whatsapp-confirmation-consolidated", async (req, res) => {
+  app.post("/api/sales/whatsapp-confirmation-consolidated", requireAuth, async (req, res) => {
     try {
       const { customerId, date, language = 'tamil' } = req.body;
       
@@ -1399,9 +1412,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get all sales for this customer on this date
       const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
+      const callerShopId = getContext()?.shopId ?? effectiveShopId(req);
       const customerDaySales = allSales.filter(sale => {
         const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
-        return sale.customerId === parseInt(customerId) && saleDate === date;
+        return sale.customerId === parseInt(customerId) && saleDate === date
+          && (!callerShopId || sale.shopId === callerShopId);
       });
 
       if (customerDaySales.length === 0) {

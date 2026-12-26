@@ -13,6 +13,27 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Product, Customer, Party } from "@shared/schema";
 
+/** One WhatsApp confirmation for a whole multi-item bill, after every line
+ *  is saved (lines are posted with deferWhatsApp:true). Best-effort: returns
+ *  an error string only for a genuine send failure worth warning about —
+ *  WhatsApp not configured (501) / activity off (409) stays silent. */
+async function sendBillWhatsAppConfirmation(billNo: string): Promise<string | null> {
+  try {
+    const res = await fetch("/api/sales/whatsapp-confirmation", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ billNo }),
+    });
+    if (res.ok) return null; // 200 sent / 202 queued
+    if (res.status === 501 || res.status === 409) return null;
+    const body = await res.json().catch(() => null);
+    return body?.error || `WhatsApp confirmation failed (${res.status})`;
+  } catch (error) {
+    return error instanceof Error ? error.message : "WhatsApp confirmation failed";
+  }
+}
+
 interface ParsedSaleItem {
   productName: string;
   productId?: number;
@@ -102,19 +123,35 @@ export function OCRSalesEntry() {
 
   // Create sales mutation
   const createSalesMutation = useMutation({
-    mutationFn: async (salesData: any[]) => {
+    mutationFn: async ({ salesData, billNo, customerMobile }: {
+      salesData: any[];
+      billNo: string;
+      customerMobile?: string | null;
+    }) => {
       const results = [];
       for (const sale of salesData) {
         const response = await apiRequest("POST", "/api/sales", sale);
         results.push(await response.json());
       }
-      return results;
+      // ONE WhatsApp confirmation for the whole OCR bill (best-effort,
+      // awaited so the send completes on serverless). No mobile = skip.
+      const whatsAppError = customerMobile
+        ? await sendBillWhatsAppConfirmation(billNo)
+        : null;
+      return { results, whatsAppError };
     },
-    onSuccess: () => {
+    onSuccess: ({ whatsAppError }) => {
       toast({
         title: t("Sales created successfully", "விற்பனை வெற்றிகரமாக உருவாக்கப்பட்டது"),
         description: t("All sales entries have been added", "அனைத்து விற்பனை பதிவுகளும் சேர்க்கப்பட்டன"),
       });
+      if (whatsAppError) {
+        toast({
+          title: t("Bill saved — WhatsApp not sent", "பில் சேமிக்கப்பட்டது — WhatsApp அனுப்பப்படவில்லை"),
+          description: whatsAppError,
+          variant: "destructive",
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       // Reset form
       setSelectedFile(null);
@@ -237,25 +274,59 @@ export function OCRSalesEntry() {
       return;
     }
 
-    const salesData = parsedItems.map(item => {
-      const product = matchProductByName(item.productName);
-      if (!product) {
-        throw new Error(`Product not found: ${item.productName}`);
-      }
+    // All OCR items belong to the one selected customer, so they form ONE
+    // bill: generate a single bill number up front (without it the server
+    // allocates a fresh number per line and splits the bill), defer the
+    // per-line WhatsApp, and confirm once after every line is saved.
+    let billNo: string;
+    try {
+      const billNoResponse = await apiRequest("POST", "/api/sales/generate-bill-no", {});
+      billNo = (await billNoResponse.json()).billNo;
+      if (!billNo) throw new Error("No bill number returned");
+    } catch (error) {
+      toast({
+        title: t("Error creating sales", "விற்பனை உருவாக்குவதில் பிழை"),
+        description: t("Could not generate a bill number; nothing was saved.", "பில் எண் உருவாக்க முடியவில்லை; எதுவும் சேமிக்கப்படவில்லை."),
+        variant: "destructive",
+      });
+      return;
+    }
 
-      return {
-        customerId: selectedCustomer.id,
-        partyId: selectedParty.id,
-        productId: product.id,
-        quantity: item.quantity,
-        price: item.price,
-        total: calculateTotal(item.quantity, item.price),
-        saleDate: new Date(saleDate),
-        paid: false,
-      };
+    let salesData;
+    try {
+      salesData = parsedItems.map(item => {
+        const product = matchProductByName(item.productName);
+        if (!product) {
+          throw new Error(`Product not found: ${item.productName}`);
+        }
+
+        return {
+          billNo,
+          deferWhatsApp: true,
+          customerId: selectedCustomer.id,
+          partyId: selectedParty.id,
+          productId: product.id,
+          quantity: item.quantity,
+          price: item.price,
+          total: calculateTotal(item.quantity, item.price),
+          saleDate: new Date(saleDate),
+          paid: false,
+        };
+      });
+    } catch (error) {
+      toast({
+        title: t("Error creating sales", "விற்பனை உருவாக்குவதில் பிழை"),
+        description: error instanceof Error ? error.message : String(error),
+        variant: "destructive",
+      });
+      return;
+    }
+
+    createSalesMutation.mutate({
+      salesData,
+      billNo,
+      customerMobile: selectedCustomer.mobile,
     });
-
-    createSalesMutation.mutate(salesData);
   };
 
   return (

@@ -19,6 +19,27 @@ import type { Customer, Product, Party, Sale, InsertSale } from "@shared/schema"
 import { openPrintDocument, reportPrintHtml } from "@/utils/document-print";
 import { useShop } from "@/hooks/use-shop";
 
+/** One WhatsApp confirmation for a whole multi-item bill, after every line
+ *  is saved (lines are posted with deferWhatsApp:true). Best-effort: returns
+ *  an error string only for a genuine send failure worth warning about —
+ *  WhatsApp not configured (501) / activity off (409) stays silent. */
+async function sendBillWhatsAppConfirmation(billNo: string): Promise<string | null> {
+  try {
+    const res = await fetch("/api/sales/whatsapp-confirmation", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ billNo }),
+    });
+    if (res.ok) return null; // 200 sent / 202 queued
+    if (res.status === 501 || res.status === 409) return null;
+    const body = await res.json().catch(() => null);
+    return body?.error || `WhatsApp confirmation failed (${res.status})`;
+  } catch (error) {
+    return error instanceof Error ? error.message : "WhatsApp confirmation failed";
+  }
+}
+
 interface SaleLineItem {
   id?: number;
   productId: number;
@@ -148,7 +169,7 @@ export default function CombinedSalesPage() {
   });
 
   const createSaleMutation = useMutation({
-    mutationFn: async (sale: InsertSale) => {
+    mutationFn: async (sale: InsertSale & { deferWhatsApp?: boolean }) => {
       const response = await fetch("/api/sales", {
         method: "POST",
         credentials: "include",
@@ -261,6 +282,7 @@ export default function CombinedSalesPage() {
     try {
       const response = await fetch("/api/sales/generate-bill-no", {
         method: "POST",
+        credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
       });
@@ -296,6 +318,7 @@ export default function CombinedSalesPage() {
       }, {} as Record<number, typeof billItems>);
 
       const customerBillNumbers: Record<number, string> = {};
+      const whatsAppFailures: string[] = [];
       let totalSavedItems = 0;
 
       // Process each customer's items
@@ -311,9 +334,12 @@ export default function CombinedSalesPage() {
         // Process sequentially to avoid duplicate bill number issues
         for (let i = 0; i < customerItems.length; i++) {
           const item = customerItems[i];
-          const saleData: InsertSale = {
+          const saleData: InsertSale & { deferWhatsApp: boolean } = {
             shopId: 1,
             billNo: billNumber,
+            // Suppress per-line WhatsApp (partial bills); one confirmation
+            // for this customer's full bill is sent after its lines save.
+            deferWhatsApp: true,
             customerId: item.customerId,
             partyId: item.partyId,
             productId: item.productId,
@@ -337,6 +363,14 @@ export default function CombinedSalesPage() {
             await new Promise(resolve => setTimeout(resolve, 100));
           }
         }
+
+        // ONE WhatsApp confirmation for this customer's complete bill.
+        // Awaited (serverless send completes) but best-effort.
+        const customerMobile = customers.find(c => c.id === customerId)?.mobile;
+        if (customerMobile) {
+          const whatsAppError = await sendBillWhatsAppConfirmation(billNumber);
+          if (whatsAppError) whatsAppFailures.push(`${billNumber}: ${whatsAppError}`);
+        }
       }
 
       const customerCount = Object.keys(itemsByCustomer).length;
@@ -346,6 +380,13 @@ export default function CombinedSalesPage() {
         title: t("Bills Saved", "பில்கள் சேமிக்கப்பட்டன"),
         description: t(`${totalSavedItems} items saved across ${customerCount} customer bills: ${billNumbers}`, `${totalSavedItems} பொருட்கள் ${customerCount} வாடிக்கையாளர் பில்களில் சேமிக்கப்பட்டன: ${billNumbers}`),
       });
+      if (whatsAppFailures.length > 0) {
+        toast({
+          title: t("Bills saved — WhatsApp not sent", "பில்கள் சேமிக்கப்பட்டன — WhatsApp அனுப்பப்படவில்லை"),
+          description: whatsAppFailures.join("; "),
+          variant: "destructive",
+        });
+      }
 
       // Clear localStorage first
       localStorage.removeItem('combinedSales_billItems');

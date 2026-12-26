@@ -14,6 +14,27 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { BillTemplate } from "@/components/bill-template";
 
+/** One WhatsApp confirmation for a whole multi-item bill, after every line
+ *  is saved (lines are posted with deferWhatsApp:true). Best-effort: returns
+ *  an error string only for a genuine send failure worth warning about —
+ *  WhatsApp not configured (501) / activity off (409) stays silent. */
+async function sendBillWhatsAppConfirmation(billNo: string): Promise<string | null> {
+  try {
+    const res = await fetch("/api/sales/whatsapp-confirmation", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ billNo }),
+    });
+    if (res.ok) return null; // 200 sent / 202 queued
+    if (res.status === 501 || res.status === 409) return null;
+    const body = await res.json().catch(() => null);
+    return body?.error || `WhatsApp confirmation failed (${res.status})`;
+  } catch (error) {
+    return error instanceof Error ? error.message : "WhatsApp confirmation failed";
+  }
+}
+
 interface SaleItem {
   id: string;
   voucherId: string;
@@ -91,7 +112,7 @@ export default function IndividualSaleEntryPage() {
 
   // Create sale mutation
   const createSaleMutation = useMutation({
-    mutationFn: async (salesData: InsertSale[]) => {
+    mutationFn: async (salesData: (InsertSale & { deferWhatsApp?: boolean })[]) => {
       // Process each sale item sequentially to avoid race conditions
       const results = [];
       const attemptKey = newIdempotencyKey();
@@ -241,10 +262,13 @@ export default function IndividualSaleEntryPage() {
       const firstVoucher = purchaseVouchers.find(v => v.id === parseInt(saleItems[0].voucherId));
       const partyId = firstVoucher?.partyId || 4; // Fallback to default party
 
-      // Create sales data for each item
-      const salesData: InsertSale[] = saleItems.map((item, index) => ({
+      // Create sales data for each item — ALL lines share the one bill
+      // number (previously suffixed -01/-02 per item, splitting the bill).
+      const salesData: (InsertSale & { deferWhatsApp: boolean })[] = saleItems.map((item) => ({
         shopId: 1,
-        billNo: `${billNumber}-${String(index + 1).padStart(2, '0')}`, // Unique bill number for each item
+        billNo: billNumber,
+        // Suppress per-line WhatsApp; one confirmation after all lines save.
+        deferWhatsApp: true,
         customerId: parseInt(selectedCustomer),
         productId: parseInt(item.productId),
         partyId: partyId,
@@ -258,10 +282,25 @@ export default function IndividualSaleEntryPage() {
 
       await createSaleMutation.mutateAsync(salesData);
 
+      // ONE WhatsApp confirmation for the complete bill (best-effort,
+      // awaited so the send completes on serverless).
+      const customerMobile = customers.find(c => c.id === parseInt(selectedCustomer))?.mobile;
+      const whatsAppError = customerMobile
+        ? await sendBillWhatsAppConfirmation(billNumber)
+        : null;
+
       toast({
         title: t("Sales Created", "விற்பனைகள் உருவாக்கப்பட்டன"),
         description: t(`${saleItems.length} items saved with bill number: ${billNumber}`, `${saleItems.length} பொருட்கள் பில் எண்ணுடன் சேமிக்கப்பட்டன: ${billNumber}`),
       });
+
+      if (whatsAppError) {
+        toast({
+          title: t("Bill saved — WhatsApp not sent", "பில் சேமிக்கப்பட்டது — WhatsApp அனுப்பப்படவில்லை"),
+          description: whatsAppError,
+          variant: "destructive",
+        });
+      }
 
       // Store preview data before resetting form
       setPreviewData({

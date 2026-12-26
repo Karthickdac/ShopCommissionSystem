@@ -38,6 +38,28 @@ function tileStyle(seed: string | number): React.CSSProperties {
   return { background: TILE_GRADIENTS[h % TILE_GRADIENTS.length] };
 }
 
+/** One WhatsApp confirmation for a whole multi-item bill, after every line
+ *  is saved (lines are posted with deferWhatsApp:true). Best-effort: returns
+ *  an error string only for a genuine send failure worth warning about —
+ *  WhatsApp simply not configured (501) or the sale-bill activity switched
+ *  off (409) stays silent, matching the old per-line auto-notify. */
+async function sendBillWhatsAppConfirmation(billNo: string): Promise<string | null> {
+  try {
+    const res = await fetch("/api/sales/whatsapp-confirmation", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ billNo }),
+    });
+    if (res.ok) return null; // 200 sent / 202 queued
+    if (res.status === 501 || res.status === 409) return null;
+    const body = await res.json().catch(() => null);
+    return body?.error || `WhatsApp confirmation failed (${res.status})`;
+  } catch (error) {
+    return error instanceof Error ? error.message : "WhatsApp confirmation failed";
+  }
+}
+
 interface BillItem {
   productId: number;
   product: Product;
@@ -63,6 +85,11 @@ export function POSSection() {
   const [productSearchTerm, setProductSearchTerm] = useState("");
   // One idempotency key per bill attempt; reused if the same save is retried.
   const billAttemptKeyRef = useRef<string | null>(null);
+  // The ONE bill number for the current attempt, generated before saving and
+  // reused on retry (generate-bill-no reserves/increments the counter, so
+  // re-generating on retry would split the bill / burn numbers).
+  const billAttemptBillNoRef = useRef<{ attemptKey: string; billNo: string } | null>(null);
+  const [whatsAppSending, setWhatsAppSending] = useState(false);
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
@@ -175,8 +202,33 @@ export function POSSection() {
 
       if (!billAttemptKeyRef.current) billAttemptKeyRef.current = newIdempotencyKey();
       const attemptKey = billAttemptKeyRef.current;
+
+      // ONE bill number for the whole cart, generated up front. Without it
+      // the server allocates a fresh number per line and a 2-item bill saves
+      // as two bills. Reused verbatim if this save is retried.
+      let billNo = billAttemptBillNoRef.current?.attemptKey === attemptKey
+        ? billAttemptBillNoRef.current.billNo
+        : null;
+      if (!billNo) {
+        const billNoRes = await fetch("/api/sales/generate-bill-no", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({}),
+        });
+        if (!billNoRes.ok) {
+          throw new Error((await billNoRes.text()) || `Failed to generate bill number (${billNoRes.status})`);
+        }
+        billNo = (await billNoRes.json()).billNo as string;
+        billAttemptBillNoRef.current = { attemptKey, billNo };
+      }
+
       const salesPromises = billItems.map((item, index) => {
         const saleData = {
+          billNo,
+          // Suppress per-line WhatsApp; one confirmation for the full bill
+          // is sent below after every line is saved.
+          deferWhatsApp: true,
           customerId: customerId!,
           partyId: selectedParty.id,
           productId: item.productId,
@@ -198,19 +250,39 @@ export function POSSection() {
         });
       });
 
-      return Promise.all(salesPromises);
-    },
-    onSuccess: (sales) => {
-      billAttemptKeyRef.current = null; // next bill is a new attempt
-      // Capture the bill number from the first sale (all sales in the same bill will have the same billNo)
-      if (sales && sales.length > 0 && sales[0].billNo) {
-        setLastBillNo(sales[0].billNo);
+      const sales = await Promise.all(salesPromises);
+
+      // Single WhatsApp confirmation for the complete bill. Awaited so the
+      // send finishes inside this request on serverless, but best-effort:
+      // a WhatsApp failure never unsaves or blocks the bill/print modal.
+      let whatsAppError: string | null = null;
+      if (selectedCustomer?.mobile) {
+        setWhatsAppSending(true);
+        try {
+          whatsAppError = await sendBillWhatsAppConfirmation(billNo);
+        } finally {
+          setWhatsAppSending(false);
+        }
       }
-      
+      return { sales, billNo, whatsAppError };
+    },
+    onSuccess: ({ billNo, whatsAppError }) => {
+      billAttemptKeyRef.current = null; // next bill is a new attempt
+      billAttemptBillNoRef.current = null;
+      // Single bill number shared by every line — print modal shows this.
+      setLastBillNo(billNo);
+
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Bill saved successfully", "பில் வெற்றிகரமாக சேமிக்கப்பட்டது"),
       });
+      if (whatsAppError) {
+        toast({
+          title: t("Bill saved — WhatsApp not sent", "பில் சேமிக்கப்பட்டது — WhatsApp அனுப்பப்படவில்லை"),
+          description: whatsAppError,
+          variant: "destructive",
+        });
+      }
       
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
@@ -336,6 +408,7 @@ export function POSSection() {
     setCustomerSearchTerm("");
     setProductSearchTerm("");
     billAttemptKeyRef.current = null;
+    billAttemptBillNoRef.current = null;
   };
 
   // Filter places by search term
@@ -822,7 +895,9 @@ export function POSSection() {
                       disabled={saveBillMutation.isPending || billItems.length === 0}
                       className="touch-48 h-14 flex-1 bg-teal-600 text-base font-bold text-white hover:bg-teal-700" size="lg">
                       <Save className="mr-2 h-5 w-5" />
-                      {saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
+                      {whatsAppSending
+                        ? t("Sending WhatsApp…", "WhatsApp அனுப்புகிறது…")
+                        : saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
                     </Button>
                     <Button variant="secondary" onClick={() => setShowPrintModal(true)}
                       disabled={billItems.length === 0} className="touch-48 h-14 w-14" size="lg"
@@ -846,7 +921,9 @@ export function POSSection() {
           </div>
           <Button onClick={() => saveBillMutation.mutate()} disabled={saveBillMutation.isPending}
             className="touch-48 h-12 bg-teal-600 px-6 font-bold text-white hover:bg-teal-700">
-            {saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
+            {whatsAppSending
+              ? t("Sending WhatsApp…", "WhatsApp அனுப்புகிறது…")
+              : saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
           </Button>
         </div>
       )}

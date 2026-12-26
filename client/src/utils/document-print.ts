@@ -133,7 +133,9 @@ export async function generateReportPDF(
   const period = options.dateRange
     ? `${options.dateRange.startDate} to ${options.dateRange.endDate}` : undefined;
   const totalsRow = options.showTotal && options.totalValue
-    ? [...Array(Math.max(headers.length - 2, 0)).fill(""), options.totalLabel || "Total", options.totalValue]
+    ? headers.length <= 1
+      ? [options.totalValue]
+      : [...Array(headers.length - 2).fill(""), options.totalLabel || "Total", options.totalValue]
     : undefined;
   const doc: ReportDocument = {
     shop: options.shopInfo ?? {},
