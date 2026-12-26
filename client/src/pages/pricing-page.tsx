@@ -16,7 +16,7 @@ export default function PricingPage() {
 
   return (
     <PublicShell>
-      <section className="mx-auto max-w-6xl space-y-5 px-4 py-12">
+      <section className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:py-12">
         <div className="space-y-2 text-center">
           <h1 className="text-3xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
             {t("Pricing", "விலை")}

@@ -28,11 +28,10 @@
       }
       
       body {
-        height: 100vh;
-        height: 100dvh; /* Dynamic viewport height for mobile */
+        min-height: 100dvh;
         margin: 0;
         padding: 0;
-        overflow: hidden;
+        overflow-x: clip;
         touch-action: manipulation;
         -webkit-overflow-scrolling: touch;
         -ms-overflow-style: none;
@@ -74,7 +73,5 @@
   <body class="h-full bg-gray-50">
     <div id="root" class="h-full"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <!-- This is a replit script which adds a banner on the top of the page when opened in development mode outside the replit environment -->
-    <script type="text/javascript" src="https://replit.com/public/js/replit-dev-banner.js"></script>
   </body>
 </html>

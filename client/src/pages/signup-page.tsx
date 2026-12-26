@@ -64,10 +64,10 @@ export default function SignupPage() {
 
   return (
     <div
-      className="relative flex min-h-dvh items-center justify-center overflow-x-hidden px-4 py-10"
+      className="relative flex min-h-dvh items-start justify-center overflow-x-hidden px-3 pb-10 pt-20 sm:items-center sm:px-4 sm:py-10"
       style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 130%)" }}
     >
-      <div className="absolute right-4 top-4"><LanguageToggle /></div>
+      <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] sm:right-4"><LanguageToggle /></div>
       <div className="mx-auto w-full max-w-lg">
         <div className="mb-6 text-center">
           <div className="mb-4 flex justify-center">
@@ -75,7 +75,7 @@ export default function SignupPage() {
               <Fish className="h-10 w-10 text-white" />
             </div>
           </div>
-          <h1 className="text-3xl font-extrabold tracking-tight text-white">
+          <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
             {t("Start your free trial", "உங்கள் இலவச சோதனையைத் தொடங்குங்கள்")}
           </h1>
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-slate-200">

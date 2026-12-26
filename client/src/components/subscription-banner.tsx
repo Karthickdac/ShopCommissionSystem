@@ -76,19 +76,19 @@ export function SubscriptionBanner({ compact = false }: { compact?: boolean }) {
 
   const onBilling = location === "/billing";
   const billingCta = isTenantAdmin && !onBilling ? (
-    <Button asChild size="sm" className="h-8 shrink-0 bg-teal-600 text-white hover:bg-teal-700">
+    <Button asChild size="sm" className="h-11 min-h-[44px] shrink-0 bg-teal-600 px-3 text-white hover:bg-teal-700">
       <Link href="/billing">{t("Upgrade / Billing", "மேம்படுத்து / பில்லிங்")}</Link>
     </Button>
   ) : null;
 
   const wrap = (tone: string, icon: React.ReactNode, body: React.ReactNode, dismiss?: () => void) => (
-    <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-2 text-sm sm:px-4 ${tone}`} role="status">
+    <div className={`flex flex-nowrap items-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-[13px] leading-snug sm:gap-x-3 sm:px-4 sm:py-2 sm:text-sm ${tone}`} role="status">
       {icon}
       <span className="min-w-0 flex-1">{body}</span>
       {billingCta}
       {dismiss && (
         <button type="button" aria-label={t("Dismiss for today", "இன்று மூடு")} onClick={dismiss}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg hover:bg-black/5">
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-black/5">
           <X className="h-4 w-4" />
         </button>
       )}

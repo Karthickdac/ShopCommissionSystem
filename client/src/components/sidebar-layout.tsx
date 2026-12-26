@@ -482,22 +482,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
 
   return (
-    <div className="h-screen bg-background flex overflow-hidden">
-      {/* Mobile Hamburger Button */}
-      {isMobile && (
-        <button
-          onClick={() => setSidebarOpen(true)}
-          className="touch-48 fixed top-3 left-3 z-50 flex items-center justify-center rounded-xl text-white shadow-lg lg:hidden" style={{ background: "#0B1F3A", touchAction: 'manipulation' }} aria-label="Open menu"
-          data-testid="button-open-mobile-menu"
-        >
-          <Menu size={20} />
-        </button>
-      )}
+    <div className="flex h-dvh overflow-hidden bg-background">
 
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
         <div 
-          className="fixed inset-0 z-40 bg-black bg-opacity-50 md:hidden"
+          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
           onClick={() => setSidebarOpen(false)}
           style={{ touchAction: 'manipulation' }}
           data-testid="overlay-mobile-sidebar"
@@ -507,17 +497,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar - Only render on mobile devices */}
       {isMobile && (
         <aside className={`
-          fixed inset-y-0 left-0 z-50 w-80 max-w-[85vw] shadow-lg transform transition-transform duration-300 ease-in-out
+          fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(320px,88vw)] flex-col overflow-hidden shadow-lg transition-transform duration-300 ease-in-out
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          flex flex-col h-screen overflow-hidden
-        `} style={{ background: "#0B1F3A" }}>
+        `} style={{ background: "#0B1F3A", paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {renderSidebarContent(true)}
         </aside>
       )}
 
       {/* Desktop/Tablet Sidebar - Only render on tablet/desktop */}
       {!isMobile && (
-        <aside className="w-72 shadow-lg no-print flex flex-col h-screen overflow-hidden" style={{ background: "#0B1F3A" }}>
+        <aside className="no-print flex h-dvh w-72 shrink-0 flex-col overflow-hidden shadow-lg" style={{ background: "#0B1F3A" }}>
           {renderSidebarContent(false)}
         </aside>
       )}
@@ -525,9 +514,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Main Content */}
       <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header */}
-        <header className="bg-white/95 backdrop-blur shadow-sm border-b px-3 py-2.5 flex-shrink-0 safe-top" style={{ marginLeft: isMobile ? '64px' : '0' }}>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3 flex-1 min-w-0">
+        <header className="safe-top shrink-0 border-b bg-white/95 px-3 py-2 shadow-sm backdrop-blur sm:px-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            {isMobile && (
+              <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Open menu"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-sm lg:hidden"
+                style={{ background: "#0B1F3A", touchAction: 'manipulation' }}
+                data-testid="button-open-mobile-menu">
+                <Menu size={20} />
+              </button>
+            )}
+            <div className="flex min-w-0 flex-1 items-center">
               <div className="flex-1 min-w-0">
                 <h1 className="text-base md:text-xl font-bold tracking-tight truncate" style={{ color: "#0B1F3A" }}>
                   {pageTitle}
@@ -575,19 +572,11 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
 
             {/* Mobile Header Controls */}
-            <div className="flex md:hidden items-center space-x-2">
-              <div className="flex items-center space-x-1 text-xs text-gray-600">
-                <User className="h-3 w-3" />
-                <span className="max-w-16 truncate">{user?.username}</span>
-              </div>
-              <ThemeSelector />
-              <Button
-                variant="ghost"
-                size="sm"
+            <div className="flex shrink-0 items-center md:hidden">
+              <Button variant="ghost" size="sm" aria-label={t("Logout", "வெளியேறு")}
                 onClick={() => logoutMutation.mutate()}
-                className="text-red-600 hover:text-red-700 p-2 h-8 w-8"
-              >
-                <LogOut className="h-4 w-4" />
+                className="h-11 w-11 p-0 text-red-600 hover:text-red-700">
+                <LogOut className="h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -602,9 +591,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                overscrollBehavior: 'contain'
              }}>
           <div className="min-h-full flex flex-col">
-            <div className="flex-1 p-2 sm:p-3 md:p-6 pb-0">
-              <div className="min-w-0 w-full overflow-x-auto">
-                <div className="min-w-full">
+            <div className="flex-1 p-3 pb-24 sm:p-4 md:p-6 lg:pb-6">
+              <div className="w-full min-w-0">
+                <div className="min-w-0">
                   {/* Show back button on all pages except dashboard */}
                   {location !== "/" && <PageHeader />}
                   {children}
@@ -612,14 +601,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               </div>
             </div>
             {/* Footer */}
-            <div className={isMobile ? "pb-16" : ""}><AppFooter /></div>
+            <div className={isMobile ? "pb-20" : ""}><AppFooter /></div>
           </div>
         </div>
       </main>
 
       {/* Mobile bottom navigation: primary workflows, 48px+ targets */}
       {isMobile && (
-        <nav aria-label="Primary" className="safe-bottom fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white shadow-[0_-4px_16px_rgba(11,31,58,0.12)] lg:hidden">
+        <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(11,31,58,0.12)] lg:hidden">
           {(isPlatformAdmin && !user?.selectedShopId
             ? [
                 { key: "platform", icon: ShieldCheck, label: t("Platform", "பிளாட்ஃபார்ம்") },
@@ -648,9 +637,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             return (
               <button key={item.key} type="button" onClick={() => setLocation(`/${item.key}`)}
                 aria-current={active ? "page" : undefined}
-                className={`touch-48 flex flex-col items-center justify-center gap-0.5 py-2 text-[11px] font-semibold ${active ? "text-teal-700" : "text-slate-500"}`}>
-                <item.icon className="h-5 w-5" />
-                {item.label}
+                className={`flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[11px] font-semibold leading-tight ${active ? "text-teal-700" : "text-slate-500"}`}>
+                <item.icon className="h-5 w-5 shrink-0" />
+                <span className="max-w-full truncate">{item.label}</span>
                 {active && <span className="h-1 w-6 rounded-full bg-teal-500" />}
               </button>
             );

@@ -13,22 +13,22 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh overflow-x-hidden bg-slate-50">
       <header className="sticky top-0 z-40 border-b border-white/10 text-white" style={{ background: "#0B1F3A" }}>
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <div className="mx-auto flex max-w-6xl flex-nowrap items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
           <Link href="/" className="flex min-w-0 items-center gap-2 font-extrabold tracking-tight">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-500/20">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 sm:h-10 sm:w-10">
               <Fish className="h-6 w-6 text-teal-300" />
             </span>
-            <span className="truncate">Fish Market PRO</span>
+            <span className="truncate text-[15px] sm:text-base">Fish Market<span className="hidden min-[400px]:inline"> PRO</span></span>
           </Link>
-          <nav className="ml-auto flex flex-wrap items-center gap-2 text-sm font-semibold" aria-label="Public">
-            <Link href="/pricing" className="rounded-lg px-3 py-2 hover:bg-white/10">
+          <nav className="ml-auto flex shrink-0 flex-nowrap items-center gap-1 text-sm font-semibold sm:gap-2" aria-label="Public">
+            <Link href="/pricing" className="hidden min-h-[44px] items-center rounded-lg px-3 py-2 hover:bg-white/10 sm:flex">
               {t("Pricing", "விலை")}
             </Link>
-            <Link href="/auth" className="rounded-lg px-3 py-2 hover:bg-white/10">
+            <Link href="/auth" className="flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-2 py-2 hover:bg-white/10 sm:px-3">
               {t("Sign in", "உள் நுழை")}
             </Link>
             <LanguageToggle />
-            <Button asChild className="touch-48 bg-teal-500 font-bold text-white hover:bg-teal-400">
+            <Button asChild className="touch-48 hidden bg-teal-500 font-bold text-white hover:bg-teal-400 md:inline-flex">
               <Link href="/signup">{t("Start free trial", "இலவச சோதனை தொடங்கு")}</Link>
             </Button>
           </nav>
@@ -36,10 +36,10 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       </header>
       <main>{children}</main>
       <footer className="border-t bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-6 text-sm text-muted-foreground">
+        <div className="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <span className="font-semibold text-slate-700">Fish Market PRO</span>
           <span>{t("Built for fish trading shops.", "மீன் வர்த்தக வணிகங்களுக்காக உருவாக்கப்பட்டது.")}</span>
-          <span className="ml-auto flex gap-4">
+          <span className="flex flex-wrap gap-x-4 gap-y-1 sm:ml-auto">
             <Link href="/pricing" className="hover:text-teal-700">{t("Pricing", "விலை")}</Link>
             <Link href="/auth" className="hover:text-teal-700">{t("Sign in", "உள் நுழை")}</Link>
             <Link href="/signup" className="hover:text-teal-700">{t("Start free trial", "இலவச சோதனை")}</Link>
@@ -102,11 +102,11 @@ export default function LandingPage() {
     <PublicShell>
       {/* Hero */}
       <section className="text-white" style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 140%)" }}>
-        <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14 md:py-20">
           <p className="ent-chip bg-teal-500/20 text-teal-200">
             {t("For fish markets & commission shops", "மீன் சந்தைகள் & கமிஷன் கடைகளுக்கு")}
           </p>
-          <h1 className="mt-4 max-w-3xl text-3xl font-extrabold leading-tight tracking-tight md:text-5xl">
+          <h1 className="mt-4 max-w-3xl text-[28px] font-extrabold leading-[1.15] tracking-tight sm:text-4xl md:text-5xl">
             {t(
               "Billing, collections and commission — built for the fish trade.",
               "பில்லிங், வசூல் மற்றும் கமிஷன் — மீன் வர்த்தகத்திற்காகவே உருவாக்கப்பட்டது.",
@@ -118,13 +118,13 @@ export default function LandingPage() {
               "14 நாள் இலவச சோதனையில் தொடங்குங்கள். பொருட்கள் மற்றும் வாடிக்கையாளர்களைச் சேர்த்து, WhatsApp இணைத்து, இன்றே முதல் தமிழ் பில்லை அச்சிடுங்கள் — கார்டு தேவையில்லை.",
             )}
           </p>
-          <div className="mt-7 flex flex-wrap gap-3">
-            <Button asChild size="lg" className="touch-48 bg-teal-500 font-bold text-white hover:bg-teal-400">
+          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+            <Button asChild size="lg" className="touch-48 w-full bg-teal-500 font-bold text-white hover:bg-teal-400 sm:w-auto">
               <Link href="/signup">
                 {t("Start free trial", "இலவச சோதனை தொடங்கு")} <ArrowRight className="ml-2 h-5 w-5" />
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="touch-48 border-white/40 bg-transparent font-bold text-white hover:bg-white/10 hover:text-white">
+            <Button asChild size="lg" variant="outline" className="touch-48 w-full border-white/40 bg-transparent font-bold text-white hover:bg-white/10 hover:text-white sm:w-auto">
               <Link href="/pricing">{t("See pricing", "விலையைப் பார்")}</Link>
             </Button>
           </div>
@@ -132,7 +132,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features */}
-      <section className="mx-auto max-w-6xl px-4 py-12">
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
         <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
           {t("Everything the counter needs", "கவுண்டருக்குத் தேவையான அனைத்தும்")}
         </h2>

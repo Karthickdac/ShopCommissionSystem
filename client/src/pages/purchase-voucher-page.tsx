@@ -309,7 +309,7 @@ export default function PurchaseVoucherPage() {
                 </div>
               )}
             </div>
-            <div className="flex items-center space-x-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
               <div className="flex-1">
                 <Input
                   type="file"

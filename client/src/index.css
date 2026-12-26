@@ -204,21 +204,9 @@
   }
 
   /* Mobile-first responsive design */
+  html { font-size: 16px; -webkit-text-size-adjust: 100%; }
   @media (max-width: 640px) {
-    html {
-      font-size: 14px;
-    }
-    
-    .container {
-      padding-left: 1rem;
-      padding-right: 1rem;
-    }
-  }
-
-  @media (min-width: 641px) and (max-width: 1024px) {
-    html {
-      font-size: 15px;
-    }
+    .container { padding-left: 1rem; padding-right: 1rem; }
   }
 
   /* Scrollbar styling for mobile */
@@ -249,23 +237,14 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* App-like body with improved scrolling */
     html, body {
-      height: 100%;
-      overflow: auto;
+      min-height: 100%;
+      overflow-x: clip;
       -webkit-overflow-scrolling: touch;
       -webkit-font-smoothing: antialiased;
       -moz-osx-font-smoothing: grayscale;
-      touch-action: pan-y;
     }
-
-    /* Fix for tablet content scrolling */
-    #root {
-      height: 100vh;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
+    #root { min-height: 100dvh; display: flex; flex-direction: column; }
 
     .main-content {
       flex: 1;
@@ -276,11 +255,7 @@
 
     /* Tablet-specific fixes */
     @media (min-width: 768px) and (max-width: 1024px) {
-      .main-content {
-        height: calc(100vh - 64px);
-        overflow-y: scroll;
-        scroll-behavior: smooth;
-      }
+      .main-content { scroll-behavior: smooth; }
       
       /* Enable momentum scrolling on tablets */
       .scrollable-content {
@@ -290,11 +265,7 @@
       }
     }
 
-    .card {
-      margin: 0.75rem;
-      border-radius: 12px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    }
+    .card { border-radius: 12px; }
 
     /* Mobile table responsiveness */
     .table-responsive {
@@ -302,14 +273,14 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       border-radius: 8px;
-      max-height: calc(100vh - 350px);
+      max-height: calc(100dvh - 350px);
       scroll-behavior: smooth;
       height: 100%;
     }
     
     /* Enhanced scrolling for sales management page */
     .sales-management-container {
-      height: calc(100vh - 140px); /* Account for header + footer */
+      height: calc(100dvh - 140px);
       overflow: hidden;
       display: flex;
       flex-direction: column;
@@ -335,9 +306,7 @@
       z-index: 10;
     }
 
-    .table-mobile {
-      min-width: 600px;
-    }
+    .table-mobile { min-width: 520px; }
 
     /* Mobile form spacing */
     .form-mobile {
@@ -361,7 +330,7 @@
     /* Mobile modal adjustments */
     .modal-mobile {
       margin: 0.5rem;
-      max-height: calc(100vh - 1rem);
+      max-height: calc(100dvh - 1rem);
       overflow-y: auto;
       border-radius: 12px;
     }
@@ -628,8 +597,7 @@
 
   /* Enhanced touch targets for mobile */
   button, [role="button"], .mobile-nav-item {
-    min-height: 48px;
-    min-width: 48px;
+    min-height: 44px;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none;
@@ -639,9 +607,8 @@
 
   /* Improve touch responsiveness */
   button:active, [role="button"]:active, .mobile-nav-item:active {
-    transform: scale(0.95);
+    transform: scale(0.98);
     transition: transform 0.1s ease-out;
-    background-color: rgba(0, 0, 0, 0.1) !important;
   }
 
   /* Force pointer events for touch */
@@ -706,7 +673,7 @@
   .ent-chip-info { @apply ent-chip bg-sky-100 text-sky-800; }
   .ent-chip-neutral { @apply ent-chip bg-slate-100 text-slate-700; }
   /* POS tiles: big touch targets, tap-to-add */
-  .pos-tile { @apply relative flex min-h-[128px] w-full flex-col justify-between gap-2 rounded-2xl border-2 border-transparent bg-white p-3 text-left transition-all duration-150; box-shadow: var(--shadow-sm); min-height: var(--touch-target); touch-action: manipulation; }
+  .pos-tile { @apply relative flex min-h-[112px] md:min-h-[128px] w-full flex-col justify-between gap-2 rounded-2xl border-2 border-transparent bg-white p-3 text-left transition-all duration-150; box-shadow: var(--shadow-sm); min-height: var(--touch-target); touch-action: manipulation; }
   .pos-tile:hover { border-color: var(--teal-500); box-shadow: var(--shadow-md); transform: translateY(-2px); }
   .pos-tile:active { transform: scale(.97); }
   .pos-tile:focus-visible { outline: 3px solid var(--teal-500); outline-offset: 2px; }
@@ -725,4 +692,45 @@
   /* Keep wide tables/dialogs from breaking the shell on small screens */
   img, video { max-width: 100%; }
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+}
+
+/* ============ Mobile responsiveness pass (iPhone-first) ============ */
+@layer base {
+  html, body { overflow-x: clip; max-width: 100%; }
+  body { min-height: 100dvh; }
+  #root { min-height: 100dvh; }
+  /* Grid/flex children must be allowed to shrink (long Tamil words, tables) */
+  .grid > *, .flex > * { min-width: 0; }
+  img, video, canvas, svg { max-width: 100%; }
+  /* Recharts / chart containers never exceed the card */
+  .recharts-responsive-container { max-width: 100% !important; }
+  @media (max-width: 767px) {
+    /* 16px inputs prevent iOS focus zoom */
+    input, textarea, select { font-size: 16px !important; }
+    /* Single-column forms: any 2+ col form grid stacks on phones,
+       except explicit opt-outs (.keep-cols) and POS/tile/stat grids */
+    form .grid[class*="grid-cols-2"]:not(.keep-cols),
+    form .grid[class*="sm:grid-cols-2"]:not(.keep-cols),
+    form .grid[class*="md:grid-cols-2"]:not(.keep-cols),
+    form .grid[class*="md:grid-cols-3"]:not(.keep-cols) { grid-template-columns: minmax(0,1fr) !important; }
+    /* Tabs scroll horizontally instead of wrapping/cramping */
+    [role="tablist"] { display: flex; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none; max-width: 100%; }
+    [role="tablist"]::-webkit-scrollbar { display: none; }
+    [role="tab"] { flex: 0 0 auto; min-height: 44px; white-space: nowrap; }
+    /* Wide tables: contained horizontal scroll, sticky first column */
+    .table-responsive, .ent-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+    /* Dialogs become bottom sheets on phones */
+    [role="dialog"] {
+      width: calc(100vw - 1rem) !important; max-width: calc(100vw - 1rem) !important;
+      max-height: calc(100dvh - 2rem) !important; overflow-y: auto;
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    }
+    /* Long words / amounts wrap instead of overflowing */
+    h1, h2, h3, p, span, td, th { overflow-wrap: break-word; }
+    /* Switches/checkboxes keep their designed size (44px rule stretched them) */
+    button[role="switch"] { min-height: 24px !important; height: 24px; }
+    button[role="checkbox"], button[role="radio"] { min-height: 20px !important; }
+    /* File inputs (OCR upload) must not clip their button */
+    input[type="file"] { max-width: 100%; }
+  }
 }

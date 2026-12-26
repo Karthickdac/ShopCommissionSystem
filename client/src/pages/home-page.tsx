@@ -45,7 +45,7 @@ export default function HomePage() {
   const { t, language } = useLanguage();
   const [activeSection, setActiveSection] = useState<Section>("pos");
   const [openMenus, setOpenMenus] = useState<string[]>(["sales"]); // Default open the sales menu
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1024);
 
   const menuStructure: MenuItem[] = [
     {
@@ -172,7 +172,7 @@ export default function HomePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex">
+    <div className="flex min-h-dvh bg-gray-50">
       {/* Sidebar Backdrop for mobile */}
       {sidebarOpen && (
         <div 
@@ -184,7 +184,7 @@ export default function HomePage() {
       {/* Sidebar */}
       <aside className={`${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed lg:relative lg:translate-x-0 w-64 bg-white shadow-lg border-r no-print flex flex-col h-full z-30 transition-transform duration-300 ease-in-out`}>
+      } fixed h-dvh w-[min(288px,88vw)] lg:relative lg:h-auto lg:translate-x-0 bg-white shadow-lg border-r no-print flex flex-col z-30 transition-transform duration-300 ease-in-out`}>
         {/* Header */}
         <div className="p-4 border-b flex items-center justify-between">
           <div>
@@ -246,7 +246,7 @@ export default function HomePage() {
       {/* Main Content */}
       <main className={`flex-1 overflow-auto transition-all duration-300 ${!sidebarOpen ? 'lg:ml-0' : ''}`}>
         {/* Top Bar */}
-        <header className="bg-white shadow-sm border-b px-6 py-4 no-print">
+        <header className="no-print border-b bg-white px-3 py-3 shadow-sm sm:px-6 sm:py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               <Button
@@ -265,7 +265,7 @@ export default function HomePage() {
               >
                 <Menu className="h-5 w-5" />
               </Button>
-              <h1 className="text-2xl font-bold text-gray-900">
+              <h1 className="truncate text-xl font-bold text-gray-900 sm:text-2xl">
                 {menuStructure.flatMap(menu => menu.children || [menu])
                   .find(item => item.key === activeSection)?.label || t("Dashboard", "டாஷ்போர்டு")}
               </h1>

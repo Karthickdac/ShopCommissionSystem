@@ -470,13 +470,13 @@ export function POSSection() {
   };
 
   return (
-    <div className="ent-card p-3 sm:p-5 mb-6">
+    <div className="ent-card mb-6 p-3 sm:p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="ent-page-title">{t("Point of Sale", "விற்பனை பில்லிங்")}</h2>
         <span className="ent-chip-info">{t("Tile POS — tap to add", "டைல் POS — தட்டி சேர்")}</span>
       </div>
       {/* Step progress: tap a completed step to go back */}
-      <ol className="mb-5 grid grid-cols-4 gap-1.5" aria-label="POS steps">
+      <ol className="mb-4 grid grid-cols-4 gap-1.5 sm:mb-5" aria-label="POS steps">
         {[t("Place", "இடம்"), t("Customer", "வாடிக்கையாளர்"), t("Party", "கட்சி"), t("Products", "பொருட்கள்")].map((label, i) => {
           const step = (i + 1) as 1 | 2 | 3 | 4;
           const state = step === currentStep ? "bg-teal-600 text-white" : step < currentStep ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500";
@@ -484,7 +484,7 @@ export function POSSection() {
             <li key={label}>
               <button type="button" disabled={step > currentStep} onClick={() => setCurrentStep(step)}
                 aria-current={step === currentStep ? "step" : undefined}
-                className={`touch-48 w-full rounded-xl px-1 text-xs sm:text-sm font-bold ${state}`}>
+                className={`min-h-[44px] w-full truncate rounded-xl px-1 text-[11px] font-bold sm:text-sm ${state}`}>
                 {step}. {label}
               </button>
             </li>
@@ -555,10 +555,10 @@ export function POSSection() {
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className="pos-tile items-center justify-center text-center min-h-[112px]"
+                  className="pos-tile min-h-[104px] items-center justify-center text-center sm:min-h-[112px]"
                   data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>
+                  <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>
                     {place.tamilName}
                   </div>
                 </button>
@@ -591,11 +591,11 @@ export function POSSection() {
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className="pos-tile min-h-[112px]"
+                  className="pos-tile min-h-[104px] sm:min-h-[112px]"
                   data-testid={`button-select-customer-${customer.id}`}
                 >
                   <div className="text-center flex-1 flex items-center justify-center">
-                    <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>{customer.name}</div>
+                    <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>{customer.name}</div>
                   </div>
                   <div className="text-base md:text-sm text-teal-700 text-center font-bold tabular-nums">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
@@ -624,7 +624,7 @@ export function POSSection() {
                 className="pos-tile items-center justify-center text-center min-h-[104px]"
                 data-testid={`button-select-party-${party.id}`}
               >
-                <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>
+                <div className="max-w-full text-lg font-extrabold leading-snug [overflow-wrap:anywhere] md:text-xl" style={{ color: "#0B1F3A" }}>
                   {party.name}
                 </div>
               </button>
@@ -791,7 +791,7 @@ export function POSSection() {
 
       {/* Mobile sticky total bar */}
       {currentStep === 4 && billItems.length > 0 && (
-        <div className="safe-bottom sticky bottom-0 z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
+        <div className="sticky bottom-0 z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-semibold text-slate-500">{billItems.length} {t("items", "பொருட்கள்")}</div>
             <div className="truncate text-lg font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</div>

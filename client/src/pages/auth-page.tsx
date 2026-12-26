@@ -38,16 +38,16 @@ export default function AuthPage() {
 
   return (
     <div
-      className="relative flex min-h-dvh items-center justify-center overflow-x-hidden px-4 py-10"
+      className="relative flex min-h-dvh items-start justify-center overflow-x-hidden px-3 pb-10 pt-20 sm:items-center sm:px-4 sm:py-10"
       style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 130%)" }}
     >
-      <div className="absolute right-4 top-4 flex items-center gap-3">
+      <div className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex items-center gap-3 sm:right-4">
         <ThemeSelector />
         <LanguageToggle />
       </div>
 
       <div className="mx-auto w-full max-w-md">
-        <div className="mb-8 text-center">
+        <div className="mb-6 text-center sm:mb-8">
           <div className="mb-6 flex justify-center">
             <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
               <Fish className="h-12 w-12 text-white" />

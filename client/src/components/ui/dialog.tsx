@@ -38,7 +38,7 @@ const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        "fixed left-[50%] top-[50%] z-50 grid max-h-[92dvh] overflow-y-auto w-[calc(100vw-1.5rem)] max-w-lg rounded-2xl translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-4 sm:p-6 shadow-[0_12px_32px_rgba(11,31,58,0.16)] duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-2xl print:fixed print:inset-0 print:max-w-none print:translate-x-0 print:translate-y-0 print:border-0 print:shadow-none print:bg-white",
+        "fixed left-[50%] top-[50%] z-50 grid max-h-[92dvh] overflow-y-auto w-[calc(100vw-1rem)] max-w-lg rounded-2xl translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-4 sm:p-6 shadow-[0_12px_32px_rgba(11,31,58,0.16)] duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%] sm:rounded-2xl print:fixed print:inset-0 print:max-w-none print:translate-x-0 print:translate-y-0 print:border-0 print:shadow-none print:bg-white",
         className
       )}
       {...props}
