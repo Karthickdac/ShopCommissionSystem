@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1798282857815,
+      "tag": "0000_init_enterprise",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798285949294,
+      "tag": "0001_whatsapp_web",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798286605874,
+      "tag": "0002_saas_multitenant",
+      "breakpoints": true
+    }
+  ]
+}
