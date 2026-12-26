@@ -5,8 +5,18 @@
 // no transliteration, correct Tamil shaping by the browser).
 import {
   buildBillHtml, buildReportHtml, buildNetBalanceHtml, fontFaceCss,
-  type BillDocument, type PrintShop, type ReportDocument, type NetBalanceDocument,
+  type BillDocument, type PrintShop, type ReportDocument, type NetBalanceDocument, type PrintLang,
 } from "@shared/print-documents";
+export type { PrintLang };
+export { localizeLabel, localizeText } from "@shared/print-documents";
+
+/** Current app language (EN/தமிழ் toggle, persisted) for print/PDF. */
+export function currentPrintLang(): PrintLang {
+  try { return localStorage.getItem("app-language") === "ta" ? "ta" : "en"; }
+  catch { return "en"; }
+}
+const withLang = <T extends { lang?: PrintLang }>(doc: T): T =>
+  doc.lang ? doc : { ...doc, lang: currentPrintLang() };
 
 export type { BillDocument, PrintShop, ReportDocument, NetBalanceDocument };
 export { buildNetBalanceGroups, netBalanceDetail, formatIndian } from "@shared/print-documents";
@@ -14,13 +24,27 @@ export { formatINR, formatQty, amountInWords } from "@shared/print-documents";
 
 const clientFontCss = () => fontFaceCss((file) => `/fonts/${file}`);
 
-export const billPrintHtml = (doc: BillDocument) => buildBillHtml(doc, clientFontCss());
-export const reportPrintHtml = (doc: ReportDocument) => buildReportHtml(doc, clientFontCss());
+export const billPrintHtml = (doc: BillDocument) => buildBillHtml(withLang(doc), clientFontCss());
+export const reportPrintHtml = (doc: ReportDocument) => buildReportHtml(withLang(doc), clientFontCss());
 
 /** Open a print window with a complete document and print once fonts load. */
 export function openPrintDocument(html: string): boolean {
   const printWindow = window.open("", "_blank");
-  if (!printWindow) return false;
+  if (!printWindow) {
+    // Popup blocked (common after async PDF fallback): print via a
+    // hidden same-page iframe instead of failing with an error toast.
+    const iframe = document.createElement("iframe");
+    iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    document.body.appendChild(iframe);
+    const doc = iframe.contentWindow?.document;
+    if (!doc || !iframe.contentWindow) { iframe.remove(); return false; }
+    doc.open(); doc.write(html); doc.close();
+    const win = iframe.contentWindow;
+    const doPrint = () => { win.focus(); win.print(); setTimeout(() => iframe.remove(), 60_000); };
+    if (doc.fonts?.ready) void doc.fonts.ready.then(() => setTimeout(doPrint, 50));
+    else setTimeout(doPrint, 300);
+    return true;
+  }
   printWindow.document.open();
   printWindow.document.write(html);
   printWindow.document.close();
@@ -39,7 +63,7 @@ export function openPrintDocument(html: string): boolean {
 
 export const printBillDocument = (doc: BillDocument) => openPrintDocument(billPrintHtml(doc));
 export const printReportDocument = (doc: ReportDocument) => openPrintDocument(reportPrintHtml(doc));
-export const netBalancePrintHtml = (doc: NetBalanceDocument) => buildNetBalanceHtml(doc, clientFontCss());
+export const netBalancePrintHtml = (doc: NetBalanceDocument) => buildNetBalanceHtml(withLang(doc), clientFontCss());
 export const printNetBalanceDocument = (doc: NetBalanceDocument) => openPrintDocument(netBalancePrintHtml(doc));
 
 /** Net Balance PDF (older grouped format); print-dialog fallback on Vercel. */
@@ -52,7 +76,7 @@ export async function downloadNetBalancePDF(doc: NetBalanceDocument): Promise<bo
       credentials: "include",
       body: JSON.stringify({
         reportType: "net-balance",
-        data: { customers: doc.customers, asOn: doc.asOn },
+        data: { customers: doc.customers, asOn: doc.asOn, lang: withLang(doc).lang },
         filename: safeName,
       }),
     });
@@ -80,6 +104,13 @@ export interface ReportPdfOptions {
   shopInfo?: PrintShop | null;
   titleTa?: string;
   subtitle?: string;
+  subtitleTa?: string;
+  summaryLines?: string[];
+  summaryLinesTa?: string[];
+  footerNote?: string;
+  footerNoteTa?: string;
+  lang?: PrintLang;
+  columnWidths?: number[];
 }
 
 /**
@@ -96,7 +127,7 @@ export async function generateReportPDF(
   title: string,
   options: ReportPdfOptions = {},
 ): Promise<boolean> {
-  if (!data?.length) throw new Error("No data available for report generation");
+  // Empty report still prints/downloads with headers + "No records".
   const rows = (data as any[]).map((row) =>
     Array.isArray(row) ? row : headers.map((h) => row[h] ?? ""));
   const period = options.dateRange
@@ -113,6 +144,13 @@ export async function generateReportPDF(
     headers,
     rows,
     totalsRow,
+    subtitleTa: options.subtitleTa,
+    summaryLines: options.summaryLines,
+    summaryLinesTa: options.summaryLinesTa,
+    footerNote: options.footerNote,
+    footerNoteTa: options.footerNoteTa,
+    lang: options.lang ?? currentPrintLang(),
+    columnWidths: options.columnWidths,
   };
   const safeName = `${filename.replace(/[^a-zA-Z0-9._-]/g, "_")}_${new Date().toISOString().split("T")[0]}.pdf`;
   try {
@@ -168,7 +206,7 @@ export function supplierBillDocument(input: {
     { labelEn: "Commission", labelTa: "கமிஷன்", detail: input.commissionPercent ? `${input.commissionPercent}%` : undefined, amount: input.commission, deduction: true },
     { labelEn: "Market Fee", labelTa: "சந்தை கட்டணம்", amount: input.marketFee, deduction: true },
     { labelEn: "Transport", labelTa: "போக்குவரத்து", amount: input.transport, deduction: true },
-    { labelEn: "Ice Charges", labelTa: "பனிக்கு கட்டணம்", amount: input.iceCharges, deduction: true },
+    { labelEn: "Ice Charges", labelTa: "பனிக்கட்டி கட்டணம்", amount: input.iceCharges, deduction: true },
     { labelEn: "Box Charges", labelTa: "பெட்டி கட்டணம்", amount: input.boxCharges, deduction: true },
     { labelEn: "Other Charges", labelTa: "மற்ற செலவுகள்", amount: input.otherCharges ?? 0, deduction: true },
   ].filter((c) => c.amount !== 0);
@@ -185,7 +223,7 @@ export function supplierBillDocument(input: {
     partyName: input.partyName,
     partySub: input.partySub,
     items: input.items,
-    charges: [...charges, { labelEn: "Total Charges", labelTa: "மொத்த கட்டணம்", amount: totalCharges, deduction: true, bold: false }],
+    charges,
     summary: [
       { labelEn: "Gross Amount", labelTa: "மொத்த தொகை", amount: input.gross },
       { labelEn: "Less: Total Charges", labelTa: "கழித்தல்: மொத்த கட்டணம்", amount: totalCharges, deduction: true },
@@ -193,9 +231,12 @@ export function supplierBillDocument(input: {
       ...(input.paid !== undefined
         ? [{ labelEn: "Paid Amount", labelTa: "செலுத்திய தொகை", amount: input.paid }] : []),
       ...(input.outstanding !== undefined
-        ? [{ labelEn: "Outstanding Balance", labelTa: "நிலுவை தொகை", amount: input.outstanding, bold: true }] : []),
+        ? [input.outstanding < 0
+            ? { labelEn: "Excess / Advance", labelTa: "அதிகம் / முன்பணம்", amount: Math.abs(input.outstanding), bold: true }
+            : { labelEn: "Outstanding Balance", labelTa: "நிலுவை தொகை", amount: input.outstanding, bold: true }] : []),
     ],
     amountInWordsFor: Math.abs(net),
+    signatureLabelEn: "Supplier Signature", signatureLabelTa: "சப்ளையர் கையொப்பம்",
     paper: "A4",
   };
 }
@@ -208,7 +249,7 @@ export async function downloadBillPDF(doc: BillDocument, filename: string): Prom
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
-      body: JSON.stringify({ reportType: "bill", bill: doc, filename: safeName }),
+      body: JSON.stringify({ reportType: "bill", bill: withLang(doc), filename: safeName }),
     });
     if (!response.ok) throw new Error(`PDF service returned ${response.status}`);
     const blob = await response.blob();
@@ -249,6 +290,7 @@ export function collectionReceiptDocument(input: {
     ],
     amountInWordsFor: Math.abs(input.amount),
     footerNote: input.notes,
+    signatureLabelEn: "Received By", signatureLabelTa: "பெற்றவர் கையொப்பம்",
     paper: "thermal80",
   };
 }

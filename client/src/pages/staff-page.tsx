@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
 import { useShop } from "@/hooks/use-shop";
 import { apiRequest } from "@/lib/queryClient";
-import { printReportDocument, generateReportPDF } from "@/utils/document-print";
+import { printReportDocument, generateReportPDF, printBillDocument } from "@/utils/document-print";
 import { STAFF_ROLE_INFO, WORK_TYPE_LABELS, WORK_TYPES } from "@shared/staff";
 import { downloadCsv, inr, istToday } from "./finance-common";
 import { CalendarCheck, Download, IndianRupee, KeyRound, Lock, Pencil, Plus, Printer, Search, Trash2, UserCheck, Users, Wallet } from "lucide-react";
@@ -69,20 +69,98 @@ export default function StaffPage() {
     (!search || `${s.fullName} ${s.nameTa} ${s.mobile}`.toLowerCase().includes(search.toLowerCase()))),
   [staff, search, roleFilter, statusFilter, branchFilter]);
 
-  const report = (titleEn: string, titleTa: string, headers: string[], rows: any[][]) => ({
-    shop: (shop as any) ?? {}, titleEn, titleTa, period: attDate, headers, rows: rows.map((r) => r.map(String)),
+  const report = (titleEn: string, titleTa: string, headers: string[], rows: any[][],
+    periodLabel: string, totalsRow?: any[], columnWidths?: number[]) => ({
+    shop: (shop as any) ?? {}, titleEn, titleTa, period: periodLabel, headers,
+    rows: rows.map((r) => r.map((v) => (typeof v === "number" ? v : String(v ?? "")))),
+    totalsRow, columnWidths,
   });
-  const printStaff = () => printReportDocument(report("Staff List", "பணியாளர் பட்டியல்",
+  const pdfReport = (doc: ReturnType<typeof report>, filename: string) =>
+    void generateReportPDF(doc.rows as any, filename, doc.headers, doc.titleEn, {
+      titleTa: doc.titleTa, shopInfo: doc.shop,
+      dateRange: { startDate: doc.period, endDate: doc.period },
+    }).catch((e) => toast({ title: e.message, variant: "destructive" }));
+  const staffDoc = () => report("Staff List", "பணியாளர் பட்டியல்",
     ["Name / பெயர்", "Mobile", "Role / பணி", "Branch / கிளை", "Status"],
-    filtered.map((s: any) => [`${s.nameTa || ""} ${s.fullName || s.username}`, s.mobile || "", STAFF_ROLE_INFO[s.role]?.ta || s.role, s.branches.map((b: any) => b.name).join(", "), s.isActive ? "Active" : "Inactive"])));
-  const printMuster = () => printReportDocument(report("Daily Muster Sheet", "தினசரி வருகை பட்டியல்",
-    ["Labourer / தொழிலாளர்", "Work / வேலை", "Status", "Wage / கூலி", "Signature / கையொப்பம்"],
-    labourers.map((l: any) => { const m = (musterQ.data?.muster ?? []).find((x: any) => x.labourerId === l.id);
-      return [`${l.nameTa || ""} ${l.name}`, WORK_TYPE_LABELS[l.workType]?.ta || l.workType, m?.status || "-", m ? inr(Number(m.netPayable)) : "-", ""]; })));
-  const printSalary = () => printReportDocument(report("Salary Register", "சம்பள பதிவேடு",
-    ["Staff / பணியாளர்", "Payable Days", "Gross", "Advance", "Net / நிகரம்", "Signature"],
-    (payrollQ.data?.rows ?? []).map((r: any) => [`${r.staff.nameTa || ""} ${r.staff.fullName || ""}`, r.payableDays, inr(r.gross), inr(r.advances), inr(r.payroll ? Number(r.payroll.netAmount) : r.net), ""])));
-
+    filtered.map((s: any) => [`${s.nameTa || ""} ${s.fullName || s.username}`.trim(), s.mobile || "",
+      `${STAFF_ROLE_INFO[s.role]?.en || s.role} / ${STAFF_ROLE_INFO[s.role]?.ta || ""}`,
+      s.branches.map((b: any) => b.name).join(", "), s.isActive ? "Active" : "Inactive"]),
+    attDate, undefined, [30, 16, 22, 20, 12]);
+  const printStaff = () => printReportDocument(staffDoc());
+  const musterDoc = () => {
+    const rows = labourers.map((l: any) => {
+      const m = (musterQ.data?.muster ?? []).find((x: any) => x.labourerId === l.id);
+      return [`${l.nameTa || ""} ${l.name}`.trim(),
+        `${WORK_TYPE_LABELS[l.workType]?.en || l.workType} / ${WORK_TYPE_LABELS[l.workType]?.ta || ""}`,
+        m?.status || "-", m ? Number(m.netPayable) : "", ""];
+    });
+    const total = rows.reduce((sum: number, r: any[]) => sum + (typeof r[3] === "number" ? r[3] : 0), 0);
+    return report("Daily Muster Sheet", "தினசரி வருகை பட்டியல்",
+      ["Labourer / தொழிலாளர்", "Work / வேலை", "Status", "Wage / கூலி", "Signature / கையொப்பம்"],
+      rows, attDate, ["", "", "Total / மொத்தம்", total, ""], [30, 24, 14, 14, 18]);
+  };
+  const printMuster = () => printReportDocument(musterDoc());
+  const attendanceDoc = () => report("Attendance Register", "வருகை பதிவேடு",
+    ["Staff / பணியாளர்", "Role / பணி", "Status", "Signature / கையொப்பம்"],
+    staff.filter((x: any) => x.isActive).map((x: any) => {
+      const a = (attQ.data?.attendance ?? []).find((r: any) => r.userId === x.id);
+      return [`${x.nameTa || ""} ${x.fullName || x.username}`.trim(),
+        `${STAFF_ROLE_INFO[x.role]?.en || x.role} / ${STAFF_ROLE_INFO[x.role]?.ta || ""}`,
+        attMarks[x.id] ?? a?.status ?? "-", ""];
+    }), attDate, undefined, [36, 26, 16, 22]);
+  const salaryDoc = () => {
+    const rows = (payrollQ.data?.rows ?? []).map((r: any) => [
+      `${r.staff.nameTa || ""} ${r.staff.fullName || ""}`.trim(), r.payableDays,
+      r.gross, r.outstandingAdvances, r.payroll ? Number(r.payroll.netAmount) : r.net, ""]);
+    const tot = (i: number) => rows.reduce((sum: number, r: any[]) => sum + (Number(r[i]) || 0), 0);
+    return report("Salary Register", "சம்பள பதிவேடு",
+      ["Staff / பணியாளர்", "Payable Days", "Gross", "Advance", "Net / நிகரம்", "Signature"],
+      rows, period, ["Total / மொத்தம்", tot(1), tot(2), tot(3), tot(4), ""],
+      [30, 14, 16, 14, 16, 16]);
+  };
+  const printSalary = () => printReportDocument(salaryDoc());
+  const wageDoc = () => {
+    const rows = (registerQ.data?.rows ?? []).map((r: any) => [
+      `${r.labourer.nameTa || ""} ${r.labourer.name}`.trim(),
+      `${WORK_TYPE_LABELS[r.labourer.workType]?.en || r.labourer.workType} / ${WORK_TYPE_LABELS[r.labourer.workType]?.ta || ""}`,
+      `${r.present}/${r.half}/${r.absent}`, r.overtimeHours, r.earnedInPeriod, r.labourer.pendingPayable, ""]);
+    const tot = (i: number) => rows.reduce((sum: number, r: any[]) => sum + (Number(r[i]) || 0), 0);
+    return report("Labour Wage Register", "தொழிலாளர் கூலி பதிவேடு",
+      ["Labourer / தொழிலாளர்", "Work / வேலை", "Present/Half/Absent", "OT hrs", "Earned", "Pending", "Signature"],
+      rows, period, ["Total / மொத்தம்", "", "", tot(3), tot(4), tot(5), ""],
+      [26, 20, 16, 10, 14, 14, 16]);
+  };
+  const printPayslip = (r: any) => printBillDocument({
+    shop: (shop as any) ?? {}, titleEn: "Salary Payslip", titleTa: "சம்பள ரசீது",
+    billNo: `PAY-${period}-${r.staff.id}`,
+    dateTime: new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }),
+    partyLabelEn: "Staff", partyLabelTa: "பணியாளர்",
+    partyName: `${r.staff.nameTa || ""} ${r.staff.fullName || ""}`.trim(),
+    partySub: `${period} • ${t("Payable days", "சம்பள நாட்கள்")}: ${r.payableDays}`,
+    summary: [
+      { labelEn: "Gross Salary", labelTa: "மொத்த சம்பளம்", amount: r.gross },
+      { labelEn: "Less: Advance", labelTa: "குறை: முன்பணம்", amount: r.outstandingAdvances, deduction: true },
+      { labelEn: "Net Salary", labelTa: "நிகர சம்பளம்", amount: r.payroll ? Number(r.payroll.netAmount) : r.net, bold: true },
+    ],
+    amountInWordsFor: Math.abs(r.payroll ? Number(r.payroll.netAmount) : r.net),
+    signatureLabelEn: "Staff Signature", signatureLabelTa: "பணியாளர் கையொப்பம்",
+    paper: "A4",
+  });
+  const printWageReceipt = (r: any) => printBillDocument({
+    shop: (shop as any) ?? {}, titleEn: "Labour Wage Receipt", titleTa: "தொழிலாளர் கூலி ரசீது",
+    billNo: `WAGE-${period}-${r.labourer.id}`,
+    dateTime: new Date().toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" }),
+    partyLabelEn: "Labourer", partyLabelTa: "தொழிலாளர்",
+    partyName: `${r.labourer.nameTa || ""} ${r.labourer.name}`.trim(),
+    partySub: `${period} • ${t("Present/Half/Absent", "வருகை/அரை/வராதது")}: ${r.present}/${r.half}/${r.absent} • OT ${r.overtimeHours}h`,
+    summary: [
+      { labelEn: "Earned in Period", labelTa: "காலத்தில் சம்பாதித்தது", amount: r.earnedInPeriod },
+      { labelEn: "Pending Payable", labelTa: "நிலுவை கூலி", amount: r.labourer.pendingPayable, bold: true },
+    ],
+    amountInWordsFor: Math.abs(r.labourer.pendingPayable),
+    signatureLabelEn: "Labourer Signature", signatureLabelTa: "தொழிலாளர் கையொப்பம்",
+    paper: "thermal80",
+  });
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -114,7 +192,8 @@ export default function StaffPage() {
             <Select value={statusFilter} onValueChange={setStatusFilter}><SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All</SelectItem><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select>
             <Button onClick={() => setStaffDialog({})}><Plus className="mr-1 h-4 w-4" />{t("Add Staff", "பணியாளர் சேர்")}</Button>
-            <Button variant="outline" onClick={printStaff}><Printer className="mr-1 h-4 w-4" />PDF</Button>
+            <Button variant="outline" onClick={printStaff}><Printer className="mr-1 h-4 w-4" />{t("Print", "அச்சிடு")}</Button>
+            <Button variant="outline" onClick={() => pdfReport(staffDoc(), "Staff_List")}>PDF</Button>
             <Button variant="outline" onClick={() => downloadCsv("staff.csv", ["Name", "Mobile", "Role", "Branch", "Status"],
               filtered.map((s: any) => [s.fullName || "", s.mobile || "", s.role, s.branches.map((b: any) => b.name).join(";"), s.isActive ? "active" : "inactive"]))}>
               <Download className="mr-1 h-4 w-4" />Excel</Button>
@@ -159,7 +238,8 @@ export default function StaffPage() {
         <TabsContent value="labour" className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setLabourDialog({})}><Plus className="mr-1 h-4 w-4" />{t("Add Labourer (no login)", "தொழிலாளர் சேர்")}</Button>
-            <Button variant="outline" onClick={printMuster}><Printer className="mr-1 h-4 w-4" />{t("Muster PDF", "வருகை PDF")}</Button>
+            <Button variant="outline" onClick={printMuster}><Printer className="mr-1 h-4 w-4" />{t("Muster Print", "வருகை அச்சு")}</Button>
+            <Button variant="outline" onClick={() => pdfReport(musterDoc(), "Muster_Sheet")}>{t("Muster PDF", "வருகை PDF")}</Button>
           </div>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {labourers.map((l: any) => (
@@ -208,6 +288,7 @@ export default function StaffPage() {
               const lm: any = {}; m.muster.forEach((r: any) => lm[r.labourerId] = { status: r.status, overtimeHours: Number(r.overtimeHours), advanceGiven: 0 }); setMusterMarks(lm);
               toast({ title: t("Copied yesterday", "நேற்று நகல்") });
             }}>{t("Copy yesterday", "நேற்று நகல்")}</Button>
+            <Button variant="outline" onClick={() => printReportDocument(attendanceDoc())}><Printer className="mr-1 h-4 w-4" />{t("Attendance Register", "வருகை பதிவேடு")}</Button>
           </div>
           <Card><CardHeader><CardTitle className="text-base">{t("Staff Attendance", "பணியாளர் வருகை")}</CardTitle></CardHeader>
             <CardContent className="space-y-2">
@@ -254,7 +335,10 @@ export default function StaffPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Label>{t("Month", "மாதம்")}</Label>
             <Input type="month" className="w-44" value={period} onChange={(e) => setPeriod(e.target.value)} />
-            <Button variant="outline" onClick={printSalary}><Printer className="mr-1 h-4 w-4" />{t("Salary Register PDF", "சம்பள பதிவேடு")}</Button>
+            <Button variant="outline" onClick={printSalary}><Printer className="mr-1 h-4 w-4" />{t("Salary Register", "சம்பள பதிவேடு")}</Button>
+            <Button variant="outline" onClick={() => pdfReport(salaryDoc(), "Salary_Register")}>PDF</Button>
+            <Button variant="outline" onClick={() => printReportDocument(wageDoc())}><Printer className="mr-1 h-4 w-4" />{t("Wage Register", "கூலி பதிவேடு")}</Button>
+            <Button variant="outline" onClick={() => pdfReport(wageDoc(), "Wage_Register")}>PDF</Button>
             <Button variant="outline" onClick={() => downloadCsv(`wage-register-${period}.csv`,
               ["Labourer", "Present", "Half", "Absent", "OT hrs", "Earned", "Pending"],
               (registerQ.data?.rows ?? []).map((r: any) => [r.labourer.name, r.present, r.half, r.absent, r.overtimeHours, r.earnedInPeriod, r.labourer.pendingPayable]))}>
@@ -270,8 +354,11 @@ export default function StaffPage() {
                     <td>{r.presentDays}/{r.halfDays}/{r.leaveDays}</td><td>{r.payableDays}</td>
                     <td>{inr(r.gross)}</td><td>{inr(r.outstandingAdvances)}</td>
                     <td><b>{inr(r.payroll ? Number(r.payroll.netAmount) : r.net)}</b></td>
-                    <td>{r.payroll?.status === "paid" ? <Badge>Paid</Badge> :
-                      <Button size="sm" onClick={() => setPayDialog({ type: "salary", row: r })}><IndianRupee className="mr-1 h-3 w-3" />Pay</Button>}</td>
+                    <td><span className="flex gap-1">
+                      <Button size="sm" variant="outline" onClick={() => printPayslip(r)}>{t("Payslip", "சம்பள ரசீது")}</Button>
+                      {r.payroll?.status === "paid" ? <Badge>Paid</Badge> :
+                      <Button size="sm" onClick={() => setPayDialog({ type: "salary", row: r })}><IndianRupee className="mr-1 h-3 w-3" />Pay</Button>}
+                    </span></td>
                   </tr>))}</tbody></table>
             </CardContent></Card>
           <Card><CardHeader><CardTitle className="text-base">{t("Labour Wage Register", "தொழிலாளர் கூலி பதிவேடு")} — {period} · {t("Total cost", "மொத்தம்")}: {inr(registerQ.data?.totalCost ?? 0)}</CardTitle></CardHeader>
@@ -284,7 +371,7 @@ export default function StaffPage() {
                     <td>{WORK_TYPE_LABELS[r.labourer.workType]?.ta || r.labourer.workType}</td>
                     <td>{r.present}/{r.half}/{r.absent}</td><td>{r.overtimeHours}</td>
                     <td>{inr(r.earnedInPeriod)}</td><td><b>{inr(r.labourer.pendingPayable)}</b></td>
-                    <td><Button size="sm" onClick={() => setPayDialog({ type: "labour", labourer: r.labourer })}>Pay</Button></td>
+                    <td><span className="flex gap-1"><Button size="sm" variant="outline" onClick={() => printWageReceipt(r)}>{t("Receipt", "ரசீது")}</Button><Button size="sm" onClick={() => setPayDialog({ type: "labour", labourer: r.labourer })}>Pay</Button></span></td>
                   </tr>))}</tbody></table>
               {!!registerQ.data?.byWorkType && <p className="mt-2 text-sm text-muted-foreground">
                 {Object.entries(registerQ.data.byWorkType).map(([k, v]: any) => `${WORK_TYPE_LABELS[k]?.ta || k}: ${inr(v)}`).join(" · ")}</p>}

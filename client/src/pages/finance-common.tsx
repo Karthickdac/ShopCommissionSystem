@@ -1,4 +1,8 @@
 import { EXPENSE_CATEGORIES } from "@shared/profit-loss";
+import { localizeLabel, localizeText, type PrintLang } from "@shared/print-documents";
+export const currentLang = (): PrintLang => {
+  try { return localStorage.getItem("app-language") === "ta" ? "ta" : "en"; } catch { return "en"; }
+};
 
 export const inr = (v: number) =>
   "₹" + Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -30,8 +34,12 @@ export const isPurchaseChargeCategory = (key: string, categories?: Array<{ key: 
   EXPENSE_CATEGORIES.find((c) => c.key === key)?.purchaseCharge ?? false;
 
 export function downloadCsv(filename: string, headers: string[], rows: Array<Array<string | number>>) {
+  const lang = currentLang();
   const esc = (v: string | number) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const csv = "\uFEFF" + [headers, ...rows].map((r) => r.map(esc).join(",")).join("\r\n");
+  const localHeaders = headers.map((h) => localizeLabel(h, lang));
+  const localRows = rows.map((r) => r.map((v) =>
+    typeof v === "string" && v.length <= 80 && v.includes(" / ") ? localizeText(v, lang) : v));
+  const csv = "\uFEFF" + [localHeaders, ...localRows].map((r) => r.map(esc).join(",")).join("\r\n");
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url; a.download = filename; a.click();

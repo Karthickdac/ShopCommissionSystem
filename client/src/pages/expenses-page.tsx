@@ -94,6 +94,8 @@ export default function ExpensesPage() {
     period: `${range.from} to ${range.to}`, headers, rows: reportRows,
     totalsRow: ["", "", "", "", "", "", "Total / மொத்தம்", inr(summary?.total ?? 0)],
     footerNote: "Purchase charges (market/transport/ice/box deducted from supplier) are not expenses again in Profit & Loss.",
+    footerNoteTa: "கொள்முதல் கட்டணங்கள் (சந்தை/போக்குவரத்து/பனிக்கட்டி/பெட்டி) இலாப நட்டத்தில் மீண்டும் செலவாக சேர்க்கப்படாது.",
+    columnWidths: [12, 20, 18, 9, 11, 13, 10, 14],
   });
 
   return (
@@ -159,7 +161,10 @@ export default function ExpensesPage() {
           <Button variant="outline" onClick={printDoc}><Printer className="mr-1 h-4 w-4" />Print</Button>
           <Button variant="outline" onClick={() => generateReportPDF(reportRows, "Expense_Report", headers, "Expense Report", {
             titleTa: "செலவு அறிக்கை", shopInfo: (shop as any) ?? {}, dateRange: { startDate: range.from, endDate: range.to },
-            showTotal: true, totalLabel: "Total", totalValue: inr(summary?.total ?? 0),
+            showTotal: true, totalLabel: "Total / மொத்தம்", totalValue: inr(summary?.total ?? 0),
+            footerNote: "Purchase charges deducted from supplier are not expenses again in Profit & Loss.",
+            footerNoteTa: "கொள்முதல் கட்டணங்கள் இலாப நட்டத்தில் மீண்டும் சேர்க்கப்படாது.",
+            columnWidths: [12, 20, 18, 9, 11, 13, 10, 14],
           }).catch((e) => toast({ title: e.message, variant: "destructive" }))}><Receipt className="mr-1 h-4 w-4" />PDF</Button>
           <Button variant="outline" onClick={() => downloadCsv(`expenses-${range.from}-${range.to}.csv`, headers, reportRows)}>
             <Download className="mr-1 h-4 w-4" />Excel / CSV</Button>

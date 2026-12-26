@@ -139,8 +139,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                     min-height: 100vh;
                   }
                   .print-image {
-                    max-width: 100%;
-                    height: auto;
+                    width: 85mm;
+                    height: 55mm;
+                    object-fit: contain;
                     border: 1px solid #ccc;
                   }
                   @media print {
@@ -149,7 +150,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                       padding: 10px; 
                     }
                     .print-image {
-                      max-width: 100%;
+                      width: 85mm;
+                      height: 55mm;
                       page-break-inside: avoid;
                     }
                     @page {
@@ -198,10 +200,10 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-base font-bold text-white text-center leading-tight">
-                    {currentShop?.name || "KMM FISH TRADERS"}
+                    {currentShop?.name || t("Fish Traders", "மீன் வியாபாரம்")}
                   </h1>
                   <p className="text-[10px] text-blue-100 text-center leading-tight mt-0.5">
-                    {currentShop?.address || "Main Street, Fish Market, Tuticorin - 628001"}
+                    {currentShop?.address || ""}
                   </p>
                 </div>
                 
@@ -314,14 +316,14 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           <div className="flex gap-3 justify-center">
             <Button onClick={handleDownload} className="flex items-center gap-2">
               <Download className="h-4 w-4" />
-              {t("Download PNG", "PNG डाउनलोड करें")}
+              {t("Download PNG", "PNG அச்சிடு அச்சிடு")}
             </Button>
             <Button onClick={handlePrint} variant="outline" className="flex items-center gap-2">
               <Printer className="h-4 w-4" />
-              {t("Print Card", "कार्ड प्रिंट करें")}
+              {t("Print Card", "அச்சிடு அச்சிடு அச்சிடு")}
             </Button>
             <Button variant="outline" onClick={onClose}>
-              {t("Close", "बंद करें")}
+              {t("Close", "அச்சிடு அச்சிடு")}
             </Button>
           </div>
         </div>

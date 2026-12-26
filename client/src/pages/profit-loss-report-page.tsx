@@ -45,7 +45,7 @@ export default function ProfitLossReportPage() {
     ["Less: Commission retained / கமிஷன்", c.commission],
     ["Less: Market fee deducted / சந்தை கட்டணம்", c.charges.marketFee],
     ["Less: Transport deducted / போக்குவரத்து", c.charges.transport],
-    ["Less: Ice deducted / ஐஸ்", c.charges.iceCharges],
+    ["Less: Ice deducted / பனிக்கட்டி", c.charges.iceCharges],
     ["Less: Box deducted / பெட்டி", c.charges.boxCharges],
     ["Net payable to suppliers / சப்ளையருக்கு நிகரம்", -c.netPayable, true],
     ["Gross profit / மொத்த இலாபம்", c.grossProfit, true],
@@ -62,7 +62,13 @@ export default function ProfitLossReportPage() {
       `Margin: ${c.marginPercent}%  |  Gross margin: ${c.grossMarginPercent}%`,
       `Cash view (not profit): Collections ${inr(c.cash.collectionsReceived)} − Supplier payments ${inr(c.cash.supplierPaymentsPaid)} − Expenses ${inr(c.cash.expensesPaid)} = Net cash flow ${inr(c.cash.netCashFlow)}`,
     ] : [],
+    summaryLinesTa: c ? [
+      `இலாப விகிதம்: ${c.marginPercent}%  |  மொத்த இலாப விகிதம்: ${c.grossMarginPercent}%`,
+      `பண நிலை (இலாபம் அல்ல): வசூல் ${inr(c.cash.collectionsReceived)} − சப்ளையர் பணம் ${inr(c.cash.supplierPaymentsPaid)} − செலவுகள் ${inr(c.cash.expensesPaid)} = நிகர பண ஓட்டம் ${inr(c.cash.netCashFlow)}`,
+    ] : [],
     footerNote: "Net profit = Sales − Net payable to suppliers (gross purchases − commission − charges) − Operating expenses. Opening balances excluded.",
+    footerNoteTa: "நிகர இலாபம் = விற்பனை − சப்ளையருக்கு நிகரம் (மொத்த கொள்முதல் − கமிஷன் − கட்டணங்கள்) − இயக்க செலவுகள். தொடக்க இருப்பு சேர்க்கப்படவில்லை.",
+    columnWidths: [72, 28],
   });
 
   return (
@@ -81,6 +87,9 @@ export default function ProfitLossReportPage() {
           <Button variant="outline" disabled={!c} onClick={() => generateReportPDF(rows, "Profit_Loss_Report", headers, "Profit & Loss Report", {
             titleTa: "இலாப நட்ட அறிக்கை", shopInfo: (shop as any) ?? {},
             dateRange: { startDate: range.from, endDate: range.to },
+            summaryLines: c ? [`Margin: ${c.marginPercent}% | Gross margin: ${c.grossMarginPercent}%`] : [],
+            summaryLinesTa: c ? [`இலாப விகிதம்: ${c.marginPercent}% | மொத்த இலாப விகிதம்: ${c.grossMarginPercent}%`] : [],
+            columnWidths: [72, 28],
           }).catch((e) => toast({ title: e.message, variant: "destructive" }))}><Receipt className="mr-1 h-4 w-4" />PDF</Button>
           <Button variant="outline" disabled={!c} onClick={() => downloadCsv(`profit-loss-${range.from}-${range.to}.csv`, headers, rows)}>
             <Download className="mr-1 h-4 w-4" />Excel / CSV</Button>

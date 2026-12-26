@@ -12,13 +12,13 @@ import { ArrowLeft, FileText, Filter, Download, Search, TrendingUp, TrendingDown
 import { Link } from "wouter";
 
 
-import { downloadNetBalancePDF, printNetBalanceDocument, buildNetBalanceGroups, formatIndian, type NetBalanceDocument } from "@/utils/document-print";
+import { downloadNetBalancePDF, printNetBalanceDocument, buildNetBalanceGroups, formatIndian, netBalancePrintHtml, type NetBalanceDocument } from "@/utils/document-print";
 import { useShop } from "@/hooks/use-shop";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
 
 export default function NetBalanceReportPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { shop } = useShop();
   const { toast } = useToast();
   
@@ -160,8 +160,8 @@ export default function NetBalanceReportPage() {
       id: c.id, name: c.name, englishName: c.englishName, mobile: c.mobile,
       address: c.address, placeEnglish: c.placeEnglish, placeTamil: c.placeTamil,
       balance: c.currentBalance,
-    }))),
-    [reportCustomers],
+    })), language),
+    [reportCustomers, language],
   );
   const asOn = useMemo(
     () => new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }).replace(/\s+/g, "/"),
@@ -184,7 +184,7 @@ export default function NetBalanceReportPage() {
         return;
       }
       await downloadNetBalancePDF(netBalanceDoc());
-      toast({ title: "Net Balance Report Downloaded", description: "Net Balance Report has been downloaded successfully" });
+      toast({ title: t("Net Balance PDF ready", "நிகர இருப்பு PDF தயார்") });
     } catch (error: any) {
       toast({ title: t("Error", "பிழை"), description: `Failed to generate PDF: ${error.message}`, variant: "destructive" });
     }
@@ -192,7 +192,7 @@ export default function NetBalanceReportPage() {
 
   const exportToCSV = () => {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
-    const rows: string[] = [`Net Balance as on - ${asOn}`, "SNo,விபரம்,பற்று,வரவு"];
+    const rows: string[] = [language === "ta" ? `நிகர இருப்பு - ${asOn}` : `Net Balance as on - ${asOn}`, language === "ta" ? "வ.எண்,விபரம்,பற்று,வரவு" : "SNo,Details,Debit,Credit"];
     for (const g of grouped.groups) {
       for (const l of g.lines) {
         if (l.kind === "group") rows.push(["", esc(l.detail), "", ""].join(","));
@@ -200,7 +200,7 @@ export default function NetBalanceReportPage() {
         else rows.push([l.sno ?? "", esc(l.detail), l.debit ? l.debit.toFixed(2) : "", l.credit ? l.credit.toFixed(2) : ""].join(","));
       }
     }
-    rows.push(["", esc("Grand Total"), grouped.totalDebit.toFixed(2), grouped.totalCredit.toFixed(2)].join(","));
+    rows.push(["", esc(language === "ta" ? "மொத்தம்" : "Grand Total"), grouped.totalDebit.toFixed(2), grouped.totalCredit.toFixed(2)].join(","));
     const blob = new Blob(["\ufeff" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -251,7 +251,7 @@ export default function NetBalanceReportPage() {
           <div className="flex flex-wrap gap-2">
             <Button onClick={handleTamilPreview} className="bg-green-600 hover:bg-green-700">
               <FileText className="h-4 w-4 mr-2" />
-              {t("Tamil Preview & Print", "தமிழ் முன்னோட்டம் & அச்சிடு")}
+              {t("Preview & Print", "முன்னோட்டம் & அச்சிடு")}
             </Button>
             <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
               <Download className="h-4 w-4 mr-2" />
@@ -446,22 +446,21 @@ export default function NetBalanceReportPage() {
         <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4 modal-backdrop">
           <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden modal-content">
             <div className="flex items-center justify-between p-4 border-b print:hidden">
-              <h2 className="text-xl font-semibold">Net Balance Report - Tamil Preview</h2>
+              <h2 className="text-xl font-semibold">{t("Net Balance Preview", "நிகர இருப்பு முன்னோட்டம்")}</h2>
               <div className="flex space-x-2">
                 <Button onClick={handlePrint} className="bg-blue-600 hover:bg-blue-700">
                   <Download className="h-4 w-4 mr-2" />
-                  Print
+                  {t("Print", "அச்சிடு")}
                 </Button>
                 <Button onClick={() => setShowTamilPreview(false)} variant="outline">
-                  Close
+                  {t("Close", "மூடு")}
                 </Button>
               </div>
             </div>
             
             <div className="overflow-auto max-h-[calc(90vh-80px)]">
-              <div className="p-8 print:p-4">
-                <TamilNetBalancePreview grouped={grouped} asOn={asOn} shopName={shop?.name || ""} shopTamilName={shop?.tamilName || ""} />
-              </div>
+              <iframe title="Net Balance" srcDoc={netBalancePrintHtml(netBalanceDoc())}
+                className="h-[70dvh] w-full bg-white" />
             </div>
           </div>
         </div>
@@ -470,59 +469,3 @@ export default function NetBalanceReportPage() {
   );
 }
 
-// Tamil Preview — same grouped older format as print/PDF.
-function TamilNetBalancePreview({ grouped, asOn, shopName, shopTamilName }: {
-  grouped: ReturnType<typeof buildNetBalanceGroups>;
-  asOn: string; shopName: string; shopTamilName: string;
-}) {
-  return (
-    <div className="text-sm" style={{ fontFamily: "'Noto Sans','Noto Sans Tamil',sans-serif" }}>
-      <div className="text-center mb-4">
-        {shopTamilName && <div className="text-lg font-bold">{shopTamilName}</div>}
-        {shopName && <div className="font-bold tracking-wide">{shopName}</div>}
-        <h1 className="text-lg font-bold mt-2">Net Balance as on - {asOn}</h1>
-        <div className="text-sm text-gray-500">Records: {grouped.count}</div>
-      </div>
-      <table className="w-full border-collapse">
-        <thead>
-          <tr className="border-b-2 border-gray-800">
-            <th className="p-2 text-center font-bold w-16">SNo</th>
-            <th className="p-2 text-left font-bold">விபரம்</th>
-            <th className="p-2 text-right font-bold">பற்று</th>
-            <th className="p-2 text-right font-bold">வரவு</th>
-          </tr>
-        </thead>
-        <tbody>
-          {grouped.groups.map((g) => (
-            <Fragment key={g.place}>
-              {g.lines.map((l) => l.kind === "group" ? (
-                <tr key={`${g.place}-h`} className="bg-gray-100">
-                  <td className="p-2" /><td className="p-2 font-extrabold tracking-wide">{l.detail}</td>
-                  <td className="p-2" /><td className="p-2" />
-                </tr>
-              ) : l.kind === "subtotal" ? (
-                <tr key={`${g.place}-s`} className="border-t border-gray-400 font-bold">
-                  <td className="p-2" /><td className="p-2" />
-                  <td className="p-2 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
-                  <td className="p-2 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
-                </tr>
-              ) : (
-                <tr key={`${g.place}-${l.sno}`} className="border-b">
-                  <td className="p-2 text-center tabular-nums">{l.sno}</td>
-                  <td className="p-2">{l.detail}</td>
-                  <td className="p-2 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
-                  <td className="p-2 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
-                </tr>
-              ))}
-            </Fragment>
-          ))}
-          <tr className="border-t-2 border-gray-800 bg-emerald-50 font-extrabold">
-            <td className="p-2" /><td className="p-2">Grand Total</td>
-            <td className="p-2 text-right tabular-nums">{formatIndian(grouped.totalDebit)}</td>
-            <td className="p-2 text-right tabular-nums">{formatIndian(grouped.totalCredit)}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  );
-}

@@ -12,7 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
 import { useShop } from "@/hooks/use-shop";
 import { apiRequest } from "@/lib/queryClient";
-import { printReportDocument } from "@/utils/document-print";
+import { printReportDocument, generateReportPDF, printBillDocument } from "@/utils/document-print";
 import { VEHICLE_TYPES, VEHICLE_TYPE_LABELS } from "@shared/staff";
 import { downloadCsv, inr, istToday } from "./finance-common";
 import { AlertTriangle, Download, Fuel, Pencil, Plus, Printer, Trash2, Truck, Wrench } from "lucide-react";
@@ -46,13 +46,88 @@ export default function VehiclesPage() {
     onError: (e: any) => toast({ title: e.message, variant: "destructive" }),
   });
   const vehicleNo = (id: number) => vehicles.find((v: any) => v.id === id)?.vehicleNo ?? id;
-  const printRegister = () => printReportDocument({
+  const periodTrips = trips.filter((tr: any) => {
+    const d = new Date(tr.tripDate).toISOString().slice(0, 10);
+    return d >= from && d <= to;
+  });
+  const registerDoc = () => ({
     shop: (shop as any) ?? {}, titleEn: "Load Register", titleTa: "லோடு பதிவேடு", period: `${from} to ${to}`,
     headers: ["Date", "Vehicle / வாகனம்", "From → To", "Driver", "Status", "Total Cost"],
-    rows: trips.map((tr: any) => [new Date(tr.tripDate).toLocaleDateString("en-IN"), vehicleNo(tr.vehicleId),
-      `${tr.fromPlace || ""} → ${tr.toPlace || ""}`, tr.driverName || "", statusTa[tr.status] || tr.status, inr(Number(tr.totalCost))]),
-  } as any);
-
+    rows: periodTrips.map((tr: any) => [new Date(tr.tripDate).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }), vehicleNo(tr.vehicleId),
+      `${tr.fromPlace || ""} → ${tr.toPlace || ""}`, tr.driverName || "",
+      `${tr.status} / ${statusTa[tr.status] || tr.status}`, Number(tr.totalCost)]),
+    totalsRow: ["", "", "", "", "Total / மொத்தம்",
+      periodTrips.reduce((sum: number, tr: any) => sum + Number(tr.totalCost || 0), 0)],
+    columnWidths: [13, 16, 28, 16, 15, 14],
+  });
+  const printRegister = () => printReportDocument(registerDoc() as any);
+  const pdfRegister = () => {
+    const doc = registerDoc();
+    void generateReportPDF(doc.rows as any, "Load_Register", doc.headers, doc.titleEn, {
+      titleTa: doc.titleTa, shopInfo: doc.shop, dateRange: { startDate: from, endDate: to },
+    }).catch((e) => toast({ title: e.message, variant: "destructive" }));
+  };
+  const vehicleReportDoc = () => ({
+    shop: (shop as any) ?? {}, titleEn: "Vehicle Report", titleTa: "வாகன அறிக்கை", period: `${from} to ${to}`,
+    headers: ["Vehicle", "Trips", "Trip Cost", "Fuel", "Maintenance", "Mileage km/L"],
+    rows: (reportQ.data?.byVehicle ?? []).map((r: any) =>
+      [r.vehicle.vehicleNo, r.trips, r.cost, r.fuelCost, r.maintenanceCost, r.mileage ?? ""]),
+    totalsRow: ["Total / மொத்தம்", "", reportQ.data?.totalTripCost ?? 0,
+      reportQ.data?.totalFuel ?? 0, reportQ.data?.totalMaintenance ?? 0, ""],
+    summaryLines: [
+      `Driver-wise: ${(reportQ.data?.byDriver ?? []).map((d: any) => `${d.key} ${inr(d.amount)} (${d.count})`).join(" · ") || "-"}`,
+      `Route freight: ${(reportQ.data?.byRoute ?? []).map((d: any) => `${d.key} ${inr(d.amount)} (${d.count})`).join(" · ") || "-"}`,
+    ],
+    summaryLinesTa: [
+      `ஓட்டுநர் வாரியாக: ${(reportQ.data?.byDriver ?? []).map((d: any) => `${d.key} ${inr(d.amount)} (${d.count})`).join(" · ") || "-"}`,
+      `வழி சரக்கு: ${(reportQ.data?.byRoute ?? []).map((d: any) => `${d.key} ${inr(d.amount)} (${d.count})`).join(" · ") || "-"}`,
+    ],
+  });
+  const fuelDoc = () => ({
+    shop: (shop as any) ?? {}, titleEn: "Fuel Log", titleTa: "எரிபொருள் பதிவு", period: `${from} to ${to}`,
+    headers: ["Date", "Vehicle / வாகனம்", "Litres", "Odometer km", "Amount / தொகை"],
+    rows: (q.data?.fuelLogs ?? []).map((f: any) =>
+      [f.fuelDate, vehicleNo(f.vehicleId), Number(f.litres), f.odometerKm ?? "", Number(f.amount)]),
+    totalsRow: ["", "", (q.data?.fuelLogs ?? []).reduce((a: number, f: any) => a + Number(f.litres || 0), 0),
+      "Total / மொத்தம்", (q.data?.fuelLogs ?? []).reduce((a: number, f: any) => a + Number(f.amount || 0), 0)],
+  });
+  const maintDoc = () => ({
+    shop: (shop as any) ?? {}, titleEn: "Maintenance Report", titleTa: "பராமரிப்பு அறிக்கை", period: `${from} to ${to}`,
+    headers: ["Date", "Vehicle / வாகனம்", "Service", "Next Service", "Amount / தொகை"],
+    rows: (q.data?.maintenanceLogs ?? []).map((m: any) =>
+      [m.serviceDate, vehicleNo(m.vehicleId), m.serviceType,
+       [m.nextServiceDate, m.nextServiceKm ? `${m.nextServiceKm} km` : ""].filter(Boolean).join(" / "),
+       Number(m.cost)]),
+    totalsRow: ["", "", "", "Total / மொத்தம்",
+      (q.data?.maintenanceLogs ?? []).reduce((a: number, m: any) => a + Number(m.cost || 0), 0)],
+  });
+  const printTripSheet = (tr: any) => printBillDocument({
+    shop: (shop as any) ?? {}, titleEn: "Load Trip Sheet", titleTa: "லோடு பயண சீட்டு",
+    billNo: `TRIP-${tr.id}`,
+    dateTime: new Date(tr.tripDate).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+    partyLabelEn: "Vehicle / Driver", partyLabelTa: "வாகனம் / ஓட்டுநர்",
+    partyName: `${vehicleNo(tr.vehicleId)} • ${tr.driverName || "-"}`,
+    partySub: `${tr.fromPlace || "-"} → ${tr.toPlace || "-"} • ${tr.status} / ${statusTa[tr.status] || ""}${tr.receivedBy ? ` • Received: ${tr.receivedBy}` : ""}`,
+    items: (tr.items ?? []).map((i: any) => ({
+      name: i.product || t("Load", "லோடு"),
+      nameSub: [i.boxes ? `${i.boxes} boxes` : "", i.kg ? `${i.kg} kg` : ""].filter(Boolean).join(" • "),
+      qty: i.kg ? Number(i.kg) : undefined, unit: "kg", amount: 0,
+    })),
+    charges: [
+      { labelEn: "Freight", labelTa: "சரக்கு கட்டணம்", amount: Number(tr.freightCharge || 0) },
+      { labelEn: "Hire", labelTa: "வாடகை", amount: Number(tr.hireCharge || 0) },
+      { labelEn: "Loading", labelTa: "ஏற்றுதல்", amount: Number(tr.loadingCharge || 0) },
+      { labelEn: "Unloading", labelTa: "இறக்குதல்", amount: Number(tr.unloadingCharge || 0) },
+      { labelEn: "Ice", labelTa: "பனிக்கட்டி", amount: Number(tr.iceCharge || 0) },
+      { labelEn: "Toll", labelTa: "சுங்கம்", amount: Number(tr.tollCharge || 0) },
+      { labelEn: "Fuel", labelTa: "எரிபொருள்", amount: Number(tr.fuelCharge || 0) },
+      { labelEn: "Driver Advance", labelTa: "ஓட்டுநர் முன்பணம்", amount: Number(tr.driverAdvance || 0) },
+    ].filter((c) => c.amount !== 0),
+    summary: [{ labelEn: "Total Trip Cost", labelTa: "மொத்த பயண செலவு", amount: Number(tr.totalCost || 0), bold: true }],
+    amountInWordsFor: Math.abs(Number(tr.totalCost || 0)),
+    signatureLabelEn: "Driver / Received By", signatureLabelTa: "ஓட்டுநர் / பெற்றவர் கையொப்பம்",
+    paper: "A4",
+  });
   return (
     <div className="mx-auto max-w-7xl space-y-4 p-3 sm:p-6">
       <div>
@@ -112,7 +187,8 @@ export default function VehiclesPage() {
         <TabsContent value="trips" className="space-y-3">
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => setTripDialog({})}><Plus className="mr-1 h-4 w-4" />{t("New Load Trip", "புதிய லோடு")}</Button>
-            <Button variant="outline" onClick={printRegister}><Printer className="mr-1 h-4 w-4" />{t("Load Register PDF", "லோடு பதிவேடு")}</Button>
+            <Button variant="outline" onClick={printRegister}><Printer className="mr-1 h-4 w-4" />{t("Load Register", "லோடு பதிவேடு")}</Button>
+            <Button variant="outline" onClick={pdfRegister}>PDF</Button>
           </div>
           <div className="space-y-2">
             {trips.map((tr: any) => <Card key={tr.id}><CardContent className="space-y-2 p-4">
@@ -137,6 +213,7 @@ export default function VehiclesPage() {
                       body: { status: st, receivedBy: st === "delivered" ? (prompt("Received by / பெற்றவர்") || undefined) : undefined } })}>
                     {statusTa[st]}</Button>
                 ))}
+                <Button size="sm" variant="outline" onClick={() => printTripSheet(tr)}><Printer className="mr-1 h-3 w-3" />{t("Trip Sheet", "பயண சீட்டு")}</Button>
                 <Button size="sm" variant="outline" onClick={() => setTripDialog(tr)}><Pencil className="h-3 w-3" /></Button>
                 {tr.expenseId ? <Badge variant="secondary">Paid / Expense ✓</Badge> :
                   <Button size="sm" onClick={() => mutate.mutate({ method: "POST", url: `/api/vehicles/trips/${tr.id}/pay`, body: {} })}>
@@ -169,7 +246,10 @@ export default function VehiclesPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Input type="date" className="w-44" value={from} onChange={(e) => setFrom(e.target.value)} />
             <Input type="date" className="w-44" value={to} onChange={(e) => setTo(e.target.value)} />
-            <Button variant="outline" onClick={printRegister}><Printer className="mr-1 h-4 w-4" />PDF</Button>
+            <Button variant="outline" onClick={() => printReportDocument(vehicleReportDoc() as any)}><Printer className="mr-1 h-4 w-4" />{t("Print", "அச்சிடு")}</Button>
+            <Button variant="outline" onClick={pdfRegister}>PDF</Button>
+            <Button variant="outline" onClick={() => printReportDocument(fuelDoc() as any)}>{t("Fuel Log", "எரிபொருள்")}</Button>
+            <Button variant="outline" onClick={() => printReportDocument(maintDoc() as any)}>{t("Maintenance", "பராமரிப்பு")}</Button>
             <Button variant="outline" onClick={() => downloadCsv("vehicle-report.csv",
               ["Vehicle", "Trips", "Trip Cost", "Fuel", "Maintenance", "Mileage km/L"],
               (reportQ.data?.byVehicle ?? []).map((r: any) => [r.vehicle.vehicleNo, r.trips, r.cost, r.fuelCost, r.maintenanceCost, r.mileage ?? ""]))}>

@@ -735,7 +735,7 @@ export function CollectionSection() {
                     }}
                   >
                     <Banknote className="h-4 w-4 mr-2" />
-                    {isEditing ? t("Update Collection", "वसूल update करें") : t("Record Collection", "வசூல் பதிவு செய்")}
+                    {isEditing ? t("Update Collection", "புதுப்பி update புதுப்பி") : t("Record Collection", "வசூல் பதிவு செய்")}
                     {createCollectionMutation.isPending && " (Saving...)"}
                   </Button>
                   
@@ -789,10 +789,10 @@ export function CollectionSection() {
                             onClick={() => printBillDocument(collectionReceiptDocument({
                               shop: shop ?? {},
                               receiptNo: `COL-${collection.id}`,
-                              dateTime: formatDate(collection.collectionDate) ?? "",
-                              customerName: (customer ? getCustomerDisplayName(customer) : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")) ?? "Customer",
+                              dateTime: formatDate(collection.collectionDate) || "",
+                              customerName: (customer ? getCustomerDisplayName(customer) : null) || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),
                               amount: parseFloat(collection.amount),
-                              method: collection.paymentType === 'gpay' ? 'GPay' : 'Cash',
+                              method: ({ gpay: 'GPay', upi: 'UPI', cash: 'Cash / ரொக்கம்', bank: 'Bank / வங்கி', cheque: 'Cheque / காசோலை' } as Record<string,string>)[String(collection.paymentType || 'cash').toLowerCase()] || collection.paymentType || 'Cash / ரொக்கம்',
                               balanceAfter: customer ? parseFloat(String(customer.currentBalance ?? "0")) : undefined,
                               notes: collection.notes ?? undefined,
                             }))}>

@@ -10,8 +10,16 @@ interface LanguageContextType {
 
 const LanguageContext = createContext<LanguageContextType | null>(null);
 
+export const LANGUAGE_STORAGE_KEY = "app-language";
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguage] = useState<Language>("en");
+  const [language, setLanguageState] = useState<Language>(() => {
+    try { return localStorage.getItem(LANGUAGE_STORAGE_KEY) === "ta" ? "ta" : "en"; }
+    catch { return "en"; }
+  });
+  const setLanguage = (lang: Language) => {
+    setLanguageState(lang);
+    try { localStorage.setItem(LANGUAGE_STORAGE_KEY, lang); } catch { /* private mode */ }
+  };
 
   const t = (en: string, ta: string) => {
     return language === "ta" ? ta : en;

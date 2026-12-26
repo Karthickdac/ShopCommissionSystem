@@ -1,13 +1,14 @@
-import { useLanguage } from "@/lib/language-context";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Printer, X, MessageCircle } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Customer, Product, Collection, Sale, Place, Shop } from "@shared/schema";
+import { useLanguage } from "@/lib/language-context";
+import { useShop } from "@/hooks/use-shop";
+import type { Product, Collection, Place } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
-import { printBillDocument } from "@/utils/document-print";
+import type { BillDocument } from "@/utils/document-print";
+import { BillPreviewDialog } from "./bill-preview-dialog";
 
 interface BillItem {
   productId: number;
@@ -24,270 +25,106 @@ interface BillTemplateProps {
   customer: CustomerWithBalance | null;
   total: number;
   billNo?: string;
+  /** Bill date (reprints); defaults to now. */
+  billDate?: string | Date;
+  /** Explicit balances for consolidated/range bills. */
+  previousBalance?: number;
+  todayCollection?: number;
+  closingBalance?: number;
+  periodLabel?: string;
 }
 
-export function BillTemplate({ isOpen, onClose, billItems, customer, total, billNo }: BillTemplateProps) {
+const fmtDateTime = (d: Date) =>
+  `${d.toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })} ${d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" })}`;
+
+export function BillTemplate(props: BillTemplateProps) {
+  const { isOpen, onClose, billItems, customer, total, billNo } = props;
   const { t, language } = useLanguage();
   const { toast } = useToast();
-  
-  const { data: collections = [] } = useQuery<Collection[]>({
-    queryKey: ["/api/collections"],
-  });
+  const { shop } = useShop();
+  const { data: collections = [] } = useQuery<Collection[]>({ queryKey: ["/api/collections"] });
+  const { data: places = [] } = useQuery<Place[]>({ queryKey: ["/api/places"] });
 
-  const { data: sales = [] } = useQuery<Sale[]>({
-    queryKey: ["/api/sales"],
-  });
+  const billDate = props.billDate ? new Date(props.billDate) : new Date();
+  const todayStr = billDate.toISOString().split("T")[0];
+  const todayCollection = props.todayCollection ?? (customer
+    ? collections
+        .filter((c) => new Date(c.collectionDate).toISOString().split("T")[0] === todayStr && c.customerId === customer.id)
+        .reduce((sum, c) => sum + parseFloat(c.amount || "0"), 0)
+    : 0);
+  const closing = props.closingBalance ?? parseFloat(String(customer?.currentBalance ?? total));
+  // Lines must foot: Previous + Bill - Collection = Closing.
+  const previous = props.previousBalance ?? closing - total + todayCollection;
+  const place = customer ? places.find((pl) => pl.id === customer.placeId) : undefined;
+  const partyName = language === "ta"
+    ? (customer?.name || "பண விற்பனை")
+    : (customer?.englishName || customer?.name || "Cash Sales");
 
-  const { data: places = [] } = useQuery<Place[]>({
-    queryKey: ["/api/places"],
-  });
-
-  const { data: shops = [] } = useQuery<Shop[]>({
-    queryKey: ["/api/shops"],
-  });
-
-  const currentShop = shops[0]; // Get the first shop
-
-  const getCurrentDayCollection = () => {
-    if (!customer || !collections || collections.length === 0) return 0;
-    
-    const today = new Date().toISOString().split('T')[0];
-    const todayCollections = collections.filter(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
-      return collectionDate === today && collection.customerId === customer.id;
-    });
-    
-    const totalCollection = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount || "0"), 0);
-    return totalCollection;
+  const doc: BillDocument = {
+    shop: (shop as any) ?? {},
+    titleEn: props.periodLabel ? "Consolidated Bill" : "Sales Bill",
+    titleTa: props.periodLabel ? "மொத்த பில்" : "விற்பனை பில்",
+    billNo: billNo || undefined,
+    dateTime: props.periodLabel ?? fmtDateTime(billDate),
+    partyLabelEn: "Customer",
+    partyLabelTa: "வாடிக்கையாளர்",
+    partyName,
+    partySub: [
+      language === "ta" ? customer?.englishName : customer?.name !== partyName ? customer?.name : "",
+      language === "ta" ? place?.tamilName : place?.englishName,
+      customer?.mobile,
+    ].filter(Boolean).join(" • ") || undefined,
+    items: billItems.map((item) => ({
+      name: language === "ta"
+        ? (item.product.tamilName || item.product.englishName)
+        : (item.product.englishName || item.product.tamilName),
+      nameSub: language === "ta" ? item.product.englishName : item.product.tamilName,
+      qty: item.quantity, unit: "kg", rate: item.price, amount: item.total,
+    })),
+    summary: [
+      { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: previous },
+      { labelEn: "Add: Bill Amount", labelTa: "சேர்: பில் தொகை", amount: total },
+      ...(todayCollection ? [{ labelEn: "Less: Collection", labelTa: "குறை: வசூல்", amount: todayCollection, deduction: true }] : []),
+      { labelEn: "Total Balance", labelTa: "மொத்த பாக்கி", amount: closing, bold: true },
+    ],
+    amountInWordsFor: Math.abs(closing),
+    signatureLabelEn: "Customer Signature",
+    signatureLabelTa: "வாடிக்கையாளர் கையொப்பம்",
+    paper: "thermal80",
   };
 
-  const getPreviousBalance = () => {
-    if (!customer) return 0;
-    
-    // Previous Balance = Current Balance - Current Bill Total
-    // This gives us the balance before this specific transaction
-    const currentBalance = parseFloat(customer.currentBalance || "0");
-    return currentBalance - total;
-  };
-
-  const generateBillNo = () => {
-    return Math.floor(Math.random() * 9000) + 1000;
-  };
-
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric'
-    });
-  };
-
-  // WhatsApp bill confirmation mutation
   const whatsappMutation = useMutation({
     mutationFn: async () => {
-      if (!billNo) {
-        throw new Error("Bill number missing");
-      }
-
-      // Get default language from localStorage if current language is not set
-      const defaultLanguage = localStorage.getItem('whatsapp-default-language') || 'tamil';
-      const finalLanguage = language || defaultLanguage;
-
-      const response = await apiRequest('POST', '/api/sales/whatsapp-confirmation-legacy', {
-        customer,
-        billItems,
-        total,
-        billNo,
-        language: finalLanguage
+      if (!billNo) throw new Error(t("Bill number missing", "பில் எண் இல்லை"));
+      const response = await apiRequest("POST", "/api/sales/whatsapp-confirmation-legacy", {
+        customer, billItems, total, billNo, language,
       });
       return response.json();
     },
     onSuccess: (data) => {
-      if (data.success) {
-        toast({
-          title: language === 'ta' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
-          description: language === 'ta' ? "பில் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Bill confirmation sent to customer",
-        });
-      } else {
-        throw new Error("Failed to send WhatsApp message");
-      }
+      if (data.success) toast({ title: t("WhatsApp message sent!", "WhatsApp செய்தி அனுப்பப்பட்டது!") });
+      else throw new Error(t("Failed to send WhatsApp message", "WhatsApp செய்தி அனுப்ப முடியவில்லை"));
     },
-    onError: (error) => {
-      toast({
-        title: language === 'ta' ? "WhatsApp செய்தி தோல்வி" : "WhatsApp failed",
-        description: error.message || (language === 'ta' ? "செய்தி அனுப்ப முடியவில்லை" : "Could not send message"),
-        variant: "destructive",
-      });
-    },
+    onError: (error: Error) => toast({
+      title: t("WhatsApp failed", "WhatsApp தோல்வி"), description: error.message, variant: "destructive",
+    }),
   });
 
-  const printBill = () => {
-    const place = customer ? places.find((pl) => pl.id === customer.placeId) : undefined;
-    printBillDocument({
-      shop: currentShop ?? {},
-      titleEn: "Sales Bill",
-      titleTa: "விற்பனை பில்",
-      billNo: billNo || undefined,
-      dateTime: `${formatDate(new Date())} ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}`,
-      partyLabelEn: "Customer",
-      partyLabelTa: "வாடிக்கையாளர்",
-      partyName: customer?.name || "Walk-in Customer",
-      partySub: [customer?.englishName, place?.tamilName, customer?.mobile].filter(Boolean).join(" • ") || undefined,
-      items: billItems.map((item) => ({
-        name: item.product.tamilName || item.product.englishName,
-        nameSub: item.product.englishName,
-        qty: item.quantity, unit: "kg", rate: item.price, amount: item.total,
-      })),
-      summary: [
-        { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: getPreviousBalance() },
-        { labelEn: "Add: Bill Amount", labelTa: "சேர்: பில் தொகை", amount: total },
-        { labelEn: "Less: Today's Collection", labelTa: "குறை: இன்றைய வசூல்", amount: getCurrentDayCollection(), deduction: true },
-        { labelEn: "Total Balance", labelTa: "மொத்த பாக்கி", amount: parseFloat(customer?.currentBalance || "0"), bold: true },
-      ],
-      amountInWordsFor: Math.abs(parseFloat(customer?.currentBalance || "0")),
-      paper: "thermal80",
-    });
-  };
-
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-sm max-h-[90vh] overflow-y-auto p-2">
-        <div className="flex justify-between items-center mb-2">
-          <h3 className="text-sm font-semibold">
-            {t("Bill Preview", "பில் முன்னோட்டம்")}
-          </h3>
-          <div className="flex space-x-1">
-            <Button variant="outline" size="sm" onClick={printBill}>
-              <Printer className="h-3 w-3 mr-1" />
-              {t("Print", "அச்சிடு")}
-            </Button>
-            {customer && customer.mobile && billNo && (
-              <Button 
-                variant="outline" 
-                size="sm" 
-                onClick={() => whatsappMutation.mutate()}
-                disabled={whatsappMutation.isPending}
-                className="bg-green-50 hover:bg-green-100 border-green-300"
-              >
-                <MessageCircle className="h-3 w-3 mr-1" />
-                {whatsappMutation.isPending 
-                  ? (language === 'ta' ? "भेजा जा रहा..." : "Sending...") 
-                  : "WhatsApp"
-                }
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              <X className="h-3 w-3" />
-            </Button>
-          </div>
-        </div>
-
-        <div id="print-bill-content" className="bill-container border border-black bg-white" style={{ width: '80mm', minHeight: '120mm', fontSize: '9px' }}>
-          {/* Thermal Bill Header */}
-          <div className="header text-center border-b-2 border-black p-2 bg-gradient-to-b from-blue-50 to-white">
-            <div className="company-name font-bold tracking-wide text-green-700 mb-1" style={{ fontSize: '14px' }}>
-              {currentShop?.name || "K.M.M. FISH TRADERS"}
-            </div>
-            <div className="tagline font-semibold text-orange-600 mb-1" style={{ fontSize: '10px' }}>
-              {t("Fresh Fish Commission Agent", "புதிய மீன் கமிஷன் ஏஜென்ட்")}
-            </div>
-            <div className="company-address text-gray-700 mb-1" style={{ fontSize: '8px', lineHeight: '1.1' }}>
-              அண்ணா மீன் மார்க்கெட், சேலம் ஹாலுக<br />ஓரும், திருவேடுகல்
-            </div>
-            <div className="contact-info text-blue-600" style={{ fontSize: '8px', lineHeight: '1.1' }}>
-              📱 9994646156 / 7358337470
-            </div>
-            <div className="contact-info text-purple-600" style={{ fontSize: '8px', lineHeight: '1.1' }}>
-              📧 kmmtradersdgl@gmail.com
-            </div>
-            {currentShop?.gstNumber && (
-              <div className="contact-info text-xs text-gray-600 mt-1">
-                GST: {currentShop.gstNumber}
-              </div>
-            )}
-          </div>
-
-          {/* Thermal Bill Info */}
-          <div className="bill-info flex justify-between p-1 border-b border-black bg-gray-50" style={{ fontSize: '8px' }}>
-            <div className="flex items-center">
-              <span className="font-bold text-blue-700">📄 {t("Bill No:", "பில் எண்:")} </span>
-              <span className="font-bold">{billNo || `B-${generateBillNo()}`}</span>
-            </div>
-            <div className="flex items-center">
-              <span className="font-bold text-green-700">📅 {t("Date:", "தேதி:")} </span>
-              <span className="font-bold">{formatDate(new Date())}</span>
-            </div>
-          </div>
-
-          {/* Thermal Customer Info */}
-          <div className="customer-info p-1 border-b border-black bg-blue-50" style={{ fontSize: '8px' }}>
-            <div className="font-bold text-blue-700">👤 {t("Customer:", "வாடிக்கையாளர்:")}</div>
-            <div className="font-bold">{customer?.name || t("Walk-in Customer", "நாளைக் வாடிக்கையாளர்")}</div>
-            {customer && places.find(p => p.id === customer.placeId) && (
-              <div className="text-gray-600">
-                📍 {places.find(p => p.id === customer.placeId)?.tamilName}
-              </div>
-            )}
-          </div>
-
-          {/* Thermal Items Table */}
-          <div className="mb-1">
-            <div className="text-center bg-blue-600 text-white p-1 font-bold" style={{ fontSize: '9px' }}>
-              🐟 {t("FISH ITEMS", "மீன் பொருட்கள்")}
-            </div>
-            <table className="items-table w-full border-collapse" style={{ fontSize: '8px' }}>
-              <thead>
-                <tr className="bg-gray-100">
-                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Rate", "விலை")}</th>
-                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Fish Type", "மீன் வகை")}</th>
-                  <th className="p-1 text-center border-b border-r border-black font-bold">{t("Qty", "அளவு")}</th>
-                  <th className="p-1 text-center border-b border-black font-bold">{t("Amount", "தொகை")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {billItems.map((item, index) => (
-                  <tr key={index} className="hover:bg-blue-50">
-                    <td className="p-1 text-right border-r border-black font-bold text-xs">₹{item.price.toFixed(2)}</td>
-                    <td className="p-1 text-left border-r border-black text-xs">
-                      <div className="font-semibold text-blue-700">{item.product.tamilName}</div>
-                      <div className="text-xs text-gray-600">{item.product.englishName}</div>
-                    </td>
-                    <td className="p-1 text-center border-r border-black text-xs font-semibold">{item.quantity.toFixed(2)} kg</td>
-                    <td className="p-1 text-right border-black font-bold text-xs text-green-700">₹{item.total.toFixed(2)}</td>
-                  </tr>
-                ))}
-                <tr className="bg-blue-100 font-bold">
-                  <td colSpan={3} className="p-2 text-right border-r border-black text-sm">{t("Bill Total:", "பில் மொத்தம்:")}</td>
-                  <td className="p-2 text-right border-black text-sm text-blue-700">₹{total.toFixed(2)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          {/* Totals */}
-          <div className="totals border-t border-dashed border-black p-2 text-xs">
-            <div className="flex justify-between mb-1 text-xs">
-              <span>முன் பாக்கி (Previous Balance)</span>
-              <span>₹{getPreviousBalance().toFixed(2)}</span>
-            </div>
-            
-            <div className="flex justify-between mb-1 border-b border-black pb-1">
-              <span>சேர்: பில் தொகை (Add: Bill Amount)</span>
-              <span className="font-bold">₹{total.toFixed(2)}</span>
-            </div>
-            
-            <div className="flex justify-between mb-1 text-xs">
-              <span>குறை: இன்றைய வசூல் (Less: Today's Collection)</span>
-              <span>₹{getCurrentDayCollection().toFixed(2)}</span>
-            </div>
-            
-            <div className="flex justify-between font-bold text-sm mt-2 pt-2 border-t-2 border-black">
-              <span>மொத்த பாக்கி (Total Balance)</span>
-              <span>₹{parseFloat(customer?.currentBalance || "0").toFixed(2)}</span>
-            </div>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <BillPreviewDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t("Bill Preview", "பில் முன்னோட்டம்")}
+      doc={doc}
+      filename={`sales-bill-${billNo || "bill"}`}
+      extraActions={customer?.mobile && billNo ? (
+        <Button variant="outline" size="sm" disabled={whatsappMutation.isPending}
+          className="border-green-300 bg-green-50 hover:bg-green-100"
+          onClick={() => whatsappMutation.mutate()}>
+          <MessageCircle className="mr-1 h-4 w-4" />
+          {whatsappMutation.isPending ? t("Sending...", "அனுப்புகிறது...") : "WhatsApp"}
+        </Button>
+      ) : undefined}
+    />
   );
 }

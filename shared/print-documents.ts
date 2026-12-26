@@ -32,6 +32,8 @@ export interface PrintShop {
 }
 
 export type PaperSize = "A4" | "A4-landscape" | "thermal80" | "thermal58";
+/** Document language. "both" = bilingual labels (WhatsApp default). */
+export type PrintLang = "en" | "ta" | "both";
 
 export interface BillItemLine {
   name: string;
@@ -72,7 +74,11 @@ export interface BillDocument {
   /** Amount for the amount-in-words line; omit to hide it. */
   amountInWordsFor?: number;
   footerNote?: string;
+  footerNoteTa?: string;
+  signatureLabelEn?: string;
+  signatureLabelTa?: string;
   paper?: PaperSize;
+  lang?: PrintLang;
 }
 
 export interface ReportDocument {
@@ -86,8 +92,14 @@ export interface ReportDocument {
   /** Optional totals row rendered in <tfoot> (repeats if it fits, else last page). */
   totalsRow?: Array<string | number | null | undefined>;
   summaryLines?: string[];
+  summaryLinesTa?: string[];
+  subtitleTa?: string;
   footerNote?: string;
+  footerNoteTa?: string;
   paper?: PaperSize;
+  lang?: PrintLang;
+  /** Column width % hints, same length as headers. */
+  columnWidths?: number[];
 }
 
 export const escapeHtml = (value: unknown): string =>
@@ -128,22 +140,132 @@ function twoDigits(n: number): string {
   return `${TENS[Math.floor(n / 10)]}${n % 10 ? ` ${ONES[n % 10]}` : ""}`;
 }
 
-/** Amount in words, Indian system (lakh/crore). Rupees only, paise rounded. */
-export function amountInWords(value: number): string {
-  const rupees = Math.round(Math.abs(value));
-  if (rupees === 0) return "Rupees Zero Only";
+/** Amount in words, Indian system (lakh/crore), paise included. */
+export function amountInWords(value: number, lang: PrintLang = "en"): string {
+  if (lang === "ta") return amountInWordsTamil(value);
+  const rupees = Math.floor(Math.abs(value));
+  const paise = Math.round((Math.abs(value) - rupees) * 100);
+  const words = (n: number): string => {
+    if (n === 0) return "Zero";
+    const parts: string[] = [];
+    const crore = Math.floor(n / 10_000_000);
+    const lakh = Math.floor((n % 10_000_000) / 100_000);
+    const thousand = Math.floor((n % 100_000) / 1_000);
+    const hundred = Math.floor((n % 1_000) / 100);
+    const rest = n % 100;
+    if (crore) parts.push(`${twoDigits(crore)} Crore`);
+    if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
+    if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
+    if (hundred) parts.push(`${ONES[hundred]} Hundred`);
+    if (rest) parts.push(twoDigits(rest));
+    return parts.join(" ");
+  };
+  return paise
+    ? `Rupees ${words(rupees)} and Paise ${words(paise)} Only`
+    : `Rupees ${words(rupees)} Only`;
+}
+
+const TA_ONES = ["", "ஒன்று", "இரண்டு", "மூன்று", "நான்கு", "ஐந்து", "ஆறு", "ஏழு", "எட்டு", "ஒன்பது",
+  "பத்து", "பதினொன்று", "பன்னிரண்டு", "பதிமூன்று", "பதினான்கு", "பதினைந்து", "பதினாறு", "பதினேழு", "பதினெட்டு", "பத்தொன்பது"];
+const TA_TENS = ["", "", "இருபது", "முப்பது", "நாற்பது", "ஐம்பது", "அறுபது", "எழுபது", "எண்பது", "தொண்ணூறு"];
+const TA_TENS_PREFIX = ["", "", "இருபத்தி", "முப்பத்தி", "நாற்பத்தி", "ஐம்பத்தி", "அறுபத்தி", "எழுபத்தி", "எண்பத்தி", "தொண்ணூற்றி"];
+function taTwoDigits(n: number): string {
+  if (n < 20) return TA_ONES[n];
+  const t = Math.floor(n / 10), r = n % 10;
+  return r ? `${TA_TENS_PREFIX[t]} ${TA_ONES[r]}` : TA_TENS[t];
+}
+function taWords(n: number): string {
+  if (n === 0) return "பூஜ்ஜியம்";
   const parts: string[] = [];
-  const crore = Math.floor(rupees / 10_000_000);
-  const lakh = Math.floor((rupees % 10_000_000) / 100_000);
-  const thousand = Math.floor((rupees % 100_000) / 1_000);
-  const hundred = Math.floor((rupees % 1_000) / 100);
-  const rest = rupees % 100;
-  if (crore) parts.push(`${twoDigits(crore)} Crore`);
-  if (lakh) parts.push(`${twoDigits(lakh)} Lakh`);
-  if (thousand) parts.push(`${twoDigits(thousand)} Thousand`);
-  if (hundred) parts.push(`${ONES[hundred]} Hundred`);
-  if (rest) parts.push(twoDigits(rest));
-  return `Rupees ${parts.join(" ")} Only`;
+  const crore = Math.floor(n / 10_000_000);
+  const lakh = Math.floor((n % 10_000_000) / 100_000);
+  const thousand = Math.floor((n % 100_000) / 1_000);
+  const hundred = Math.floor((n % 1_000) / 100);
+  const rest = n % 100;
+  if (crore) parts.push(`${taTwoDigits(crore)} கோடி`);
+  if (lakh) parts.push(`${taTwoDigits(lakh)} லட்சம்`);
+  if (thousand) parts.push(thousand === 1 ? "ஆயிரம்" : `${taTwoDigits(thousand)} ஆயிரம்`);
+  if (hundred) parts.push(hundred === 1 ? "நூறு" : `${TA_ONES[hundred]} நூறு`);
+  if (rest) parts.push(taTwoDigits(rest));
+  return parts.join(" ");
+}
+/** Amount in words in Tamil, paise included. */
+export function amountInWordsTamil(value: number): string {
+  const rupees = Math.floor(Math.abs(value));
+  const paise = Math.round((Math.abs(value) - rupees) * 100);
+  return paise
+    ? `ரூபாய் ${taWords(rupees)} மற்றும் ${taWords(paise)} பைசா மட்டும்`
+    : `ரூபாய் ${taWords(rupees)} மட்டும்`;
+}
+
+const TAMIL_SCRIPT = /[\u0B80-\u0BFF]/;
+/** Pick one side of a bilingual "English / தமிழ்" (or reversed) label. */
+export function localizeLabel(text: string, lang: PrintLang): string {
+  if (lang === "both" || !text) return text;
+  const parts = text.split(" / ");
+  if (parts.length !== 2) return translateLabel(text, lang);
+  const [a, b] = parts.map((x) => x.trim());
+  const aTa = TAMIL_SCRIPT.test(a), bTa = TAMIL_SCRIPT.test(b);
+  if (aTa === bTa) return text;
+  return lang === "ta" ? (aTa ? a : b) : (aTa ? b : a);
+}
+/** Localize a label-ish line; bilingual segments after ":" are handled. */
+export function localizeText(text: string, lang: PrintLang): string {
+  if (lang === "both" || !text) return text;
+  const dict = translateLabel(text.trim(), lang);
+  if (dict !== text.trim()) return dict;
+  if (text.includes(" / ") && text.length <= 120) {
+    const prefixed = text.match(/^([A-Za-z ]+): (.+) \/ (.+)$/);
+    if (prefixed && TAMIL_SCRIPT.test(prefixed[2]) !== TAMIL_SCRIPT.test(prefixed[3])) {
+      const taPart = TAMIL_SCRIPT.test(prefixed[2]) ? prefixed[2] : prefixed[3];
+      const enPart = TAMIL_SCRIPT.test(prefixed[2]) ? prefixed[3] : prefixed[2];
+      return lang === "ta"
+        ? `${translateLabel(prefixed[1].trim(), lang)}: ${taPart}`
+        : `${prefixed[1].trim()}: ${enPart}`;
+    }
+    // "Label / லேபிள்: value" or plain bilingual label
+    const m = text.match(/^([^:]{1,60} \/ [^:]{1,60})(:[\s\S]*)?$/);
+    if (m) return localizeLabel(m[1], lang) + (m[2] ?? "");
+    return localizeLabel(text, lang);
+  }
+  return text;
+}
+const LABEL_TA: Record<string, string> = {
+  "Date": "தேதி", "Bill No": "பில் எண்", "Customer": "வாடிக்கையாளர்", "Customer Name": "வாடிக்கையாளர் பெயர்",
+  "Place": "இடம்", "Amount": "தொகை", "Payment Mode": "பணம் செலுத்தும் முறை", "Mode": "முறை", "Notes": "குறிப்புகள்",
+  "Type": "வகை", "Description": "விவரம்", "Balance": "இருப்பு", "Mobile": "கைபேசி", "Sales Value": "விற்பனை மதிப்பு",
+  "Collections": "வசூல்", "Current Balance": "தற்போதைய இருப்பு", "Outstanding": "நிலுவை", "Sales Count": "விற்பனை எண்ணிக்கை",
+  "Last Sale": "கடைசி விற்பனை", "Product": "பொருள்", "Product Tamil": "பொருள் (தமிழ்)", "Product English": "பொருள் (ஆங்கிலம்)",
+  "Party": "கட்சி", "Party Name": "கட்சி பெயர்", "Quantity": "அளவு", "Quantity (kg)": "அளவு (கிலோ)", "Price": "விலை",
+  "Rate": "விலை", "Total": "மொத்தம்", "Sales Qty": "விற்பனை அளவு", "Purchase Qty": "கொள்முதல் அளவு",
+  "Purchase Value": "கொள்முதல் மதிப்பு", "Profit/Loss": "இலாபம்/நட்டம்", "Avg Sale Price": "சராசரி விற்பனை விலை",
+  "Avg Purchase Price": "சராசரி கொள்முதல் விலை", "Total Quantity": "மொத்த அளவு", "Total Value": "மொத்த மதிப்பு",
+  "Transactions": "பரிவர்த்தனைகள்", "Total Purchases": "மொத்த கொள்முதல்", "Total Sales": "மொத்த விற்பனை",
+  "Total Collections": "மொத்த வசூல்", "Purchase Transactions": "கொள்முதல் பரிவர்த்தனைகள்",
+  "Sales Transactions": "விற்பனை பரிவர்த்தனைகள்", "Collections Count": "வசூல் எண்ணிக்கை",
+  "Avg Transaction": "சராசரி பரிவர்த்தனை", "Last Transaction": "கடைசி பரிவர்த்தனை",
+  "Status": "நிலை", "Branch": "கிளை", "Name": "பெயர்", "Role": "பணி", "Work": "வேலை", "Wage": "கூலி",
+  "Signature": "கையொப்பம்", "Staff": "பணியாளர்", "Labourer": "தொழிலாளர்", "Payable Days": "சம்பள நாட்கள்",
+  "Gross": "மொத்த சம்பளம்", "Advance": "முன்பணம்", "Net": "நிகரம்", "Vehicle": "வாகனம்", "Driver": "ஓட்டுநர்",
+  "From → To": "இருந்து → வரை", "Total Cost": "மொத்த செலவு", "Trips": "பயணங்கள்", "Trip Cost": "பயண செலவு",
+  "Fuel": "எரிபொருள்", "Maintenance": "பராமரிப்பு", "Mileage km/L": "மைலேஜ் கி.மீ/லி", "Mileage": "மைலேஜ்",
+  "Present": "வருகை", "Half": "அரை நாள்", "Absent": "வராதது", "OT hrs": "கூடுதல் மணி", "Earned": "சம்பாதித்தது",
+  "Pending": "நிலுவை", "Expense": "செலவு", "Less": "கழித்தல்", "Add": "சேர்", "Category": "வகை", "Paid to": "பெற்றவர்", "Particulars": "விவரம்",
+  "Debit Balance": "பற்று இருப்பு", "Credit Balance": "வரவு இருப்பு", "S.No": "வ.எண்", "SNo": "வ.எண்",
+  "Count": "எண்ணிக்கை", "Supplier": "சப்ளையர்", "Item": "பொருள்", "Qty": "அளவு",
+  "Active": "செயலில்", "Inactive": "முடக்கம்", "present": "வருகை", "half_day": "அரை நாள்",
+  "absent": "வராதது", "leave": "விடுப்பு",
+};
+const LABEL_EN: Record<string, string> = Object.fromEntries(
+  Object.entries(LABEL_TA).map(([en, ta]) => [ta, en]));
+export function translateLabel(text: string, lang: PrintLang): string {
+  if (lang === "ta") return LABEL_TA[text] ?? text;
+  if (lang === "en") return LABEL_EN[text] ?? text;
+  return text;
+}
+/** Localized fixed UI string for document chrome. */
+export function docText(lang: PrintLang, en: string, ta: string): string {
+  return lang === "ta" ? ta : lang === "en" ? en : `${en} / ${ta}`;
 }
 
 export const FONT_FAMILY = `'Noto Sans', 'Noto Sans Tamil', 'Noto Sans Tamil UI', sans-serif`;
@@ -167,12 +289,12 @@ export function fontFaceCss(resolve: (file: string) => string): string {
 const NAVY = "#0b1f3a";
 const TEAL = "#0d9488";
 
-function documentCss(paper: PaperSize, fontCss: string): string {
+function documentCss(paper: PaperSize, fontCss: string, lang: PrintLang = "both"): string {
   const thermal = paper === "thermal80" || paper === "thermal58";
   const page = thermal
     ? `@page{size:${paper === "thermal80" ? "80mm" : "58mm"} auto;margin:3mm;}`
     : `@page{size:A4 ${paper === "A4-landscape" ? "landscape" : "portrait"};margin:10mm 10mm 12mm;
-        @bottom-center{content:"Page " counter(page) " of " counter(pages);font-family:${FONT_FAMILY};font-size:8pt;color:#64748b;}
+        @bottom-center{content:"${lang === "ta" ? "பக்கம் " : "Page "} " counter(page) " ${lang === "ta" ? "/ " : "of "} " counter(pages);font-family:${FONT_FAMILY};font-size:8pt;color:#64748b;}
         @bottom-right{content:"${""}";}}`;
   return `
 ${fontCss}
@@ -204,7 +326,7 @@ tfoot{display:table-row-group;} /* totals once, at end — not repeated per page
 tr{break-inside:avoid;page-break-inside:avoid;}
 th{background:${NAVY};color:#fff;font-weight:700;text-align:left;
   padding:${thermal ? "3px 4px" : "5px 8px"};font-size:${thermal ? "8pt" : "9pt"};border:1px solid ${NAVY};}
-td{padding:${thermal ? "3px 4px" : "4px 8px"};border:1px solid #cbd5e1;vertical-align:top;
+td{padding:${thermal ? "3px 4px" : "3.5px 7px"};border:1px solid #cbd5e1;vertical-align:top;
   font-size:${thermal ? "9pt" : "9.5pt"};overflow-wrap:break-word;}
 tbody tr:nth-child(even){background:#f8fafc;}
 tfoot td{background:#ecfdf5;font-weight:700;color:${NAVY};border-top:2px solid ${TEAL};}
@@ -227,49 +349,52 @@ th.num{text-align:right;}
 .doc-foot{text-align:center;font-size:8.5pt;color:#64748b;border-top:1px solid #cbd5e1;
   padding-top:6px;margin-top:8px;white-space:pre-line;}
 .doc-foot .thanks{font-size:${thermal ? "10pt" : "10pt"};font-weight:700;color:${TEAL};}
+.sig-row{display:flex;justify-content:space-between;gap:24px;margin-top:26px;font-size:9.5pt;color:#334155;break-inside:avoid;}
+.sig-row .sig{border-top:1px solid #64748b;padding-top:4px;min-width:150px;text-align:center;}
+.doc-end{break-inside:avoid;}
 .generated{font-size:8pt;color:#94a3b8;text-align:right;margin-top:6px;}
 @media print{body{background:#fff;} .no-print{display:none!important;}}
 @media screen{body{padding:${"${thermal ? '10px 6px' : '24px'}"};}}
 `;
 }
 
-function shopHeadHtml(shop: PrintShop): string {
+function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both"): string {
   const phones = (Array.isArray(shop.phone) ? shop.phone : shop.phone ? [shop.phone] : [])
     .map((p) => String(p).trim()).filter(Boolean);
   const meta = [
     shop.address,
-    phones.length ? `Ph: ${phones.join(" / ")}` : "",
+    phones.length ? `${lang === "ta" ? "தொலைபேசி" : "Ph"}: ${phones.join(" / ")}` : "",
     shop.email,
     shop.gstNumber ? `GSTIN: ${shop.gstNumber}` : "",
   ].filter(Boolean).map(escapeHtml).join(" &nbsp;•&nbsp; ");
   return `<div class="shop-head">
     ${shop.proprietorName ? `<div class="proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
-    ${shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
-    <div class="shop-en">${escapeHtml(shop.name || "Fish Traders")}</div>
+    ${lang !== "en" && shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
+    ${lang === "ta" && shop.tamilName ? "" : `<div class="shop-en">${escapeHtml(shop.name || (lang === "ta" ? "மீன் வியாபாரம்" : "Fish Traders"))}</div>`}
     ${meta ? `<div class="shop-meta">${meta}</div>` : ""}
-    ${shop.headerText ? `<div class="print-header">${escapeHtml(shop.headerText)}</div>` : ""}
+    ${shop.headerText ? `<div class="print-header">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}
   </div>`;
 }
 
-function footHtml(shop: PrintShop, note?: string): string {
+function footHtml(shop: PrintShop, note?: string, lang: PrintLang = "both"): string {
   return `<div class="doc-foot">
-    <div class="thanks">Thank You! / நன்றி!</div>
-    ${note ? `<div>${escapeHtml(note)}</div>` : ""}
-    ${shop.footerText ? `<div>${escapeHtml(shop.footerText)}</div>` : ""}
+    <div class="thanks">${docText(lang, "Thank You!", "நன்றி!")}</div>
+    ${note ? `<div>${escapeHtml(localizeText(note, lang))}</div>` : ""}
+    ${shop.footerText ? `<div>${escapeHtml(localizeText(shop.footerText, lang))}</div>` : ""}
   </div>`;
 }
 
-function wrap(title: string, paper: PaperSize, fontCss: string, body: string): string {
-  return `<!DOCTYPE html><html lang="ta"><head><meta charset="utf-8">
-<title>${escapeHtml(title)}</title><style>${documentCss(paper, fontCss)}</style></head>
+function wrap(title: string, paper: PaperSize, fontCss: string, body: string, lang: PrintLang = "both"): string {
+  return `<!DOCTYPE html><html lang="${lang === "en" ? "en" : "ta"}"><head><meta charset="utf-8">
+<title>${escapeHtml(title)}</title><style>${documentCss(paper, fontCss, lang)}</style></head>
 <body><div class="doc">${body}</div></body></html>`;
 }
 
-function summaryHtml(lines: BillSummaryLine[]): string {
+function summaryHtml(lines: BillSummaryLine[], lang: PrintLang = "both"): string {
   if (!lines.length) return "";
   return `<div class="summary">${lines.map((line) => `
     <div class="row${line.bold ? " bold" : ""}${line.deduction ? " deduction" : ""}">
-      <span>${escapeHtml(line.labelEn)}${line.labelTa ? ` / ${escapeHtml(line.labelTa)}` : ""}${
+      <span>${escapeHtml(lang === "ta" ? (line.labelTa || line.labelEn) : lang === "en" ? line.labelEn : line.labelEn + (line.labelTa ? ` / ${line.labelTa}` : ""))}${
         line.detail ? ` <span class="detail">(${escapeHtml(line.detail)})</span>` : ""}</span>
       <span class="amt">${line.deduction && num(line.amount) > 0 ? "-" : ""}${formatINR(line.amount)}</span>
     </div>`).join("")}</div>`;
@@ -278,85 +403,98 @@ function summaryHtml(lines: BillSummaryLine[]): string {
 /** Sale bill, consolidated bill, supplier/commission bill, receipts. */
 export function buildBillHtml(doc: BillDocument, fontCss: string): string {
   const paper = doc.paper ?? "thermal80";
+  const lang: PrintLang = doc.lang ?? "both";
   const items = doc.items ?? [];
   const showRate = items.some((i) => i.rate !== undefined && i.rate !== null);
   const showQty = items.some((i) => i.qty !== undefined && i.qty !== null);
-  const itemsHtml = items.length ? `<table><colgroup><col style="width:36%">${showQty ? `<col style="width:19%">` : ""}${showRate ? `<col style="width:20%">` : ""}<col style="width:25%"></colgroup>
-    <thead><tr><th>Item / பொருள்</th>${showQty ? `<th class="num">Qty / அளவு</th>` : ""}${
-      showRate ? `<th class="num">Rate / விலை</th>` : ""}<th class="num">Amount / தொகை</th></tr></thead>
+  const itemsHtml = items.length ? `<table><colgroup><col style="width:${paper.startsWith("thermal") ? 40 : 36}%">${showQty ? `<col style="width:18%">` : ""}${showRate ? `<col style="width:19%">` : ""}<col style="width:23%"></colgroup>
+    <thead><tr><th>${docText(lang, "Item", "பொருள்")}</th>${showQty ? `<th class="num">${docText(lang, "Qty", "அளவு")}</th>` : ""}${
+      showRate ? `<th class="num">${docText(lang, "Rate", "விலை")}</th>` : ""}<th class="num">${docText(lang, "Amount", "தொகை")}</th></tr></thead>
     <tbody>${items.map((item) => `<tr>
       <td>${escapeHtml(item.name)}${item.nameSub ? `<div class="item-sub">${escapeHtml(item.nameSub)}</div>` : ""}</td>
       ${showQty ? `<td class="num">${item.qty == null ? "" : `${formatQty(item.qty)}${item.unit ? ` ${escapeHtml(item.unit)}` : ""}`}</td>` : ""}
       ${showRate ? `<td class="num">${item.rate == null ? "" : formatINR(item.rate)}</td>` : ""}
       <td class="num"><b>${formatINR(item.amount)}</b></td></tr>`).join("")}</tbody></table>` : "";
   const chargesHtml = doc.charges?.length
-    ? `<div class="party"><div class="label">Charges Breakup / செலவு விவரம்</div></div>${summaryHtml(doc.charges)}`
+    ? `<div class="party"><div class="label">${docText(lang, "Charges Breakup", "செலவு விவரம்")}</div></div>${summaryHtml(doc.charges, lang)}`
     : "";
   const body = `
-    ${shopHeadHtml(doc.shop)}
-    <div class="doc-title"><div class="en">${escapeHtml(doc.titleEn)}</div>
-      ${doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : ""}</div>
+    ${shopHeadHtml(doc.shop, lang)}
+    <div class="doc-title">${lang !== "ta" ? `<div class="en">${escapeHtml(doc.titleEn)}</div>` : ""}${lang !== "en" && doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : lang === "ta" && !doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleEn)}</div>` : ""}</div>
     <div class="meta">
-      ${doc.billNo ? `<span><b>Bill No / பில் எண்:</b> ${escapeHtml(doc.billNo)}</span>` : "<span></span>"}
-      <span><b>Date / தேதி:</b> ${escapeHtml(doc.dateTime)}</span>
+      ${doc.billNo ? `<span><b>${docText(lang, "Bill No", "பில் எண்")}:</b> ${escapeHtml(doc.billNo)}</span>` : "<span></span>"}
+      <span><b>${docText(lang, "Date", "தேதி")}:</b> ${escapeHtml(doc.dateTime)}</span>
     </div>
     ${doc.partyName ? `<div class="party">
-      <div class="label">${escapeHtml(doc.partyLabelEn || "Customer")}${doc.partyLabelTa ? ` / ${escapeHtml(doc.partyLabelTa)}` : ""}</div>
+      <div class="label">${escapeHtml(lang === "ta" ? (doc.partyLabelTa || doc.partyLabelEn || "வாடிக்கையாளர்") : lang === "en" ? (doc.partyLabelEn || "Customer") : `${doc.partyLabelEn || "Customer"}${doc.partyLabelTa ? ` / ${doc.partyLabelTa}` : ""}`)}</div>
       <div class="name">${escapeHtml(doc.partyName)}</div>
       ${doc.partySub ? `<div class="sub">${escapeHtml(doc.partySub)}</div>` : ""}</div>` : ""}
     ${itemsHtml}
     ${chargesHtml}
-    ${summaryHtml(doc.summary)}
+    ${summaryHtml(doc.summary, lang)}
     ${doc.amountInWordsFor !== undefined
-      ? `<div class="words"><b>Amount in Words / தொகை எழுத்தில்:</b> ${escapeHtml(amountInWords(doc.amountInWordsFor))}</div>` : ""}
-    ${footHtml(doc.shop, doc.footerNote)}`;
-  return wrap(`${doc.titleEn}${doc.billNo ? ` ${doc.billNo}` : ""}`, paper, fontCss, body);
+      ? `<div class="words"><b>${docText(lang, "Amount in Words", "தொகை எழுத்தில்")}:</b> ${escapeHtml(lang === "both" ? `${amountInWords(doc.amountInWordsFor, "en")} / ${amountInWords(doc.amountInWordsFor, "ta")}` : amountInWords(doc.amountInWordsFor, lang))}</div>` : ""}
+    ${doc.signatureLabelEn || doc.signatureLabelTa ? `<div class="sig-row"><span class="sig">${escapeHtml(lang === "ta" ? (doc.signatureLabelTa || doc.signatureLabelEn || "") : (doc.signatureLabelEn || ""))}</span><span class="sig">${docText(lang, "For Shop", "கடை சார்பில்")}</span></div>` : ""}
+    ${footHtml(doc.shop, lang === "ta" && doc.footerNoteTa ? doc.footerNoteTa : doc.footerNote, lang)}`;
+  return wrap(`${lang === "ta" ? (doc.titleTa || doc.titleEn) : doc.titleEn}${doc.billNo ? ` ${doc.billNo}` : ""}`, paper, fontCss, body, lang);
 }
 
-const MONEY_HEADER = /amount|total|balance|price|rate|collection|sales|purchase|commission|net|payable|paid|credit|debit|value|profit|loss|charges?|fee/i;
-const QTY_HEADER = /qty|quantity|weight/i;
+const MONEY_HEADER = /amount|total|balance|price|rate|collection|sales|purchase|commission|net|payable|paid|credit|debit|value|profit|loss|charges?|fee|gross|advance|wage|earned|pending|cost|salary|தொகை|மொத்தம்|இருப்பு|விலை|வசூல்|நிலுவை|கூலி|சம்பளம்|செலவு|பற்று|வரவு|இலாபம்|நட்டம்/i;
+const QTY_HEADER = /qty|quantity|weight|days|trips|count|அளவு|நாட்கள்|பயணங்கள்|எண்ணிக்கை/i;
 
-function reportCell(header: string, value: string | number | null | undefined): { text: string; cls: string } {
+function reportCell(header: string, value: string | number | null | undefined, lang: PrintLang = "both"): { text: string; cls: string } {
   if (value === null || value === undefined || value === "") return { text: "", cls: "" };
   const numeric = typeof value === "number" ? value
     : /^-?[\d,]+(\.\d+)?$/.test(String(value).trim()) ? parseFloat(String(value).replace(/,/g, "")) : NaN;
   if (Number.isFinite(numeric) && MONEY_HEADER.test(header)) return { text: formatINR(numeric), cls: "num" };
   if (Number.isFinite(numeric) && QTY_HEADER.test(header)) return { text: formatQty(numeric), cls: "num" };
-  if (/^₹/.test(String(value))) return { text: String(value), cls: "num" };
-  return { text: String(value), cls: "" };
+  if (/^-?₹/.test(String(value))) return { text: String(value), cls: "num" };
+  const text = String(value);
+  // Localize label-ish cells (bilingual "EN / தமிழ்", known status words);
+  // names/notes pass through untouched.
+  if (lang !== "both" && text.length <= 80 && (text.includes(" / ") || LABEL_TA[text] || LABEL_EN[text])) {
+    return { text: localizeText(text, lang), cls: "" };
+  }
+  return { text, cls: "" };
 }
 
 /** A4 ledger / balance / sales / purchase / collection / day reports. */
 export function buildReportHtml(doc: ReportDocument, fontCss: string): string {
+  const lang: PrintLang = doc.lang ?? "both";
   const paper = doc.paper ?? (doc.headers.length > 6 ? "A4-landscape" : "A4");
+  const headers = doc.headers.map((h) => localizeLabel(h, lang));
   const headCls = doc.headers.map((h) => (MONEY_HEADER.test(h) || QTY_HEADER.test(h) ? "num" : ""));
   const rowHtml = (row: Array<string | number | null | undefined>) =>
     `<tr>${doc.headers.map((h, i) => {
-      const cell = reportCell(h, row[i]);
+      const cell = reportCell(h, row[i], lang);
       return `<td class="${cell.cls}">${escapeHtml(cell.text)}</td>`;
     }).join("")}</tr>`;
   const generated = new Date().toLocaleString("en-IN", {
     day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+    timeZone: "Asia/Kolkata",
   });
+  const summary = lang === "ta" && doc.summaryLinesTa?.length ? doc.summaryLinesTa : doc.summaryLines;
+  const subtitle = lang === "ta" && doc.subtitleTa ? doc.subtitleTa : doc.subtitle;
+  const colgroup = doc.columnWidths?.length === doc.headers.length
+    ? `<colgroup>${doc.columnWidths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` : "";
   const body = `
-    ${shopHeadHtml(doc.shop)}
-    <div class="doc-title"><div class="en">${escapeHtml(doc.titleEn)}</div>
-      ${doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : ""}</div>
-    ${doc.subtitle ? `<div class="doc-subtitle">${escapeHtml(doc.subtitle)}</div>` : ""}
+    ${shopHeadHtml(doc.shop, lang)}
+    <div class="doc-title">${lang !== "ta" ? `<div class="en">${escapeHtml(doc.titleEn)}</div>` : ""}${lang !== "en" && doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : lang === "ta" && !doc.titleTa ? `<div class="ta">${escapeHtml(localizeLabel(doc.titleEn, lang))}</div>` : ""}</div>
+    ${subtitle ? `<div class="doc-subtitle">${escapeHtml(localizeText(subtitle, lang))}</div>` : ""}
     <div class="meta">
-      <span>${doc.period ? `<b>Period / காலம்:</b> ${escapeHtml(doc.period)}` : ""}</span>
-      <span><b>Records:</b> ${doc.rows.length}</span>
+      <span>${doc.period ? `<b>${docText(lang, "Period", "காலம்")}:</b> ${escapeHtml(doc.period.replace(/\bto\b/g, lang === "ta" ? "முதல்" : "to"))}` : ""}</span>
+      <span><b>${docText(lang, "Records", "பதிவுகள்")}:</b> ${doc.rows.length}</span>
     </div>
-    ${doc.summaryLines?.length
-      ? `<div class="report-summary">${doc.summaryLines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}</div>` : ""}
-    <table>
-      <thead><tr>${doc.headers.map((h, i) => `<th class="${headCls[i]}">${escapeHtml(h)}</th>`).join("")}</tr></thead>
-      <tbody>${doc.rows.map(rowHtml).join("") || `<tr><td colspan="${doc.headers.length}" class="ctr">No records / பதிவுகள் இல்லை</td></tr>`}</tbody>
+    ${summary?.length
+      ? `<div class="report-summary">${summary.map((l) => `<div>${escapeHtml(localizeText(l, lang))}</div>`).join("")}</div>` : ""}
+    <table>${colgroup}
+      <thead><tr>${headers.map((h, i) => `<th class="${headCls[i]}">${escapeHtml(h)}</th>`).join("")}</tr></thead>
+      <tbody>${doc.rows.map(rowHtml).join("") || `<tr><td colspan="${doc.headers.length}" class="ctr">${docText(lang, "No records", "பதிவுகள் இல்லை")}</td></tr>`}</tbody>
       ${doc.totalsRow ? `<tfoot>${rowHtml(doc.totalsRow)}</tfoot>` : ""}
     </table>
-    ${footHtml(doc.shop, doc.footerNote)}
-    <div class="generated">Generated on ${escapeHtml(generated)}</div>`;
-  return wrap(doc.titleEn, paper, fontCss, body);
+    <div class="doc-end">${footHtml(doc.shop, lang === "ta" && doc.footerNoteTa ? doc.footerNoteTa : doc.footerNote, lang)}
+    <div class="generated">${docText(lang, "Generated on", "உருவாக்கிய நேரம்")} ${escapeHtml(generated)}</div></div>`;
+  return wrap(lang === "ta" ? (doc.titleTa || doc.titleEn) : doc.titleEn, paper, fontCss, body, lang);
 }
 
 // --- Net Balance report (older Crystal Reports format) ---------------------
@@ -378,6 +516,7 @@ export interface NetBalanceCustomer {
 
 export interface NetBalanceDocument {
   shop: PrintShop;
+  lang?: PrintLang;
   /** Pre-formatted, e.g. "26/Dec/2026". */
   asOn: string;
   customers: NetBalanceCustomer[];
@@ -409,8 +548,8 @@ export function formatIndian(value: number | string | null | undefined): string 
 }
 
 /** "Tamil name - phone", else "Tamil name - note/place", else "Tamil name - -". */
-export function netBalanceDetail(c: NetBalanceCustomer): string {
-  const name = (c.name || c.englishName || "").trim();
+export function netBalanceDetail(c: NetBalanceCustomer, lang: PrintLang = "both"): string {
+  const name = (lang === "en" ? (c.englishName || c.name || "") : (c.name || c.englishName || "")).trim();
   const mobile = String(c.mobile ?? "").replace(/\D/g, "");
   if (mobile.length >= 10) return `${name} - ${mobile.slice(-10)}`;
   // Imported opening balances carry address
@@ -422,7 +561,7 @@ export function netBalanceDetail(c: NetBalanceCustomer): string {
     const note = parts.length > 1 && !/^SNo\b/i.test(parts[1]) ? parts[1] : "";
     return `${name} - ${note || "-"}`;
   }
-  const note = (c.placeTamil || "").trim();
+  const note = (lang === "en" ? (c.placeEnglish || "") : (c.placeTamil || "")).trim();
   return `${name} - ${note || "-"}`;
 }
 
@@ -432,18 +571,18 @@ export function netBalanceDetail(c: NetBalanceCustomer): string {
  * last. Within a group, customer-id (original) order. Zero balances are
  * kept out by the caller if desired; here they count as neither column.
  */
-export function buildNetBalanceGroups(customers: NetBalanceCustomer[]): {
+export function buildNetBalanceGroups(customers: NetBalanceCustomer[], lang: PrintLang = "both"): {
   groups: NetBalanceGroup[]; totalDebit: number; totalCredit: number; count: number;
 } {
   const sorted = [...customers].sort((a, b) => (a.id ?? 0) - (b.id ?? 0));
   const byPlace = new Map<string, NetBalanceCustomer[]>();
   for (const c of sorted) {
-    const place = (c.placeEnglish || "").trim().toUpperCase() || "-";
+    const place = (lang === "ta" && c.placeTamil ? c.placeTamil.trim() : (c.placeEnglish || "").trim().toUpperCase()) || "-";
     if (!byPlace.has(place)) byPlace.set(place, []);
     byPlace.get(place)!.push(c);
   }
   const places = Array.from(byPlace.keys()).sort((a, b) => {
-    const last = (p: string) => (p === "OTHER" || p === "-" ? 1 : 0);
+    const last = (p: string) => (p === "OTHER" || p === "மற்றவை" || p === "-" ? 1 : 0);
     return last(a) - last(b);
   });
   let sno = 0, totalDebit = 0, totalCredit = 0;
@@ -456,7 +595,7 @@ export function buildNetBalanceGroups(customers: NetBalanceCustomer[]): {
       const d = bal > 0 ? bal : 0;
       const cr = bal < 0 ? Math.abs(bal) : 0;
       debit = round2(debit + d); credit = round2(credit + cr);
-      lines.push({ kind: "customer", sno: ++sno, detail: netBalanceDetail(c), debit: d, credit: cr });
+      lines.push({ kind: "customer", sno: ++sno, detail: netBalanceDetail(c, lang), debit: d, credit: cr });
     }
     lines.push({ kind: "subtotal", detail: "", debit, credit });
     totalDebit = round2(totalDebit + debit);
@@ -466,14 +605,23 @@ export function buildNetBalanceGroups(customers: NetBalanceCustomer[]): {
   return { groups, totalDebit, totalCredit, count: sorted.length };
 }
 
-const NB_LINES_PER_PAGE = 28;
+const NB_LINES_PER_PAGE = 31;
 
 export function buildNetBalanceHtml(doc: NetBalanceDocument, fontCss: string): string {
-  const { groups, totalDebit, totalCredit, count } = buildNetBalanceGroups(doc.customers);
+  const lang: PrintLang = doc.lang ?? "both";
+  const { groups, totalDebit, totalCredit, count } = buildNetBalanceGroups(doc.customers, lang);
   const allLines = groups.flatMap((g) => g.lines);
   const pages: NetBalanceLine[][] = [];
-  for (let i = 0; i < allLines.length; i += NB_LINES_PER_PAGE) {
-    pages.push(allLines.slice(i, i + NB_LINES_PER_PAGE));
+  // First page carries the shop header, so fewer lines; never leave a
+  // group header orphaned at a page bottom.
+  let idx = 0;
+  while (idx < allLines.length) {
+    const capacity = pages.length === 0 ? NB_LINES_PER_PAGE - 5 : NB_LINES_PER_PAGE;
+    let end = Math.min(idx + capacity, allLines.length);
+    if (end < allLines.length && allLines[end - 1].kind === "group") end -= 1;
+    if (end <= idx) end = Math.min(idx + capacity, allLines.length);
+    pages.push(allLines.slice(idx, end));
+    idx = end;
   }
   if (!pages.length) pages.push([]);
   let cumDebit = 0, cumCredit = 0;
@@ -494,21 +642,21 @@ export function buildNetBalanceHtml(doc: NetBalanceDocument, fontCss: string): s
       return `<tr><td class="ctr">${l.sno}</td><td>${escapeHtml(l.detail)}</td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td></tr>`;
     }).join("");
     return `<div class="nb-page${isLast ? "" : " nb-break"}">
-      ${pageIdx === 0 ? shopHeadHtml(doc.shop) : ""}
-      <div class="nb-title"><span>Net Balance as on - ${escapeHtml(doc.asOn)}</span><span class="nb-pageno">${pageIdx + 1}</span></div>
-      ${pageIdx === 0 ? `<div class="nb-records">Records: ${count}</div>` : ""}
+      ${pageIdx === 0 ? shopHeadHtml(doc.shop, lang) : ""}
+      <div class="nb-title"><span>${lang === "ta" ? "நிகர இருப்பு - " : "Net Balance as on - "}${escapeHtml(doc.asOn)}</span><span class="nb-pageno">${pageIdx + 1}</span></div>
+      ${pageIdx === 0 ? `<div class="nb-records">${docText(lang, "Records", "பதிவுகள்")}: ${count}</div>` : ""}
       <table class="nb-table">
         <colgroup><col style="width:8%"><col style="width:56%"><col style="width:18%"><col style="width:18%"></colgroup>
-        <thead><tr><th class="ctr">SNo</th><th>விபரம்</th><th class="num">பற்று</th><th class="num">வரவு</th></tr></thead>
+        <thead><tr><th class="ctr">${lang === "en" ? "SNo" : "வ.எண்"}</th><th>${lang === "en" ? "Details" : "விபரம்"}</th><th class="num">${lang === "en" ? "Debit" : "பற்று"}</th><th class="num">${lang === "en" ? "Credit" : "வரவு"}</th></tr></thead>
         <tbody>
           ${pageIdx > 0 ? `<tr class="nb-carry"><td></td><td class="num">B/f</td><td class="num">${formatIndian(bfDebit)}</td><td class="num">${formatIndian(bfCredit)}</td></tr>` : ""}
-          ${rows || `<tr><td colspan="4" class="ctr">No records / பதிவுகள் இல்லை</td></tr>`}
+          ${rows || `<tr><td colspan="4" class="ctr">${docText(lang, "No records", "பதிவுகள் இல்லை")}</td></tr>`}
           ${isLast
-            ? `<tr class="nb-grand"><td></td><td>Grand Total</td><td class="num">${formatIndian(totalDebit)}</td><td class="num">${formatIndian(totalCredit)}</td></tr>`
+            ? `<tr class="nb-grand"><td></td><td>${lang === "ta" ? "மொத்தம்" : "Grand Total"}</td><td class="num">${formatIndian(totalDebit)}</td><td class="num">${formatIndian(totalCredit)}</td></tr>`
             : `<tr class="nb-carry"><td></td><td class="num">C/o</td><td class="num">${formatIndian(cumDebit)}</td><td class="num">${formatIndian(cumCredit)}</td></tr>`}
         </tbody>
       </table>
-      ${isLast ? footHtml(doc.shop) : ""}
+      ${isLast ? footHtml(doc.shop, undefined, lang) : ""}
     </div>`;
   }).join("");
   const css = `
@@ -525,6 +673,6 @@ export function buildNetBalanceHtml(doc: NetBalanceDocument, fontCss: string): s
     .nb-carry td{font-weight:700;color:#334155;}
     .nb-grand td{font-weight:800;color:${NAVY};font-size:11pt;border-top:2px solid ${NAVY};border-bottom:3px double ${NAVY};background:#ecfdf5;}
   `;
-  const html = wrap(`Net Balance as on - ${doc.asOn}`, "A4", fontCss, body);
+  const html = wrap(`${lang === "ta" ? "நிகர இருப்பு" : "Net Balance as on"} - ${doc.asOn}`, "A4", fontCss, body, lang);
   return html.replace("</style>", `${css}</style>`);
 }

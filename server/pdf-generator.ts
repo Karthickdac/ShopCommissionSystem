@@ -175,7 +175,7 @@ export const createNetBalanceReportHTML = (data: any): string => {
   const asOn = data?.asOn || new Date().toLocaleDateString("en-GB", {
     day: "numeric", month: "short", year: "numeric",
   }).replace(/\s+/g, "/");
-  return buildNetBalanceHtml({ shop: shopOf(data), asOn, customers }, printFontCss());
+  return buildNetBalanceHtml({ shop: shopOf(data), asOn, customers, lang: data?.lang }, printFontCss());
 };
 
 export const createCustomerWiseSalesReportHTML = (data: any): string => {
@@ -199,6 +199,7 @@ export const createCustomerWiseSalesReportHTML = (data: any): string => {
     period: data?.dateRange || undefined,
     headers: ["Customer / வாடிக்கையாளர்", "Bill No", "Date", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
     rows,
+    lang: data?.lang,
     summaryLines: data?.summary ? [
       `Total Customers: ${data.summary.totalCustomers ?? groups.length}`,
       `Total Sales: ${data.summary.totalSales ?? ""}`,
@@ -216,7 +217,7 @@ export const createSupplierBillHTML = (data: any): string => {
     { labelEn: "Commission", labelTa: "கமிஷன்", detail: commissionPercent ? `${commissionPercent}%` : undefined, amount: commission, deduction: true },
     { labelEn: "Market Fee", labelTa: "சந்தை கட்டணம்", amount: Number(data?.marketFee ?? 0), deduction: true },
     { labelEn: "Transport", labelTa: "போக்குவரத்து", amount: Number(data?.transport ?? 0), deduction: true },
-    { labelEn: "Ice Charges", labelTa: "ஐஸ் கட்டணம்", amount: Number(data?.iceCharges ?? 0), deduction: true },
+    { labelEn: "Ice Charges", labelTa: "பனிக்கட்டி கட்டணம்", amount: Number(data?.iceCharges ?? 0), deduction: true },
     { labelEn: "Box Charges", labelTa: "பெட்டி கட்டணம்", amount: Number(data?.boxCharges ?? 0), deduction: true },
     { labelEn: "Other Charges", labelTa: "மற்ற செலவுகள்", amount: Number(data?.otherCharges ?? 0), deduction: true },
   ].filter((c) => c.amount !== 0);

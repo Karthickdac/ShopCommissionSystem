@@ -3,6 +3,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/lib/language-context";
+import { useShop } from "@/hooks/use-shop";
+import { openPrintDocument, billPrintHtml, reportPrintHtml, supplierBillDocument } from "@/utils/document-print";
 import { 
   Receipt, 
   FileText, 
@@ -17,7 +19,54 @@ import {
 } from "lucide-react";
 
 export default function TemplatesPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { shop } = useShop();
+  const sampleItems = [
+    { name: language === "ta" ? "வஞ்சிரம்" : "King Fish", nameSub: language === "ta" ? "King Fish" : "வஞ்சிரம்", qty: 12.5, unit: "kg", rate: 850, amount: 10625 },
+    { name: language === "ta" ? "கெண்டை மீன்" : "Rohu", nameSub: language === "ta" ? "Rohu" : "கெண்டை மீன்", qty: 40, unit: "kg", rate: 220, amount: 8800 },
+  ];
+  const previewTemplate = (edit: string) => {
+    const shopInfo = (shop as any) ?? {};
+    const dateTime = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+    if (edit === "supplier-bill") {
+      openPrintDocument(billPrintHtml(supplierBillDocument({
+        shop: shopInfo, billNo: "SAMPLE-1", dateTime,
+        partyName: language === "ta" ? "மாதிரி சப்ளையர்" : "Sample Supplier",
+        items: sampleItems, gross: 19425, commissionPercent: 10, commission: 1942.5,
+        marketFee: 200, transport: 800, iceCharges: 300, boxCharges: 150, otherCharges: 0,
+        paid: 10000, outstanding: 6032.5,
+      })));
+      return;
+    }
+    if (edit.includes("report") || edit === "financial-report") {
+      const titles: Record<string, [string, string]> = {
+        "sales-report": ["Sales Report", "விற்பனை அறிக்கை"],
+        "purchase-report": ["Purchase Report", "கொள்முதல் அறிக்கை"],
+        "financial-report": ["Profit & Loss Report", "இலாப நட்ட அறிக்கை"],
+      };
+      const [titleEn, titleTa] = titles[edit] ?? titles["sales-report"];
+      openPrintDocument(reportPrintHtml({
+        shop: shopInfo, titleEn, titleTa, period: dateTime,
+        headers: ["Date", "Customer / வாடிக்கையாளர்", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
+        rows: sampleItems.map((i) => [dateTime.split(",")[0], language === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer", i.name, i.qty, i.rate, i.amount]),
+        totalsRow: ["", "", "Total / மொத்தம்", 52.5, "", 19425],
+      }));
+      return;
+    }
+    // POS sales bill / branding / colors: sample sale bill with shop header.
+    openPrintDocument(billPrintHtml({
+      shop: shopInfo, titleEn: "Sales Bill", titleTa: "விற்பனை பில்", billNo: "SAMPLE-1", dateTime,
+      partyLabelEn: "Customer", partyLabelTa: "வாடிக்கையாளர்",
+      partyName: language === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer",
+      items: sampleItems,
+      summary: [
+        { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: 5000 },
+        { labelEn: "Add: Bill Amount", labelTa: "சேர்: பில் தொகை", amount: 19425 },
+        { labelEn: "Total Balance", labelTa: "மொத்த பாக்கி", amount: 24425, bold: true },
+      ],
+      amountInWordsFor: 24425, paper: "thermal80",
+    }));
+  };
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [showQuickEditor, setShowQuickEditor] = useState(false);
 
@@ -145,7 +194,7 @@ export default function TemplatesPage() {
                               variant="outline" 
                               size="sm" 
                               className="flex-1"
-                              onClick={() => window.open(template.preview, '_blank')}
+                              onClick={() => previewTemplate(template.edit)}
                             >
                               <Eye className="h-4 w-4 mr-2" />
                               {t("Preview", "முன்னோட்டம்")}
@@ -182,19 +231,19 @@ export default function TemplatesPage() {
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Button variant="outline" className="h-20 flex flex-col space-y-2">
-                <Download className="h-6 w-6" />
-                <span className="text-sm">{t("Export Templates", "டெம்ப்ளேட்களை ஏற்றுமதி")}</span>
+              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("pos-bill")}>
+                <Receipt className="h-6 w-6" />
+                <span className="text-sm">{t("Sale Bill Preview", "விற்பனை பில் முன்னோட்டம்")}</span>
               </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2">
+              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("supplier-bill")}>
                 <FileText className="h-6 w-6" />
-                <span className="text-sm">{t("Import Templates", "டெம்ப்ளேட்களை இறக்குமதி")}</span>
+                <span className="text-sm">{t("Supplier Bill Preview", "சப்ளையர் பில் முன்னோட்டம்")}</span>
               </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2">
-                <Layout className="h-6 w-6" />
-                <span className="text-sm">{t("Reset to Default", "இயல்புநிலைக்கு மீட்டமை")}</span>
+              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("sales-report")}>
+                <BarChart3 className="h-6 w-6" />
+                <span className="text-sm">{t("Report Preview", "அறிக்கை முன்னோட்டம்")}</span>
               </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2">
+              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("pos-bill")}>
                 <Printer className="h-6 w-6" />
                 <span className="text-sm">{t("Print Test", "அச்சு சோதனை")}</span>
               </Button>

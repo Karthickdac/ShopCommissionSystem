@@ -207,10 +207,10 @@ export default function CustomerHistoryPage() {
         return;
       }
 
-      // Prepare data for English PDF
+      // PDF follows the EN/தமிழ் toggle (headers/labels localized in builder)
       const reportData = transactions.map(txn => ({
         'Date': formatDate(txn.date),
-        'Type': txn.type === 'sale' ? 'Sale' : 'Payment',
+        'Type': txn.type === 'sale' ? 'Sale / விற்பனை' : 'Payment / வசூல்',
         'Description': txn.description,
         'Bill No': txn.billNo || '-',
         'Amount': `${txn.type === 'sale' ? '+' : '-'}₹${Math.abs(txn.amount).toFixed(2)}`,
@@ -224,14 +224,12 @@ export default function CustomerHistoryPage() {
         reportData, 
         `customer_history_${customerName.replace(/[^a-zA-Z0-9]/g, '_')}`, 
         headers, 
-        `Customer Transaction History - ${customerName}`, 
-        { dateRange }
+        "Customer Ledger",
+        { dateRange, titleTa: "வாடிக்கையாளர் கணக்கு",
+          subtitle: customerName, shopInfo: shop ?? null }
       );
       
-      toast({
-        title: "History Downloaded",
-        description: `Customer history for ${selectedCustomer.name} downloaded successfully`,
-      });
+      toast({ title: t("Customer ledger PDF ready", "வாடிக்கையாளர் கணக்கு PDF தயார்") });
     } catch (error) {
       console.error("Error generating PDF:", error);
       toast({
@@ -625,7 +623,7 @@ export default function CustomerHistoryPage() {
                 <div className="bg-white p-6 rounded-lg" style={{ fontFamily: 'Arial, sans-serif', fontSize: '12px', lineHeight: '1.4' }}>
                   <div style={{ textAlign: 'center', marginBottom: '20px' }}>
                     <h2 style={{ color: '#1e40af', fontSize: '18px', fontWeight: 'bold', margin: '0 0 5px 0' }}>
-                      K.M.M. TRADERS
+                      {shop?.name || t("Fish Traders", "மீன் வியாபாரம்")}
                     </h2>
                     <p style={{ fontSize: '12px', color: '#6b7280', margin: '0' }}>
                       Fish Market PRO - Customer History Report

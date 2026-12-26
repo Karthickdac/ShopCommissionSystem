@@ -345,10 +345,11 @@ export default function SupplierPaymentsPage() {
                           shop: shop ?? {},
                           receiptNo: `PAY-${payment.id}`,
                           dateTime: new Date(payment.paymentDate).toLocaleDateString('en-GB'),
-                          supplierName: party?.name || 'Unknown',
+                          supplierName: party?.name || t('Unknown Supplier', 'அறியப்படாத சப்ளையர்'),
                           supplierSub: party?.mobile || undefined,
                           amount: parseFloat(payment.amount),
-                          method: payment.paymentMethod,
+                          method: String(payment.paymentMethod || '').replace(/_/g, ' '),
+                          outstandingAfter: supplierBalances.find((b) => b.party.id === payment.partyId)?.outstanding,
                           notes: payment.notes || undefined,
                         }))}>
                           <Printer className="h-4 w-4" />
