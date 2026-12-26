@@ -3228,9 +3228,16 @@ Please respond with a JSON object in this format:
       if (!party) return res.status(404).json({ error: "Supplier not found" });
       if (!party.mobile) return res.status(400).json({ error: "Supplier does not have a mobile number" });
       const shopId = requireShopId(req);
-      const itemsList = await Promise.all((items || []).map(async (item: any) => {
+      const itemsList = await Promise.all((items || []).map(async (item: any, index: number) => {
         const product = await storage.getProduct(item.productId);
-        return `• ${product?.englishName || 'Unknown'}: ${item.quantity} x ₹${parseFloat(item.price).toFixed(2)} = ₹${parseFloat(item.total).toFixed(2)}`;
+        const qty = Number(item.quantity) || 0;
+        const price = Number(item.price) || 0;
+        const total = Number(item.total) || qty * price;
+        const tamil = product?.tamilName || item.tamilName || "";
+        const english = product?.englishName || item.englishName || item.productName || "Product";
+        const name = tamil && tamil !== english ? `${tamil} (${english})` : english;
+        const unit = product?.unit || item.unit || "kg";
+        return `${index + 1}. ${name} - ${qty} ${unit} @ ₹${price.toFixed(2)} = ₹${total.toFixed(2)}`;
       }));
       const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl
         : typeof req.body?.pdfUrl === "string" ? req.body.pdfUrl : undefined;
