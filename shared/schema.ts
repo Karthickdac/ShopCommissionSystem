@@ -523,6 +523,22 @@ export const whatsappWebSessions = pgTable("whatsapp_web_sessions", {
   index("whatsapp_web_sessions_shop_idx").on(table.shopId),
 ]);
 
+// Single-owner socket lease per shop. Exactly one server instance may
+// hold the Baileys socket; acquisition/heartbeat/release are atomic SQL
+// updates fenced by (owner, generation) so serverless instances cannot
+// open duplicate sockets and trigger WhatsApp 440 "conflict" replaces.
+// Status JSON (incl. QR data URL) is stored encrypted, like session keys.
+export const whatsappSocketLeases = pgTable("whatsapp_socket_leases", {
+  shopId: integer("shop_id").references(() => shops.id).primaryKey(),
+  owner: text("owner"),
+  generation: integer("generation").notNull().default(0),
+  expiresAt: timestamp("expires_at"),
+  state: text("state").notNull().default("disconnected"),
+  statusEncrypted: text("status_encrypted"),
+  conflictUntil: timestamp("conflict_until"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 // WhatsApp message queue + log. Every send (any provider) is enqueued here
 // first and processed asynchronously, so POS/sale/collection flows never
 // block or fail because WhatsApp is down. Message body/media URL are stored
