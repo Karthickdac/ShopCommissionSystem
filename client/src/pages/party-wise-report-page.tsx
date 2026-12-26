@@ -10,7 +10,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Download, Eye, Handshake, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
+import { generateReportPDF } from "@/utils/document-print";
 import type { Sale, Purchase, Party } from "@shared/schema";
 import { Link } from "wouter";
 import { cn } from "@/lib/utils";
@@ -132,11 +132,11 @@ export default function PartyWiseReportPage() {
 
   const generatePDF = (data: any[], filename: string, headers: string[], title: string) => {
     try {
-      generateEnglishPDF(data, filename, headers, title, { dateRange });
+      void generateReportPDF(data, filename, headers, title, { dateRange });
       
       toast({
         title: "Report Downloaded",
-        description: `${title} has been downloaded successfully in English`,
+        description: `${title} has been downloaded successfully`,
       });
     } catch (error) {
       console.error("Error generating PDF:", error);

@@ -14,6 +14,7 @@ import {
   BarChart3
 } from "lucide-react";
 import { type Sale, type Customer, type Product, type Purchase } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 interface DashboardStats {
   todaySales: number;
@@ -27,11 +28,11 @@ interface DashboardStats {
 export default function DashboardPage() {
   const { t } = useLanguage();
 
-  const { data: sales = [] } = useQuery<Sale[]>({
+  const { data: sales = [], isLoading: salesLoading, isError: salesError } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
   });
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -56,7 +57,7 @@ export default function DashboardPage() {
   const todayAmount = todaySales.reduce((sum, sale) => sum + parseFloat(sale.total), 0);
   const totalCustomers = customers.length;
   const totalProducts = products.length;
-  const pendingPayments = customers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || "0"), 0);
+  const pendingPayments = customers.reduce((sum, customer) => sum + parseFloat(String(customer.currentBalance ?? "0")), 0);
   const recentSales = sales.slice(-5).reverse();
 
   const stats = [
@@ -90,8 +91,11 @@ export default function DashboardPage() {
     }
   ];
 
+  if (salesLoading) return <div className="ent-loading min-h-[50vh]" role="status"><span className="h-8 w-8 animate-spin rounded-full border-[3px] border-teal-100 border-t-teal-600" />{t("Loading dashboard…", "டாஷ்போர்டு ஏற்றுகிறது…")}</div>;
+  if (salesError) return <div className="ent-error m-4" role="alert">{t("Could not load dashboard data. Please refresh.", "டாஷ்போர்டு தரவை ஏற்ற முடியவில்லை. புதுப்பிக்கவும்.")}</div>;
+
   return (
-    <div className="p-3 md:p-6 space-y-4 md:space-y-6">
+    <div className="space-y-4 md:space-y-6">
       {/* Welcome Header */}
       <Card>
         <CardHeader className="pb-3">
@@ -113,7 +117,7 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-xs md:text-sm font-medium text-gray-600">{stat.title}</p>
-                  <p className="text-lg md:text-2xl font-bold">{stat.value}</p>
+                  <p className="text-lg md:text-2xl font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>{stat.value}</p>
                   <p className="text-xs text-gray-500 hidden md:block">{stat.subtitle}</p>
                 </div>
                 <stat.icon className={`h-6 w-6 md:h-8 md:w-8 ${stat.color}`} />

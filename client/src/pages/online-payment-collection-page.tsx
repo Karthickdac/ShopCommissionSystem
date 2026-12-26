@@ -160,12 +160,9 @@ export default function OnlinePaymentCollectionPage() {
   // Process individual transaction with optional customer/place override
   const processMutation = useMutation({
     mutationFn: async (data: { transactionId: number; customerId?: number; placeId?: number }) => {
-      return apiRequest(`/api/bank-statement-transactions/${data.transactionId}/process`, {
-        method: 'POST',
-        body: JSON.stringify({
-          customerId: data.customerId,
-          placeId: data.placeId
-        }),
+      return apiRequest('POST', `/api/bank-statement-transactions/${data.transactionId}/process`, {
+        customerId: data.customerId,
+        placeId: data.placeId,
       });
     },
     onSuccess: () => {

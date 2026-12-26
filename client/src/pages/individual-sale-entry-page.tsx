@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useLanguage } from "@/lib/language-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { type Place, type Customer, type Party, type Product, type PurchaseVoucher, type InsertSale } from "@shared/schema";
 import { ShoppingCart, Plus, Trash2, Printer, Eye } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -80,6 +80,7 @@ export default function IndividualSaleEntryPage() {
     mutationFn: async () => {
       const response = await fetch('/api/sales/generate-bill-no', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
       });
       if (!response.ok) throw new Error('Failed to generate bill number');
@@ -93,10 +94,12 @@ export default function IndividualSaleEntryPage() {
     mutationFn: async (salesData: InsertSale[]) => {
       // Process each sale item sequentially to avoid race conditions
       const results = [];
-      for (const saleData of salesData) {
+      const attemptKey = newIdempotencyKey();
+      for (let index = 0; index < salesData.length; index++) { const saleData = salesData[index];
         const response = await fetch('/api/sales', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `${attemptKey}-${index}` },
           body: JSON.stringify(saleData),
         });
         if (!response.ok) {

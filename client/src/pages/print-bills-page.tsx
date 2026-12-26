@@ -12,9 +12,10 @@ import {
 } from "lucide-react";
 import { BillTemplate } from "@/components/bill-template";
 import type { Customer, Sale, Product, Party, Place, Collection } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 interface GroupedSale {
-  customer: Customer;
+  customer: CustomerWithBalance;
   sales: Sale[];
   totalAmount: number;
   totalCollections: number;
@@ -23,7 +24,7 @@ interface GroupedSale {
 
 export default function PrintBillsPage() {
   const { t } = useLanguage();
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerWithBalance | null>(null);
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [billItems, setBillItems] = useState<any[]>([]);
   const [dateRange, setDateRange] = useState({
@@ -39,7 +40,7 @@ export default function PrintBillsPage() {
     setSelectedCustomerFilter("all");
   };
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -70,7 +71,7 @@ export default function PrintBillsPage() {
       
       const customer = customers.find(c => c.id === sale.customerId);
       const customerMatch = selectedCustomerFilter === "all" || sale.customerId.toString() === selectedCustomerFilter;
-      const placeMatch = selectedPlace === "all" || customer?.placeId.toString() === selectedPlace;
+      const placeMatch = selectedPlace === "all" || customer?.placeId?.toString() === selectedPlace;
       
       return dateInRange && customerMatch && placeMatch;
     });
@@ -122,7 +123,7 @@ export default function PrintBillsPage() {
     return Object.values(grouped);
   };
 
-  const handlePrintCustomerBills = (customer: Customer) => {
+  const handlePrintCustomerBills = (customer: CustomerWithBalance) => {
     // Filter sales by customer AND date range
     const customerSales = sales.filter(sale => {
       const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
@@ -215,7 +216,7 @@ export default function PrintBillsPage() {
                 <SelectContent>
                   <SelectItem value="all">{t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")}</SelectItem>
                   {customers
-                    .filter(customer => selectedPlace === "all" || customer.placeId.toString() === selectedPlace)
+                    .filter(customer => selectedPlace === "all" || (customer.placeId ?? -1).toString() === selectedPlace)
                     .map((customer) => (
                     <SelectItem key={customer.id} value={customer.id.toString()}>
                       {customer.name}

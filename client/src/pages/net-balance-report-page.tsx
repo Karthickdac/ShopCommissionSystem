@@ -12,14 +12,14 @@ import { ArrowLeft, FileText, Filter, Download, Search, TrendingUp, TrendingDown
 import { Link } from "wouter";
 
 
-// @ts-ignore
-import { generateEnglishPDF } from "@/utils/english-pdf-generator";
-// @ts-ignore  
-import { generateSimpleNetBalancePDF, testSimplePDF } from "@/utils/simple-pdf-test";
+import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 export default function NetBalanceReportPage() {
   const { t } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   
   const [searchTerm, setSearchTerm] = useState("");
@@ -27,7 +27,7 @@ export default function NetBalanceReportPage() {
   const [balanceFilter, setBalanceFilter] = useState<string>("all"); // all, positive, negative, zero
   const [sortBy, setSortBy] = useState<string>("balance-desc"); // balance-desc, balance-asc, name-asc, name-desc
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -164,7 +164,7 @@ export default function NetBalanceReportPage() {
       // Prepare simplified data for Net Balance PDF - only essential fields
       const reportData = filteredData.map((customer, index) => ({
         'SNo': index + 1,
-        'Customer Name': customer.englishName || customer.name || 'Unknown Customer',
+        'Customer Name': customer.name || customer.englishName || 'Unknown Customer',
         'Balance': customer.currentBalance.toFixed(2)
       }));
 
@@ -186,26 +186,17 @@ export default function NetBalanceReportPage() {
       console.log('Headers:', headers);
       console.log('Total balance:', totalBalance);
       
-      // Try enhanced PDF generator first, fallback to simple if it fails
-      try {
-        generateEnglishPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
-          showTotal: true,
-          totalLabel: 'Total Balance',  
-          totalValue: `₹${totalBalance.toFixed(2)}`
-        });
-        console.log('Enhanced PDF generation successful');
-      } catch (enhancedError) {
-        console.log('Enhanced PDF failed, trying simple PDF generator...');
-        console.error('Enhanced PDF error:', enhancedError);
-        
-        // Fallback to simple PDF generator
-        generateSimpleNetBalancePDF(filteredData);
-        console.log('Simple PDF generation completed as fallback');
-      }
-      
+      await generateReportPDF(reportData, 'net_balance_report', headers, `Net Balance as on - ${currentDate}`, {
+        showTotal: true,
+        totalLabel: 'Total Balance',
+        totalValue: `₹${totalBalance.toFixed(2)}`,
+        shopInfo: shop ?? null,
+        titleTa: "நிகர இருப்பு அறிக்கை",
+      });
+
       toast({
         title: "Net Balance Report Downloaded",
-        description: "Net Balance Report has been downloaded successfully in English",
+        description: "Net Balance Report has been downloaded successfully",
       });
       
     } catch (error: any) {
@@ -224,151 +215,29 @@ export default function NetBalanceReportPage() {
   };
 
   const handlePrint = () => {
-    // Create a new window for printing
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-    
-    // Generate the pages with place-wise sorting
-    const nonZeroCustomers = filteredData.filter(customer => customer.currentBalance !== 0);
-    const sortedCustomers = nonZeroCustomers.sort((a, b) => {
-      const placeCompare = a.place.localeCompare(b.place);
-      if (placeCompare !== 0) return placeCompare;
-      return (a.name || a.englishName).localeCompare(b.name || b.englishName);
+    const sortedCustomers = filteredData
+      .filter((customer) => customer.currentBalance !== 0)
+      .sort((a, b) => a.place.localeCompare(b.place)
+        || (a.name || a.englishName).localeCompare(b.name || b.englishName));
+    const totalDebit = sortedCustomers.reduce((sum, c) => sum + (c.currentBalance > 0 ? c.currentBalance : 0), 0);
+    const totalCredit = sortedCustomers.reduce((sum, c) => sum + (c.currentBalance < 0 ? Math.abs(c.currentBalance) : 0), 0);
+    printReportDocument({
+      shop: shop ?? {},
+      titleEn: "Net Balance Report",
+      titleTa: "நிகர இருப்பு அறிக்கை",
+      subtitle: `As on ${new Date().toLocaleDateString('en-GB')}`,
+      headers: ["S.No", "Customer / வாடிக்கையாளர்", "Place / இடம்", "Debit Balance", "Credit Balance"],
+      rows: sortedCustomers.map((customer, index) => [
+        index + 1,
+        customer.name || customer.englishName || "",
+        customer.place || "",
+        customer.currentBalance > 0 ? customer.currentBalance : "",
+        customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : "",
+      ]),
+      totalsRow: ["", "Total / மொத்தம்", "", totalDebit, totalCredit],
+      summaryLines: [`Net Balance / நிகர இருப்பு: ₹${(totalDebit - totalCredit).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`],
     });
-    
-    const pages = generatePages(
-      sortedCustomers,
-      sortedCustomers.reduce((sum, customer) => sum + (customer.currentBalance > 0 ? customer.currentBalance : 0), 0),
-      sortedCustomers.reduce((sum, customer) => sum + (customer.currentBalance < 0 ? Math.abs(customer.currentBalance) : 0), 0),
-      new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s+/g, '/')
-    );
-    
-    // Create HTML content for printing
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <meta charset="UTF-8">
-        <title>Net Balance Report</title>
-        <style>
-          @page {
-            size: A4;
-            margin: 0.5cm 1cm;
-          }
-          body {
-            font-family: 'Noto Sans Tamil', serif;
-            margin: 0;
-            padding: 0;
-            font-size: 14px;
-            line-height: 1.4;
-            font-weight: bold;
-          }
-          .page {
-            page-break-after: always;
-            min-height: 100vh;
-            padding: 0.5rem 1rem;
-            box-sizing: border-box;
-          }
-          .page:last-child {
-            page-break-after: auto;
-          }
-          .header {
-            text-align: center;
-            margin-bottom: 1rem;
-          }
-          .header h1 {
-            font-size: 18px;
-            font-weight: bold;
-            margin: 0;
-          }
-          .page-number {
-            text-align: right;
-            font-size: 14px;
-            margin-top: 0.5rem;
-          }
-          table {
-            width: 100%;
-            border-collapse: collapse;
-            margin: 0;
-          }
-          th, td {
-            border: 1px solid black;
-            padding: 10px;
-            text-align: left;
-            font-size: 14px;
-          }
-          th {
-            background-color: #f5f5f5;
-            font-weight: bold;
-            text-align: center;
-            font-size: 15px;
-          }
-          .text-center { text-align: center; }
-          .text-right { text-align: right; }
-          .font-bold { font-weight: bold; }
-        </style>
-      </head>
-      <body>
-        ${pages.map((page, pageIndex) => `
-          <div class="page">
-            <div class="header">
-              <h1>Net Balance as on - ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\s+/g, '/')}</h1>
-              <div class="page-number">${pageIndex + 1}</div>
-            </div>
-            
-            <table>
-              <thead>
-                <tr>
-                  <th>SNo</th>
-                  <th>விபரம்</th>
-                  <th>பற்று</th>
-                  <th>வரவு</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${page.customers.map(customer => {
-                  const customerName = customer.name || customer.englishName || '';
-                  const customerPlace = customer.place || '';
-                  const displayName = customerPlace ? `${customerPlace} - ${customerName}` : customerName;
-                  
-                  return `
-                    <tr>
-                      <td class="text-center">${customer.serialNumber}</td>
-                      <td>${displayName}</td>
-                      <td class="text-right">${customer.currentBalance > 0 ? customer.currentBalance.toFixed(2) : ''}</td>
-                      <td class="text-right">${customer.currentBalance < 0 ? Math.abs(customer.currentBalance).toFixed(2) : ''}</td>
-                    </tr>
-                  `;
-                }).join('')}
-                
-                ${page.isLastPage ? `
-                  <tr>
-                    <td></td>
-                    <td></td>
-                    <td class="text-right font-bold">${pages.reduce((sum, p) => sum + p.customers.reduce((s, c) => s + (c.currentBalance > 0 ? c.currentBalance : 0), 0), 0).toFixed(2)}</td>
-                    <td class="text-right font-bold">${pages.reduce((sum, p) => sum + p.customers.reduce((s, c) => s + (c.currentBalance < 0 ? Math.abs(c.currentBalance) : 0), 0), 0).toFixed(2)}</td>
-                  </tr>
-                ` : ''}
-              </tbody>
-            </table>
-          </div>
-        `).join('')}
-      </body>
-      </html>
-    `;
-    
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    
-    // Wait for content to load then print
-    printWindow.onload = () => {
-      setTimeout(() => {
-        printWindow.print();
-        printWindow.close();
-      }, 500);
-    };
   };
-
   const getBalanceStatusColor = (balance: number) => {
     if (balance > 0) return "text-green-600";
     if (balance < 0) return "text-red-600";

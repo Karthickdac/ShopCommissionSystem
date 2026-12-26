@@ -106,7 +106,7 @@ export default function HomePage() {
       case "ocr-purchase":
         return <OCRPurchaseEntry />;
       case "masters":
-        return <MastersSection />;
+        return <MastersSection type="customers" />;
       case "purchase":
         window.location.href = "/purchase";
         return null;
@@ -272,7 +272,7 @@ export default function HomePage() {
             </div>
             <div className="flex items-center space-x-4">
               <div className="text-sm text-gray-600">
-                {new Date().toLocaleDateString(language === "tamil" ? "ta-IN" : "en-US")}
+                {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
             </div>
           </div>

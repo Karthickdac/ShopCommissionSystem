@@ -9,6 +9,9 @@ import { Printer, Eye, Calendar, User } from "lucide-react";
 import { SidebarLayout } from "@/components/sidebar-layout";
 import { useLanguage } from "@/lib/language-context";
 import type { Sale, Customer } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
+import { billPrintHtml, printBillDocument, type BillDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 
 interface DailyBill {
   customerId: number;
@@ -23,34 +26,35 @@ interface DailyBill {
 
 export default function POSBillsPage() {
   const { t } = useLanguage();
+  const { shop } = useShop();
   const [selectedDate, setSelectedDate] = useState<string>(new Date().toISOString().split('T')[0]);
 
   const { data: sales = [] } = useQuery<Sale[]>({
     queryKey: ["/api/sales"],
   });
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
-  const { data: collections = [] } = useQuery({
+  const { data: collections = [] } = useQuery<any[]>({
     queryKey: ["/api/collections"],
   });
 
-  const { data: places = [] } = useQuery({ 
+  const { data: places = [] } = useQuery<any[]>({ 
     queryKey: ["/api/places"] 
   });
 
-  const { data: products = [] } = useQuery({
+  const { data: products = [] } = useQuery<any[]>({
     queryKey: ["/api/products"],
   });
 
-  const { data: parties = [] } = useQuery({
+  const { data: parties = [] } = useQuery<any[]>({
     queryKey: ["/api/parties"],
   });
 
   // Helper function to get customer display name with place
-  const getCustomerDisplayName = (customer: Customer) => {
+  const getCustomerDisplayName = (customer: CustomerWithBalance) => {
     const place = places.find((p: any) => p.id === customer.placeId);
     const placeName = place ? place.tamilName : "";
     return placeName ? `${customer.name} - ${placeName}` : customer.name;
@@ -97,7 +101,7 @@ export default function POSBillsPage() {
       );
 
       // Calculate balances (simplified - in real scenario, would need proper balance tracking)
-      const previousBalance = parseFloat(customer.currentBalance || "0") - totalAmount + collectedAmount;
+      const previousBalance = parseFloat(String(customer.currentBalance ?? "0")) - totalAmount + collectedAmount;
       const netBalance = previousBalance + totalAmount - collectedAmount;
 
       return {
@@ -115,107 +119,39 @@ export default function POSBillsPage() {
 
   const dailyBills = generateDailyBills();
 
-  // Generate POS Bill HTML
-  const generatePOSBillHTML = (bill: DailyBill): string => {
-    return `
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>POS Bill - ${bill.customerName}</title>
-        <style>
-          body { font-family: Arial, sans-serif; margin: 20px; font-size: 12px; }
-          .header { text-align: center; border-bottom: 2px solid #000; padding-bottom: 10px; margin-bottom: 15px; }
-          .customer-info { margin-bottom: 15px; }
-          .items-table { width: 100%; border-collapse: collapse; margin-bottom: 15px; }
-          .items-table th, .items-table td { border: 1px solid #000; padding: 5px; text-align: left; }
-          .items-table th { background-color: #f0f0f0; font-weight: bold; }
-          .totals { border-top: 2px solid #000; padding-top: 10px; }
-          .total-row { display: flex; justify-content: space-between; margin: 3px 0; }
-          .final-total { font-weight: bold; font-size: 14px; border-top: 1px solid #000; padding-top: 5px; }
-          .footer { text-align: center; margin-top: 20px; font-size: 10px; }
-        </style>
-      </head>
-      <body>
-        <div class="header">
-          <h2>K.M.M. TRADERS</h2>
-          <p>Fish Market PRO - POS Bill</p>
-          <p>Date: ${new Date(bill.billDate).toLocaleDateString()}</p>
-        </div>
+  const billDoc = (bill: DailyBill): BillDocument => ({
+    shop: shop ?? {},
+    titleEn: "Sales Bill",
+    titleTa: "விற்பனை பில்",
+    dateTime: new Date(bill.billDate).toLocaleDateString('en-GB'),
+    partyLabelEn: "Customer",
+    partyLabelTa: "வாடிக்கையாளர்",
+    partyName: bill.customerName,
+    items: bill.items.map((item) => {
+      const product = products.find((pr: any) => pr.id === item.productId);
+      return {
+        name: product?.tamilName || product?.englishName || "மீன்",
+        nameSub: product?.englishName,
+        qty: parseFloat(item.quantity), unit: "kg",
+        rate: parseFloat(item.price), amount: parseFloat(item.total),
+      };
+    }),
+    summary: [
+      { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: bill.previousBalance },
+      { labelEn: "Today's Purchase", labelTa: "இன்றைய கொள்முதல்", amount: bill.totalAmount },
+      { labelEn: "Amount Collected", labelTa: "வசூல் தொகை", amount: bill.collectedAmount, deduction: true },
+      { labelEn: "Net Balance", labelTa: "நிகர பாக்கி", amount: bill.netBalance, bold: true },
+    ],
+    amountInWordsFor: Math.abs(bill.netBalance),
+    paper: "thermal80",
+  });
 
-        <div class="customer-info">
-          <strong>Customer:</strong> ${bill.customerName}<br>
-          <strong>Bill Date:</strong> ${new Date(bill.billDate).toLocaleDateString()}
-        </div>
+  const printBill = (bill: DailyBill) => printBillDocument(billDoc(bill));
 
-        <table class="items-table">
-          <thead>
-            <tr>
-              <th>Product</th>
-              <th>Qty (kg)</th>
-              <th>Rate (₹)</th>
-              <th>Amount (₹)</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${bill.items.map(item => {
-              const product = products.find((p: any) => p.id === item.productId);
-              return `
-                <tr>
-                  <td>${product ? product.tamilName : 'Unknown'}</td>
-                  <td>${item.quantity}</td>
-                  <td>₹${item.price}</td>
-                  <td>₹${parseFloat(item.total).toFixed(2)}</td>
-                </tr>
-              `;
-            }).join('')}
-          </tbody>
-        </table>
-
-        <div class="totals">
-          <div class="total-row">
-            <span>Previous Balance:</span>
-            <span>₹${bill.previousBalance.toFixed(2)}</span>
-          </div>
-          <div class="total-row">
-            <span>Today's Purchase:</span>
-            <span>₹${bill.totalAmount.toFixed(2)}</span>
-          </div>
-          <div class="total-row">
-            <span>Amount Collected:</span>
-            <span>₹${bill.collectedAmount.toFixed(2)}</span>
-          </div>
-          <div class="total-row final-total">
-            <span>Net Balance:</span>
-            <span>₹${bill.netBalance.toFixed(2)}</span>
-          </div>
-        </div>
-
-        <div class="footer">
-          <p>Thank you for your business!</p>
-          <p>Generated on ${new Date().toLocaleString()}</p>
-        </div>
-      </body>
-      </html>
-    `;
-  };
-
-  // Print POS Bill
-  const printBill = (bill: DailyBill) => {
-    const printContent = generatePOSBillHTML(bill);
-    const printWindow = window.open('', '_blank');
-    if (printWindow) {
-      printWindow.document.write(printContent);
-      printWindow.document.close();
-      printWindow.print();
-    }
-  };
-
-  // Preview POS Bill
   const previewBill = (bill: DailyBill) => {
-    const previewContent = generatePOSBillHTML(bill);
     const previewWindow = window.open('', '_blank');
     if (previewWindow) {
-      previewWindow.document.write(previewContent);
+      previewWindow.document.write(billPrintHtml(billDoc(bill)));
       previewWindow.document.close();
     }
   };
