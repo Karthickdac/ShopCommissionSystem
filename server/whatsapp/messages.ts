@@ -161,7 +161,7 @@ export function buildSupplierPaymentReminderMessage(
 }
 
 export function buildDailySummaryMessage(
-  args: { salesCount: number; totalSales: number; collectionsCount: number; totalCollections: number; totalOutstanding: number },
+  args: { salesCount: number; totalSales: number; collectionsCount: number; totalCollections: number; totalOutstanding: number; totalExpenses?: number; expensesCount?: number },
   language: WhatsAppLanguage = "english",
   shop?: ShopMessageInfo | null,
   templateOverride?: string,
@@ -175,5 +175,7 @@ export function buildDailySummaryMessage(
     collections_count: args.collectionsCount,
     total_collections: money(args.totalCollections),
     total_outstanding: money(args.totalOutstanding),
+    total_expenses: money(args.totalExpenses ?? 0),
+    expenses_count: String(args.expensesCount ?? 0),
   });
 }

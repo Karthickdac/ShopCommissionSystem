@@ -354,6 +354,19 @@ export class DatabaseStorage {
     const [city] = await db.insert(cities).values(data).returning();
     return city;
   }
+  async updateCity(id: number, updates: { name?: string; tamilName?: string }): Promise<any | undefined> {
+    const set: any = stripShopMove(updates as any);
+    if (!Object.keys(set).length) return this.getCity(id);
+    const [updated] = await db.update(cities).set(set)
+      .where(whereAll(eq(cities.id, id), scopeCond(cities.shopId))).returning();
+    return updated || undefined;
+  }
+  async deleteCity(id: number): Promise<boolean> {
+    const deleted = await db.delete(cities)
+      .where(whereAll(eq(cities.id, id), scopeCond(cities.shopId)))
+      .returning({ id: cities.id });
+    return deleted.length > 0;
+  }
   async getAllPlaces(shopId?: number): Promise<Place[]> {
     const cond = whereAll(
       shopId ? eq(places.shopId, shopId) : undefined,
@@ -540,11 +553,19 @@ export class DatabaseStorage {
     return this.getCustomer(id);
   }
   async deleteCustomer(id: number): Promise<boolean> {
-    const deleted = await db
-      .delete(customers)
-      .where(whereAll(eq(customers.id, id), scopeCond(customers.shopId)))
-      .returning({ id: customers.id });
-    return deleted.length > 0;
+    const existing = await this.getCustomer(id);
+    if (!existing) return false;
+    // Opening-balance row is owned by the customer; remove it in the same
+    // transaction (its FK previously made every customer delete fail 500).
+    // Sales/collections FKs still block deletion of transacted customers.
+    return db.transaction(async (tx) => {
+      await tx.delete(customerOpeningBalances)
+        .where(eq(customerOpeningBalances.customerId, id));
+      const deleted = await tx.delete(customers)
+        .where(whereAll(eq(customers.id, id), scopeCond(customers.shopId)))
+        .returning({ id: customers.id });
+      return deleted.length > 0;
+    });
   }
   /** @deprecated Balances are ledger-derived; kept as a no-op for old callers. */
   async updateCustomerBalance(id: number, _amount: number): Promise<Customer | undefined> {

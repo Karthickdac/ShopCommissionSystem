@@ -173,7 +173,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     }
 
     // Finance - Money operations
-    if (can('finance.collections') || can('finance.supplier_payments')) {
+    if (can('finance.collections') || can('finance.supplier_payments') || features.canViewFinancialReports) {
       const financeChildren: MenuItem[] = [];
       
       if (can('finance.collections')) {
@@ -182,6 +182,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       }
       if (can('finance.supplier_payments')) {
         financeChildren.push({ key: "supplier-payments", icon: CreditCard, label: t("Supplier Payments", "சப்ளையர் பணம்") });
+      }
+      if (features.canViewFinancialReports) {
+        financeChildren.push({ key: "expenses", icon: Receipt, label: t("Expense Management", "செலவு மேலாண்மை") });
       }
 
       if (financeChildren.length > 0) {
@@ -198,6 +201,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     if (can('finance.reports') || features.canViewFinancialReports) {
       const reportsChildren: MenuItem[] = [];
       reportsChildren.push({ key: "reports", icon: BarChart3, label: t("All Reports", "அனைத்து அறிக்கைகள்") });
+      reportsChildren.push({ key: "reports/profit-loss", icon: TrendingUp, label: t("Profit & Loss", "இலாப நட்ட அறிக்கை") });
+      reportsChildren.push({ key: "expenses", icon: Receipt, label: t("Expense Report", "செலவு அறிக்கை") });
       if (features.canViewFinancialReports) {
         reportsChildren.push({ key: "analytics", icon: TrendingUp, label: t("Analytics", "பகுப்பாய்வு") });
         reportsChildren.push({ key: "accounting", icon: Calculator, label: t("Accounting", "கணக்கியல்") });
@@ -293,7 +298,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Supplier Bills", "சப்ளையர் பில்கள்"],
     "/supplier-payments": ["Supplier Payments", "சப்ளையர் பணம்"], "/masters": ["Master Data", "மாஸ்டர் தரவு"],
     "/reports": ["Reports", "அறிக்கைகள்"], "/analytics": ["Analytics", "பகுப்பாய்வு"],
-    "/accounting": ["Accounting", "கணக்கியல்"], "/admin/shops": ["Branch Management", "கிளை மேலாண்மை"],
+    "/accounting": ["Accounting", "கணக்கியல்"], "/expenses": ["Expense Management", "செலவு மேலாண்மை"], "/reports/profit-loss": ["Profit & Loss", "இலாப நட்ட அறிக்கை"], "/admin/shops": ["Branch Management", "கிளை மேலாண்மை"],
     "/admin/users": ["User Management", "பயனர் மேலாண்மை"], "/templates": ["Bill Templates", "பில் டெம்ப்ளேட்"],
     "/sales-bills-management": ["Sales Bills", "விற்பனை பில்கள்"], "/bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
     "/print-bills": ["Print Bills", "பில் அச்சிடு"], "/pos-bills": ["POS Bills", "POS பில்கள்"],

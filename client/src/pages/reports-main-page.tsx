@@ -18,7 +18,8 @@ import {
   PieChart,
   Activity,
   Target,
-  DollarSign
+  DollarSign,
+  Receipt
 } from "lucide-react";
 import { Link } from "wouter";
 
@@ -128,6 +129,20 @@ export default function ReportsMainPage() {
       color: "red",
       href: "/reports/net-balance",
       badge: formatAmount(totalOutstanding)
+    },
+    {
+      title: t("Profit & Loss", "இலாப நட்ட அறிக்கை"),
+      description: t("Sales minus net payable to suppliers (commission & charges) minus operating expenses — no double counting", "விற்பனை − சப்ளையர் நிகரம் (கமிஷன் & கட்டணங்கள்) − இயக்க செலவுகள்"),
+      icon: TrendingUp,
+      color: "green",
+      href: "/reports/profit-loss"
+    },
+    {
+      title: t("Expense Management", "செலவு மேலாண்மை"),
+      description: t("Record rent, salary, labour, transport and other operating expenses with approval and recurring templates", "வாடகை, சம்பளம், கூலி, போக்குவரத்து உள்ளிட்ட செலவுகளை பதிவு செய்யவும்"),
+      icon: Receipt,
+      color: "orange",
+      href: "/expenses"
     }
   ];
 

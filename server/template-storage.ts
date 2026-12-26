@@ -142,6 +142,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 • Sales: {{sales_count}} bills (₹{{total_sales}})
 • Collections: {{collections_count}} payments (₹{{total_collections}})
 • Outstanding: ₹{{total_outstanding}}
+• Expenses: {{expenses_count}} (₹{{total_expenses}})
 
 📞 *Contact:* {{shop_phone}}
 🏪 *{{shop_name}}*`,
@@ -154,6 +155,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 • விற்பனை: {{sales_count}} பில்கள் (₹{{total_sales}})
 • வசூல்: {{collections_count}} பணம் செலுத்துதல் (₹{{total_collections}})
 • நிலுவை: ₹{{total_outstanding}}
+• செலவுகள்: {{expenses_count}} (₹{{total_expenses}})
 
 📞 *தொடர்பு:* {{shop_phone}}
 🏪 *{{shop_name}}*`
@@ -308,7 +310,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
         name: 'Daily Sales Report',
         category: 'daily_report',
         description: 'Sent daily to admin with sales summary',
-        variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding']
+        variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding', 'expenses_count', 'total_expenses']
       },
       {
         id: 'supplier_bill',

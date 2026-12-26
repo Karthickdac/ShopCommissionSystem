@@ -422,6 +422,71 @@ export const supplierPayments = pgTable("supplier_payments", {
   index("supplier_payments_party_id_idx").on(table.partyId),
 ]);
 
+
+// Expense management: categories are per shop/branch (seeded defaults,
+// shop-editable); expenses feed Profit & Loss operating expenses.
+// Purchase charges (market/transport/ice/box deducted from supplier) are
+// NOT expenses again — see shared/profit-loss.ts.
+export const expenseCategories = pgTable("expense_categories", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  key: text("key").notNull(),
+  nameEn: text("name_en").notNull(),
+  nameTa: text("name_ta").notNull(),
+  isPurchaseCharge: boolean("is_purchase_charge").default(false).notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  unique("expense_categories_shop_key_unique").on(table.shopId, table.key),
+  index("expense_categories_shop_idx").on(table.shopId),
+]);
+
+export const expenses = pgTable("expenses", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  categoryId: integer("category_id").references(() => expenseCategories.id),
+  category: text("category").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  expenseDate: timestamp("expense_date").notNull(),
+  paidTo: text("paid_to"),
+  paymentMode: text("payment_mode", { enum: ["cash", "upi", "bank", "cheque"] }).default("cash").notNull(),
+  billNo: text("bill_no"),
+  notes: text("notes"),
+  attachmentUrl: text("attachment_url"),
+  attachmentName: text("attachment_name"),
+  status: text("status", { enum: ["pending", "approved", "rejected"] }).default("approved").notNull(),
+  recurringId: integer("recurring_id"),
+  periodKey: text("period_key"),
+  createdBy: integer("created_by"),
+  approvedBy: integer("approved_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("expenses_recurring_period_unique").on(table.recurringId, table.periodKey),
+  index("expenses_shop_idx").on(table.shopId),
+  index("expenses_shop_date_idx").on(table.shopId, table.expenseDate),
+  index("expenses_category_idx").on(table.category),
+]);
+
+export const recurringExpenses = pgTable("recurring_expenses", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  categoryId: integer("category_id").references(() => expenseCategories.id),
+  category: text("category").notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  dayOfMonth: integer("day_of_month").default(1).notNull(),
+  paidTo: text("paid_to"),
+  paymentMode: text("payment_mode", { enum: ["cash", "upi", "bank", "cheque"] }).default("cash").notNull(),
+  notes: text("notes"),
+  isActive: boolean("is_active").default(true).notNull(),
+  lastGeneratedPeriod: text("last_generated_period"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("recurring_expenses_shop_idx").on(table.shopId),
+]);
+
 // Bill counters for auto-incrementing bill numbers
 export const billCounters = pgTable("bill_counters", {
   id: serial("id").primaryKey(),
@@ -773,3 +838,7 @@ export type BillingInvoice = typeof billingInvoices.$inferSelect;
 export type BillingPayment = typeof billingPayments.$inferSelect;
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 export type TenantInvite = typeof tenantInvites.$inferSelect;
+
+export type ExpenseCategory = typeof expenseCategories.$inferSelect;
+export type Expense = typeof expenses.$inferSelect;
+export type RecurringExpense = typeof recurringExpenses.$inferSelect;

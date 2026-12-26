@@ -35,6 +35,8 @@ const CustomerReportPage = lazy(() => import("@/pages/customer-report-page"));
 const CustomerHistoryPage = lazy(() => import("@/pages/customer-history-page"));
 const CustomerWiseSalesPage = lazy(() => import("@/pages/customer-wise-sales-page"));
 const NetBalanceReportPage = lazy(() => import("@/pages/net-balance-report-page"));
+const ProfitLossReportPage = lazy(() => import("@/pages/profit-loss-report-page"));
+const ExpensesPage = lazy(() => import("@/pages/expenses-page"));
 const ShopManagementPage = lazy(() => import("@/pages/shop-management-page"));
 const UserManagementPage = lazy(() => import("@/pages/user-management-page"));
 const TemplatesPage = lazy(() => import("@/pages/templates-page"));
@@ -108,6 +110,8 @@ function Router() {
       <ProtectedRoute path="/reports/customer-history" component={CustomerHistoryPage} />
       <ProtectedRoute path="/reports/customer-wise-sales" component={CustomerWiseSalesPage} />
       <ProtectedRoute path="/reports/net-balance" component={NetBalanceReportPage} />
+      <ProtectedRoute path="/reports/profit-loss" component={ProfitLossReportPage} />
+      <ProtectedRoute path="/expenses" component={ExpensesPage} />
       <ProtectedRoute path="/reports" component={ReportsMainPage} />
       <ProtectedRoute path="/sms-notifications" component={SMSNotificationsPage} />
       <ProtectedRoute path="/whatsapp-templates" component={WhatsAppTemplatesPage} />

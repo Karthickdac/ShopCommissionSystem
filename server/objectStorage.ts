@@ -151,6 +151,10 @@ export class ObjectStorageService {
   async uploadSupplierBillPdf(pdfBuffer: Buffer, billNo: string, _supplierName: string): Promise<string> {
     return this.put(`supplier-bills/bill-${safeKey(billNo)}-${Date.now()}.pdf`, pdfBuffer, "application/pdf");
   }
+  async uploadExpenseAttachment(buffer: Buffer, fileName: string, contentType: string): Promise<string> {
+    const ext = (fileName.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+    return this.put(`expenses/attachment-${Date.now()}-${randomUUID()}.${ext}`, buffer, contentType);
+  }
   async getBillImageUrl(_billNo: string): Promise<string | null> {
     return null; // images are addressed by the URL returned at upload time
   }

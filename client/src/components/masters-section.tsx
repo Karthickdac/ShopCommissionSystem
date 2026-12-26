@@ -43,17 +43,12 @@ export function MastersSection({ type }: MastersSectionProps) {
   // Mutations
   const createMutation = useMutation({
     mutationFn: async (data: any) => {
-      console.log("Creating customer with data:", data);
-      console.log("Photo fields:", {
-        profilePhoto: data.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: data.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: data.aadhaarBackPhoto ? "Present" : "Missing"
-      });
       const response = await apiRequest('POST', `/api/${type}`, data);
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      await queryClient.refetchQueries({ queryKey: [`/api/${type}`] });
       setIsCreateDialogOpen(false);
       setFormData({});
       toast({
@@ -72,17 +67,12 @@ export function MastersSection({ type }: MastersSectionProps) {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: number; data: any }) => {
-      console.log("Updating customer with ID:", id, "and data:", data);
-      console.log("Update photo fields:", {
-        profilePhoto: data.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: data.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: data.aadhaarBackPhoto ? "Present" : "Missing"
-      });
       const response = await apiRequest('PATCH', `/api/${type}/${id}`, data);
       return response.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      await queryClient.refetchQueries({ queryKey: [`/api/${type}`] });
       setIsEditDialogOpen(false);
       setEditingItem(null);
       setFormData({});
@@ -104,8 +94,9 @@ export function MastersSection({ type }: MastersSectionProps) {
     mutationFn: async (id: number) => {
       await apiRequest('DELETE', `/api/${type}/${id}`);
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: [`/api/${type}`] });
+      await queryClient.refetchQueries({ queryKey: [`/api/${type}`] });
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Record deleted successfully", "பதிவு வெற்றிகரமாக நீக்கப்பட்டது"),
@@ -193,9 +184,6 @@ export function MastersSection({ type }: MastersSectionProps) {
   };
 
   const handleEdit = (item: any) => {
-    console.log("Masters Section - handleEdit - item:", item);
-    console.log("Masters Section - handleEdit - item.profilePhoto:", item.profilePhoto);
-    console.log("Masters Section - handleEdit - item.aadhaarFrontPhoto:", item.aadhaarFrontPhoto);
     setEditingItem(item);
     setFormData({ ...item });
     setIsEditDialogOpen(true);
@@ -224,13 +212,13 @@ export function MastersSection({ type }: MastersSectionProps) {
           englishName: "",
           mobile: "", 
           address: "", 
-          placeId: "", 
-          currentBalance: "0", 
+          placeId: null, 
+          openingBalance: "0", 
           creditLimit: "0",
           aadhaar: "",
           dateOfBirth: "",
           fatherName: "",
-          gender: "",
+          gender: null,
           profilePhoto: "",
           aadhaarFrontPhoto: "",
           aadhaarBackPhoto: ""
@@ -242,25 +230,39 @@ export function MastersSection({ type }: MastersSectionProps) {
     }
   };
 
+  const sanitizePayload = (data: any) => {
+    const fields: Record<string, string[]> = {
+      places: ["tamilName", "englishName", "cityId"],
+      parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode"],
+      customers: ["name", "englishName", "placeId", "aadhaar", "mobile", "address", "referredBy",
+        "creditLimit", "openingBalance", "profilePhoto", "aadhaarFrontPhoto", "aadhaarBackPhoto",
+        "dateOfBirth", "fatherName", "gender"],
+      products: ["tamilName", "englishName", "price", "unit"],
+    };
+    const out: any = {};
+    for (const field of fields[type] ?? []) {
+      if (!(field in data)) continue;
+      let value = data[field];
+      if (typeof value === "string") value = value.trim();
+      if (field === "placeId" || field === "cityId") value = value === "" || value == null ? null : parseInt(String(value), 10);
+      else if (value === "" && !["tamilName", "englishName", "name", "price", "unit"].includes(field)) value = null;
+      out[field] = value;
+    }
+    return out;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    console.log("Masters Section - handleSubmit called");
-    console.log("Masters Section - formData:", formData);
-    console.log("Masters Section - editingItem:", editingItem);
     
     // For customers, ensure photo fields are included
     if (type === 'customers') {
-      console.log("Masters Section - Customer photo fields:", {
-        profilePhoto: formData.profilePhoto ? "Present" : "Missing",
-        aadhaarFrontPhoto: formData.aadhaarFrontPhoto ? "Present" : "Missing",
-        aadhaarBackPhoto: formData.aadhaarBackPhoto ? "Present" : "Missing"
-      });
     }
     
+    const payload = sanitizePayload(formData);
     if (editingItem) {
-      updateMutation.mutate({ id: editingItem.id, data: formData });
+      updateMutation.mutate({ id: editingItem.id, data: payload });
     } else {
-      createMutation.mutate(formData);
+      createMutation.mutate(payload);
     }
   };
 
@@ -603,7 +605,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                   customer={editingItem}
                 />
                 <div className="flex justify-end">
-                  <Button type="submit">
+                  <Button type="submit" disabled={createMutation.isPending || updateMutation.isPending}>
                     {editingItem ? t("Update Customer", "வாடிக்கையாளரைப் புதுப்பிக்கவும்") : t("Create Customer", "வாடிக்கையாளர் உருவாக்கு")}
                   </Button>
                 </div>

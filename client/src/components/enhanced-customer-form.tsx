@@ -34,26 +34,16 @@ export function EnhancedCustomerForm({
   const [idCardOpen, setIdCardOpen] = useState(false);
 
   // Debug: Log form data and customer data
-  console.log("Enhanced Customer Form - isEditing:", isEditing);
-  console.log("Enhanced Customer Form - customer:", customer);
-  console.log("Enhanced Customer Form - formData:", formData);
-  console.log("Enhanced Customer Form - profilePhoto:", formData.profilePhoto);
-  console.log("Enhanced Customer Form - aadhaarFrontPhoto:", formData.aadhaarFrontPhoto);
 
   const handlePhotoCapture = (photoData: string) => {
     const fieldName = captureType === "profile" ? "profilePhoto" : 
                      captureType === "aadhaar_front" ? "aadhaarFrontPhoto" : "aadhaarBackPhoto";
-    
-    console.log("Photo captured for field:", fieldName);
-    console.log("Photo data length:", photoData?.length);
     console.log("Photo data preview:", photoData?.substring(0, 50) + "...");
     
     setFormData({
       ...formData,
       [fieldName]: photoData
     });
-    
-    console.log("Updated form data after photo capture:", { ...formData, [fieldName]: photoData });
   };
 
   const openPhotoCapture = (type: "profile" | "aadhaar_front" | "aadhaar_back") => {
@@ -319,14 +309,19 @@ export function EnhancedCustomerForm({
           <CardContent className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
-                <Label>{t("Current Balance", "தற்போதைய இருப்பு")}</Label>
+                <Label>{t("Opening Balance", "தொடக்க இருப்பு")}</Label>
                 <Input
                   type="number"
                   step="0.01"
-                  value={formData.currentBalance || "0"}
-                  onChange={(e) => setFormData({ ...formData, currentBalance: e.target.value })}
+                  value={formData.openingBalance ?? "0"}
+                  onChange={(e) => setFormData({ ...formData, openingBalance: e.target.value })}
                   placeholder="0.00"
                 />
+                {isEditing && (
+                  <p className="text-xs text-muted-foreground">
+                    {t("Current balance (opening + sales − collections)", "தற்போதைய இருப்பு")}: ₹{parseFloat(formData.currentBalance || "0").toLocaleString("en-IN", { minimumFractionDigits: 2 })}
+                  </p>
+                )}
               </div>
               <div>
                 <Label>{t("Credit Limit", "கடன் வரம்பு")}</Label>

@@ -35,6 +35,8 @@ import {
   incrementUsage, invalidateEntitlements, writeAudit,
 } from "./entitlements";
 import { registerSaasRoutes } from "./saas-routes";
+import { registerFinanceRoutes } from "./finance-routes";
+import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
 
 // Function to extract transactions from text (works for both PDF and CSV)
@@ -279,7 +281,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const data = await objectStorageService.readLocal(key);
     if (!data) return res.status(404).json({ error: "File not found" });
     const ext = key.split(".").pop()?.toLowerCase();
-    const type = ext === "pdf" ? "application/pdf" : ext === "svg" ? "image/svg+xml" : "image/jpeg";
+    const type = ext === "pdf" ? "application/pdf" : ext === "svg" ? "image/svg+xml" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
     res.setHeader("Content-Type", type);
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.send(data);
@@ -316,6 +318,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "Admin access required" });
       if (path.startsWith("/reports") && denyUnless(FINANCE_ROLES))
         return res.status(403).json({ error: "Finance access required for reports" });
+      if (path.startsWith("/expenses") && denyUnless(FINANCE_ROLES))
+        return res.status(403).json({ error: "Finance access required for expenses" });
       if (path.startsWith("/bank-statement-transactions") && denyUnless(FINANCE_ROLES))
         return res.status(403).json({ error: "Finance access required for bank statements" });
       if ((path.startsWith("/test") || path === "/whatsapp/send" ||
@@ -416,6 +420,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   registerSaasRoutes(app);
+  registerFinanceRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 
@@ -739,6 +744,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.patch("/api/cities/:id", async (req, res) => {
+    try {
+      const updates = normalizeMasterPayload("cities", req.body) as any;
+      if (updates.name === "") delete updates.name;
+      if (updates.tamilName === "") delete updates.tamilName;
+      const updated = await storage.updateCity(parseInt(req.params.id), updates);
+      if (!updated) return res.status(404).json({ message: "City not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid city data", error: friendlyValidationError(error) });
+    }
+  });
+  app.put("/api/cities/:id", async (req, res) => {
+    try {
+      const updates = normalizeMasterPayload("cities", req.body) as any;
+      const updated = await storage.updateCity(parseInt(req.params.id), updates);
+      if (!updated) return res.status(404).json({ message: "City not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(400).json({ message: "Invalid city data", error: friendlyValidationError(error) });
+    }
+  });
+  app.delete("/api/cities/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCity(parseInt(req.params.id));
+      if (!deleted) return res.status(404).json({ message: "City not found" });
+      res.status(204).send();
+    } catch (error) {
+      if (isForeignKeyViolation(error)) return res.status(409).json({ error: "City is used by places and cannot be deleted" });
+      res.status(500).json({ message: "Failed to delete city" });
+    }
+  });
+
   // Places routes
   app.get("/api/places", async (req, res) => {
     try {
@@ -781,14 +819,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(newPlace);
     } catch (error) {
       console.error("Error creating place:", error);
-      res.status(400).json({ message: "Invalid place data", error: error instanceof Error ? error.message : String(error) });
+      res.status(400).json({ message: "Invalid place data", error: friendlyValidationError(error) });
     }
   });
 
   app.put("/api/places/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertPlaceSchema.partial().parse(req.body);
+      const updates = insertPlaceSchema.partial().parse(normalizeMasterPayload("places", req.body));
       const updatedPlace = await storage.updatePlace(id, updates);
       if (!updatedPlace) {
         return res.status(404).json({ message: "Place not found" });
@@ -796,14 +834,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedPlace);
     } catch (error) {
       console.error("Error updating place:", error);
-      res.status(400).json({ message: "Invalid place data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid place data", error: friendlyValidationError(error) });
     }
   });
 
   app.patch("/api/places/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertPlaceSchema.partial().parse(req.body);
+      const updates = insertPlaceSchema.partial().parse(normalizeMasterPayload("places", req.body));
       const updatedPlace = await storage.updatePlace(id, updates);
       if (!updatedPlace) {
         return res.status(404).json({ message: "Place not found" });
@@ -811,7 +849,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedPlace);
     } catch (error) {
       console.error("Error updating place:", error);
-      res.status(400).json({ message: "Invalid place data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid place data", error: friendlyValidationError(error) });
     }
   });
 
@@ -824,6 +862,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.status(204).send();
     } catch (error) {
+      if (isForeignKeyViolation(error)) return res.status(409).json({ error: "Place is used by customers and cannot be deleted" });
       res.status(500).json({ message: "Failed to delete place" });
     }
   });
@@ -842,20 +881,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/parties", async (req, res) => {
     try {
       const party = insertPartySchema.parse({
-        ...req.body,
+        ...normalizeMasterPayload("parties", req.body),
         shopId: requireShopId(req)
       });
       const newParty = await storage.createParty(party);
       res.status(201).json(newParty);
     } catch (error) {
-      res.status(400).json({ message: "Invalid party data" });
+      res.status(400).json({ message: "Invalid party data", error: friendlyValidationError(error) });
     }
   });
 
   app.put("/api/parties/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertPartySchema.partial().parse(req.body);
+      const updates = insertPartySchema.partial().parse(normalizeMasterPayload("parties", req.body));
       const updatedParty = await storage.updateParty(id, updates);
       if (!updatedParty) {
         return res.status(404).json({ message: "Party not found" });
@@ -863,14 +902,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedParty);
     } catch (error) {
       console.error("Error updating party:", error);
-      res.status(400).json({ message: "Invalid party data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid party data", error: friendlyValidationError(error) });
     }
   });
 
   app.patch("/api/parties/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertPartySchema.partial().parse(req.body);
+      const updates = insertPartySchema.partial().parse(normalizeMasterPayload("parties", req.body));
       const updatedParty = await storage.updateParty(id, updates);
       if (!updatedParty) {
         return res.status(404).json({ message: "Party not found" });
@@ -878,7 +917,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedParty);
     } catch (error) {
       console.error("Error updating party:", error);
-      res.status(400).json({ message: "Invalid party data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid party data", error: friendlyValidationError(error) });
     }
   });
 
@@ -891,6 +930,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.status(204).send();
     } catch (error) {
+      if (isForeignKeyViolation(error)) return res.status(409).json({ error: "Supplier has purchases/payments and cannot be deleted" });
       res.status(500).json({ message: "Failed to delete party" });
     }
   });
@@ -919,7 +959,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       
       const customer = insertCustomerSchema.parse({
-        ...req.body,
+        ...normalizeMasterPayload("customers", req.body),
         shopId: requireShopId(req)
       });
       
@@ -931,14 +971,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(newCustomer);
     } catch (error) {
       console.error("Error creating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid customer data", error: friendlyValidationError(error) });
     }
   });
 
   app.put("/api/customers/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertCustomerSchema.partial().parse(req.body);
+      const updates = insertCustomerSchema.partial().parse(normalizeMasterPayload("customers", req.body));
       const updatedCustomer = await storage.updateCustomer(id, updates);
       if (!updatedCustomer) {
         return res.status(404).json({ message: "Customer not found" });
@@ -946,7 +986,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedCustomer);
     } catch (error) {
       console.error("Error updating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid customer data", error: friendlyValidationError(error) });
     }
   });
 
@@ -956,7 +996,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       
       
-      const updates = insertCustomerSchema.partial().parse(req.body);
+      const updates = insertCustomerSchema.partial().parse(normalizeMasterPayload("customers", req.body));
       
       
       const updatedCustomer = await storage.updateCustomer(id, updates);
@@ -967,7 +1007,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedCustomer);
     } catch (error) {
       console.error("Error updating customer:", error);
-      res.status(400).json({ message: "Invalid customer data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid customer data", error: friendlyValidationError(error) });
     }
   });
 
@@ -980,6 +1020,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.status(204).send();
     } catch (error) {
+      if (isForeignKeyViolation(error)) return res.status(409).json({ error: "Customer has sales/collections and cannot be deleted" });
       res.status(500).json({ message: "Failed to delete customer" });
     }
   });
@@ -999,20 +1040,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/products", async (req, res) => {
     try {
       const product = insertProductSchema.parse({
-        ...req.body,
+        ...normalizeMasterPayload("products", req.body),
         shopId: requireShopId(req)
       });
       const newProduct = await storage.createProduct(product);
       res.status(201).json(newProduct);
     } catch (error) {
-      res.status(400).json({ message: "Invalid product data" });
+      res.status(400).json({ message: "Invalid product data", error: friendlyValidationError(error) });
     }
   });
 
   app.put("/api/products/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertProductSchema.partial().parse(req.body);
+      const updates = insertProductSchema.partial().parse(normalizeMasterPayload("products", req.body));
       const updatedProduct = await storage.updateProduct(id, updates);
       if (!updatedProduct) {
         return res.status(404).json({ message: "Product not found" });
@@ -1020,14 +1061,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedProduct);
     } catch (error) {
       console.error("Error updating product:", error);
-      res.status(400).json({ message: "Invalid product data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid product data", error: friendlyValidationError(error) });
     }
   });
 
   app.patch("/api/products/:id", async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const updates = insertProductSchema.partial().parse(req.body);
+      const updates = insertProductSchema.partial().parse(normalizeMasterPayload("products", req.body));
       const updatedProduct = await storage.updateProduct(id, updates);
       if (!updatedProduct) {
         return res.status(404).json({ message: "Product not found" });
@@ -1035,7 +1076,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedProduct);
     } catch (error) {
       console.error("Error updating product:", error);
-      res.status(400).json({ message: "Invalid product data", error: errMessage(error) });
+      res.status(400).json({ message: "Invalid product data", error: friendlyValidationError(error) });
     }
   });
 
@@ -1048,6 +1089,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       res.status(204).send();
     } catch (error) {
+      if (isForeignKeyViolation(error)) return res.status(409).json({ error: "Product is used in sales/purchases and cannot be deleted" });
       res.status(500).json({ message: "Failed to delete product" });
     }
   });
@@ -1861,12 +1903,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
 
       const shopId = requireShopId(req);
+      const { expenses: expensesTable } = await import("@shared/schema");
+      const { gte: gteOp, lt: ltOp } = await import("drizzle-orm");
+      const todayExpenses = await db.select().from(expensesTable).where(and(
+        eq(expensesTable.shopId, shopId), eq(expensesTable.status, "approved"),
+        gteOp(expensesTable.expenseDate, startOfDay), ltOp(expensesTable.expenseDate, endOfDay),
+      )).catch(() => []);
       const result = await whatsAppManager.sendDailySummary(shopId, adminMobile, {
         salesCount: todaySales.length,
         totalSales,
         collectionsCount: todayCollections.length,
         totalCollections,
         totalOutstanding,
+        totalExpenses: todayExpenses.reduce((sum, e) => sum + parseFloat(e.amount), 0),
+        expensesCount: todayExpenses.length,
       }, { language: language === "tamil" ? "tamil" : "english" });
       return whatsappQueuedResponse(res, result, "Daily summary queued for WhatsApp sending");
     } catch (error) {
