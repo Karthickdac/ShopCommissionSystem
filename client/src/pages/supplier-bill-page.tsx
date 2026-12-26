@@ -1265,6 +1265,7 @@ export default function SupplierBillPage() {
             purchaseDate: new Date(billDate),
             voucherId: null,
             idempotencyKey: null,
+            createdBy: null,
             marketFee: charges.marketFee,
             transport: charges.transport,
             iceCharges: charges.iceCharges,

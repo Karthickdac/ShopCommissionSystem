@@ -333,6 +333,7 @@ export async function buildUserPayload(user: any, selectedShopId: number | null)
     accessibleShopIds: user.accessibleShopIds || [],
     canAccessMultipleShops: Boolean(user.canAccessMultipleShops),
     isActive: Boolean(user.isActive),
+    mustChangePassword: Boolean(user.mustChangePassword),
     permissions: user.permissions || [],
     selectedShopId,
     // Domain aliases: tenant = shop/business, shop = branch.

@@ -36,7 +36,8 @@ import {
   CreditCard as BillingIcon,
   Building2,
   ScanLine,
-  Lock
+  Lock,
+  Truck
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -215,6 +216,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       });
     }
 
+    // Operations - Vehicles & Loads (manager/purchase/admin)
+    if (can('admin.users') || can('inventory.purchase')) {
+      menuItems.push({
+        key: "operations",
+        icon: Truck,
+        label: t("Operations", "செயல்பாடுகள்"),
+        children: [{ key: "vehicles", icon: Truck, label: t("Vehicles & Loads", "வாகனம் & லோடு") }]
+      });
+    }
+
     // Master Data
     if (can('inventory.masters') || can('masters.customers')) {
       menuItems.push({
@@ -270,6 +281,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         adminChildren.push({ key: "admin/shops", icon: Database, label: t("Branches", "கிளைகள்") });
       }
       if (can('admin.users')) {
+        adminChildren.push({ key: "staff", icon: Users, label: t("Staff Management", "பணியாளர் மேலாண்மை") });
         adminChildren.push({ key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") });
       }
 
@@ -299,7 +311,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/supplier-payments": ["Supplier Payments", "சப்ளையர் பணம்"], "/masters": ["Master Data", "மாஸ்டர் தரவு"],
     "/reports": ["Reports", "அறிக்கைகள்"], "/analytics": ["Analytics", "பகுப்பாய்வு"],
     "/accounting": ["Accounting", "கணக்கியல்"], "/expenses": ["Expense Management", "செலவு மேலாண்மை"], "/reports/profit-loss": ["Profit & Loss", "இலாப நட்ட அறிக்கை"], "/admin/shops": ["Branch Management", "கிளை மேலாண்மை"],
-    "/admin/users": ["User Management", "பயனர் மேலாண்மை"], "/templates": ["Bill Templates", "பில் டெம்ப்ளேட்"],
+    "/admin/users": ["User Management", "பயனர் மேலாண்மை"], "/staff": ["Staff Management", "பணியாளர் மேலாண்மை"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"], "/templates": ["Bill Templates", "பில் டெம்ப்ளேட்"],
     "/sales-bills-management": ["Sales Bills", "விற்பனை பில்கள்"], "/bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
     "/print-bills": ["Print Bills", "பில் அச்சிடு"], "/pos-bills": ["POS Bills", "POS பில்கள்"],
     "/voice": ["Voice POS", "குரல் POS"], "/ocr": ["OCR Sales", "OCR விற்பனை"], "/ocr-purchase": ["OCR Purchase", "OCR கொள்முதல்"],
@@ -588,6 +600,18 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </header>
 
         <SubscriptionBanner />
+        {(user as any)?.mustChangePassword && (
+          <div className="flex flex-wrap items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900">
+            <span>{t("Please change your temporary password.", "தற்காலிக கடவுச்சொல்லை மாற்றவும்.")}</span>
+            <Button size="sm" onClick={async () => {
+              const pw = prompt(t("New password (min 8 characters)", "புதிய கடவுச்சொல்"));
+              if (!pw) return;
+              const res = await fetch(`/api/users/${(user as any).id}`, { method: "PATCH", credentials: "include",
+                headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
+              if (res.ok) window.location.reload(); else alert("Password must be at least 8 characters");
+            }}>{t("Change Password", "கடவுச்சொல் மாற்று")}</Button>
+          </div>
+        )}
 
         {/* Page Content - Mobile optimized scrolling */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden bg-gray-50" 

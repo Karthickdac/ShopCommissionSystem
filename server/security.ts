@@ -100,7 +100,7 @@ export const isPlatformAdmin = (
 export const ADMIN_ROLES = ["admin"];
 export const MANAGER_ROLES = [...ADMIN_ROLES, "manager"];
 export const FINANCE_ROLES = [...MANAGER_ROLES, "accountant"];
-export const TENANT_ROLES = ["admin", "manager", "accountant", "cashier", "salesman"];
+export const TENANT_ROLES = ["admin", "manager", "accountant", "cashier", "salesman", "purchase", "collection", "viewer"];
 
 export interface RequestContext {
   userId: number;

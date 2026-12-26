@@ -4,9 +4,9 @@
 // 'platform_admin' is the SaaS platform operator. Legacy 'super_admin' /
 // 'superadmin' rows mean the same thing and are labelled Platform Admin.
 // Tenant (business) roles never include a platform role.
-export type UserRole = 'platform_admin' | 'superadmin' | 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
-export type TenantRole = 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman';
-export const TENANT_ROLES: TenantRole[] = ['admin', 'manager', 'accountant', 'cashier', 'salesman'];
+export type UserRole = 'platform_admin' | 'superadmin' | 'super_admin' | 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman' | 'purchase' | 'collection' | 'viewer';
+export type TenantRole = 'admin' | 'manager' | 'accountant' | 'cashier' | 'salesman' | 'purchase' | 'collection' | 'viewer';
+export const TENANT_ROLES: TenantRole[] = ['admin', 'manager', 'cashier', 'purchase', 'collection', 'accountant', 'viewer', 'salesman'];
 export const isPlatformRole = (role?: string | null): boolean =>
   role === 'platform_admin' || role === 'super_admin' || role === 'superadmin';
 
@@ -173,6 +173,18 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'finance.collections', // Can record collections
     'masters.customers', 'masters.create', 'masters.update', // Customer management
     'reports.sales', 'reports.customer_wise', 'reports.export_pdf'
+  ],
+  purchase: [
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase', 'inventory.bills',
+    'masters.suppliers', 'masters.products', 'masters.create', 'masters.update',
+    'reports.purchase', 'reports.party_wise', 'reports.export_pdf'
+  ],
+  collection: [
+    'finance.collections', 'finance.customer_statements',
+    'masters.customers', 'reports.customer_wise', 'reports.export_pdf'
+  ],
+  viewer: [
+    'sales.read', 'masters.customers', 'reports.sales'
   ]
 };
 
@@ -271,6 +283,9 @@ export const ROLE_INFO: Record<UserRole, {
     descriptionTamil: 'விற்பனை மற்றும் வாடிக்கையாளர் நிர்வாகம்',
     color: 'bg-yellow-100 text-yellow-800'
   },
+  purchase: { label: 'Purchase', labelTamil: 'கொள்முதல்', description: 'Purchases and supplier bills', descriptionTamil: 'கொள்முதல் மற்றும் சப்ளையர் பில்', color: 'bg-amber-100 text-amber-800' },
+  collection: { label: 'Collection', labelTamil: 'வசூல்', description: 'Customer collections and balances', descriptionTamil: 'வசூல் மற்றும் இருப்பு', color: 'bg-sky-100 text-sky-800' },
+  viewer: { label: 'Viewer', labelTamil: 'பார்வையாளர்', description: 'Read-only access', descriptionTamil: 'படிக்க மட்டும்', color: 'bg-slate-100 text-slate-700' },
   platform_admin: {
     label: 'Platform Admin',
     labelTamil: 'பிளாட்ஃபார்ம் நிர்வாகி',

@@ -695,7 +695,7 @@ export class DatabaseStorage {
     return purchase || undefined;
   }
   async createPurchase(insertPurchase: InsertPurchase): Promise<Purchase> {
-    const data = this.computePurchase(forceShop({ ...insertPurchase }));
+    const data = this.computePurchase(forceShop({ ...insertPurchase, createdBy: (insertPurchase as any).createdBy ?? getContext()?.userId ?? null }));
     if (data.idempotencyKey) {
       const [existing] = await db
         .select()
@@ -798,7 +798,7 @@ export class DatabaseStorage {
     return sale || undefined;
   }
   async createSale(insertSale: InsertSale): Promise<Sale> {
-    const data = this.computeSale(forceShop({ ...insertSale }));
+    const data = this.computeSale(forceShop({ ...insertSale, createdBy: (insertSale as any).createdBy ?? getContext()?.userId ?? null }));
     if (data.idempotencyKey) {
       const [existing] = await db
         .select()
@@ -937,7 +937,7 @@ export class DatabaseStorage {
     return collection || undefined;
   }
   async createCollection(insertCollection: InsertCollection): Promise<Collection> {
-    const data: any = forceShop({ ...insertCollection, notes: insertCollection.notes || null });
+    const data: any = forceShop({ ...insertCollection, notes: insertCollection.notes || null, createdBy: (insertCollection as any).createdBy ?? getContext()?.userId ?? null });
     data.amount = money(numField(data.amount, "amount", { exclusiveMin: true }));
     if (data.idempotencyKey) {
       const [existing] = await db

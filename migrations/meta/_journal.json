@@ -43,6 +43,13 @@
       "when": 1798305000000,
       "tag": "0005_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798307000000,
+      "tag": "0006_staff_management",
+      "breakpoints": true
     }
   ]
 }

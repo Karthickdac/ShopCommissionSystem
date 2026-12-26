@@ -36,6 +36,8 @@ import {
 } from "./entitlements";
 import { registerSaasRoutes } from "./saas-routes";
 import { registerFinanceRoutes } from "./finance-routes";
+import { registerStaffRoutes } from "./staff-routes";
+import { registerVehicleRoutes } from "./vehicle-routes";
 import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
 
@@ -314,6 +316,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "Platform admin access required" });
       if (req.method === "DELETE" && denyUnless(MANAGER_ROLES))
         return res.status(403).json({ error: "Manager or admin access required to delete" });
+      if (path.startsWith("/vehicles") && denyUnless([...MANAGER_ROLES, "purchase"]))
+        return res.status(403).json({ error: "Manager, purchase or shop admin access required for vehicles" });
+      if ((path.startsWith("/staff") || path.startsWith("/labour")) && path !== "/staff/check-in" && denyUnless(MANAGER_ROLES))
+        return res.status(403).json({ error: "Manager or shop admin access required for staff management" });
       if (path.startsWith("/users") && denyUnless(ADMIN_ROLES))
         return res.status(403).json({ error: "Admin access required" });
       if (path.startsWith("/reports") && denyUnless(FINANCE_ROLES))
@@ -421,6 +427,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   registerSaasRoutes(app);
   registerFinanceRoutes(app);
+  registerStaffRoutes(app);
+  registerVehicleRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 
@@ -692,6 +700,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           return res.status(400).json({ message: "Password must be at least 8 characters" });
         }
         updates.password = String(password);
+        if (selfPasswordOnly) updates.mustChangePassword = false;
       }
       if (!selfPasswordOnly) {
         if (newShopId !== undefined) updates.shopId = newShopId ? parseInt(String(newShopId), 10) : null;

@@ -80,7 +80,17 @@ export function setupAuth(app: Express) {
           }
           const user = exact[0];
           if (!user || !user.isActive) return done(null, false);
-          if (!(await comparePasswords(password, user.password))) return done(null, false);
+          if ((user as any).lockedUntil && new Date((user as any).lockedUntil) > new Date())
+            return done(null, false, { message: "Account locked after failed attempts. Ask shop admin to unlock." } as any);
+          if (!(await comparePasswords(password, user.password))) {
+            const attempts = ((user as any).failedLoginAttempts ?? 0) + 1;
+            await storage.updateUser(user.id, {
+              failedLoginAttempts: attempts,
+              lockedUntil: attempts >= 5 ? new Date(Date.now() + 15 * 60_000) : null,
+            } as any).catch(() => undefined);
+            return done(null, false);
+          }
+          await storage.updateUser(user.id, { failedLoginAttempts: 0, lockedUntil: null } as any).catch(() => undefined);
           await storage.updateUserLastLogin(user.id);
           return done(null, user);
         } catch (error) {

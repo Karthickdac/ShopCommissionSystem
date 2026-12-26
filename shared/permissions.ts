@@ -108,6 +108,9 @@ export const ROLE_PERMISSIONS: Record<string, Permission[]> = {
     'finance.collections',
   ],
   
+  purchase: ['shop.view','purchases.view','purchases.create','purchases.edit','purchases.vouchers','purchases.bills','inventory.view','inventory.parties','reports.purchase'],
+  collection: ['shop.view','sales.view','finance.collections','reports.sales'],
+  viewer: ['shop.view','sales.view','inventory.view'],
   salesman: [
     'shop.view',
     'sales.view', 'sales.create', 'sales.pos',

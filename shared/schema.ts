@@ -202,11 +202,14 @@ export const users = pgTable("users", {
   username: text("username").notNull(),
   password: text("password").notNull(),
   shopId: integer("shop_id").references(() => shops.id),
-  role: text("role", { enum: ["superadmin", "super_admin", "admin", "manager", "accountant", "cashier", "salesman"] }).notNull().default("cashier"),
+  role: text("role", { enum: ["superadmin", "super_admin", "admin", "manager", "accountant", "cashier", "salesman", "purchase", "collection", "viewer"] }).notNull().default("cashier"),
   permissions: text("permissions").array().default([]).notNull(), // JSON array of permissions
   canAccessMultipleShops: boolean("can_access_multiple_shops").default(false).notNull(),
   accessibleShopIds: integer("accessible_shop_ids").array().default([]).notNull(), // Array of shop IDs user can access
   isActive: boolean("is_active").default(true).notNull(),
+  mustChangePassword: boolean("must_change_password").default(false).notNull(),
+  failedLoginAttempts: integer("failed_login_attempts").default(0).notNull(),
+  lockedUntil: timestamp("locked_until"),
   lastLoginAt: timestamp("last_login_at"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
@@ -350,6 +353,7 @@ export const purchases = pgTable("purchases", {
   purchaseDate: timestamp("purchase_date").notNull(),
   billNumber: text("bill_number"),
   idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   uniqueIndex("purchases_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
@@ -375,6 +379,7 @@ export const sales = pgTable("sales", {
   isIncludedInSupplierBill: boolean("is_included_in_supplier_bill").default(false),
   supplierBillDate: timestamp("supplier_bill_date"),
   idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   // NOTE: no unique(shop_id, bill_no): one bill legitimately has many sale rows.
@@ -396,6 +401,7 @@ export const collections = pgTable("collections", {
   collectionDate: timestamp("collection_date").notNull(),
   notes: text("notes"),
   idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   uniqueIndex("collections_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
@@ -415,6 +421,7 @@ export const supplierPayments = pgTable("supplier_payments", {
   paymentMethod: text("payment_method").default("cash").notNull(), // cash, bank, upi, etc.
   notes: text("notes"),
   idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   uniqueIndex("supplier_payments_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
@@ -422,6 +429,248 @@ export const supplierPayments = pgTable("supplier_payments", {
   index("supplier_payments_party_id_idx").on(table.partyId),
 ]);
 
+
+
+// Staff Management: profile/attendance/advances/payroll linked to users
+// (login identity stays in users; branch access = users.shopId +
+// accessibleShopIds). Aadhaar/bank stored AES-encrypted, masked in API.
+export const staffProfiles = pgTable("staff_profiles", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  userId: integer("user_id").references(() => users.id).notNull().unique(),
+  nameTa: text("name_ta"),
+  photoUrl: text("photo_url"),
+  joiningDate: date("joining_date"),
+  salaryType: text("salary_type", { enum: ["monthly", "daily"] }).default("monthly").notNull(),
+  salaryAmount: numeric("salary_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  address: text("address"),
+  emergencyName: text("emergency_name"),
+  emergencyPhone: text("emergency_phone"),
+  aadhaarEncrypted: text("aadhaar_encrypted"),
+  aadhaarLast4: text("aadhaar_last4"),
+  bankEncrypted: text("bank_encrypted"),
+  bankMasked: text("bank_masked"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [index("staff_profiles_tenant_idx").on(t.tenantId)]);
+
+export const staffAttendance = pgTable("staff_attendance", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  attendanceDate: date("attendance_date").notNull(),
+  status: text("status", { enum: ["present", "absent", "half_day", "leave"] }).notNull(),
+  checkInAt: timestamp("check_in_at"),
+  checkOutAt: timestamp("check_out_at"),
+  notes: text("notes"),
+  markedBy: integer("marked_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  unique("staff_attendance_user_date_unique").on(t.userId, t.attendanceDate),
+  index("staff_attendance_tenant_date_idx").on(t.tenantId, t.attendanceDate),
+  index("staff_attendance_shop_date_idx").on(t.shopId, t.attendanceDate),
+]);
+
+export const staffAdvances = pgTable("staff_advances", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  advanceDate: date("advance_date").notNull(),
+  notes: text("notes"),
+  status: text("status", { enum: ["outstanding", "recovered"] }).default("outstanding").notNull(),
+  recoveredPayrollId: integer("recovered_payroll_id"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [index("staff_advances_tenant_user_idx").on(t.tenantId, t.userId)]);
+
+export const staffPayrolls = pgTable("staff_payrolls", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  userId: integer("user_id").references(() => users.id).notNull(),
+  period: text("period").notNull(), // YYYY-MM
+  presentDays: numeric("present_days", { precision: 6, scale: 2 }).default("0").notNull(),
+  halfDays: numeric("half_days", { precision: 6, scale: 2 }).default("0").notNull(),
+  absentDays: numeric("absent_days", { precision: 6, scale: 2 }).default("0").notNull(),
+  leaveDays: numeric("leave_days", { precision: 6, scale: 2 }).default("0").notNull(),
+  payableDays: numeric("payable_days", { precision: 6, scale: 2 }).default("0").notNull(),
+  grossAmount: numeric("gross_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  advancesDeducted: numeric("advances_deducted", { precision: 12, scale: 2 }).default("0").notNull(),
+  deductions: numeric("deductions", { precision: 12, scale: 2 }).default("0").notNull(),
+  overtime: numeric("overtime", { precision: 12, scale: 2 }).default("0").notNull(),
+  bonus: numeric("bonus", { precision: 12, scale: 2 }).default("0").notNull(),
+  netAmount: numeric("net_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  paymentMode: text("payment_mode", { enum: ["cash", "upi", "bank", "cheque"] }).default("cash").notNull(),
+  status: text("status", { enum: ["draft", "paid"] }).default("draft").notNull(),
+  expenseId: integer("expense_id"),
+  paidAt: timestamp("paid_at"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  unique("staff_payrolls_user_period_unique").on(t.userId, t.period),
+  index("staff_payrolls_tenant_period_idx").on(t.tenantId, t.period),
+]);
+
+
+// Daily-wage labourers: NO login required (loading/unloading/cleaning etc).
+export const labourers = pgTable("labourers", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  name: text("name").notNull(),
+  nameTa: text("name_ta"),
+  mobile: text("mobile"),
+  place: text("place"),
+  workType: text("work_type").default("helper").notNull(),
+  dailyWage: numeric("daily_wage", { precision: 12, scale: 2 }).default("0").notNull(),
+  halfDayWage: numeric("half_day_wage", { precision: 12, scale: 2 }),
+  overtimePerHour: numeric("overtime_per_hour", { precision: 12, scale: 2 }).default("0").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [index("labourers_tenant_idx").on(t.tenantId), index("labourers_shop_idx").on(t.shopId)]);
+
+export const labourMuster = pgTable("labour_muster", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  labourerId: integer("labourer_id").references(() => labourers.id).notNull(),
+  musterDate: date("muster_date").notNull(),
+  status: text("status", { enum: ["present", "half_day", "absent"] }).notNull(),
+  workType: text("work_type"),
+  wageRate: numeric("wage_rate", { precision: 12, scale: 2 }).default("0").notNull(),
+  overtimeHours: numeric("overtime_hours", { precision: 6, scale: 2 }).default("0").notNull(),
+  overtimeRate: numeric("overtime_rate", { precision: 12, scale: 2 }).default("0").notNull(),
+  advanceGiven: numeric("advance_given", { precision: 12, scale: 2 }).default("0").notNull(),
+  netPayable: numeric("net_payable", { precision: 12, scale: 2 }).default("0").notNull(),
+  notes: text("notes"),
+  markedBy: integer("marked_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  unique("labour_muster_labourer_date_unique").on(t.labourerId, t.musterDate),
+  index("labour_muster_tenant_date_idx").on(t.tenantId, t.musterDate),
+]);
+
+export const labourAdvances = pgTable("labour_advances", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  labourerId: integer("labourer_id").references(() => labourers.id).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  advanceDate: date("advance_date").notNull(),
+  notes: text("notes"),
+  status: text("status", { enum: ["outstanding", "recovered"] }).default("outstanding").notNull(),
+  recoveredPaymentId: integer("recovered_payment_id"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [index("labour_advances_tenant_labourer_idx").on(t.tenantId, t.labourerId)]);
+
+export const labourPayments = pgTable("labour_payments", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  labourerId: integer("labourer_id").references(() => labourers.id).notNull(),
+  fromDate: date("from_date").notNull(),
+  toDate: date("to_date").notNull(),
+  grossAmount: numeric("gross_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+  advanceDeducted: numeric("advance_deducted", { precision: 12, scale: 2 }).default("0").notNull(),
+  amountPaid: numeric("amount_paid", { precision: 12, scale: 2 }).default("0").notNull(),
+  paymentMode: text("payment_mode", { enum: ["cash", "upi", "bank", "cheque"] }).default("cash").notNull(),
+  expenseId: integer("expense_id"),
+  idempotencyKey: text("idempotency_key"),
+  notes: text("notes"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [
+  uniqueIndex("labour_payments_idempotency_unique").on(t.tenantId, t.idempotencyKey),
+  index("labour_payments_tenant_labourer_idx").on(t.tenantId, t.labourerId),
+]);
+
+
+// Vehicles & Loads: vehicle master, load trips, fuel + maintenance logs.
+export const vehicles = pgTable("vehicles", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  vehicleNo: text("vehicle_no").notNull(),
+  vehicleType: text("vehicle_type").default("mini_truck").notNull(),
+  ownership: text("ownership", { enum: ["own", "hired"] }).default("own").notNull(),
+  ownerName: text("owner_name"), ownerMobile: text("owner_mobile"),
+  driverName: text("driver_name"), driverMobile: text("driver_mobile"),
+  driverUserId: integer("driver_user_id"), driverLabourerId: integer("driver_labourer_id"),
+  capacityKg: numeric("capacity_kg", { precision: 10, scale: 2 }),
+  capacityBoxes: integer("capacity_boxes"),
+  fuelType: text("fuel_type").default("diesel"),
+  rcExpiry: date("rc_expiry"), insuranceExpiry: date("insurance_expiry"),
+  permitExpiry: date("permit_expiry"), fitnessExpiry: date("fitness_expiry"),
+  status: text("status", { enum: ["available", "on_trip", "maintenance", "inactive"] }).default("available").notNull(),
+  photoUrl: text("photo_url"), notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow(), updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [index("vehicles_tenant_idx").on(t.tenantId), unique("vehicles_tenant_no_unique").on(t.tenantId, t.vehicleNo)]);
+
+export const loadTrips = pgTable("load_trips", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  vehicleId: integer("vehicle_id").references(() => vehicles.id).notNull(),
+  tripDate: timestamp("trip_date").notNull(),
+  driverName: text("driver_name"), driverMobile: text("driver_mobile"),
+  fromPlace: text("from_place"), toPlace: text("to_place"),
+  items: jsonb("items").$type<Array<{ product?: string; boxes?: number; kg?: number }>>().default([]).notNull(),
+  purchaseId: integer("purchase_id"), saleBillNo: text("sale_bill_no"),
+  freightCharge: numeric("freight_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  loadingCharge: numeric("loading_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  unloadingCharge: numeric("unloading_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  iceCharge: numeric("ice_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  boxCharge: numeric("box_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  driverAdvance: numeric("driver_advance", { precision: 12, scale: 2 }).default("0").notNull(),
+  tollCharge: numeric("toll_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  fuelCharge: numeric("fuel_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  otherCharge: numeric("other_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  totalCost: numeric("total_cost", { precision: 12, scale: 2 }).default("0").notNull(),
+  hireCharge: numeric("hire_charge", { precision: 12, scale: 2 }).default("0").notNull(),
+  payableTo: text("payable_to"),
+  amountPaid: numeric("amount_paid", { precision: 12, scale: 2 }).default("0").notNull(),
+  expenseId: integer("expense_id"),
+  status: text("status", { enum: ["planned", "loaded", "in_transit", "delivered", "cancelled"] }).default("planned").notNull(),
+  deliveredAt: timestamp("delivered_at"), receivedBy: text("received_by"),
+  notes: text("notes"), createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(), updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [index("load_trips_tenant_date_idx").on(t.tenantId, t.tripDate), index("load_trips_vehicle_idx").on(t.vehicleId)]);
+
+export const fuelLogs = pgTable("fuel_logs", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  vehicleId: integer("vehicle_id").references(() => vehicles.id).notNull(),
+  fuelDate: date("fuel_date").notNull(),
+  litres: numeric("litres", { precision: 10, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  odometerKm: numeric("odometer_km", { precision: 12, scale: 2 }),
+  expenseId: integer("expense_id"), notes: text("notes"), createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [index("fuel_logs_tenant_vehicle_idx").on(t.tenantId, t.vehicleId)]);
+
+export const maintenanceLogs = pgTable("maintenance_logs", {
+  id: serial("id").primaryKey(),
+  tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  vehicleId: integer("vehicle_id").references(() => vehicles.id).notNull(),
+  serviceDate: date("service_date").notNull(),
+  serviceType: text("service_type").notNull(),
+  cost: numeric("cost", { precision: 12, scale: 2 }).default("0").notNull(),
+  odometerKm: numeric("odometer_km", { precision: 12, scale: 2 }),
+  nextServiceKm: numeric("next_service_km", { precision: 12, scale: 2 }),
+  nextServiceDate: date("next_service_date"),
+  expenseId: integer("expense_id"), notes: text("notes"), createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [index("maintenance_logs_tenant_vehicle_idx").on(t.tenantId, t.vehicleId)]);
 
 // Expense management: categories are per shop/branch (seeded defaults,
 // shop-editable); expenses feed Profit & Loss operating expenses.
