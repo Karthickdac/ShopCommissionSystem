@@ -1,14 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Trash2, Save, Printer, Search } from "lucide-react";
-import { queryClient } from "@/lib/queryClient";
+import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
 import type { Place, Customer, Party, Product, Sale, Purchase } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 
 interface BillItem {
   productId: number;
@@ -23,7 +24,7 @@ export function POSSection() {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
-  const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerWithBalance | null>(null);
   const [selectedParty, setSelectedParty] = useState<Party | null>(null);
   const [billItems, setBillItems] = useState<BillItem[]>([]);
   const [showPrintModal, setShowPrintModal] = useState(false);
@@ -32,6 +33,9 @@ export function POSSection() {
   const [isCashSale, setIsCashSale] = useState(false);
   const [placeSearchTerm, setPlaceSearchTerm] = useState("");
   const [customerSearchTerm, setCustomerSearchTerm] = useState("");
+  const [productSearchTerm, setProductSearchTerm] = useState("");
+  // One idempotency key per bill attempt; reused if the same save is retried.
+  const billAttemptKeyRef = useRef<string | null>(null);
 
   const { data: places = [] } = useQuery<Place[]>({
     queryKey: ["/api/places"],
@@ -86,11 +90,11 @@ export function POSSection() {
     }, [])
     .map(item => item.product);
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers", selectedPlace?.id],
     queryFn: async () => {
       if (!selectedPlace) return [];
-      const response = await fetch(`/api/customers?placeId=${selectedPlace.id}`);
+      const response = await fetch(`/api/customers?placeId=${selectedPlace.id}`, { credentials: "include" });
       if (!response.ok) throw new Error('Failed to fetch customers');
       return response.json();
     },
@@ -117,7 +121,7 @@ export function POSSection() {
       
       if (isCashSale && !selectedCustomer) {
         // Find existing "Cash Sales" customer for this place
-        const cashCustomerResponse = await fetch(`/api/customers?placeId=${selectedPlace?.id}&name=Cash Sales`);
+        const cashCustomerResponse = await fetch(`/api/customers?placeId=${selectedPlace?.id}&name=Cash Sales`, { credentials: "include" });
         const cashCustomers = await cashCustomerResponse.json();
         
         if (cashCustomers.length > 0) {
@@ -126,6 +130,7 @@ export function POSSection() {
           // Create a new Cash Sales customer
           const newCustomerResponse = await fetch("/api/customers", {
             method: "POST",
+            credentials: "include",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               name: "Cash Sales",
@@ -141,7 +146,9 @@ export function POSSection() {
         }
       }
 
-      const salesPromises = billItems.map((item) => {
+      if (!billAttemptKeyRef.current) billAttemptKeyRef.current = newIdempotencyKey();
+      const attemptKey = billAttemptKeyRef.current;
+      const salesPromises = billItems.map((item, index) => {
         const saleData = {
           customerId: customerId!,
           partyId: selectedParty.id,
@@ -155,14 +162,19 @@ export function POSSection() {
 
         return fetch("/api/sales", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "Idempotency-Key": `${attemptKey}-${index}` },
           body: JSON.stringify(saleData),
-        }).then(res => res.json());
+        }).then(async (res) => {
+          if (!res.ok) throw new Error((await res.text()) || `Sale failed (${res.status})`);
+          return res.json();
+        });
       });
 
       return Promise.all(salesPromises);
     },
     onSuccess: (sales) => {
+      billAttemptKeyRef.current = null; // next bill is a new attempt
       // Capture the bill number from the first sale (all sales in the same bill will have the same billNo)
       if (sales && sales.length > 0 && sales[0].billNo) {
         setLastBillNo(sales[0].billNo);
@@ -210,15 +222,14 @@ export function POSSection() {
     );
     
     if (existingItem) {
-      // Item already exists, don't add again - user can edit quantity in grid
-      return;
+      updateQuantity(product.id, existingItem.quantity + 1, voucher.id);
     } else {
       const newItem: BillItem = {
         productId: product.id,
         product,
-        quantity: 0,
+        quantity: 1,
         price: parseFloat(product.price),
-        total: 0,
+        total: parseFloat(product.price),
         voucherId: voucher.id,
       };
       setBillItems([...billItems, newItem]);
@@ -296,6 +307,8 @@ export function POSSection() {
     setCurrentStep(1);
     setPlaceSearchTerm("");
     setCustomerSearchTerm("");
+    setProductSearchTerm("");
+    billAttemptKeyRef.current = null;
   };
 
   // Filter places by search term
@@ -396,10 +409,10 @@ export function POSSection() {
 
     // Find or create Cash Sales customer for the selected place
     try {
-      const response = await fetch(`/api/customers?placeId=${targetPlace.id}`);
+      const response = await fetch(`/api/customers?placeId=${targetPlace.id}`, { credentials: "include" });
       const customers = await response.json();
       
-      let cashCustomer = customers.find((c: Customer) => 
+      let cashCustomer = customers.find((c: CustomerWithBalance) => 
         c.name === "Cash Sales" || c.englishName === "Cash Sales"
       );
 
@@ -407,6 +420,7 @@ export function POSSection() {
         // Create Cash Sales customer
         const createResponse = await fetch("/api/customers", {
           method: "POST",
+          credentials: "include",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             name: "Cash Sales",
@@ -438,7 +452,7 @@ export function POSSection() {
     }
   };
 
-  const handleCustomerSelect = (customer: Customer) => {
+  const handleCustomerSelect = (customer: CustomerWithBalance) => {
     setSelectedCustomer(customer);
     setSelectedParty(null);
     setBillItems([]);
@@ -456,15 +470,32 @@ export function POSSection() {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-6 mb-6">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">
-        {t("Point of Sale", "விற்பனை பில்லிங்")}
-      </h2>
+    <div className="ent-card p-3 sm:p-5 mb-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="ent-page-title">{t("Point of Sale", "விற்பனை பில்லிங்")}</h2>
+        <span className="ent-chip-info">{t("Tile POS — tap to add", "டைல் POS — தட்டி சேர்")}</span>
+      </div>
+      {/* Step progress: tap a completed step to go back */}
+      <ol className="mb-5 grid grid-cols-4 gap-1.5" aria-label="POS steps">
+        {[t("Place", "இடம்"), t("Customer", "வாடிக்கையாளர்"), t("Party", "கட்சி"), t("Products", "பொருட்கள்")].map((label, i) => {
+          const step = (i + 1) as 1 | 2 | 3 | 4;
+          const state = step === currentStep ? "bg-teal-600 text-white" : step < currentStep ? "bg-teal-100 text-teal-800" : "bg-slate-100 text-slate-500";
+          return (
+            <li key={label}>
+              <button type="button" disabled={step > currentStep} onClick={() => setCurrentStep(step)}
+                aria-current={step === currentStep ? "step" : undefined}
+                className={`touch-48 w-full rounded-xl px-1 text-xs sm:text-sm font-bold ${state}`}>
+                {step}. {label}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
 
       {/* Current Step Display */}
       <div className="mb-6">
         <div className="flex items-center justify-between">
-          <h3 className="text-xl font-semibold text-blue-600">
+          <h3 className="text-lg sm:text-xl font-bold" style={{ color: "#0B1F3A" }}>
             {currentStep === 1 && t("Select a Place", "இடம் தேர்வு செய்யவும்")}
             {currentStep === 2 && t("Select a Customer", "வாடிக்கையாளர் தேர்வு செய்யவும்")}
             {currentStep === 3 && t("Select a Party", "கட்சி தேர்வு செய்யவும்")}
@@ -511,7 +542,7 @@ export function POSSection() {
             </div>
             <button
               onClick={handleCashSales}
-              className="bg-gradient-to-br from-green-500 to-green-700 hover:from-green-600 hover:to-green-800 text-white rounded-xl px-6 py-3 font-bold text-base transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 touch-target whitespace-nowrap"
+              className="touch-48 rounded-xl bg-teal-600 px-6 py-3 font-bold text-base text-white shadow-md transition-all hover:bg-teal-700 active:scale-95 whitespace-nowrap"
               data-testid="button-cash-sales"
             >
               {t("Cash Sales", "பண விற்பனை")}
@@ -524,10 +555,10 @@ export function POSSection() {
               <div key={place.id} className="flex">
                 <button
                   onClick={() => handlePlaceSelect(place)}
-                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-5 w-full h-36 md:h-32 transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
+                  className="pos-tile items-center justify-center text-center min-h-[112px]"
                   data-testid={`button-select-place-${place.id}`}
                 >
-                  <div className="text-3xl md:text-2xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                  <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>
                     {place.tamilName}
                   </div>
                 </button>
@@ -560,13 +591,13 @@ export function POSSection() {
               <div key={customer.id} className="flex">
                 <button
                   onClick={() => handleCustomerSelect(customer)}
-                  className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 md:p-3 w-full h-32 md:h-28 transition-all duration-300 shadow-lg hover:shadow-xl active:scale-95 flex flex-col justify-between touch-target"
+                  className="pos-tile min-h-[112px]"
                   data-testid={`button-select-customer-${customer.id}`}
                 >
                   <div className="text-center flex-1 flex items-center justify-center">
-                    <div className="text-2xl md:text-xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>{customer.name}</div>
+                    <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>{customer.name}</div>
                   </div>
-                  <div className="text-base md:text-sm text-white/90 text-center font-bold">
+                  <div className="text-base md:text-sm text-teal-700 text-center font-bold tabular-nums">
                     {t("Balance:", "நிலுவை:")} ₹{customer.currentBalance || "0"}
                   </div>
                 </button>
@@ -590,10 +621,10 @@ export function POSSection() {
               <button
                 key={party.id}
                 onClick={() => handlePartySelect(party)}
-                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white border-2 border-transparent rounded-xl p-4 min-h-[120px] md:min-h-[100px] transition-all duration-300 text-center shadow-lg hover:shadow-xl active:scale-95 flex items-center justify-center touch-target"
+                className="pos-tile items-center justify-center text-center min-h-[104px]"
                 data-testid={`button-select-party-${party.id}`}
               >
-                <div className="text-2xl md:text-xl font-extrabold text-white break-words leading-tight px-1" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
+                <div className="text-2xl md:text-xl font-extrabold break-words leading-tight px-1" style={{ color: "#0B1F3A" }}>
                   {party.name}
                 </div>
               </button>
@@ -607,156 +638,175 @@ export function POSSection() {
         </div>
       )}
 
-      {/* Product Selection */}
+      {/* Product Selection + Cart: tile grid left, sticky bill panel right (desktop);
+          cart stacks below tiles with a sticky total bar on mobile. */}
       {currentStep === 4 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-4 mb-6">
-          {availableProducts.map((product, index) => {
-            return (
-              <div 
-                key={product.id} 
-                className="bg-gradient-to-br from-blue-500 to-blue-700 hover:from-blue-600 hover:to-blue-800 text-white rounded-xl p-3 md:p-4 h-44 md:h-40 shadow-lg flex flex-col justify-between cursor-pointer hover:shadow-xl active:scale-95 transition-all duration-300 touch-target"
-                onClick={() => addProduct(product)}
-                data-testid={`button-select-product-${product.id}`}
-              >
-                <div className="text-center flex-1 flex items-center justify-center">
-                  <div className="text-2xl md:text-xl font-extrabold text-white leading-tight line-clamp-2">
-                    {product.tamilName}
+        <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+          <div>
+            <div className="relative mb-3">
+              <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
+              <Input value={productSearchTerm} onChange={(e) => setProductSearchTerm(e.target.value)}
+                placeholder={t("Search fish by name (English / Tamil)…", "மீன் பெயரால் தேடுங்கள்…")}
+                className="touch-48 pl-11 text-base" aria-label={t("Search products", "பொருட்களைத் தேடு")} />
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+              {availableProducts
+                .filter((product) => {
+                  const q = productSearchTerm.trim().toLowerCase();
+                  return !q || product.englishName.toLowerCase().includes(q) || product.tamilName.toLowerCase().includes(q);
+                })
+                .map((product) => {
+                  const inCart = billItems.filter((i) => i.productId === product.id)
+                    .reduce((sum, i) => sum + i.quantity, 0);
+                  return (
+                    <div key={product.id} role="button" tabIndex={0}
+                      aria-label={`${product.englishName} ${product.tamilName}`}
+                      className={`pos-tile ${inCart > 0 ? "pos-tile-selected" : ""}`}
+                      onClick={() => addProduct(product)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addProduct(product); } }}
+                      data-testid={`button-select-product-${product.id}`}>
+                      {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}>{inCart}</span>}
+                      <div className="flex items-start gap-2.5">
+                        <span className="pos-tile-initial" aria-hidden>{(product.englishName || product.tamilName || "?").charAt(0).toUpperCase()}</span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-lg font-extrabold leading-tight" style={{ color: "#0B1F3A" }}>{product.tamilName}</span>
+                          <span className="block truncate text-sm font-medium text-slate-500">{product.englishName}</span>
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="ent-chip-success">{t("Available", "கிடைக்கும்")}</span>
+                        <span className="text-xs font-semibold text-slate-500">/ {product.unit || "kg"}</span>
+                      </div>
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="font-bold text-teal-700">₹</span>
+                        <Input type="text" inputMode="numeric" pattern="[0-9]*"
+                          defaultValue={Math.floor(parseFloat(product.price))}
+                          aria-label={`${product.englishName} price`}
+                          className="touch-48 h-12 w-full text-lg font-extrabold text-center tabular-nums"
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                          onBlur={(e) => {
+                            const value = e.target.value.replace(/[^0-9]/g, '');
+                            const newPrice = parseInt(value) || Math.floor(parseFloat(product.price));
+                            e.target.value = newPrice.toString();
+                            product.price = newPrice.toString();
+                            billItems.filter((i) => i.productId === product.id)
+                              .forEach((i) => updatePrice(i.productId, newPrice, i.voucherId));
+                          }}
+                          onChange={(e) => { e.target.value = e.target.value.replace(/[^0-9]/g, ''); }}
+                          data-testid={`input-price-${product.id}`} />
+                      </div>
+                    </div>
+                  );
+                })}
+              {availableProducts.length === 0 && (
+                <div className="ent-empty col-span-full">
+                  {selectedParty
+                    ? t("No products purchased from this party", "இந்த கட்சியிடமிருந்து வாங்கிய பொருட்கள் இல்லை")
+                    : t("No purchased products available", "வாங்கிய பொருட்கள் இல்லை")}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Cart / bill panel */}
+          <aside className="pos-cart p-4 lg:sticky lg:top-4" aria-label={t("Bill items", "பில் பொருட்கள்")}>
+            <h4 className="mb-1 text-base font-extrabold" style={{ color: "#0B1F3A" }}>
+              {t("Bill Items", "பில் பொருட்கள்")}
+              {billItems.length > 0 && <span className="ent-chip-info ml-2">{billItems.length}</span>}
+            </h4>
+            {selectedCustomer && (
+              <p className="mb-3 truncate text-sm text-slate-500">
+                {isCashSale ? t("Cash Sales", "பண விற்பனை") : selectedCustomer.name}
+                {selectedParty ? ` · ${selectedParty.name}` : ""}
+              </p>
+            )}
+            {billItems.length === 0 ? (
+              <div className="ent-empty py-8">
+                <span className="text-3xl" aria-hidden>🧺</span>
+                {t("Tap a fish tile to add it to the bill", "பில்லில் சேர்க்க மீன் டைலைத் தட்டுங்கள்")}
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  {billItems.map((item) => (
+                    <div key={`${item.productId}-${item.voucherId}`} className="rounded-xl border bg-slate-50/60 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="truncate font-bold">{item.product.tamilName}</div>
+                          <div className="truncate text-sm text-slate-500">{item.product.englishName}</div>
+                        </div>
+                        <Button variant="ghost" onClick={() => removeItem(item.productId, item.voucherId)}
+                          className="touch-48 -mr-2 -mt-2 shrink-0 text-red-500 hover:text-red-700"
+                          aria-label={t("Remove item", "பொருளை நீக்கு")} data-testid={`button-remove-${item.productId}`}>
+                          <Trash2 className="h-5 w-5" />
+                        </Button>
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <label className="text-sm font-medium text-slate-500">{t("Qty", "அளவு")}</label>
+                        <Input type="text" inputMode="decimal" pattern="[0-9]*\.?[0-9]*"
+                          value={item.quantity || ''} aria-label={`${item.product.englishName} quantity`}
+                          onClick={(e) => (e.target as HTMLInputElement).select()}
+                          onChange={(e) => {
+                            const value = e.target.value.replace(/[^0-9.]/g, '');
+                            updateQuantity(item.productId, parseFloat(value) || 0, item.voucherId);
+                          }}
+                          onBlur={(e) => {
+                            const value = parseFloat(e.target.value);
+                            if (!value || value <= 0) updateQuantity(item.productId, 0.01, item.voucherId);
+                          }}
+                          className="touch-48 h-12 w-24 text-xl font-extrabold text-center tabular-nums"
+                          placeholder="0" data-testid={`input-quantity-${item.productId}`} />
+                        <span className="text-sm text-slate-500">{item.product.unit || t("kg", "கிலோ")}</span>
+                        <span className="ml-auto text-sm tabular-nums text-slate-600">
+                          ₹{item.price} × {item.quantity} = <span className="font-extrabold" style={{ color: "#0B1F3A" }}>₹{item.total.toFixed(2)}</span>
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-4 border-t pt-3">
+                  <div className="mb-3 flex items-center justify-between text-lg font-extrabold tabular-nums">
+                    <span>{t("Total:", "மொத்தம்:")}</span>
+                    <span style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</span>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button onClick={() => saveBillMutation.mutate()}
+                      disabled={saveBillMutation.isPending || billItems.length === 0}
+                      className="touch-48 h-14 flex-1 bg-teal-600 text-base font-bold text-white hover:bg-teal-700" size="lg">
+                      <Save className="mr-2 h-5 w-5" />
+                      {saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
+                    </Button>
+                    <Button variant="secondary" onClick={() => setShowPrintModal(true)}
+                      disabled={billItems.length === 0} className="touch-48 h-14 w-14" size="lg"
+                      aria-label={t("Print bill", "பில் அச்சிடு")}>
+                      <Printer className="h-5 w-5" />
+                    </Button>
                   </div>
                 </div>
-                
-                <div className="flex items-center justify-center space-x-1">
-                  <span className="text-sm text-white/80">₹</span>
-                  <Input
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]*"
-                    defaultValue={Math.floor(parseFloat(product.price))}
-                    className="w-20 h-10 md:h-9 text-lg md:text-base font-bold text-center bg-white/20 border-white/30 text-white placeholder-white/60"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      (e.target as HTMLInputElement).select();
-                    }}
-                    onBlur={(e) => {
-                      const value = e.target.value.replace(/[^0-9]/g, '');
-                      const newPrice = parseInt(value) || Math.floor(parseFloat(product.price));
-                      e.target.value = newPrice.toString();
-                      product.price = newPrice.toString();
-                    }}
-                    onChange={(e) => {
-                      e.target.value = e.target.value.replace(/[^0-9]/g, '');
-                    }}
-                    data-testid={`input-price-${product.id}`}
-                  />
-                </div>
-              </div>
-            );
-          })}
-          {availableProducts.length === 0 && (
-            <div className="col-span-full text-center py-8 text-gray-500">
-              {selectedParty 
-                ? t("No products purchased from this party", "இந்த கட்சியிடமிருந்து வாங்கிய பொருட்கள் இல்லை")
-                : t("No purchased products available", "வாங்கிய பொருட்கள் இல்லை")
-              }
-            </div>
-          )}
+              </>
+            )}
+          </aside>
         </div>
       )}
 
-      {/* Bill Items (only show when products are selected) */}
+      {/* Mobile sticky total bar */}
       {currentStep === 4 && billItems.length > 0 && (
-        <div className="bg-gray-50 rounded-lg p-4 mb-6">
-          <h4 className="font-semibold text-gray-700 mb-3">
-            {t("Bill Items", "பில் பொருட்கள்")}
-          </h4>
-          <div className="space-y-2 mb-4">
-            {billItems.map((item) => (
-              <div key={`${item.productId}-${item.voucherId}`} className="bg-white border border-gray-200 rounded p-3">
-                <div className="flex justify-between items-center">
-                  <div className="flex-1">
-                    <div className="font-medium text-base">
-                      {item.product.tamilName}
-                    </div>
-                    <div className="text-sm text-gray-600">
-                      {item.product.englishName}
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <span className="text-sm text-gray-500">{t("Qty", "அளவு")}</span>
-                    <Input
-                      type="text"
-                      inputMode="decimal"
-                      pattern="[0-9]*\.?[0-9]*"
-                      value={item.quantity || ''}
-                      onClick={(e) => {
-                        (e.target as HTMLInputElement).select();
-                      }}
-                      onChange={(e) => {
-                        const value = e.target.value.replace(/[^0-9.]/g, '');
-                        const numValue = parseFloat(value) || 0;
-                        updateQuantity(item.productId, numValue, item.voucherId);
-                      }}
-                      onBlur={(e) => {
-                        const value = parseFloat(e.target.value);
-                        if (!value || value <= 0) {
-                          updateQuantity(item.productId, 0.01, item.voucherId);
-                        }
-                      }}
-                      className="w-24 h-12 text-xl font-bold text-center"
-                      placeholder="0"
-                      data-testid={`input-quantity-${item.productId}`}
-                    />
-                    <span className="text-sm text-gray-500">{t("kg", "கிலோ")}</span>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => removeItem(item.productId, item.voucherId)}
-                    className="text-red-500 hover:text-red-700 ml-2"
-                    data-testid={`button-remove-${item.productId}`}
-                  >
-                    <Trash2 className="h-5 w-5" />
-                  </Button>
-                </div>
-                <div className="flex justify-end mt-2 text-sm text-gray-600">
-                  ₹{item.price} × {item.quantity} {t("kg", "கிலோ")} = <span className="font-bold ml-1">₹{item.total.toFixed(2)}</span>
-                </div>
-              </div>
-            ))}
+        <div className="safe-bottom sticky bottom-0 z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 py-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-semibold text-slate-500">{billItems.length} {t("items", "பொருட்கள்")}</div>
+            <div className="truncate text-lg font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</div>
           </div>
-          
-          {/* Total and Save */}
-          <div className="border-t border-gray-200 pt-4">
-            <div className="flex justify-between items-center text-lg font-bold mb-4">
-              <span>{t("Total:", "மொத்தம்:")}</span>
-              <span>₹{getTotalAmount().toFixed(2)}</span>
-            </div>
-            <div className="flex space-x-2">
-              <Button
-                onClick={() => saveBillMutation.mutate()}
-                disabled={saveBillMutation.isPending || billItems.length === 0}
-                className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                size="lg"
-              >
-                <Save className="h-4 w-4 mr-2" />
-                {t("Save Bill", "பில் சேமி")}
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => setShowPrintModal(true)}
-                disabled={billItems.length === 0}
-                size="lg"
-              >
-                <Printer className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
+          <Button onClick={() => saveBillMutation.mutate()} disabled={saveBillMutation.isPending}
+            className="touch-48 h-12 bg-teal-600 px-6 font-bold text-white hover:bg-teal-700">
+            {saveBillMutation.isPending ? t("Saving…", "சேமிக்கிறது…") : t("Save Bill", "பில் சேமி")}
+          </Button>
         </div>
       )}
 
       {/* Navigation Buttons */}
       <div className="flex justify-between">
         <Button
-          variant="outline"
+          variant="outline" className="touch-48 px-5"
           onClick={() => {
             if (currentStep > 1) {
               setCurrentStep((prev) => (prev - 1) as 1 | 2 | 3 | 4);
@@ -770,7 +820,7 @@ export function POSSection() {
         <Button
           variant="outline"
           onClick={clearBill}
-          className="text-red-600 hover:text-red-700"
+          className="touch-48 px-5 text-red-600 hover:text-red-700"
         >
           <Trash2 className="h-4 w-4 mr-1" />
           {t("Clear All", "அனைத்தையும் அழி")}
@@ -787,7 +837,7 @@ export function POSSection() {
             clearBill();
           }}
           billItems={billItems}
-          customer={selectedCustomer || { id: 0, name: t("Cash Sales", "பண விற்பனை"), englishName: "Cash Sales" } as Customer}
+          customer={selectedCustomer || { id: 0, name: t("Cash Sales", "பண விற்பனை"), englishName: "Cash Sales" } as CustomerWithBalance}
           total={getTotalAmount()}
           billNo={lastBillNo || undefined}
         />

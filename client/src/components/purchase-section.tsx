@@ -292,7 +292,7 @@ export function PurchaseSection() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t("Product", "தயாரிப்பு")}</FormLabel>
-                    <Select onValueChange={(value) => field.onChange(parseInt(value))} value={field.value?.toString()}>
+                    <Select onValueChange={(value) => field.onChange(parseInt(value))} value={(field.value as number | undefined)?.toString()}>
                       <FormControl>
                         <SelectTrigger>
                           <SelectValue placeholder={t("Select Product", "தயாரிப்பு தேர்வு")} />

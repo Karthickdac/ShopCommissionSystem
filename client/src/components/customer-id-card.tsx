@@ -19,8 +19,8 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>('');
 
   // Fetch shop details for address
-  const { data: user } = useQuery({ queryKey: ['/api/user'] });
-  const { data: shops } = useQuery({ 
+  const { data: user } = useQuery<{ shopId?: number }>({ queryKey: ['/api/user'] });
+  const { data: shops } = useQuery<any[]>({ 
     queryKey: ['/api/shops'], 
     enabled: !!user?.shopId 
   });
@@ -75,7 +75,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
     if (cardRef.current) {
       try {
         // Wait for QR code and fonts to load
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await document.fonts.ready; // bundled Noto Sans Tamil must be loaded before rasterising
         
         // Use html2canvas to convert the card to image
         const html2canvas = (await import('html2canvas')).default;
@@ -106,7 +106,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
     if (cardRef.current) {
       try {
         // Wait for QR code and fonts to load
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await document.fonts.ready; // bundled Noto Sans Tamil must be loaded before rasterising
         
         // Create high-quality image for printing
         const html2canvas = (await import('html2canvas')).default;

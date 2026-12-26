@@ -31,11 +31,11 @@ export function MastersSection({ type }: MastersSectionProps) {
   const [viewingCustomer, setViewingCustomer] = useState<Customer | null>(null);
   const [isIdCardOpen, setIsIdCardOpen] = useState(false);
 
-  const { data: items = [], isLoading } = useQuery({
+  const { data: items = [], isLoading } = useQuery<any[]>({
     queryKey: [`/api/${type}`],
   });
 
-  const { data: places = [] } = useQuery({
+  const { data: places = [] } = useQuery<Place[]>({
     queryKey: ['/api/places'],
     enabled: type === 'customers',
   });
@@ -688,7 +688,7 @@ export function MastersSection({ type }: MastersSectionProps) {
             setViewingCustomer(null);
           }}
           customer={viewingCustomer}
-          place={places.find(p => p.id === viewingCustomer.placeId)}
+          place={places.find((p: Place) => p.id === viewingCustomer.placeId)}
         />
       )}
     </Card>

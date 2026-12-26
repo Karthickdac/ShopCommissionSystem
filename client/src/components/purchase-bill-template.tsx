@@ -5,17 +5,20 @@ import { useLanguage } from "@/lib/language-context";
 import { type Purchase, type Product, type Party, type Shop } from "@shared/schema";
 import { Printer, Download } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import type { PartyWithMeta } from "@/types/api";
+import { printBillDocument, downloadBillPDF, supplierBillDocument } from "@/utils/document-print";
 
-interface PurchaseBillItem extends Purchase {
-  product: Product;
-  party: Party;
+export interface PurchaseBillItem extends Purchase {
+  product?: Product | null;
+  party: PartyWithMeta;
+  otherCharges?: string | number | null;
 }
 
 interface PurchaseBillTemplateProps {
   isOpen: boolean;
   onClose: () => void;
   purchases: PurchaseBillItem[];
-  party: Party;
+  party: PartyWithMeta;
   billNumber: string;
   totalAmount: number;
   paymentInfo?: {
@@ -50,21 +53,16 @@ export function PurchaseBillTemplate({
   
   // Extract business charges from first purchase (they're the same for all items)
   const firstPurchase = purchases[0];
-  const commissionValue = parseFloat(firstPurchase?.commission || "0");
+  const commissionPercent = parseFloat(firstPurchase?.commissionPercent || "0");
   const marketFee = parseFloat(firstPurchase?.marketFee || "0");
   const transport = parseFloat(firstPurchase?.transport || "0");
   const iceCharges = parseFloat(firstPurchase?.iceCharges || "0");
   const boxCharges = parseFloat(firstPurchase?.boxCharges || "0");
-  const otherCharges = parseFloat(firstPurchase?.otherCharges || "0");
-  
-  // Debug: Check what commission value we received
-  console.log("Commission value received:", commissionValue, "Total amount:", totalAmount);
-  
-  // FORCE: Always treat commission as percentage, calculate from total
-  // Ignore any calculated amounts - we'll always calculate fresh
-  const commissionPercent = commissionValue > 100 ? 10.0 : commissionValue; // Default to 10% if corrupted
-  const commission = totalAmount * (commissionPercent / 100);
-  console.log("FORCED commission calculation:", commission, "from", commissionPercent, "% of", totalAmount);
+  const otherCharges = parseFloat(String(firstPurchase?.otherCharges ?? "0")) || 0;
+  // Commission amount is derived server-side from commissionPercent; display stored
+  // amount, falling back to percent-of-total only for unsaved previews. Never force 10%.
+  const storedCommission = purchases.reduce((sum, p) => sum + (parseFloat(p.commission || "0") || 0), 0);
+  const commission = storedCommission > 0 ? storedCommission : totalAmount * (commissionPercent / 100);
 
   const formatDate = (date: Date) => {
     return date.toLocaleDateString('en-GB', {
@@ -74,13 +72,28 @@ export function PurchaseBillTemplate({
     });
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
+  const billDoc = () => supplierBillDocument({
+    shop: currentShop ?? {},
+    billNo: billNumber,
+    dateTime: formatDate(firstPurchase?.purchaseDate ? new Date(firstPurchase.purchaseDate) : new Date()),
+    partyName: party.name,
+    partySub: [party.address, party.mobile].filter(Boolean).join(" • ") || undefined,
+    items: purchases.map((purchase) => ({
+      name: purchase.product?.tamilName || purchase.product?.englishName || "மீன்",
+      nameSub: purchase.product?.englishName,
+      qty: parseFloat(purchase.quantity), unit: "kg",
+      rate: parseFloat(purchase.price), amount: parseFloat(purchase.total),
+    })),
+    gross: totalAmount, commissionPercent, commission, marketFee, transport,
+    iceCharges, boxCharges, otherCharges,
+    paid: paymentInfo?.totalPaymentsMade,
+    outstanding: paymentInfo?.outstandingBalance,
+  });
+
+  const handlePrint = () => printBillDocument(billDoc());
 
   const handleDownload = () => {
-    // TODO: Generate PDF
-    console.log("Download PDF functionality to be implemented");
+    void downloadBillPDF(billDoc(), `supplier-bill-${billNumber}`);
   };
 
   return (
@@ -112,7 +125,7 @@ export function PurchaseBillTemplate({
               <div className="text-sm mb-1 print:text-xs">{t("Fish Commission Agent", "மீன் கமிஷன் ஏஜென்ட்")}</div>
               <div className="text-xs mb-1">{currentShop?.address || "No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001"}</div>
               {currentShop?.phone && currentShop.phone.length > 0 && (
-                <div className="text-xs">Ph: {currentShop.phone.join(" / ")}</div>
+                <div className="text-xs">Ph: {String(currentShop.phone)}</div>
               )}
               {currentShop?.email && (
                 <div className="text-xs">Email: {currentShop.email}</div>
@@ -236,7 +249,7 @@ export function PurchaseBillTemplate({
                 </div>
                 <div className="flex justify-between bg-orange-200 p-2 font-bold text-lg">
                   <span>{t("Total Charges:", "மொத்த கட்டணம்:")}</span>
-                  <span className="text-red-700">₹{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
+                  <span className="text-red-700">₹{(commission + marketFee + transport + iceCharges + boxCharges + otherCharges).toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -253,7 +266,7 @@ export function PurchaseBillTemplate({
                 <div className="bg-white p-3 rounded border">
                   <div className="flex justify-between">
                     <span className="font-bold text-red-600">{t("Less: Charges", "கழித்தல்: கட்டணம்")}</span>
-                    <span className="font-bold text-red-600">-₹{(commission + marketFee + transport + iceCharges + boxCharges).toFixed(2)}</span>
+                    <span className="font-bold text-red-600">-₹{(commission + marketFee + transport + iceCharges + boxCharges + otherCharges).toFixed(2)}</span>
                   </div>
                 </div>
                 <div className="bg-green-200 p-3 rounded border-2 border-green-600">

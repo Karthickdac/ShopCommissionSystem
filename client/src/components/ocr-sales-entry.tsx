@@ -79,11 +79,11 @@ export function OCRSalesEntry() {
 
   // Get available parties/suppliers that have ACTIVE vouchers only
   const getAvailableParties = () => {
-    const partiesWithActiveVouchers = [...new Set(
+    const partiesWithActiveVouchers = Array.from(new Set(
       purchaseVouchers
         .filter((v: any) => v.isActive === true)
         .map((v: any) => v.partyId)
-    )];
+    ));
     return parties.filter(party => partiesWithActiveVouchers.includes(party.id));
   };
 
@@ -92,7 +92,7 @@ export function OCRSalesEntry() {
     const voucherProducts = getAvailableVoucherProducts();
     // Return unique products (but we'll track voucher internally)
     return voucherProducts
-      .reduce((unique, item) => {
+      .reduce<any[]>((unique, item) => {
         if (!unique.find(u => u.id === item.product.id)) {
           unique.push(item.product);
         }
@@ -194,9 +194,9 @@ export function OCRSalesEntry() {
     const availableProducts = selectedParty ? getAvailableProducts() : products;
     
     return availableProducts.find(p => 
-      p.name.toLowerCase().includes(normalizedName) ||
+      p.englishName.toLowerCase().includes(normalizedName) ||
       p.tamilName.toLowerCase().includes(normalizedName) ||
-      normalizedName.includes(p.name.toLowerCase()) ||
+      normalizedName.includes(p.englishName.toLowerCase()) ||
       normalizedName.includes(p.tamilName.toLowerCase())
     );
   };
@@ -360,7 +360,7 @@ export function OCRSalesEntry() {
                             const product = products.find(p => p.id === parseInt(value));
                             if (product) {
                               updateParsedItem(index, 'productId', product.id);
-                              updateParsedItem(index, 'productName', product.name);
+                              updateParsedItem(index, 'productName', product.englishName);
                             }
                           }}
                         >
@@ -370,7 +370,7 @@ export function OCRSalesEntry() {
                           <SelectContent>
                             {products.map((product) => (
                               <SelectItem key={product.id} value={product.id.toString()}>
-                                {language === "tamil" ? product.tamilName : product.name}
+                                {language === "ta" ? product.tamilName : product.englishName}
                               </SelectItem>
                             ))}
                           </SelectContent>

@@ -5,17 +5,20 @@ import { useLanguage } from "@/lib/language-context";
 import { type Purchase, type Product, type Party, type Shop } from "@shared/schema";
 import { Printer, Download, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import type { PartyWithMeta } from "@/types/api";
+import { printBillDocument, supplierBillDocument } from "@/utils/document-print";
 
-interface PurchaseBillItem extends Purchase {
-  product: Product;
-  party: Party;
+export interface PurchaseBillItem extends Purchase {
+  product?: Product | null;
+  party: PartyWithMeta;
+  otherCharges?: string | number | null;
 }
 
 interface CompactPurchaseBillProps {
   isOpen: boolean;
   onClose: () => void;
   purchases: PurchaseBillItem[];
-  party: Party;
+  party: PartyWithMeta;
   billNumber: string;
   totalAmount: number;
   paymentInfo?: {
@@ -43,15 +46,17 @@ export function CompactPurchaseBill({
   
   // Extract business charges from first purchase
   const firstPurchase = purchases[0];
-  const commissionPercent = parseFloat(firstPurchase?.commission || "10");
+  // Server derives commission amount from commissionPercent; display both as stored.
+  const commissionPercent = parseFloat(firstPurchase?.commissionPercent || "0");
   const marketFee = parseFloat(firstPurchase?.marketFee || "0");
   const transport = parseFloat(firstPurchase?.transport || "0");
   const iceCharges = parseFloat(firstPurchase?.iceCharges || "0");
   const boxCharges = parseFloat(firstPurchase?.boxCharges || "0");
+  const otherCharges = parseFloat(String(firstPurchase?.otherCharges ?? "0")) || 0;
   
-  // Calculate commission as percentage of total amount
-  const commission = totalAmount * (commissionPercent / 100);
-  const totalCharges = commission + marketFee + transport + iceCharges + boxCharges;
+  const storedCommission = purchases.reduce((sum, p) => sum + (parseFloat(p.commission || "0") || 0), 0);
+  const commission = storedCommission > 0 ? storedCommission : totalAmount * (commissionPercent / 100);
+  const totalCharges = commission + marketFee + transport + iceCharges + boxCharges + otherCharges;
   const netPayable = totalAmount - totalCharges;
 
   const formatDate = (date: Date) => {
@@ -63,153 +68,23 @@ export function CompactPurchaseBill({
   };
 
   const handlePrint = () => {
-    const printContent = document.getElementById('compact-bill-content');
-    if (printContent) {
-      const printWindow = window.open('', '', 'width=794,height=1123');
-      if (printWindow) {
-        printWindow.document.write(`
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <title>Purchase Bill - ${billNumber}</title>
-            <style>
-              * { margin: 0; padding: 0; box-sizing: border-box; }
-              body { 
-                font-family: 'Arial', sans-serif; 
-                font-size: 12px; 
-                line-height: 1.4;
-                color: #000000;
-                background: white;
-                margin: 0;
-                padding: 0;
-              }
-              .bill-container {
-                max-width: 210mm;
-                margin: 0 auto;
-                padding: 15mm;
-                background: white;
-                box-shadow: 0 0 10px rgba(0,0,0,0.1);
-              }
-              .header {
-                text-align: center;
-                border: 3px solid #2563eb;
-                border-radius: 8px;
-                padding: 12px;
-                margin-bottom: 15px;
-                background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
-              }
-              .company-name { 
-                font-size: 22px; 
-                font-weight: bold; 
-                margin: 4px 0; 
-                color: #2563eb;
-                text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
-              }
-              .tagline { 
-                font-size: 14px; 
-                margin: 3px 0; 
-                color: #059669;
-                font-weight: 600;
-              }
-              .address { 
-                font-size: 11px; 
-                margin: 2px 0; 
-                color: #000000;
-                font-weight: 500;
-              }
-              .bill-details { 
-                display: grid; 
-                grid-template-columns: 1fr 1fr; 
-                gap: 15px; 
-                margin-bottom: 15px;
-                font-size: 11px;
-                background: #f8fafc;
-                padding: 12px;
-                border-radius: 6px;
-                border: 1px solid #e2e8f0;
-              }
-              .bill-details div {
-                background: white;
-                padding: 8px;
-                border-radius: 4px;
-                border-left: 4px solid #2563eb;
-              }
-              .items-table { 
-                width: 100%; 
-                border-collapse: collapse; 
-                margin-bottom: 15px;
-                font-size: 11px;
-                box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-                border-radius: 6px;
-                overflow: hidden;
-              }
-              .items-table th, .items-table td { 
-                border: 1px solid #000000; 
-                padding: 8px; 
-                text-align: left;
-                color: #000000;
-              }
-              .items-table th { 
-                background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); 
-                color: white;
-                font-weight: bold; 
-                text-align: center;
-                font-size: 12px;
-              }
-              .charges-section { 
-                display: grid; 
-                grid-template-columns: 1fr 1fr; 
-                gap: 15px; 
-                margin-bottom: 15px;
-                font-size: 11px;
-              }
-              .charges-box { 
-                border: 2px solid #059669; 
-                border-radius: 6px;
-                padding: 10px; 
-                background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
-              }
-              .charges-box h4 {
-                color: #000000;
-                font-weight: bold;
-                margin-bottom: 8px;
-                text-align: center;
-                font-size: 12px;
-              }
-              .charge-line {
-                display: flex;
-                justify-content: space-between;
-                margin-bottom: 4px;
-                padding: 2px 0;
-                color: #000000;
-                font-weight: 600;
-              }
-              .total-row { 
-                display: flex; 
-                justify-content: space-between; 
-                font-weight: bold; 
-                border-top: 3px solid #2563eb; 
-                padding-top: 8px;
-                font-size: 14px;
-                color: #1e40af;
-              }
-              @media print {
-                body { font-size: 10px; }
-                .bill-container { padding: 5mm; }
-                @page { size: A4; margin: 5mm; }
-              }
-            </style>
-          </head>
-          <body>
-            ${printContent.innerHTML}
-          </body>
-          </html>
-        `);
-        printWindow.document.close();
-        printWindow.print();
-        printWindow.close();
-      }
-    }
+    printBillDocument(supplierBillDocument({
+      shop: currentShop ?? {},
+      billNo: billNumber,
+      dateTime: formatDate(firstPurchase?.purchaseDate ? new Date(firstPurchase.purchaseDate) : new Date()),
+      partyName: party.name,
+      partySub: [party.mobile, party.gstNumber ? `GST: ${party.gstNumber}` : ""].filter(Boolean).join(" • ") || undefined,
+      items: purchases.map((purchase) => ({
+        name: purchase.product?.tamilName || purchase.product?.englishName || "மீன்",
+        nameSub: purchase.product?.englishName,
+        qty: parseFloat(purchase.quantity), unit: "kg",
+        rate: parseFloat(purchase.price), amount: parseFloat(purchase.total),
+      })),
+      gross: totalAmount, commissionPercent, commission, marketFee, transport,
+      iceCharges, boxCharges, otherCharges,
+      paid: paymentInfo?.totalPaymentsMade,
+      outstanding: paymentInfo?.outstandingBalance,
+    }));
   };
 
   return (
@@ -240,7 +115,7 @@ export function CompactPurchaseBill({
             </div>
             {currentShop?.phone && currentShop.phone.length > 0 && (
               <div className="address" style={{ fontWeight: '600', color: '#2563eb' }}>
-                📞 Ph: {currentShop.phone.join(" / ")}
+                📞 Ph: {String(currentShop.phone)}
               </div>
             )}
             {currentShop?.gstNumber && (
@@ -288,11 +163,11 @@ export function CompactPurchaseBill({
           <table className="items-table">
             <thead>
               <tr>
-                <th width="8%">{t("S.No", "வ.எண்")}</th>
-                <th width="40%">{t("Fish Type", "மீன் வகை")}</th>
-                <th width="15%">{t("Rate/Kg", "விலை/கிலோ")}</th>
-                <th width="15%">{t("Qty (Kg)", "அளவு (கிலோ)")}</th>
-                <th width="22%">{t("Amount (₹)", "தொகை (₹)")}</th>
+                <th style={{ width: "8%" }}>{t("S.No", "வ.எண்")}</th>
+                <th style={{ width: "40%" }}>{t("Fish Type", "மீன் வகை")}</th>
+                <th style={{ width: "15%" }}>{t("Rate/Kg", "விலை/கிலோ")}</th>
+                <th style={{ width: "15%" }}>{t("Qty (Kg)", "அளவு (கிலோ)")}</th>
+                <th style={{ width: "22%" }}>{t("Amount (₹)", "தொகை (₹)")}</th>
               </tr>
             </thead>
             <tbody>

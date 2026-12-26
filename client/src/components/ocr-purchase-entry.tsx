@@ -193,7 +193,7 @@ export function OCRPurchaseEntry() {
     });
   };
 
-  const updateItem = (index: number, field: keyof ParsedPurchaseItem, value: string | number) => {
+  const updateItem = (index: number, field: keyof ParsedPurchaseItem, value: string | number | undefined) => {
     setEditableItems(prev => 
       prev.map((item, i) => {
         if (i !== index) return item;
@@ -211,8 +211,8 @@ export function OCRPurchaseEntry() {
         
         // Auto-calculate amount when quantity or rate changes
         if (field === 'quantity' || field === 'rate' || field === 'productId') {
-          const quantity = parseFloat(field === 'quantity' ? value.toString() : item.quantity);
-          const rate = parseFloat(field === 'rate' ? value.toString() : updatedItem.rate);
+          const quantity = parseFloat(field === 'quantity' ? String(value ?? '') : item.quantity);
+          const rate = parseFloat(field === 'rate' ? String(value ?? '') : updatedItem.rate);
           
           if (!isNaN(quantity) && !isNaN(rate)) {
             updatedItem.amount = (quantity * rate).toFixed(2);

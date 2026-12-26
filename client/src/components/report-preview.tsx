@@ -3,10 +3,10 @@ import { useLanguage } from "@/lib/language-context";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Download, X, Printer } from "lucide-react";
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
-import { setupTamilFont, prepareTextWithFont, containsTamilText } from "@/utils/tamil-font";
+import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
 import { formatDateShort } from "@/utils/date-formatter";
+import { formatDate } from "@/types/api";
 
 interface ReportPreviewProps {
   isOpen: boolean;
@@ -26,6 +26,7 @@ export function ReportPreview({
   onDownload 
 }: ReportPreviewProps) {
   const { t, language } = useLanguage();
+  const { shop } = useShop();
 
   const formatValue = (value: any, columnKey: string) => {
     if (value === null || value === undefined) return '';
@@ -91,193 +92,20 @@ export function ReportPreview({
     }
   };
 
+  const reportDoc = () => ({
+    shop: shop ?? {},
+    titleEn: title,
+    headers: columns.map((col) => `${col.label} / ${col.labelTamil}`),
+    rows: data.map((row) => columns.map((col) => formatValue(row[col.key], col.key))),
+  });
+
   const handlePrint = () => {
-    // Create a new window for printing
-    const printWindow = window.open('', '_blank', 'width=800,height=600');
-    if (!printWindow) return;
-
-    const printContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${title}</title>
-          <style>
-            @page {
-              size: A4;
-              margin: 20mm;
-            }
-            body {
-              font-family: Arial, sans-serif;
-              font-size: 12px;
-              line-height: 1.4;
-              margin: 0;
-              color: #333;
-            }
-            .header {
-              text-align: center;
-              margin-bottom: 30px;
-              border-bottom: 2px solid #333;
-              padding-bottom: 20px;
-            }
-            .company-name {
-              font-size: 18px;
-              font-weight: bold;
-              margin-bottom: 5px;
-              color: #2563eb;
-            }
-            .report-title {
-              font-size: 16px;
-              font-weight: bold;
-              margin: 10px 0;
-              color: #333;
-            }
-            .report-info {
-              font-size: 10px;
-              color: #666;
-              margin-bottom: 10px;
-            }
-            table {
-              width: 100%;
-              border-collapse: collapse;
-              margin-top: 20px;
-            }
-            th, td {
-              border: 1px solid #ddd;
-              padding: 8px;
-              text-align: left;
-              font-size: 10px;
-            }
-            th {
-              background-color: #f8f9fa;
-              font-weight: bold;
-              color: #2563eb;
-            }
-            tr:nth-child(even) {
-              background-color: #f8f9fa;
-            }
-            .footer {
-              margin-top: 30px;
-              text-align: center;
-              font-size: 10px;
-              color: #666;
-              border-top: 1px solid #ddd;
-              padding-top: 10px;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div class="company-name">K.M.M. FISH TRADERS</div>
-            <div style="font-size: 10px; color: #666;">Fresh Fish Commission Agent</div>
-            <div style="font-size: 10px; color: #666;">No. 11, Solai Hall Theatre (Opp), Fish Market, Dindigul - 624001</div>
-            <div style="font-size: 10px; color: #666;">Ph: +91 98765 43210 / +91 87654 32109</div>
-            <div class="report-title">${title}</div>
-            <div class="report-info">
-              Generated on: ${new Date().toLocaleDateString('en-GB')} at ${new Date().toLocaleTimeString()} | 
-              Total Records: ${data.length}
-            </div>
-          </div>
-          
-          <table>
-            <thead>
-              <tr>
-                ${columns.map(col => `<th>${col.label}</th>`).join('')}
-              </tr>
-            </thead>
-            <tbody>
-              ${data.map(row => `
-                <tr>
-                  ${columns.map(col => `<td>${formatValue(row[col.key], col.key)}</td>`).join('')}
-                </tr>
-              `).join('')}
-            </tbody>
-          </table>
-          
-          <div class="footer">
-            <p>This is a computer generated report from K.M.M. FISH TRADERS management system.</p>
-          </div>
-        </body>
-      </html>
-    `;
-
-    printWindow.document.write(printContent);
-    printWindow.document.close();
-    
-    // Wait for content to load then print
-    printWindow.onload = () => {
-      printWindow.focus();
-      printWindow.print();
-      printWindow.onafterprint = () => {
-        printWindow.close();
-      };
-    };
+    printReportDocument(reportDoc());
   };
 
   const generatePDF = () => {
-    const doc = new jsPDF();
-    
-    // Setup Tamil Unicode font support
-    const tamilFontLoaded = setupTamilFont(doc);
-    
-    // Set font for better Unicode support
-    doc.setFont('helvetica', 'normal');
-    
-    // Title
-    doc.setFontSize(16);
-    doc.setFont('helvetica', 'bold');
-    doc.text(title, 20, 20);
-    
-    // Date
-    doc.setFontSize(10);
-    doc.setFont('helvetica', 'normal');
-    doc.text(`Date: ${formatDate(new Date())}`, 20, 30);
-    
-    // Table headers - Use English for better PDF compatibility
-    const headers = columns.map(col => col.label);
-    
-    // Table data - Convert Tamil text using improved transliteration
-    const tableData = data.map(row => 
-      columns.map(col => {
-        const value = row[col.key];
-        if (col.key.includes('Date') || col.key.includes('date')) {
-          return formatDate(value);
-        }
-        if (typeof value === 'number') {
-          return value.toFixed(2);
-        }
-        // Use Tamil Unicode font or transliteration fallback
-        if (typeof value === 'string' && containsTamilText(value)) {
-          return prepareTextWithFont(doc, value);
-        }
-        // For Tamil product names, prefer English if available, otherwise transliterate
-        if (col.key === 'productTamil' && row['productEnglish']) {
-          return row['productEnglish'];
-        }
-        return value || '';
-      })
-    );
-    
-    autoTable(doc, {
-      head: [headers],
-      body: tableData,
-      startY: 40,
-      styles: { 
-        fontSize: 8,
-        cellPadding: 2,
-        font: 'helvetica'
-      },
-      headStyles: { 
-        fillColor: [41, 128, 185],
-        textColor: 255,
-        fontSize: 9,
-        fontStyle: 'bold'
-      },
-      bodyStyles: {
-        fontSize: 8
-      }
-    });
-    
-    doc.save(`${title.replace(/\s+/g, '_')}_${new Date().toISOString().split('T')[0]}.pdf`);
+    const doc = reportDoc();
+    void generateReportPDF(doc.rows, title.replace(/\s+/g, "_"), doc.headers, title, { shopInfo: shop ?? null });
   };
 
   return (
@@ -316,7 +144,7 @@ export function ReportPreview({
                   <tr className="bg-gray-100">
                     {columns.map((col) => (
                       <th key={col.key} className="border border-gray-300 px-4 py-2 text-left">
-                        {language === 'tamil' ? col.labelTamil : col.label}
+                        {language === 'ta' ? col.labelTamil : col.label}
                       </th>
                     ))}
                   </tr>

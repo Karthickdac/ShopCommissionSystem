@@ -10,15 +10,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Banknote, Calendar, FileText, MessageCircle, Search, ChevronDown } from "lucide-react";
-import { queryClient, apiRequest } from "@/lib/queryClient";
+import { Banknote, Calendar, FileText, MessageCircle, Search, ChevronDown, Printer } from "lucide-react";
+import { printBillDocument, collectionReceiptDocument } from "@/utils/document-print";
+import { useShop } from "@/hooks/use-shop";
+import { queryClient, apiRequest, newIdempotencyKey } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { insertCollectionSchema, type Customer, type Collection, type Place } from "@shared/schema";
+import type { CustomerWithBalance } from "@/types/api";
 import { z } from "zod";
 
 export function CollectionSection() {
   const { user } = useAuth();
   const { t, language } = useLanguage();
+  const { shop } = useShop();
   const { toast } = useToast();
   
   // Get edit ID from URL parameters
@@ -36,7 +40,7 @@ export function CollectionSection() {
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const placeDropdownRef = useRef<HTMLDivElement>(null);
 
-  const { data: customers = [] } = useQuery<Customer[]>({
+  const { data: customers = [] } = useQuery<CustomerWithBalance[]>({
     queryKey: ["/api/customers"],
   });
 
@@ -204,6 +208,7 @@ export function CollectionSection() {
     }
   }, [isEditing, form]);
 
+  const attemptKeyRef = useRef<string | null>(null);
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
       try {
@@ -214,7 +219,8 @@ export function CollectionSection() {
         console.log("Request URL:", url);
         console.log("Request method:", method);
         
-        const response = await apiRequest(method, url, data);
+        if (!attemptKeyRef.current) attemptKeyRef.current = newIdempotencyKey();
+        const response = await apiRequest(method, url, data, { idempotencyKey: attemptKeyRef.current });
         console.log("API response status:", response.status);
         console.log("API response:", response);
         
@@ -231,6 +237,7 @@ export function CollectionSection() {
       }
     },
     onSuccess: (data, variables) => {
+      attemptKeyRef.current = null;
       console.log("Collection creation successful:", data);
       
       toast({
@@ -251,7 +258,7 @@ export function CollectionSection() {
         sendCollectionWhatsAppMutation.mutate({
           customer,
           collectionAmount: variables.amount,
-          remainingBalance: customer.currentBalance ? parseFloat(customer.currentBalance) - parseFloat(variables.amount) : 0
+          remainingBalance: customer.currentBalance ? parseFloat(String(customer.currentBalance ?? "0")) - parseFloat(variables.amount) : 0
         });
       }
       
@@ -290,7 +297,7 @@ export function CollectionSection() {
 
   const sendCollectionWhatsAppMutation = useMutation({
     mutationFn: async ({ customer, collectionAmount, remainingBalance }: {
-      customer: Customer;
+      customer: CustomerWithBalance;
       collectionAmount: string;
       remainingBalance: number;
     }) => {
@@ -313,8 +320,8 @@ export function CollectionSection() {
     },
     onSuccess: () => {
       toast({
-        title: language === 'tamil' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
-        description: language === 'tamil' ? "வசூல் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Collection confirmation sent to customer",
+        title: language === 'ta' ? "WhatsApp செய்தி அனுப்பப்பட்டது!" : "WhatsApp message sent!",
+        description: language === 'ta' ? "வசூல் உறுதிப்படுத்தல் வாடிக்கையாளருக்கு அனுப்பப்பட்டது" : "Collection confirmation sent to customer",
       });
     },
     onError: (error: Error) => {
@@ -367,7 +374,7 @@ export function CollectionSection() {
     createCollectionMutation.mutate(submissionData);
   };
 
-  const getCustomerDisplayName = (customer: Customer) => {
+  const getCustomerDisplayName = (customer: CustomerWithBalance) => {
     if (customer.placeId) {
       const place = places.find(p => p.id === customer.placeId);
       const placeName = place ? place.tamilName || place.englishName : '';
@@ -447,7 +454,7 @@ export function CollectionSection() {
     }
   };
 
-  const handleCustomerSelect = (customer: Customer) => {
+  const handleCustomerSelect = (customer: CustomerWithBalance) => {
     setSelectedCustomerId(customer.id);
     setCustomerSearchTerm(customer.name || customer.englishName || "");
     setShowCustomerDropdown(false);
@@ -778,6 +785,19 @@ export function CollectionSection() {
                             <Calendar className="h-3 w-3 mr-1" />
                             {formatDate(collection.collectionDate)}
                           </div>
+                          <Button variant="ghost" size="sm" className="h-7 px-2 mt-1"
+                            onClick={() => printBillDocument(collectionReceiptDocument({
+                              shop: shop ?? {},
+                              receiptNo: `COL-${collection.id}`,
+                              dateTime: formatDate(collection.collectionDate) ?? "",
+                              customerName: (customer ? getCustomerDisplayName(customer) : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")) ?? "Customer",
+                              amount: parseFloat(collection.amount),
+                              method: collection.paymentType === 'gpay' ? 'GPay' : 'Cash',
+                              balanceAfter: customer ? parseFloat(String(customer.currentBalance ?? "0")) : undefined,
+                              notes: collection.notes ?? undefined,
+                            }))}>
+                            <Printer className="h-3 w-3 mr-1" />{t("Receipt", "ரசீது")}
+                          </Button>
                           {collection.paymentType && (
                             <div className={`text-xs px-2 py-1 rounded mt-1 ${
                               collection.paymentType === 'gpay' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'
