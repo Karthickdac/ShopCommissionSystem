@@ -230,11 +230,11 @@ export default function NetBalanceReportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
+    <div className="min-h-screen bg-gray-50 p-4 sm:p-6">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
+        <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-3">
             <Link href="/reports">
               <Button variant="outline" size="sm">
                 <ArrowLeft className="h-4 w-4 mr-2" />
@@ -248,7 +248,7 @@ export default function NetBalanceReportPage() {
               </h1>
             </div>
           </div>
-          <div className="flex space-x-2">
+          <div className="flex flex-wrap gap-2">
             <Button onClick={handleTamilPreview} className="bg-green-600 hover:bg-green-700">
               <FileText className="h-4 w-4 mr-2" />
               {t("Tamil Preview & Print", "தமிழ் முன்னோட்டம் & அச்சிடு")}
