@@ -1671,7 +1671,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await whatsAppManager.sendCustomMessage(
         shopId,
         mobile,
-        "Test bill notification from Commission Market PRO. WhatsApp sending is working.",
+        "Test bill notification from MandiPro. WhatsApp sending is working.",
         "test",
       );
       return whatsappQueuedResponse(res, result, "Test WhatsApp notification queued");
@@ -2010,7 +2010,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Test WhatsApp sending via WhatsApp Web - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Hello! This is a test message from Commission Market PRO. If you receive this, WhatsApp notifications are working correctly." } = req.body;
+      const { mobile, message = "Hello! This is a test message from MandiPro. If you receive this, WhatsApp notifications are working correctly." } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });

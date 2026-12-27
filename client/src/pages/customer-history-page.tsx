@@ -626,7 +626,7 @@ export default function CustomerHistoryPage() {
                       {shop?.name || t("Commission Traders", "கமிஷன் வர்த்தகம்")}
                     </h2>
                     <p style={{ fontSize: '12px', color: '#6b7280', margin: '0' }}>
-                      Commission Market PRO - Customer History Report
+                      MandiPro - Customer History Report
                     </p>
                   </div>
                   

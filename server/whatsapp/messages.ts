@@ -54,7 +54,7 @@ export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop
   const totalCollected = Number(billData.totalCollected) || 0;
   const currentBalance = previousBalance + billTotal - totalCollected;
   const template = templateOverride || templateStorage.getTemplate("bill_confirmation", language);
-  return templateStorage.processTemplate(template, {
+  const rendered = templateStorage.processTemplate(template, {
     ...shopVars(shop),
     customer_name: billData.customer?.name || billData.customer?.englishName || "Customer",
     bill_no: billData.billNo || "N/A",
@@ -67,6 +67,7 @@ export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop
     today_collections: money(totalCollected),
     final_outstanding_balance: money(currentBalance),
   });
+  return rendered.includes("MandiPro") ? rendered : `${rendered}\n_Powered by MandiPro_`;
 }
 
 export function buildCollectionMessage(
