@@ -209,6 +209,8 @@ export function getUserPermissions(userRole: UserRole): Permission[] {
 export const ROUTE_PERMISSIONS: Record<string, Permission[]> = {
   '/': ['sales.read'],
   '/pos': ['sales.create'],
+  '/individual-sale': ['sales.create'],
+  '/bulk-sale': ['sales.create'],
   '/sales-bills-management': ['inventory.bills'],
   '/print-bills': ['inventory.bills'],
   '/collection': ['finance.collections'],

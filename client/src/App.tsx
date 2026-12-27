@@ -9,6 +9,8 @@ const AuthPage = lazy(() => import("@/pages/auth-page"));
 const DashboardPage = lazy(() => import("@/pages/dashboard-page"));
 const MastersPage = lazy(() => import("@/pages/masters-page"));
 const POSPage = lazy(() => import("@/pages/pos-page"));
+const IndividualSalePage = lazy(() => import("@/pages/individual-sale-page"));
+const BulkSalePage = lazy(() => import("@/pages/bulk-sale-page"));
 const CollectionPage = lazy(() => import("@/pages/collection-page"));
 const PurchaseVoucherPage = lazy(() => import("@/pages/purchase-voucher-page"));
 const PurchaseVoucherManagementPage = lazy(() => import("@/pages/purchase-voucher-management-page"));
@@ -85,6 +87,8 @@ function Router() {
       {/* Canonical routes, grouped: Sales / Purchase / Finance / Operations / Masters / Settings */}
       <RootRoute path="/" />
       <ProtectedRoute path="/pos" component={POSPage} fullScreen={true} />
+      <ProtectedRoute path="/individual-sale" component={IndividualSalePage} />
+      <ProtectedRoute path="/bulk-sale" component={BulkSalePage} />
       <ProtectedRoute path="/sales-bills-management" component={SalesBillsManagementPage} />
       <ProtectedRoute path="/print-bills" component={PrintBillsPage} />
       <ProtectedRoute path="/collection" component={CollectionPage} />
@@ -113,8 +117,7 @@ function Router() {
 
       {/* Removed duplicate/dead pages -> grouped equivalent */}
       {redirect("/home", "/")}
-      {redirect("/individual-sale", "/pos?mode=individual")}
-      {redirect("/combined-sales", "/pos?mode=bulk")}
+      {redirect("/combined-sales", "/bulk-sale")}
       {redirect("/voice", "/pos?mode=voice")}
       {redirect("/ocr", "/pos?mode=ocr")}
       {redirect("/ocr-purchase", "/purchase-voucher")}

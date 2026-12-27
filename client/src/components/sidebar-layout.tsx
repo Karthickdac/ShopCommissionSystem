@@ -121,6 +121,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
     add("sales-menu", TrendingUp, t("Sales", "விற்பனை"), [
       can('sales.create') && { key: "pos", icon: ScanBarcode, label: t("POS — New Sale", "POS — புதிய விற்பனை") },
+      can('sales.create') && { key: "individual-sale", icon: FilePlus2, label: t("Individual Sale Entry", "தனி விற்பனை பதிவு") },
+      can('sales.create') && { key: "bulk-sale", icon: Database, label: t("Bulk Sale Entry", "மொத்த விற்பனை பதிவு") },
       can('inventory.bills') && { key: "sales-bills-management", icon: FileText, label: t("Sale Bills", "விற்பனை பில்கள்") },
       can('inventory.bills') && { key: "print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
       can('finance.collections') && { key: "collection", icon: Banknote, label: t("Collections", "வசூல்") },
@@ -172,7 +174,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const menuStructure = getFilteredMenuStructure();
 
   const pageTitles: Record<string, [string, string]> = {
-    "/": ["Dashboard", "டாஷ்போர்டு"], "/pos": ["Point of Sale", "விற்பனை பில்லிங்"],
+    "/": ["Dashboard", "டாஷ்போர்டு"], "/pos": ["Point of Sale", "விற்பனை பில்லிங்"], "/individual-sale": ["Individual Sale Entry", "தனி விற்பனை பதிவு"], "/bulk-sale": ["Bulk Sale Entry", "மொத்த விற்பனை பதிவு"],
     "/collection": ["Collections", "வசூல்"],
     "/online-payment-collection": ["Online Payments", "ஆன்லைன் பணம்"],
     "/purchase-voucher": ["Purchase Voucher", "கொள்முதல் வௌச்சர்"],
