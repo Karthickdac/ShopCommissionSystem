@@ -343,7 +343,7 @@ export default function CustomerWiseSalesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
               <div>
                 <Label>{t("Start Date", "தொடக்க தேதி")}</Label>
                 <Input

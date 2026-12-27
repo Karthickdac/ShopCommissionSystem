@@ -172,43 +172,43 @@ export default function BulkSalePage() {
   const printBill = () => { const w = window.open('', '_blank'); if (w) { w.document.write(generateBillHTML()); w.document.close(); w.print(); } };
 
   return (
-    <div className="h-full bg-yellow-50 p-4">
-      <div className="bg-white border-2 border-gray-400 rounded-md p-4 mb-4">
-        <div className="flex items-center justify-between mb-4">
+    <div className="min-h-full bg-yellow-50 p-2 pb-28 sm:p-4 lg:pb-4">
+      <div className="bg-white border-2 border-gray-400 rounded-md p-3 sm:p-4 mb-3 sm:mb-4">
+        <div className="flex items-center justify-between gap-2 mb-2 sm:mb-4">
           <h1 className="text-lg font-bold text-gray-800">{t("Sales Allotment Entry", "விற்பனை ஒதுக்கீடு நுழைவு")}</h1>
           <Button variant="outline" size="sm" onClick={() => window.history.back()} className="border-gray-400">×</Button>
         </div>
-        <div className="flex justify-end mb-4">
-          <div className="w-48">
-            <Label className="text-sm font-medium">{t("Date", "தேதி")}</Label>
-            <Input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} className="border-gray-400" />
+        <div className="mb-3 flex items-end gap-2 sm:mb-4 sm:justify-end">
+          <div className="w-full sm:w-48">
+            <Label className="mb-0.5 block text-xs font-medium">{t("Date", "தேதி")}</Label>
+            <Input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} className="h-11 min-h-[44px] rounded-md border-gray-400 px-2 py-1.5" />
           </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-2 gap-y-2.5 items-end">
           <div>
-            <Label className="text-xs">{t("Supplier", "சப்ளையர்")}</Label>
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Supplier", "சப்ளையர்")}</Label>
             <Select value={selectedParty} onValueChange={setSelectedParty}>
-              <SelectTrigger className="h-8 text-sm border-gray-400"><SelectValue placeholder={t("Supplier", "சப்ளையர்")} /></SelectTrigger>
+              <SelectTrigger className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400"><SelectValue placeholder={t("Supplier", "சப்ளையர்")} /></SelectTrigger>
               <SelectContent>{availableParties.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
-            <Label className="text-xs">{t("Product", "பொருள்")}</Label>
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Product", "பொருள்")}</Label>
             <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-              <SelectTrigger className="h-8 text-sm border-gray-400"><SelectValue placeholder={t("Product", "பொருள்")} /></SelectTrigger>
+              <SelectTrigger className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400"><SelectValue placeholder={t("Product", "பொருள்")} /></SelectTrigger>
               <SelectContent>{availableProducts.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.tamilName}</SelectItem>)}</SelectContent>
             </Select>
           </div>
           <div>
-            <Label className="text-xs">{t("Price", "விலை")}</Label>
-            <Input type="number" step="0.01" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} placeholder="0.00" className="h-8 text-sm border-gray-400" />
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Price", "விலை")}</Label>
+            <Input type="number" step="0.01" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} placeholder="0.00" className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400" />
           </div>
           <div className="relative" ref={customerDropdownRef}>
-            <Label className="text-xs">{t("Customer", "வாடிக்கையாளர்")}</Label>
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Customer", "வாடிக்கையாளர்")}</Label>
             <Input type="text" value={customerSearchTerm}
               onChange={(e) => { setCustomerSearchTerm(e.target.value); setShowCustomerDropdown(e.target.value.length > 0); if (!e.target.value) setSelectedCustomer(""); }}
               onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
-              placeholder={t("Customer", "வாடிக்கையாளர்")} className="h-8 text-sm border-gray-400" />
+              placeholder={t("Customer", "வாடிக்கையாளர்")} className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400" />
             {showCustomerDropdown && filteredCustomers.length > 0 && (
               <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg max-h-48 overflow-y-auto">
                 {filteredCustomers.slice(0, 10).map(customer => {
@@ -231,76 +231,71 @@ export default function BulkSalePage() {
             )}
           </div>
           <div>
-            <Label className="text-xs">{t("Qty", "அளவு")}</Label>
-            <Input type="number" step="0.1" value={currentQuantity} onChange={(e) => setCurrentQuantity(e.target.value)} placeholder="0.0" className="h-8 text-sm border-gray-400" />
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Qty", "அளவு")}</Label>
+            <Input type="number" step="0.1" value={currentQuantity} onChange={(e) => setCurrentQuantity(e.target.value)} placeholder="0.0" className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400" />
           </div>
           <div>
-            <Label className="text-xs">{t("Amount", "தொகை")}</Label>
-            <Input value={currentQuantity && basePrice ? (parseFloat(currentQuantity) * parseFloat(basePrice)).toFixed(2) : "0.00"} readOnly className="h-8 text-sm border-gray-400 bg-gray-100" />
+            <Label className="mb-0.5 block text-xs leading-tight">{t("Amount", "தொகை")}</Label>
+            <Input value={currentQuantity && basePrice ? (parseFloat(currentQuantity) * parseFloat(basePrice)).toFixed(2) : "0.00"} readOnly className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400 bg-gray-100" />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2 mt-4 justify-end items-center">
-          <label className="mr-auto flex items-center gap-2 text-xs text-gray-700">
-            <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} className="h-4 w-4" />
+        <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:justify-end">
+          <label className="flex min-h-[44px] items-center gap-2 pr-1 text-sm text-gray-700 sm:mr-auto sm:text-xs">
+            <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} className="h-5 w-5 shrink-0" />
             WhatsApp
           </label>
           <Button size="sm" onClick={addItemToBill}
             disabled={!selectedProduct || !currentQuantity || !basePrice || !selectedCustomer || !selectedParty}
-            className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300">{t("Add", "சேர்")}</Button>
+            className="h-11 min-h-[44px] min-w-0 flex-1 basis-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight sm:flex-none sm:text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300">{t("Add", "சேர்")}</Button>
           {billItems.length > 0 && (<>
-            <Button size="sm" onClick={previewBill} className="h-8 text-xs bg-blue-200 text-black border border-gray-400 hover:bg-blue-300">{t("Preview", "முன்னோட்டம்")}</Button>
-            <Button size="sm" onClick={printBill} className="h-8 text-xs bg-orange-200 text-black border border-gray-400 hover:bg-orange-300">{t("Print", "அச்சிடு")}</Button>
+            <Button size="sm" onClick={previewBill} className="h-11 min-h-[44px] min-w-0 flex-1 basis-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight sm:flex-none sm:text-xs bg-blue-200 text-black border border-gray-400 hover:bg-blue-300">{t("Preview", "முன்னோட்டம்")}</Button>
+            <Button size="sm" onClick={printBill} className="h-11 min-h-[44px] min-w-0 flex-1 basis-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight sm:flex-none sm:text-xs bg-orange-200 text-black border border-gray-400 hover:bg-orange-300">{t("Print", "அச்சிடு")}</Button>
           </>)}
           <Button size="sm" onClick={saveBill} disabled={billItems.length === 0 || saving}
-            className="h-8 text-xs bg-green-200 text-black border border-gray-400 hover:bg-green-300">
+            className="h-11 min-h-[44px] min-w-0 flex-[1.3] basis-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight sm:flex-none sm:text-xs bg-green-200 text-black border border-gray-400 hover:bg-green-300">
             {saving ? t("Saving...", "சேமிக்கிறது...") : t("Final Submit", "இறுதி சமர்ப்பணம்")}
           </Button>
         </div>
       </div>
-      <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
-        <div className="overflow-x-auto">
-          <div className="bg-gray-200 border-b border-gray-400 p-2 min-w-[600px]">
-            <div className="grid grid-cols-7 gap-2 text-xs font-medium">
-              <div>{t("Supplier", "சப்ளையர்")}</div><div>{t("Product", "பொருள்")}</div><div>{t("Price", "விலை")}</div>
-              <div>{t("Customer", "வாடிக்கையாளர்")}</div><div>{t("Qty", "அளவு")}</div><div>{t("Amount", "தொகை")}</div><div>{t("Action", "செயல்")}</div>
-            </div>
-          </div>
-          <div className="max-h-96 overflow-y-auto min-w-[600px]">
+      <div className="overflow-hidden rounded-md border-2 border-gray-400 bg-white">
+        <div className="max-h-96 overflow-y-auto">
+          <table className="w-full table-fixed border-collapse text-[10px] leading-tight tracking-tight sm:tracking-normal sm:text-sm">
+            <colgroup><col className="w-[13%]"/><col className="w-[16%]"/><col className="w-[12%]"/><col className="w-[24%]"/><col className="w-[11%]"/><col className="w-[16%]"/><col className="w-[8%]"/></colgroup>
+            <thead className="sticky top-0 bg-gray-200"><tr className="border-b border-gray-400 text-left font-medium">
+              <th className="break-words px-1 py-2 sm:px-2"><span className="sm:hidden">Supp.</span><span className="hidden sm:inline">{t("Supplier", "சப்ளையர்")}</span></th><th className="break-words px-1 py-2 sm:px-2"><span className="sm:hidden">Prod.</span><span className="hidden sm:inline">{t("Product", "பொருள்")}</span></th><th className="break-words px-1 py-2 text-right sm:px-2"><span className="sm:hidden">Rate</span><span className="hidden sm:inline">{t("Price", "விலை")}</span></th><th className="break-words px-1 py-2 sm:px-2"><span className="sm:hidden">Cust.</span><span className="hidden sm:inline">{t("Customer", "வாடிக்கையாளர்")}</span></th><th className="break-words px-1 py-2 text-right sm:px-2">{t("Qty", "அளவு")}</th><th className="break-words px-1 py-2 text-right sm:px-2"><span className="sm:hidden">Amt</span><span className="hidden sm:inline">{t("Amount", "தொகை")}</span></th><th className="px-0.5 py-2 text-center"><span className="sr-only">{t("Action", "செயல்")}</span>×</th>
+            </tr></thead>
+            <tbody>
             {billItems.length === 0 ? (
-              <div className="p-8 text-center text-gray-500">{t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}</div>
-            ) : billItems.map((item, index) => (
-              <div key={index} className={`grid grid-cols-7 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                <div className="font-medium">{item.partyName}</div>
-                <div className="font-medium">{item.productName}</div>
-                <div>₹{item.price}</div>
-                <div>{item.customerName}</div>
-                <div>{item.quantity} {(item as any).unit || "kg"}</div>
-                <div className="font-medium">₹{item.total.toFixed(2)}</div>
-                <div>
-                  <Button size="sm" onClick={() => removeItemFromBill(index)}
-                    className="h-6 w-6 text-xs bg-red-200 text-black border border-gray-400 hover:bg-red-300 p-0"
-                    title={t("Delete item", "பொருள் அழி")}>×</Button>
-                </div>
-              </div>
-            ))}
-          </div>
+              <tr><td colSpan={7} className="p-8 text-center text-sm text-gray-500">{t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}</td></tr>
+            ) : billItems.map((item, index) => { const [cname, ...placeParts] = item.customerName.split(" - "); const place = placeParts.join(" - "); return (
+              <tr key={index} className={`border-b border-gray-200 align-top hover:bg-gray-50 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
+                <td className="break-words px-1 py-2 font-medium sm:px-2">{item.partyName}</td>
+                <td className="break-words px-1 py-2 font-medium sm:px-2">{item.productName}</td>
+                <td className="break-all px-1 py-2 text-right tabular-nums sm:px-2">₹{item.price}</td>
+                <td className="break-words px-1 py-2 sm:px-2"><span className="font-medium">{cname}</span>{place && <span className="block text-[10px] text-blue-700 sm:text-xs">{place}</span>}</td>
+                <td className="break-words px-1 py-2 text-right tabular-nums sm:px-2">{item.quantity} {(item as any).unit || "kg"}</td>
+                <td className="whitespace-nowrap px-0.5 py-2 text-right font-medium tabular-nums sm:px-2">₹{item.total.toFixed(2)}</td>
+                <td className="px-0.5 py-1.5 text-center"><Button size="sm" aria-label={t("Delete item", "பொருள் அழி")} onClick={() => removeItemFromBill(index)} className="h-8 min-h-[32px] w-6 min-w-0 border border-gray-400 bg-red-200 p-0 text-base leading-none text-black hover:bg-red-300" title={t("Delete item", "பொருள் அழி")}>×</Button></td>
+              </tr>); })}
+            </tbody>
+          </table>
         </div>
         {billItems.length > 0 && (
-          <div className="bg-gray-100 border-t-2 border-gray-400 p-3">
-            <div className="flex flex-wrap justify-between items-center gap-2">
-              <div className="text-sm">
+          <div className="border-t-2 border-gray-400 bg-gray-100 p-3">
+            <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+              <div className="text-sm leading-relaxed">
                 <span className="font-medium">{t("Customer", "வாடிக்கையாளர்")}:</span> {selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}
-                <span className="ml-4 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
-                <span className="ml-4 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
+                <span className="ml-3 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
+                <span className="ml-3 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
               </div>
-              <div className="text-lg font-bold text-blue-700">{t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}</div>
+              <div className="text-lg font-bold tabular-nums text-blue-700">{t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}</div>
             </div>
           </div>
         )}
       </div>
       {billItems.length > 0 && (
         <div className="mt-2 p-2 bg-blue-100 border border-blue-400 rounded text-sm text-blue-700">
-          📋 {t("Bill ready with ${count} items for multiple customers", "பல வாடிக்கையாளர்களுக்கு ${count} பொருட்களுடன் பில் தயார்").replace('${count}', billItems.length.toString())}
+          {t("Bill ready with ${count} items for multiple customers", "பல வாடிக்கையாளர்களுக்கு ${count} பொருட்களுடன் பில் தயார்").replace('${count}', billItems.length.toString())}
         </div>
       )}
     </div>

@@ -352,7 +352,7 @@ export default function SalesBillsManagementPage() {
 
   return (
     <div className="sales-management-container">
-      <div className="sales-management-scrollable space-y-6 p-6">
+      <div className="sales-management-scrollable space-y-3 p-1 pb-6 sm:space-y-6 sm:p-6">
         {/* Header */}
         <Card className="flex-shrink-0">
           <CardHeader>
@@ -424,33 +424,33 @@ export default function SalesBillsManagementPage() {
         </Card>
 
         {/* Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 flex-shrink-0">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 flex-shrink-0">
           <Card>
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="text-sm text-gray-600">{t("Total Bills", "மொத்த பில்கள்")}</div>
-              <div className="text-2xl font-bold text-blue-600">{filteredBills.length}</div>
+              <div className="text-xl font-bold tabular-nums sm:text-2xl text-blue-600">{filteredBills.length}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
-              <div className="text-2xl font-bold text-green-600">
+              <div className="text-xl font-bold tabular-nums sm:text-2xl text-green-600">
                 ₹{filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0).toFixed(2)}
               </div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="text-sm text-gray-600">{t("Printed Bills", "அச்சிடப்பட்ட பில்கள்")}</div>
-              <div className="text-2xl font-bold text-purple-600">
+              <div className="text-xl font-bold tabular-nums sm:text-2xl text-purple-600">
                 {filteredBills.filter(bill => bill.isPrinted).length}
               </div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
+            <CardContent className="p-3 sm:p-4">
               <div className="text-sm text-gray-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
-              <div className="text-2xl font-bold text-orange-600">
+              <div className="text-xl font-bold tabular-nums sm:text-2xl text-orange-600">
                 {filteredBills.reduce((sum, bill) => sum + bill.sales.length, 0)}
               </div>
             </CardContent>
@@ -463,7 +463,30 @@ export default function SalesBillsManagementPage() {
             <CardTitle>{t("Sales Bills", "விற்பனை பில்கள்")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
+                        <div className="grid gap-2 sm:grid-cols-2 lg:hidden">
+              {filteredBills.map((bill, index) => (
+                <div key={index} className="rounded-xl border bg-white p-3 shadow-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900">{bill.billNo}</div>
+                      <div className="break-words font-medium">{bill.customer.name}</div>
+                      <div className="text-xs text-slate-500">{bill.saleDate} · {bill.party.name} · {bill.sales.length} {t("items", "பொருட்கள்")}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-base font-bold tabular-nums">₹{bill.totalAmount.toFixed(2)}</div>
+                      <Badge variant={bill.isPrinted ? "default" : "secondary"}>{bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Saved", "சேமிக்கப்பட்டது")}</Badge>
+                    </div>
+                  </div>
+                  <div className="mt-2 grid grid-cols-4 gap-1.5">
+                    <Button variant="outline" size="sm" onClick={() => handlePreviewBill(bill)} className="h-10 min-h-[40px] min-w-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight text-blue-700 border-blue-300"><Eye className="h-4 w-4" />{t("View", "பார்")}</Button>
+                    <Button variant="outline" size="sm" onClick={() => handleEditBill(bill)} className="h-10 min-h-[40px] min-w-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight"><Edit className="h-4 w-4" />{t("Edit", "திருத்து")}</Button>
+                    <Button variant="outline" size="sm" onClick={() => whatsappMutation.mutate({ customerId: bill.customerId, date: bill.saleDate })} disabled={whatsappMutation.isPending || !bill.customer.mobile} className="h-10 min-h-[40px] min-w-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight text-green-700 border-green-300"><MessageCircle className="h-4 w-4" />WhatsApp</Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDeleteBill(bill)} className="h-10 min-h-[40px] min-w-0 gap-1 whitespace-normal px-0.5 text-[11px] leading-tight text-red-600 border-red-300"><Trash2 className="h-4 w-4" />{t("Delete", "அழி")}</Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="hidden overflow-x-auto lg:block">
               <Table>
               <TableHeader>
                 <TableRow>
@@ -492,7 +515,7 @@ export default function SalesBillsManagementPage() {
                     <TableCell className="font-bold">₹{bill.totalAmount.toFixed(2)}</TableCell>
                     <TableCell>
                       <Badge variant={bill.isPrinted ? "default" : "secondary"}>
-                        {bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Draft", "வரைவு")}
+                        {bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Saved", "சேமிக்கப்பட்டது")}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -503,15 +526,13 @@ export default function SalesBillsManagementPage() {
                           onClick={() => handlePreviewBill(bill)}
                           className="text-blue-600 border-blue-600 hover:bg-blue-50"
                         >
-                          <Eye className="h-4 w-4" />
-                        </Button>
+                          <Eye className="h-4 w-4" />{t("View", "பார்")}</Button>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleEditBill(bill)}
                         >
-                          <Edit className="h-4 w-4" />
-                        </Button>
+                          <Edit className="h-4 w-4" />{t("Edit", "திருத்து")}</Button>
                         <Button
                           variant="outline"
                           size="sm"
@@ -522,16 +543,14 @@ export default function SalesBillsManagementPage() {
                           disabled={whatsappMutation.isPending || !bill.customer.mobile}
                           className="text-green-600 border-green-600 hover:bg-green-50"
                         >
-                          <MessageCircle className="h-4 w-4" />
-                        </Button>
+                          <MessageCircle className="h-4 w-4" />WhatsApp</Button>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleDeleteBill(bill)}
                           className="text-red-600 border-red-600 hover:bg-red-50"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                          <Trash2 className="h-4 w-4" />{t("Delete", "அழி")}</Button>
                       </div>
                     </TableCell>
                   </TableRow>

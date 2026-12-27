@@ -739,3 +739,10 @@
     input[type="file"] { max-width: 100%; }
   }
 }
+
+/* icon-only buttons never collapse into empty ovals in squeezed tables */
+button > svg { flex: none; }
+@media (max-width: 767px) {
+  td button, th button { min-width: 40px; }
+  td button > svg, th button > svg { width: 18px; height: 18px; }
+}

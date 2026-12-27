@@ -103,7 +103,7 @@ export default function IndividualSalePage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 p-3 sm:p-6">
+    <div className="mx-auto w-full max-w-5xl space-y-3 p-2 pb-28 sm:space-y-4 sm:p-6 lg:pb-6">
       <div>
         <h1 className="text-xl font-bold sm:text-2xl">{t("Individual Sale Entry", "தனி விற்பனை பதிவு")}</h1>
         <p className="text-sm text-muted-foreground">{t("One customer, many items, one bill.", "ஒரு வாடிக்கையாளர், பல பொருட்கள், ஒரு பில்.")}</p>
@@ -141,7 +141,7 @@ export default function IndividualSalePage() {
             <span className="text-right">{t("Rate", "விலை")}</span><span className="text-right">{t("Amount", "தொகை")}</span><span />
           </div>
           {items.map((item, idx) => (
-            <div key={idx} className="grid grid-cols-[1fr_84px_84px_44px] items-center gap-2 sm:grid-cols-[1fr_110px_110px_120px_44px]">
+            <div key={idx} className="grid grid-cols-[minmax(0,1fr)_76px_76px_40px] items-center gap-1.5 sm:gap-2 sm:grid-cols-[1fr_110px_110px_120px_44px]">
               <SearchSelect id={`ind-item-${idx}`} value={item.productId}
                 onChange={(id) => setItem(idx, { productId: id })}
                 placeholder={t(`Search ${productName}`, `${productName} தேடவும்`)}
@@ -150,8 +150,8 @@ export default function IndividualSalePage() {
                 value={item.quantity || ""} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) || 0 })} />
               <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Rate", "விலை")}
                 value={item.price || ""} onChange={(e) => setItem(idx, { price: Number(e.target.value) || 0 })} />
-              <div className="hidden text-right font-medium tabular-nums sm:block">{formatINR(lineTotal(item))}</div>
-              <Button type="button" variant="ghost" size="icon" className="h-11 w-11"
+              <div className="order-5 col-span-4 -mt-1 text-right text-sm font-medium tabular-nums sm:order-none sm:col-span-1 sm:mt-0">{formatINR(lineTotal(item))}</div>
+              <Button type="button" variant="ghost" size="icon" className="order-4 h-11 w-10 min-w-0 sm:order-none sm:w-11"
                 aria-label={t("Remove item", "பொருளை நீக்கவும்")}
                 onClick={() => setItems((prev) => prev.length > 1 ? prev.filter((_, i) => i !== idx) : [emptyLine()])}>
                 <Trash2 className="h-4 w-4" />

@@ -381,8 +381,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar - Only render on mobile devices */}
       {isMobile && (
         <aside className={`
-          fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(320px,88vw)] flex-col overflow-hidden shadow-lg transition-transform duration-300 ease-in-out
-          ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+          fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(320px,88vw)] flex-col overflow-hidden shadow-lg transition-[transform,visibility] duration-300 ease-in-out
+          ${sidebarOpen ? 'visible translate-x-0' : 'invisible pointer-events-none -translate-x-full'}
         `} style={{ background: "#0B1F3A", paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {renderSidebarContent(true)}
         </aside>
@@ -413,14 +413,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 <h1 className="text-base md:text-xl font-bold tracking-tight truncate" style={{ color: "#0B1F3A" }}>
                   {pageTitle}
                 </h1>
-                <div className="text-xs text-gray-500 md:hidden">
+                <div className="text-xs text-gray-500 lg:hidden">
                   {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
                 </div>
               </div>
             </div>
 
             {/* Desktop/Tablet Header Controls */}
-            <div className="hidden md:flex items-center space-x-4">
+            <div className="hidden lg:flex items-center space-x-4">
               <div className="text-sm text-gray-600">
                 {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
               </div>
@@ -456,7 +456,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
 
             {/* Mobile Header Controls */}
-            <div className="flex shrink-0 items-center md:hidden">
+            <div className="flex shrink-0 items-center lg:hidden">
               <Button variant="ghost" size="sm" aria-label={t("Logout", "வெளியேறு")}
                 onClick={() => logoutMutation.mutate()}
                 className="h-11 w-11 p-0 text-red-600 hover:text-red-700">
@@ -497,7 +497,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               </div>
             </div>
             {/* Footer */}
-            <div className={isMobile ? "pb-20" : ""}><AppFooter /></div>
+            <div className={isMobile ? "pb-[calc(84px+env(safe-area-inset-bottom))]" : ""}><AppFooter /></div>
           </div>
         </div>
       </main>

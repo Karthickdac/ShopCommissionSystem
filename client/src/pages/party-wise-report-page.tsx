@@ -254,7 +254,7 @@ export default function PartyWiseReportPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
               <div>
                 <Label className="text-sm font-medium text-gray-700 mb-1">
                   {t("Start Date", "தொடக்க தேதி")}
@@ -338,7 +338,7 @@ export default function PartyWiseReportPage() {
         </Card>
 
         {/* Summary */}
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-6">
           <Card>
             <CardContent className="p-4">
               <div className="text-sm text-gray-600">{t("Total Parties", "மொத்த கட்சிகள்")}</div>
