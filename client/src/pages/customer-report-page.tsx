@@ -332,7 +332,7 @@ export default function CustomerReportPage() {
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generateCustomerReport} size="lg" className="bg-pink-600 hover:bg-pink-700">
+              <Button onClick={generateCustomerReport} size="lg" className="bg-teal-600 hover:bg-teal-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>

@@ -38,7 +38,8 @@ import {
   LineChart,
   Scale,
   MapPin,
-  LayoutGrid
+  LayoutGrid,
+  Fish
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -207,10 +208,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const renderSidebarContent = (showCloseButton: boolean = false) => (
     <>
       {/* Sidebar Header */}
-      <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "linear-gradient(135deg,#0B1F3A,#12294B)" }}>
+      <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "#0B1F3A" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 text-xl" aria-hidden>🐟</div>
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 text-teal-300" aria-hidden><Fish className="h-6 w-6" /></div>
             <div className="min-w-0">
             <div className="text-lg font-bold truncate">
               {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "Fish Market PRO") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "Fish Market PRO"))}

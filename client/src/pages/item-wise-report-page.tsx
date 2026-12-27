@@ -410,7 +410,7 @@ export default function ItemWiseReportPage() {
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generateItemReport} size="lg" className="bg-purple-600 hover:bg-purple-700">
+              <Button onClick={generateItemReport} size="lg" className="bg-teal-600 hover:bg-teal-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>

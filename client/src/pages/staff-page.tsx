@@ -202,7 +202,7 @@ export default function StaffPage() {
             {filtered.map((s: any) => (
               <Card key={s.id}><CardContent className="space-y-2 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 font-bold text-white">{initials(s)}</div>
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal-700 font-bold text-white">{initials(s)}</div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{s.nameTa ? `${s.nameTa} · ` : ""}{s.fullName || s.username}</div>
                     <div className="text-sm text-muted-foreground">{s.mobile} {s.email ? `· ${s.email}` : ""}</div>
@@ -245,7 +245,7 @@ export default function StaffPage() {
             {labourers.map((l: any) => (
               <Card key={l.id}><CardContent className="space-y-2 p-4">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-amber-500 to-orange-600 font-bold text-white">{initials(l)}</div>
+                  <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-600 font-bold text-white">{initials(l)}</div>
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-semibold">{l.nameTa ? `${l.nameTa} · ` : ""}{l.name}</div>
                     <div className="text-sm text-muted-foreground">{l.mobile || "-"} {l.place ? `· ${l.place}` : ""}</div>

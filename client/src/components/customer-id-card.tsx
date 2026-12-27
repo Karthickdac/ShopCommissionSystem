@@ -1,7 +1,7 @@
 import React, { useRef, useMemo, useState, useEffect } from 'react';
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Download, Printer, CreditCard } from "lucide-react";
+import { Download, Printer, CreditCard, User } from "lucide-react";
 import { useLanguage } from "@/lib/language-context";
 import { useQuery } from "@tanstack/react-query";
 import type { Customer, Place } from "@shared/schema";
@@ -196,7 +196,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
           <div ref={cardRef} className="id-card mx-auto">
             <div className="w-[8.5cm] h-[5.5cm] bg-white border border-gray-300 shadow-lg relative overflow-hidden" style={{ fontFamily: 'Inter, sans-serif' }}>
               {/* Header with Company Branding */}
-              <div className="h-12 relative bg-gradient-to-r from-blue-600 to-blue-800">
+              <div className="h-12 relative bg-[#0B1F3A]">
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-base font-bold text-white text-center leading-tight">
@@ -225,9 +225,9 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                       />
                     </div>
                   ) : (
-                    <div className="w-full h-full border-2 border-blue-300 rounded-lg bg-gradient-to-b from-blue-50 to-blue-100 flex flex-col items-center justify-center shadow-md">
+                    <div className="w-full h-full border-2 border-blue-300 rounded-lg bg-slate-50 flex flex-col items-center justify-center shadow-md">
                       <div className="w-16 h-18 bg-blue-200 rounded mb-1 flex items-center justify-center">
-                        <span className="text-blue-600 text-2xl">👤</span>
+                        <User className="h-8 w-8 text-slate-400" />
                       </div>
                       <span className="text-xs text-blue-600 text-center font-medium">{t("Photo", "புகைப்படம்")}</span>
                     </div>
@@ -290,7 +290,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
               </div>
 
               {/* Bottom Section - ID Number and Credit Limit */}
-              <div className="absolute bottom-0 left-0 right-0 h-8 bg-gradient-to-r from-green-600 to-green-800 flex items-center justify-between px-3">
+              <div className="absolute bottom-0 left-0 right-0 h-8 bg-teal-700 flex items-center justify-between px-3">
                 {/* Left: ID Number */}
                 <div className="bg-white bg-opacity-20 px-2 py-1 rounded">
                   <p className="text-xs text-white font-bold font-mono leading-tight">

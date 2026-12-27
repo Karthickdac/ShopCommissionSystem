@@ -1139,7 +1139,7 @@ export default function SupplierBillPage() {
 
           {/* Workflow Information */}
           {billItems.length > 0 && (
-            <div className="mb-4 p-4 bg-gradient-to-r from-green-50 to-blue-50 rounded-lg border border-green-200">
+            <div className="mb-4 p-4 bg-teal-50/60 rounded-lg border border-teal-100">
               <div className="flex items-start space-x-3">
                 <div className="bg-green-100 p-2 rounded-full">
                   <Calculator className="h-5 w-5 text-green-600" />

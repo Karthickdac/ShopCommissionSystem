@@ -158,7 +158,7 @@ export default function VehiclesPage() {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {vehicles.map((v: any) => <Card key={v.id}><CardContent className="space-y-2 p-4">
               <div className="flex items-start gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 text-white"><Truck /></div>
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0B1F3A] text-white"><Truck /></div>
                 <div className="min-w-0 flex-1">
                   <div className="font-bold">{v.vehicleNo}</div>
                   <div className="text-sm text-muted-foreground">{VEHICLE_TYPE_LABELS[v.vehicleType]?.ta} / {VEHICLE_TYPE_LABELS[v.vehicleType]?.en} · {v.ownership === "hired" ? "Hired / வாடகை" : "Own / சொந்தம்"}</div>
@@ -215,7 +215,7 @@ export default function VehiclesPage() {
                 ))}
                 <Button size="sm" variant="outline" onClick={() => printTripSheet(tr)}><Printer className="mr-1 h-3 w-3" />{t("Trip Sheet", "பயண சீட்டு")}</Button>
                 <Button size="sm" variant="outline" onClick={() => setTripDialog(tr)}><Pencil className="h-3 w-3" /></Button>
-                {tr.expenseId ? <Badge variant="secondary">Paid / Expense ✓</Badge> :
+                {tr.expenseId ? <Badge variant="secondary">Paid / Expense</Badge> :
                   <Button size="sm" onClick={() => mutate.mutate({ method: "POST", url: `/api/vehicles/trips/${tr.id}/pay`, body: {} })}>
                     {t("Pay (Transport expense)", "கொடு")}</Button>}
                 <Button size="sm" variant="outline" onClick={() => mutate.mutate({ method: "PATCH", url: `/api/vehicles/trips/${tr.id}`, body: { sendWhatsApp: true } })}>

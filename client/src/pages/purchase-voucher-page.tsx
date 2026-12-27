@@ -372,25 +372,25 @@ export default function PurchaseVoucherPage() {
 
           {/* Summary Cards */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6">
-            <Card className="bg-gradient-to-r from-blue-50 to-blue-100 border-blue-200">
+            <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-blue-600">{t("Total Items", "மொத்த பொருட்கள்")}</div>
                 <div className="text-2xl font-bold text-blue-800">{items.length}</div>
               </CardContent>
             </Card>
-            <Card className="bg-gradient-to-r from-green-50 to-green-100 border-green-200">
+            <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-green-600">{t("Valid Items", "சரியான பொருட்கள்")}</div>
                 <div className="text-2xl font-bold text-green-800">{validItemsCount}</div>
               </CardContent>
             </Card>
-            <Card className="bg-gradient-to-r from-purple-50 to-purple-100 border-purple-200">
+            <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-purple-600">{t("Total Quantity", "மொத்த அளவு")}</div>
                 <div className="text-2xl font-bold text-purple-800">{totalQuantity.toFixed(3)}</div>
               </CardContent>
             </Card>
-            <Card className="bg-gradient-to-r from-orange-50 to-orange-100 border-orange-200">
+            <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-orange-600">{t("Estimated Total", "மதிப்பிடப்பட்ட மொத்தம்")}</div>
                 <div className="text-2xl font-bold text-orange-800">₹{totalAmount.toFixed(2)}</div>

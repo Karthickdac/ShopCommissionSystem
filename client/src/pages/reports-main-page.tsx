@@ -1,11 +1,11 @@
 import { lazy, Suspense } from "react";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   BarChart3, TrendingUp, ShoppingCart, Banknote, Scale, LineChart,
-  Users, FileText, Fish, Handshake, ArrowRight,
+  Users, FileText, Fish, Handshake, ArrowRight, Receipt, Truck,
 } from "lucide-react";
 
 const SalesReport = lazy(() => import("@/pages/sales-report-page"));
@@ -71,39 +71,75 @@ function ReportsOverview({ tabs, go }: { tabs: any[]; go: (k: string) => void })
   const today = istDay(new Date());
   const month = today.slice(0, 7);
   const sum = (rows: any[], f: string) => rows.reduce((s, r) => s + (parseFloat(r[f]) || 0), 0);
+  // Sales rows are bill line items: count distinct bills, not items.
+  const billCount = (rows: any[]) => new Set(rows.map((r) => r.billNo || r.id)).size;
   const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  const todaySales = sales.filter((s) => istDay(s.saleDate) === today);
+  const monthSales = sales.filter((s) => istDay(s.saleDate).startsWith(month));
+  const monthCollections = collections.filter((c) => istDay(c.collectionDate).startsWith(month));
   const kpis = [
-    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(sum(sales.filter((s) => istDay(s.saleDate) === today), "total")), tab: "sales" },
-    { label: t("Month Sales", "மாத விற்பனை"), value: inr(sum(sales.filter((s) => istDay(s.saleDate).startsWith(month)), "total")), tab: "sales" },
-    { label: t("Month Collections", "மாத வசூல்"), value: inr(sum(collections.filter((c) => istDay(c.collectionDate).startsWith(month)), "amount")), tab: "collections" },
-    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customers.reduce((s, c) => s + Math.max(0, parseFloat(c.currentBalance) || 0), 0)), tab: "net-balance" },
+    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(sum(todaySales, "total")), sub: `${billCount(todaySales)} ${t("bills", "பில்கள்")}`, tab: "sales" },
+    { label: t("Month Sales", "மாத விற்பனை"), value: inr(sum(monthSales, "total")), sub: `${billCount(monthSales)} ${t("bills", "பில்கள்")}`, tab: "sales" },
+    { label: t("Month Collections", "மாத வசூல்"), value: inr(sum(monthCollections, "amount")), sub: `${monthCollections.length} ${t("receipts", "ரசீதுகள்")}`, tab: "collections" },
+    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customers.reduce((s, c) => s + Math.max(0, parseFloat(c.currentBalance) || 0), 0)), sub: `${customers.length} ${t("customers", "வாடிக்கையாளர்")}`, tab: "net-balance" },
+  ];
+  const byKey = Object.fromEntries(tabs.map((x) => [x.key, x]));
+  const groups: { title: string; items: { key?: string; href?: string; label?: string; desc?: string; icon?: any }[] }[] = [
+    { title: t("Money", "பணம்"), items: [
+      { key: "net-balance" }, { key: "profit-loss" },
+      { key: "sales", label: t("Day Summary", "நாள் சுருக்கம்"), desc: t("Today's sales, bills & totals", "இன்றைய விற்பனை, பில்கள் & மொத்தம்") },
+    ]},
+    { title: t("Sales · Purchase · Collection", "விற்பனை · கொள்முதல் · வசூல்"), items: [
+      { key: "sales" }, { key: "purchases" }, { key: "collections" }, { key: "items" },
+    ]},
+    { title: t("People", "நபர்கள்"), items: [
+      { key: "customers" }, { key: "customer-history" }, { key: "customer-wise-sales" }, { key: "parties" },
+      { href: "/staff", label: t("Staff & Labour", "பணியாளர் & கூலி"), desc: t("Wages, advances & attendance", "கூலி, முன்பணம் & வருகை"), icon: Users },
+    ]},
+    { title: t("Operations", "செயல்பாடுகள்"), items: [
+      { href: "/expenses", label: t("Expenses", "செலவுகள்"), desc: t("Operating expenses & approvals", "இயக்க செலவுகள் & ஒப்புதல்கள்"), icon: Receipt },
+      { href: "/vehicles", label: t("Vehicles & Loads", "வாகனம் & லோடு"), desc: t("Trips, loads & vehicle costs", "பயணங்கள், லோடுகள் & வாகன செலவுகள்"), icon: Truck },
+    ]},
   ];
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {kpis.map((k) => (
           <button key={k.label} type="button" onClick={() => go(k.tab)} className="text-left">
-            <Card className="h-full transition-shadow hover:shadow-md"><CardContent className="p-4">
-              <p className="text-xs font-medium text-slate-500">{k.label}</p>
-              <p className="mt-1 text-xl font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>{k.value}</p>
+            <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="p-4">
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{k.label}</p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums md:text-2xl" style={{ color: "#0B1F3A" }}>{k.value}</p>
+              <p className="mt-0.5 text-xs tabular-nums text-slate-500">{k.sub}</p>
             </CardContent></Card>
           </button>
         ))}
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {tabs.map((x) => (
-          <button key={x.key} type="button" onClick={() => go(x.key)} className="text-left">
-            <Card className="h-full transition-shadow hover:shadow-md"><CardContent className="flex items-center gap-3 p-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><x.icon className="h-5 w-5" /></span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate font-bold" style={{ color: "#0B1F3A" }}>{x.label}</span>
-                <span className="block truncate text-xs text-slate-500">{x.desc}</span>
-              </span>
-              <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
-            </CardContent></Card>
-          </button>
-        ))}
-      </div>
+      {groups.map((g) => (
+        <section key={g.title}>
+          <h2 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">{g.title}</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {g.items.map((item) => {
+              const tab = item.key ? byKey[item.key] : null;
+              const Icon = item.icon || tab?.icon || BarChart3;
+              const label = item.label || tab?.label;
+              const desc = item.desc || tab?.desc;
+              const card = (
+                <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="flex items-center gap-3 p-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Icon className="h-5 w-5" /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold" style={{ color: "#0B1F3A" }}>{label}</span>
+                    <span className="block truncate text-xs text-slate-500">{desc}</span>
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
+                </CardContent></Card>
+              );
+              return item.href
+                ? <Link key={item.href} href={item.href}>{card}</Link>
+                : <button key={g.title + item.key + label} type="button" onClick={() => go(item.key!)} className="text-left">{card}</button>;
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }

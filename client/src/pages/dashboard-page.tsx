@@ -52,29 +52,29 @@ export default function DashboardPage() {
   const waConnected = waStatus?.state === "connected";
 
   const stats = [
-    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(todaySum(sales, "saleDate", (r) => num(r.total))), icon: TrendingUp, cls: "bg-emerald-50 text-emerald-700", href: "/reports?tab=sales" },
-    { label: t("Today's Purchase", "இன்றைய கொள்முதல்"), value: inr(todaySum(purchases, "purchaseDate", (r) => num(r.netAmount || r.total))), icon: ShoppingCart, cls: "bg-blue-50 text-blue-700", href: "/reports?tab=purchases" },
-    { label: t("Today's Collection", "இன்றைய வசூல்"), value: inr(todaySum(collections, "collectionDate", (r) => num(r.amount))), icon: Banknote, cls: "bg-amber-50 text-amber-700", href: "/collection" },
-    { label: t("Supplier Paid Today", "இன்று சப்ளையர் கட்டணம்"), value: inr(todaySum(supplierPayments, "paymentDate", (r) => num(r.amount))), icon: HandCoins, cls: "bg-violet-50 text-violet-700", href: "/supplier-payments" },
-    { label: t("Today's Expenses", "இன்றைய செலவுகள்"), value: inr(todayExpenses), icon: Receipt, cls: "bg-rose-50 text-rose-700", href: "/expenses" },
-    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customerOutstanding), icon: Users, cls: "bg-orange-50 text-orange-700", href: "/reports?tab=net-balance" },
+    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(todaySum(sales, "saleDate", (r) => num(r.total))), icon: TrendingUp, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=sales" },
+    { label: t("Today's Purchase", "இன்றைய கொள்முதல்"), value: inr(todaySum(purchases, "purchaseDate", (r) => num(r.netAmount || r.total))), icon: ShoppingCart, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=purchases" },
+    { label: t("Today's Collection", "இன்றைய வசூல்"), value: inr(todaySum(collections, "collectionDate", (r) => num(r.amount))), icon: Banknote, cls: "bg-teal-50 text-teal-700", href: "/collection" },
+    { label: t("Supplier Paid Today", "இன்று சப்ளையர் கட்டணம்"), value: inr(todaySum(supplierPayments, "paymentDate", (r) => num(r.amount))), icon: HandCoins, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
+    { label: t("Today's Expenses", "இன்றைய செலவுகள்"), value: inr(todayExpenses), icon: Receipt, cls: "bg-teal-50 text-teal-700", href: "/expenses" },
+    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customerOutstanding), icon: Users, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=net-balance" },
     { label: t("Supplier Outstanding", "சப்ளையர் நிலுவை"), value: inr(supplierOutstanding), icon: Handshake, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
     {
       label: "WhatsApp",
       value: waConnected ? t("Connected", "இணைக்கப்பட்டது") : t("Not connected", "இணைக்கப்படவில்லை"),
       icon: MessageCircle,
-      cls: waConnected ? "bg-emerald-50 text-emerald-700" : "bg-slate-100 text-slate-500",
+      cls: waConnected ? "bg-teal-50 text-teal-700" : "bg-slate-100 text-slate-500",
       href: "/settings/whatsapp?tab=connection",
     },
   ];
 
   const actions = [
-    { label: t("New Sale (POS)", "புதிய விற்பனை (POS)"), icon: ScanBarcode, href: "/pos", cls: "bg-teal-600" },
-    { label: t("Collection", "வசூல்"), icon: Banknote, href: "/collection", cls: "bg-amber-500" },
-    { label: t("Purchase Voucher", "கொள்முதல் வௌச்சர்"), icon: FilePlus2, href: "/purchase-voucher", cls: "bg-blue-600" },
-    { label: t("Supplier Payment", "சப்ளையர் கட்டணம்"), icon: HandCoins, href: "/supplier-payments", cls: "bg-violet-600" },
-    { label: t("Expenses", "செலவுகள்"), icon: Receipt, href: "/expenses", cls: "bg-rose-500" },
-    { label: t("Reports", "அறிக்கைகள்"), icon: BarChart3, href: "/reports", cls: "bg-slate-700" },
+    { label: t("New Sale (POS)", "புதிய விற்பனை (POS)"), icon: ScanBarcode, href: "/pos", cls: "" },
+    { label: t("Collection", "வசூல்"), icon: Banknote, href: "/collection", cls: "" },
+    { label: t("Purchase Voucher", "கொள்முதல் வௌச்சர்"), icon: FilePlus2, href: "/purchase-voucher", cls: "" },
+    { label: t("Supplier Payment", "சப்ளையர் கட்டணம்"), icon: HandCoins, href: "/supplier-payments", cls: "" },
+    { label: t("Expenses", "செலவுகள்"), icon: Receipt, href: "/expenses", cls: "" },
+    { label: t("Reports", "அறிக்கைகள்"), icon: BarChart3, href: "/reports", cls: "" },
   ];
 
   return (
@@ -100,9 +100,9 @@ export default function DashboardPage() {
         <div className="grid grid-cols-3 gap-3 lg:grid-cols-6">
           {actions.map((a) => (
             <Link key={a.href + a.label} href={a.href}>
-              <div className={`${a.cls} flex min-h-[92px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center text-white shadow-sm transition-transform active:scale-[0.98]`}>
-                <a.icon className="h-7 w-7" />
-                <span className="text-xs font-bold leading-tight md:text-sm">{a.label}</span>
+              <div className="flex min-h-[92px] cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-center shadow-sm transition-shadow hover:shadow-md active:scale-[0.98]">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><a.icon className="h-5 w-5" /></span>
+                <span className="text-xs font-bold leading-tight text-slate-800 md:text-sm">{a.label}</span>
               </div>
             </Link>
           ))}

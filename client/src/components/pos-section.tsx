@@ -4,7 +4,7 @@ import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Trash2, Save, Printer, Search } from "lucide-react";
+import { Plus, Trash2, Save, Printer, Search, MapPin, Fish, ShoppingBasket, Check } from "lucide-react";
 import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
@@ -651,7 +651,7 @@ export function POSSection() {
           
           {places.length === 0 && (
             <div className="ent-empty mb-6">
-              <span className="text-3xl" aria-hidden>📍</span>
+              <MapPin className="h-7 w-7" aria-hidden />
               {t("No places yet — add your places in Masters, then they appear here as tiles.", "இன்னும் இடங்கள் இல்லை — Masters-இல் உங்கள் இடங்களைச் சேருங்கள்.")}
             </div>
           )}
@@ -786,9 +786,9 @@ export function POSSection() {
                       onClick={() => addProduct(product)}
                       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); addProduct(product); } }}
                       data-testid={`button-select-product-${product.id}`}>
-                      {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}>✓ {inCart}</span>}
+                      {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}><Check className="inline h-3.5 w-3.5" /> {inCart}</span>}
                       <div className="flex items-start gap-2.5">
-                        <span className="pos-tile-initial" aria-hidden>🐟</span>
+                        <span className="pos-tile-initial" aria-hidden><Fish className="h-6 w-6" /></span>
                         <span className="min-w-0">
                           <span className="block text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">{product.tamilName}</span>
                           <span className="pos-tile-sub block truncate">{product.englishName}</span>
@@ -843,7 +843,7 @@ export function POSSection() {
             )}
             {billItems.length === 0 ? (
               <div className="ent-empty py-8">
-                <span className="text-3xl" aria-hidden>🧺</span>
+                <ShoppingBasket className="h-7 w-7" aria-hidden />
                 {t("Tap a fish tile to add it to the bill", "பில்லில் சேர்க்க மீன் டைலைத் தட்டுங்கள்")}
               </div>
             ) : (
