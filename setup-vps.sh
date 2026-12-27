@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fish Market PRO — VPS setup (Ubuntu/Debian)
+# SandhaiBook — VPS setup (Ubuntu/Debian)
 #
 # Prepares a fresh VPS: Node.js 22, PostgreSQL, PM2, app/log/upload dirs.
 # It contains NO preset passwords: the database password is generated here
@@ -23,7 +23,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "======================================"
-echo "  Fish Market PRO - VPS Setup"
+echo "  SandhaiBook - VPS Setup"
 echo "======================================"
 
 echo "[1/6] Updating system packages..."

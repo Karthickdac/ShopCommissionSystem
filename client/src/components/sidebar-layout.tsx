@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
@@ -201,7 +202,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/onboarding": ["Getting Started", "தொடங்குங்கள்"], "/billing": ["Billing & Plan", "பில்லிங் & திட்டம்"],
     "/settings/business": ["Shop Settings", "கடை அமைப்புகள்"], "/platform": ["Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"],
   };
-  const titlePair = pageTitles[location] ?? ["Commission Market PRO", "Commission Market PRO"] as [string, string];
+  const titlePair = pageTitles[location] ?? ["SandhaiBook", "SandhaiBook"] as [string, string];
   const pageTitle = currentPage ?? t(titlePair[0], titlePair[1]);
 
   const toggleMenu = (menuKey: string) => {
@@ -223,13 +224,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "#0B1F3A" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 text-teal-300" aria-hidden><Store className="h-6 w-6" /></div>
+            <BrandLogo className="h-11 w-11 shrink-0" />
             <div className="min-w-0">
             <div className="text-lg font-bold truncate">
-              {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "Commission Market PRO") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "Commission Market PRO"))}
+              {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "SandhaiBook") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "SandhaiBook"))}
             </div>
             <div className="text-xs font-medium uppercase tracking-wider text-teal-300 mt-0.5">
-              {isPlatformAdmin ? "Commission Market PRO" : tradeName}
+              {isPlatformAdmin ? "SandhaiBook" : tradeName}
             </div>
             </div>
           </div>
@@ -282,7 +283,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             <div className="truncate text-sm font-semibold text-white">{user?.username}</div>
             <div className="truncate text-xs text-slate-400">
               {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
-              {" · "}{language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "Commission Market PRO") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "Commission Market PRO"))}
+              {" · "}{language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "SandhaiBook") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "SandhaiBook"))}
             </div>
           </div>
         </div>

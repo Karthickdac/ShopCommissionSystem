@@ -121,7 +121,7 @@ export default function BillingPage() {
           order_id: data.orderId,
           amount: data.amount,
           currency: data.currency ?? "INR",
-          name: "Commission Market PRO",
+          name: "SandhaiBook",
           description: `${plan.name} (${cycle})${data.invoiceNumber ? ` · ${data.invoiceNumber}` : ""}`,
           prefill: {
             name: user?.fullName ?? tenant?.name ?? "",

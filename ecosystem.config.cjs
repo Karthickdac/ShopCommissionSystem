@@ -1,4 +1,4 @@
-// PM2 process definition — Fish Market PRO (VPS deployment, see DEPLOY.md)
+// PM2 process definition — SandhaiBook (VPS deployment, see DEPLOY.md)
 //
 // Single production path: the built bundle in dist/ (npm run build first).
 // No tsx, no server/public — `node dist/index.js` serves API + dist/public.

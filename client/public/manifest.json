@@ -1,7 +1,7 @@
 {
-  "name": "Fish Market PRO",
-  "short_name": "Fish Market PRO",
-  "description": "Fish Market Management System",
+  "name": "SandhaiBook",
+  "short_name": "SandhaiBook",
+  "description": "SandhaiBook — Commission Market Software / சந்தை கணக்கு மென்பொருள்",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4F7FA",

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BrandLogo } from "@/components/brand-logo";
 import { Link, useLocation } from "wouter";
 import { Store, Loader2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,12 +50,10 @@ export default function AuthPage() {
       <div className="mx-auto w-full max-w-md">
         <div className="mb-6 text-center sm:mb-8">
           <div className="mb-6 flex justify-center">
-            <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
-              <Store className="h-12 w-12 text-white" />
-            </div>
+            <BrandLogo className="h-16 w-16 shadow-lg" />
           </div>
           <h1 className="mb-2 text-3xl font-extrabold tracking-tight text-white md:text-4xl">
-            {t("Commission Market PRO", "கமிஷன் மார்க்கெட் PRO")}
+            {t("SandhaiBook", "SandhaiBook")}
           </h1>
         </div>
 

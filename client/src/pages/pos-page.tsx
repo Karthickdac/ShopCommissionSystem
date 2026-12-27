@@ -21,7 +21,7 @@ export default function POSPage() {
           {t("Dashboard", "டாஷ்போர்டு")}
         </Button>
         <div className="flex items-center gap-2">
-          <span className="hidden text-sm font-bold tracking-wide sm:inline">Commission Market PRO · POS</span>
+          <span className="hidden text-sm font-bold tracking-wide sm:inline">SandhaiBook · POS</span>
           <LanguageToggle />
         </div>
       </div>

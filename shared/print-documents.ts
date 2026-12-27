@@ -381,6 +381,7 @@ function footHtml(shop: PrintShop, note?: string, lang: PrintLang = "both"): str
     <div class="thanks">${docText(lang, "Thank You!", "நன்றி!")}</div>
     ${note ? `<div>${escapeHtml(localizeText(note, lang))}</div>` : ""}
     ${shop.footerText ? `<div>${escapeHtml(localizeText(shop.footerText, lang))}</div>` : ""}
+    <div style="margin-top:6px;font-size:9px;color:#64748b">Powered by SandhaiBook</div>
   </div>`;
 }
 

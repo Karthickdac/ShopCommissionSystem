@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Production build — Fish Market PRO
+// Production build — SandhaiBook
 //
 // This is a thin wrapper around `npm run build`, kept for VPS/manual
 // workflows that already call it. There is exactly ONE production build
@@ -14,7 +14,7 @@ import { fileURLToPath } from 'url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-console.log('Building Fish Market PRO for production (npm run build)...\n');
+console.log('Building SandhaiBook for production (npm run build)...\n');
 
 try {
   execSync('npm run build', { stdio: 'inherit', cwd: __dirname });

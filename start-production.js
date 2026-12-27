@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Production start — Fish Market PRO
+// Production start — SandhaiBook
 //
 // Thin wrapper kept for manual/VPS workflows. The canonical production
 // start is `npm start` (= `node dist/index.js`). No tsx, no TypeScript

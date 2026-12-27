@@ -1,4 +1,4 @@
-# Fish Market PRO — production image
+# SandhaiBook — production image
 # Build:  docker build -t fish-market-pro .
 # Run:    docker run --env-file .env -p 5000:5000 fish-market-pro
 # The container serves the API + built frontend from dist/ (single path:

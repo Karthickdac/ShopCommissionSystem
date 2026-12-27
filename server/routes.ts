@@ -265,7 +265,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", async (_req, res) => {
     try {
       await db.execute(sql`select 1`);
-      res.status(200).json({ status: "ok", database: "ok", timestamp: new Date().toISOString(), service: "commission-market-pos" });
+      res.status(200).json({ status: "ok", database: "ok", timestamp: new Date().toISOString(), service: "sandhaibook" });
     } catch {
       res.status(503).json({ status: "error", database: "unavailable", timestamp: new Date().toISOString() });
     }
@@ -1671,7 +1671,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await whatsAppManager.sendCustomMessage(
         shopId,
         mobile,
-        "Test bill notification from Commission Market PRO. WhatsApp sending is working.",
+        "Test bill notification from SandhaiBook. WhatsApp sending is working.",
         "test",
       );
       return whatsappQueuedResponse(res, result, "Test WhatsApp notification queued");
@@ -2010,7 +2010,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Test WhatsApp sending via WhatsApp Web - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Hello! This is a test message from Commission Market PRO. If you receive this, WhatsApp notifications are working correctly." } = req.body;
+      const { mobile, message = "Hello! This is a test message from SandhaiBook. If you receive this, WhatsApp notifications are working correctly." } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });

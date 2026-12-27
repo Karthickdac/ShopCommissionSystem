@@ -1,4 +1,4 @@
-# Commission Market PRO — POS & Commission System for All Market Trades
+# SandhaiBook — Commission Market Software (சந்தை கணக்கு மென்பொருள்)
 
 A multi-shop point-of-sale and ledger system for commission agents and
 traders in every market — fish, fruit, vegetable, flower, coconut/arecanut,

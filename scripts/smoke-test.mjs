@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fish Market PRO — black-box API smoke test (no dependencies, Node 18+).
+ * SandhaiBook — black-box API smoke test (no dependencies, Node 18+).
  *
  * Usage:
  *   BASE_URL=http://localhost:5000 \
