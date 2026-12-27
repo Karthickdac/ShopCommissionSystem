@@ -1,326 +1,307 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, Save, Printer, MessageCircle, Copy, ClipboardPaste, Eraser } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { queryClient } from "@/lib/queryClient";
-import { BillTemplate } from "@/components/bill-template";
-import {
-  useSaleMasters, SearchSelect, PartyDateBar, todayIST,
-  customerLabel, productLabel, balanceOf, formatINR,
-} from "@/components/sale-entry-common";
+import { useSaleMasters } from "@/components/sale-entry-common";
 import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/save-sale-bill";
-import {
-  groupBulkRows, parseBulkPaste, serializeBulkDraft, parseBulkDraft,
-  lineTotal, type BulkSaleRow,
-} from "@shared/sale-entry";
-import type { CustomerWithBalance } from "@/types/api";
 
-const DRAFT_KEY = "bulk-sale-draft-v1";
-const emptyRow = (): BulkSaleRow => ({ customerId: null, productId: null, quantity: 0, price: 0 });
-const numCls = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-right text-base tabular-nums outline-none focus:ring-2 focus:ring-teal-600";
-
-interface SavedBulkBill {
-  billNo: string; customer: CustomerWithBalance; total: number; previous: number;
-  items: { productId: number; quantity: number; price: number }[];
+/**
+ * Bulk Sale Entry — previous "Sales Allotment Entry" style restored exactly
+ * as Karthick used it (yellow VB-style form, pink Add / blue Preview /
+ * orange Print / green Final Submit, grey data grid). Backend underneath is
+ * the fixed flow: one bill per customer with all items, idempotent save,
+ * one WhatsApp per bill with every item.
+ */
+interface SaleLineItem {
+  productId: number; productName: string; quantity: string; price: string; total: number;
+  customerId: number; customerName: string; partyId: number; partyName: string;
 }
+const ls = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 
 export default function BulkSalePage() {
-  const { t, language } = useLanguage();
+  const { t } = useLanguage();
   const { toast } = useToast();
   const { customers, products, parties, places } = useSaleMasters();
-  const [date, setDate] = useState(todayIST());
-  const [partyId, setPartyId] = useState<number | null>(null);
-  const [placeId, setPlaceId] = useState<number | null>(null);
-  const [rows, setRows] = useState<BulkSaleRow[]>(() => Array.from({ length: 8 }, emptyRow));
-  const [sendWhatsApp, setSendWhatsApp] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [showIncomplete, setShowIncomplete] = useState(false);
-  const [saved, setSaved] = useState<SavedBulkBill[]>([]);
-  const [printIdx, setPrintIdx] = useState<number | null>(null);
-  const [pasteText, setPasteText] = useState("");
-  const [showPaste, setShowPaste] = useState(false);
+  const customerDropdownRef = useRef<HTMLDivElement>(null);
   const attemptsRef = useRef<Map<number, SaveBillAttempt>>(new Map());
-  const restoredRef = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [sendWhatsApp, setSendWhatsApp] = useState(true);
+  const [selectedCustomer, setSelectedCustomer] = useState(() => ls('combinedSales_selectedCustomer'));
+  const [customerSearchTerm, setCustomerSearchTerm] = useState(() => ls('combinedSales_customerSearchTerm'));
+  const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
+  const [selectedParty, setSelectedParty] = useState(() => ls('combinedSales_selectedParty'));
+  const [selectedProduct, setSelectedProduct] = useState(() => ls('combinedSales_selectedProduct'));
+  const [basePrice, setBasePrice] = useState(() => ls('combinedSales_basePrice'));
+  const [currentQuantity, setCurrentQuantity] = useState(() => ls('combinedSales_currentQuantity'));
+  const [billItems, setBillItems] = useState<SaleLineItem[]>(() => {
+    try { return JSON.parse(ls('combinedSales_billItems') || '[]'); } catch { return []; }
+  });
+  const [saleDate, setSaleDate] = useState(() => ls('combinedSales_saleDate') || new Date().toISOString().split('T')[0]);
+  const { data: purchaseVouchers = [] } = useQuery<any[]>({ queryKey: ["/api/purchase-vouchers"], staleTime: 0, refetchOnWindowFocus: true });
 
-  // Draft restore once, then autosave every change.
   useEffect(() => {
-    const draft = parseBulkDraft(localStorage.getItem(DRAFT_KEY));
-    if (draft && draft.rows.some((r) => r.customerId || r.productId)) {
-      setRows(draft.rows.length ? draft.rows : rows);
-      if (draft.date) setDate(draft.date);
-      setPartyId(draft.partyId);
-      setPlaceId(draft.placeId);
-      toast({ title: t("Draft restored", "வரைவு மீட்டமைக்கப்பட்டது") });
-    }
-    restoredRef.current = true;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const h = (e: MouseEvent) => { if (customerDropdownRef.current && !customerDropdownRef.current.contains(e.target as Node)) setShowCustomerDropdown(false); };
+    document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h);
   }, []);
-  useEffect(() => {
-    if (!restoredRef.current || saved.length) return;
-    localStorage.setItem(DRAFT_KEY, serializeBulkDraft({
-      date, partyId, placeId, rows, savedAt: new Date().toISOString(),
-    }));
-  }, [date, partyId, placeId, rows, saved.length]);
+  useEffect(() => { localStorage.setItem('combinedSales_billItems', JSON.stringify(billItems)); }, [billItems]);
+  useEffect(() => { localStorage.setItem('combinedSales_saleDate', saleDate); }, [saleDate]);
+  useEffect(() => { localStorage.setItem('combinedSales_selectedCustomer', selectedCustomer); }, [selectedCustomer]);
+  useEffect(() => { localStorage.setItem('combinedSales_customerSearchTerm', customerSearchTerm); }, [customerSearchTerm]);
+  useEffect(() => { localStorage.setItem('combinedSales_selectedParty', selectedParty); }, [selectedParty]);
+  useEffect(() => { localStorage.setItem('combinedSales_selectedProduct', selectedProduct); }, [selectedProduct]);
+  useEffect(() => { localStorage.setItem('combinedSales_basePrice', basePrice); }, [basePrice]);
+  useEffect(() => { localStorage.setItem('combinedSales_currentQuantity', currentQuantity); }, [currentQuantity]);
 
-  const visibleCustomers = useMemo(
-    () => (placeId ? customers.filter((c) => c.placeId === placeId) : customers),
-    [customers, placeId],
-  );
-  const { bills, incompleteRows, grandTotal } = useMemo(() => groupBulkRows(rows), [rows]);
-  const perCustomer = useMemo(() => new Map(bills.map((b) => [b.customerId, b.total])), [bills]);
+  const getCustomerDisplayName = (customer: any) => {
+    const place = places.find(p => p.id === customer.placeId);
+    return place ? `${customer.name} - ${place.tamilName}` : customer.name;
+  };
+  const activeVouchers = useMemo(() => purchaseVouchers.filter((v: any) => v.isActive === true), [purchaseVouchers]);
+  const availableParties = useMemo(() => {
+    if (!activeVouchers.length) return parties;
+    const ids = Array.from(new Set(activeVouchers.map((v: any) => v.partyId)));
+    const f = parties.filter(p => ids.includes(p.id));
+    return f.length ? f : parties;
+  }, [activeVouchers, parties]);
+  const availableProducts = useMemo(() => {
+    if (!selectedParty || !activeVouchers.length) return products;
+    const ids = Array.from(new Set(activeVouchers.filter((v: any) => v.partyId === parseInt(selectedParty)).map((v: any) => v.productId)));
+    const f = products.filter(p => ids.includes(p.id));
+    return f.length ? f : products;
+  }, [activeVouchers, products, selectedParty]);
 
-  const setRow = (idx: number, patch: Partial<BulkSaleRow>) =>
-    setRows((prev) => prev.map((r, i) => {
-      if (i !== idx) return r;
-      const next = { ...r, ...patch };
-      if (patch.productId && !r.price) {
-        const p = products.find((x) => x.id === patch.productId);
-        if (p) next.price = Number(p.price) || 0;
-      }
-      return next;
-    }));
+  const filteredCustomers = customers.filter(c => {
+    const q = customerSearchTerm.toLowerCase();
+    return getCustomerDisplayName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q) ||
+      (c.englishName && c.englishName.toLowerCase().includes(q));
+  });
+  const billTotal = billItems.reduce((s, i) => s + i.total, 0);
+  const selectedCustomerData = customers.find(c => c.id === parseInt(selectedCustomer || "0"));
+  const selectedPartyData = parties.find(p => p.id === parseInt(selectedParty || "0"));
 
-  const copyDown = (idx: number) =>
-    setRows((prev) => {
-      const src = prev[idx];
-      const next = [...prev];
-      if (idx + 1 >= next.length) next.push(emptyRow());
-      next[idx + 1] = { ...next[idx + 1], productId: src.productId, price: src.price };
-      return next;
-    });
-
-  const applyPaste = () => {
-    const pasted = parseBulkPaste(pasteText);
-    if (!pasted.length) {
-      toast({ title: t("No rows found", "வரிகள் இல்லை"), description: t("Paste columns: Customer, Fish, Qty, Rate", "நெடுவரிசைகள்: வாடிக்கையாளர், மீன், அளவு, விலை"), variant: "destructive" });
+  const addItemToBill = () => {
+    if (!selectedProduct || !currentQuantity || !basePrice || !selectedCustomer || !selectedParty) {
+      toast({ title: t("Error", "பிழை"), description: t("Please fill all fields", "அனைத்து புலங்களையும் நிரப்பவும்"), variant: "destructive" });
       return;
     }
-    const match = (name: string, labels: { id: number; names: string[] }[]) =>
-      labels.find((l) => l.names.some((n) => n.trim().toLowerCase() === name.trim().toLowerCase()))?.id ?? null;
-    const newRows: BulkSaleRow[] = pasted.map((p) => ({
-      customerId: match(p.customerName, customers.map((c) => ({ id: c.id, names: [c.name, c.englishName ?? ""] }))),
-      productId: match(p.productName, products.map((x) => ({ id: x.id, names: [x.tamilName, x.englishName] }))),
-      quantity: p.quantity, price: p.price,
-    }));
-    setRows((prev) => [...prev.filter((r) => r.customerId || r.productId), ...newRows, emptyRow()]);
-    setShowPaste(false);
-    setPasteText("");
-    const unmatched = newRows.filter((r) => !r.customerId || !r.productId).length;
-    toast({
-      title: t(`${newRows.length} rows added`, `${newRows.length} வரிகள் சேர்க்கப்பட்டன`),
-      description: unmatched ? t(`${unmatched} rows need customer/fish selection`, `${unmatched} வரிகளில் வாடிக்கையாளர்/மீன் தேர்வு தேவை`) : undefined,
-    });
+    const product = products.find(p => p.id === parseInt(selectedProduct));
+    const customer = customers.find(c => c.id === parseInt(selectedCustomer));
+    const party = parties.find(p => p.id === parseInt(selectedParty));
+    if (!product || !customer || !party) return;
+    const quantity = parseFloat(currentQuantity), price = parseFloat(basePrice);
+    setBillItems([...billItems, {
+      productId: product.id, productName: product.tamilName, quantity: currentQuantity, price: basePrice,
+      total: quantity * price, customerId: customer.id, customerName: getCustomerDisplayName(customer),
+      partyId: party.id, partyName: party.name,
+    }]);
+    setSelectedCustomer(""); setCustomerSearchTerm("");
+    toast({ title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"), description: `${product.tamilName} - ${quantity}kg @ ₹${price}` });
   };
 
-  const save = async () => {
-    if (!partyId) {
-      toast({ title: t("Select a supplier", "சப்ளையரைத் தேர்ந்தெடுக்கவும்"), variant: "destructive" });
-      return;
-    }
-    if (incompleteRows.length) {
-      setShowIncomplete(true);
-      toast({ title: t("Complete highlighted rows", "குறிக்கப்பட்ட வரிகளை நிரப்பவும்"), variant: "destructive" });
-      return;
-    }
-    if (!bills.length) {
-      toast({ title: t("Add at least one row", "குறைந்தது ஒரு வரி சேர்க்கவும்"), variant: "destructive" });
-      return;
-    }
-    if (sendWhatsApp && !window.confirm(
-      t(`Send WhatsApp bill to ${bills.length} customers?`, `${bills.length} வாடிக்கையாளர்களுக்கு WhatsApp பில் அனுப்பவா?`),
-    )) return;
-    if (saving) return;
+  const removeItemFromBill = (idx: number) => {
+    setBillItems(billItems.filter((_, i) => i !== idx));
+    toast({ title: t("Item Removed", "பொருள் அகற்றப்பட்டது"), description: t("Item has been removed from the bill", "பில்லிலிருந்து பொருள் அகற்றப்பட்டது") });
+  };
+
+  const saveBill = async () => {
+    if (!billItems.length || saving) return;
     setSaving(true);
-    const done: SavedBulkBill[] = [];
-    const waErrors: string[] = [];
     try {
-      for (const bill of bills) {
-        const customer = customers.find((c) => c.id === bill.customerId)!;
-        if (!attemptsRef.current.has(bill.customerId)) {
-          attemptsRef.current.set(bill.customerId, newSaveBillAttempt());
+      const byCustomer = new Map<number, SaleLineItem[]>();
+      billItems.forEach(i => byCustomer.set(i.customerId, [...(byCustomer.get(i.customerId) ?? []), i]));
+      const billNos: string[] = []; let whatsAppErrors = 0;
+      for (const [customerId, items] of Array.from(byCustomer.entries())) {
+        const byParty = new Map<number, SaleLineItem[]>();
+        items.forEach(i => byParty.set(i.partyId, [...(byParty.get(i.partyId) ?? []), i]));
+        for (const [partyId, partyItems] of Array.from(byParty.entries())) {
+          const key = customerId * 100000 + partyId;
+          if (!attemptsRef.current.has(key)) attemptsRef.current.set(key, newSaveBillAttempt());
+          const customer: any = customers.find(c => c.id === customerId);
+          const res = await saveSaleBill({
+            customerId, customerMobile: customer?.mobile ?? customer?.phone ?? null,
+            partyId, date: saleDate,
+            items: partyItems.map((i: SaleLineItem) => ({ productId: i.productId, quantity: parseFloat(i.quantity), price: parseFloat(i.price) })),
+            sendWhatsApp, attempt: attemptsRef.current.get(key)!,
+          });
+          billNos.push(res.billNo);
+          if (res.whatsAppError) whatsAppErrors++;
         }
-        const result = await saveSaleBill({
-          customerId: bill.customerId, customerMobile: customer.mobile, partyId,
-          date, items: bill.items as any, sendWhatsApp,
-          attempt: attemptsRef.current.get(bill.customerId)!,
-        });
-        if (result.whatsAppError) waErrors.push(`${customerLabel(customer, language)}: ${result.whatsAppError}`);
-        done.push({
-          billNo: result.billNo, customer, total: result.total,
-          previous: balanceOf(customer), items: bill.items as any,
-        });
       }
-      setSaved(done);
-      localStorage.removeItem(DRAFT_KEY);
-      attemptsRef.current.clear();
       toast({
-        title: t(`${done.length} bills saved`, `${done.length} பில்கள் சேமிக்கப்பட்டன`),
-        description: `${t("Grand total", "மொத்தம்")} ${formatINR(grandTotal)}`,
+        title: t("Bills Saved", "பில்கள் சேமிக்கப்பட்டன"),
+        description: t(`${billItems.length} items saved across ${byCustomer.size} customer bills: ${billNos.join(", ")}`,
+          `${billItems.length} பொருட்கள் ${byCustomer.size} வாடிக்கையாளர் பில்களில் சேமிக்கப்பட்டன: ${billNos.join(", ")}`) +
+          (whatsAppErrors ? t(` · WhatsApp failed for ${whatsAppErrors} (retry from Notifications)`, ` · ${whatsAppErrors} WhatsApp தோல்வி`) : ""),
       });
-      if (waErrors.length) {
-        toast({ title: t("Some WhatsApp bills not sent", "சில WhatsApp பில்கள் அனுப்பப்படவில்லை"), description: waErrors.join("; "), variant: "destructive" });
-      }
+      ['combinedSales_billItems','combinedSales_saleDate','combinedSales_selectedCustomer','combinedSales_customerSearchTerm','combinedSales_selectedParty','combinedSales_selectedProduct','combinedSales_basePrice','combinedSales_currentQuantity']
+        .forEach(k => localStorage.removeItem(k));
+      attemptsRef.current.clear();
+      setBillItems([]); setSelectedCustomer(""); setCustomerSearchTerm(""); setSelectedParty("");
+      setSelectedProduct(""); setBasePrice(""); setCurrentQuantity("");
+      setSaleDate(new Date().toISOString().split('T')[0]);
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
     } catch (e) {
-      // Attempts keep their bill numbers/keys: pressing Save again resumes
-      // idempotently without duplicating bills already saved.
-      if (done.length) setSaved(done);
-      toast({
-        title: t("Save stopped — press Save again to resume", "சேமிப்பு நின்றது — மீண்டும் சேமி அழுத்தவும்"),
-        description: e instanceof Error ? e.message : "", variant: "destructive",
-      });
-    } finally {
-      setSaving(false);
-    }
+      toast({ title: t("Error", "பிழை"), description: t("Failed to save bill: ", "பில் சேமிக்க முடியவில்லை: ") + (e as Error).message, variant: "destructive" });
+    } finally { setSaving(false); }
   };
 
-  const clearAll = () => {
-    setRows(Array.from({ length: 8 }, emptyRow));
-    setSaved([]);
-    setShowIncomplete(false);
-    attemptsRef.current.clear();
-    localStorage.removeItem(DRAFT_KEY);
+  const generateBillHTML = (): string => {
+    const grouped = new Map<number, { customerName: string; items: SaleLineItem[] }>();
+    billItems.forEach(i => { const g = grouped.get(i.customerId) ?? { customerName: i.customerName, items: [] }; g.items.push(i); grouped.set(i.customerId, g); });
+    return `<!DOCTYPE html><html><head><title>Combined Sales Preview - ${saleDate}</title>
+      <style>body{font-family:Arial,sans-serif;margin:20px;font-size:12px}.header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px}
+      .customer-section{margin-bottom:20px;border:1px solid #ccc;padding:10px}.customer-header{font-weight:bold;background:#f0f0f0;padding:5px;margin-bottom:10px}
+      .items-table{width:100%;border-collapse:collapse;margin-bottom:10px}.items-table th,.items-table td{border:1px solid #000;padding:5px;text-align:left}
+      .items-table th{background:#f0f0f0}.customer-total{text-align:right;font-weight:bold;margin-top:10px}
+      .grand-total{text-align:center;font-size:16px;font-weight:bold;margin-top:20px;padding:10px;border:2px solid #000}</style></head><body>
+      <div class="header"><h2>Sales Allotment Entry</h2><p>Combined Sales Preview</p><p>Date: ${new Date(saleDate).toLocaleDateString()}</p></div>
+      ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">Customer: ${g.customerName}</div>
+        <table class="items-table"><thead><tr><th>Product</th><th>Supplier</th><th>Qty (kg)</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead>
+        <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${i.productName}</td><td>${i.partyName}</td><td>${i.quantity}</td><td>₹${i.price}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
+        <div class="customer-total">Customer Total: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
+      <div class="grand-total">Grand Total: ₹${billTotal.toFixed(2)} | Total Items: ${billItems.length}</div>
+      <div style="text-align:center;margin-top:20px;font-size:10px">Generated on ${new Date().toLocaleString()}</div></body></html>`;
   };
-
-  const printBill = printIdx !== null ? saved[printIdx] : null;
+  const previewBill = () => { const w = window.open('', '_blank'); if (w) { w.document.write(generateBillHTML()); w.document.close(); } };
+  const printBill = () => { const w = window.open('', '_blank'); if (w) { w.document.write(generateBillHTML()); w.document.close(); w.print(); } };
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-4 p-3 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h1 className="text-xl font-bold sm:text-2xl">{t("Bulk Sale Entry", "மொத்த விற்பனை பதிவு")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {t("Many customers in one screen. One bill per customer. Draft saves automatically.",
-               "பல வாடிக்கையாளர்கள் ஒரே திரையில். ஒவ்வொருவருக்கும் ஒரு பில். வரைவு தானாகச் சேமிக்கும்.")}
-          </p>
+    <div className="h-full bg-yellow-50 p-4">
+      <div className="bg-white border-2 border-gray-400 rounded-md p-4 mb-4">
+        <div className="flex items-center justify-between mb-4">
+          <h1 className="text-lg font-bold text-gray-800">{t("Sales Allotment Entry", "விற்பனை ஒதுக்கீடு நுழைவு")}</h1>
+          <Button variant="outline" size="sm" onClick={() => window.history.back()} className="border-gray-400">×</Button>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" className="h-11" onClick={() => setShowPaste((v) => !v)}>
-            <ClipboardPaste className="mr-2 h-4 w-4" />{t("Paste Excel", "Excel ஒட்டு")}
-          </Button>
-          <Button variant="outline" className="h-11" onClick={clearAll}>
-            <Eraser className="mr-2 h-4 w-4" />{t("Clear", "அழி")}
+        <div className="flex justify-end mb-4">
+          <div className="w-48">
+            <Label className="text-sm font-medium">{t("Date", "தேதி")}</Label>
+            <Input type="date" value={saleDate} onChange={(e) => setSaleDate(e.target.value)} className="border-gray-400" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 items-end">
+          <div>
+            <Label className="text-xs">{t("Supplier", "சப்ளையர்")}</Label>
+            <Select value={selectedParty} onValueChange={setSelectedParty}>
+              <SelectTrigger className="h-8 text-sm border-gray-400"><SelectValue placeholder={t("Supplier", "சப்ளையர்")} /></SelectTrigger>
+              <SelectContent>{availableParties.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs">{t("Product", "பொருள்")}</Label>
+            <Select value={selectedProduct} onValueChange={setSelectedProduct}>
+              <SelectTrigger className="h-8 text-sm border-gray-400"><SelectValue placeholder={t("Product", "பொருள்")} /></SelectTrigger>
+              <SelectContent>{availableProducts.map(p => <SelectItem key={p.id} value={p.id.toString()}>{p.tamilName}</SelectItem>)}</SelectContent>
+            </Select>
+          </div>
+          <div>
+            <Label className="text-xs">{t("Price", "விலை")}</Label>
+            <Input type="number" step="0.01" value={basePrice} onChange={(e) => setBasePrice(e.target.value)} placeholder="0.00" className="h-8 text-sm border-gray-400" />
+          </div>
+          <div className="relative" ref={customerDropdownRef}>
+            <Label className="text-xs">{t("Customer", "வாடிக்கையாளர்")}</Label>
+            <Input type="text" value={customerSearchTerm}
+              onChange={(e) => { setCustomerSearchTerm(e.target.value); setShowCustomerDropdown(e.target.value.length > 0); if (!e.target.value) setSelectedCustomer(""); }}
+              onFocus={() => setShowCustomerDropdown(customerSearchTerm.length > 0)}
+              placeholder={t("Customer", "வாடிக்கையாளர்")} className="h-8 text-sm border-gray-400" />
+            {showCustomerDropdown && filteredCustomers.length > 0 && (
+              <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                {filteredCustomers.slice(0, 10).map(customer => {
+                  const place = places.find(p => p.id === customer.placeId);
+                  return (
+                    <div key={customer.id}
+                      onClick={() => { setSelectedCustomer(customer.id.toString()); setCustomerSearchTerm(getCustomerDisplayName(customer)); setShowCustomerDropdown(false); setCurrentQuantity(""); }}
+                      className="px-3 py-2 hover:bg-blue-50 cursor-pointer text-sm border-b border-gray-100 last:border-b-0">
+                      <div className="font-medium break-words">{customer.name}</div>
+                      {place && <div className="text-xs text-blue-600 break-words">{place.tamilName}</div>}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {showCustomerDropdown && customerSearchTerm.length > 0 && filteredCustomers.length === 0 && (
+              <div className="absolute z-50 w-full mt-1 bg-white border border-gray-400 rounded-md shadow-lg p-3 text-sm text-gray-500">
+                {t("No customers found", "வாடிக்கையாளர்கள் கிடைக்கவில்லை")}
+              </div>
+            )}
+          </div>
+          <div>
+            <Label className="text-xs">{t("Qty", "அளவு")}</Label>
+            <Input type="number" step="0.1" value={currentQuantity} onChange={(e) => setCurrentQuantity(e.target.value)} placeholder="0.0" className="h-8 text-sm border-gray-400" />
+          </div>
+          <div>
+            <Label className="text-xs">{t("Amount", "தொகை")}</Label>
+            <Input value={currentQuantity && basePrice ? (parseFloat(currentQuantity) * parseFloat(basePrice)).toFixed(2) : "0.00"} readOnly className="h-8 text-sm border-gray-400 bg-gray-100" />
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 mt-4 justify-end items-center">
+          <label className="mr-auto flex items-center gap-2 text-xs text-gray-700">
+            <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} className="h-4 w-4" />
+            WhatsApp
+          </label>
+          <Button size="sm" onClick={addItemToBill}
+            disabled={!selectedProduct || !currentQuantity || !basePrice || !selectedCustomer || !selectedParty}
+            className="h-8 text-xs bg-pink-200 text-black border border-gray-400 hover:bg-pink-300">{t("Add", "சேர்")}</Button>
+          {billItems.length > 0 && (<>
+            <Button size="sm" onClick={previewBill} className="h-8 text-xs bg-blue-200 text-black border border-gray-400 hover:bg-blue-300">{t("Preview", "முன்னோட்டம்")}</Button>
+            <Button size="sm" onClick={printBill} className="h-8 text-xs bg-orange-200 text-black border border-gray-400 hover:bg-orange-300">{t("Print", "அச்சிடு")}</Button>
+          </>)}
+          <Button size="sm" onClick={saveBill} disabled={billItems.length === 0 || saving}
+            className="h-8 text-xs bg-green-200 text-black border border-gray-400 hover:bg-green-300">
+            {saving ? t("Saving...", "சேமிக்கிறது...") : t("Final Submit", "இறுதி சமர்ப்பணம்")}
           </Button>
         </div>
       </div>
-
-      {showPaste && (
-        <Card><CardContent className="space-y-2 pt-6">
-          <p className="text-sm text-muted-foreground">{t("Columns: Customer, Fish, Qty, Rate — copy from Excel and paste.", "நெடுவரிசைகள்: வாடிக்கையாளர், மீன், அளவு, விலை — Excel-இல் இருந்து நகலெடுத்து ஒட்டவும்.")}</p>
-          <textarea className="min-h-28 w-full rounded-md border border-input bg-background p-3 text-base outline-none focus:ring-2 focus:ring-teal-600"
-            value={pasteText} onChange={(e) => setPasteText(e.target.value)} />
-          <Button className="h-11" onClick={applyPaste}>{t("Add rows", "வரிகளைச் சேர்")}</Button>
-        </CardContent></Card>
-      )}
-
-      <Card><CardContent className="pt-6">
-        <PartyDateBar date={date} setDate={setDate} partyId={partyId} setPartyId={setPartyId}
-          parties={parties} placeId={placeId} setPlaceId={setPlaceId} places={places} />
-      </CardContent></Card>
-
-      <Card><CardContent className="space-y-2 pt-6">
-        <div className="hidden grid-cols-[1.2fr_1fr_90px_90px_110px_88px] gap-2 text-xs font-medium text-muted-foreground lg:grid">
-          <span>{t("Customer", "வாடிக்கையாளர்")}</span><span>{t("Fish", "மீன்")}</span>
-          <span className="text-right">{t("Qty", "அளவு")}</span><span className="text-right">{t("Rate", "விலை")}</span>
-          <span className="text-right">{t("Amount", "தொகை")}</span><span />
-        </div>
-        {rows.map((row, idx) => {
-          const invalid = showIncomplete && incompleteRows.includes(idx);
-          return (
-            <div key={idx} className={`grid grid-cols-2 gap-2 rounded-lg p-1 lg:grid-cols-[1.2fr_1fr_90px_90px_110px_88px] lg:items-center ${invalid ? "bg-red-50 ring-1 ring-red-400" : ""}`}>
-              <SearchSelect id={`bulk-cust-${idx}`} value={row.customerId} invalid={invalid && !row.customerId}
-                onChange={(id) => setRow(idx, { customerId: id })}
-                placeholder={t("Customer", "வாடிக்கையாளர்")}
-                options={visibleCustomers.map((c) => ({
-                  id: c.id, label: customerLabel(c, language),
-                  hint: `${c.mobile ?? ""} · ${formatINR(balanceOf(c))}`,
-                }))} />
-              <SearchSelect id={`bulk-fish-${idx}`} value={row.productId} invalid={invalid && !row.productId}
-                onChange={(id) => setRow(idx, { productId: id })}
-                placeholder={t("Fish", "மீன்")}
-                options={products.map((p) => ({ id: p.id, label: productLabel(p, language), hint: `${p.unit} · ${formatINR(p.price)}` }))} />
-              <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Quantity", "அளவு")}
-                value={row.quantity || ""} onChange={(e) => setRow(idx, { quantity: Number(e.target.value) || 0 })} />
-              <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Rate", "விலை")}
-                value={row.price || ""} onChange={(e) => setRow(idx, { price: Number(e.target.value) || 0 })} />
-              <div className="flex flex-col items-end justify-center text-sm tabular-nums">
-                <span className="font-medium">{formatINR(lineTotal(row))}</span>
-                {row.customerId && perCustomer.has(row.customerId) && (
-                  <span className="hidden whitespace-nowrap text-xs text-muted-foreground xl:block">
-                    {t("bill", "பில்")} {formatINR(perCustomer.get(row.customerId))}
-                  </span>
-                )}
-              </div>
-              <div className="flex justify-end">
-                <Button type="button" variant="ghost" size="icon" className="h-11 w-11"
-                  aria-label={t("Copy fish and rate to next row", "மீன் மற்றும் விலையை அடுத்த வரிக்கு நகலெடு")}
-                  onClick={() => copyDown(idx)}><Copy className="h-4 w-4" /></Button>
-                <Button type="button" variant="ghost" size="icon" className="h-11 w-11"
-                  aria-label={t("Remove row", "வரியை நீக்கவும்")}
-                  onClick={() => setRows((p) => p.length > 1 ? p.filter((_, i) => i !== idx) : [emptyRow()])}>
-                  <Trash2 className="h-4 w-4" /></Button>
-              </div>
+      <div className="bg-white border-2 border-gray-400 rounded-md overflow-hidden">
+        <div className="overflow-x-auto">
+          <div className="bg-gray-200 border-b border-gray-400 p-2 min-w-[600px]">
+            <div className="grid grid-cols-7 gap-2 text-xs font-medium">
+              <div>{t("Supplier", "சப்ளையர்")}</div><div>{t("Product", "பொருள்")}</div><div>{t("Price", "விலை")}</div>
+              <div>{t("Customer", "வாடிக்கையாளர்")}</div><div>{t("Qty", "அளவு")}</div><div>{t("Amount", "தொகை")}</div><div>{t("Action", "செயல்")}</div>
             </div>
-          );
-        })}
-        <Button type="button" variant="outline" className="h-11"
-          onClick={() => setRows((p) => [...p, ...Array.from({ length: 5 }, emptyRow)])}>
-          <Plus className="mr-2 h-4 w-4" />{t("Add 5 rows", "5 வரிகள் சேர்")}
-        </Button>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-          <label className="flex items-center gap-2 text-sm font-medium">
-            <input type="checkbox" className="h-5 w-5 accent-teal-700" checked={sendWhatsApp}
-              onChange={(e) => setSendWhatsApp(e.target.checked)} />
-            <MessageCircle className="h-4 w-4" />
-            {t(`WhatsApp bill to each customer (${bills.length})`, `ஒவ்வொரு வாடிக்கையாளருக்கும் WhatsApp பில் (${bills.length})`)}
-          </label>
-          <div className="text-right text-sm tabular-nums">
-            <div>{bills.length} {t("bills", "பில்கள்")} · {t("Grand total", "மொத்தம்")}: <strong>{formatINR(grandTotal)}</strong></div>
+          </div>
+          <div className="max-h-96 overflow-y-auto min-w-[600px]">
+            {billItems.length === 0 ? (
+              <div className="p-8 text-center text-gray-500">{t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}</div>
+            ) : billItems.map((item, index) => (
+              <div key={index} className={`grid grid-cols-7 gap-2 p-2 text-sm border-b border-gray-200 hover:bg-gray-50 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
+                <div className="font-medium">{item.partyName}</div>
+                <div className="font-medium">{item.productName}</div>
+                <div>₹{item.price}</div>
+                <div>{item.customerName}</div>
+                <div>{item.quantity} kg</div>
+                <div className="font-medium">₹{item.total.toFixed(2)}</div>
+                <div>
+                  <Button size="sm" onClick={() => removeItemFromBill(index)}
+                    className="h-6 w-6 text-xs bg-red-200 text-black border border-gray-400 hover:bg-red-300 p-0"
+                    title={t("Delete item", "பொருள் அழி")}>×</Button>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
-      </CardContent></Card>
-
-      {saved.length > 0 && (
-        <Card><CardContent className="space-y-2 pt-6">
-          <h2 className="font-semibold">{t("Saved bills", "சேமிக்கப்பட்ட பில்கள்")}</h2>
-          {saved.map((b, i) => (
-            <div key={b.billNo} className="flex flex-wrap items-center justify-between gap-2 border-b py-2 last:border-0">
-              <span className="text-sm"><strong>{b.billNo}</strong> · {customerLabel(b.customer, language)} · {b.items.length} {t("items", "பொருட்கள்")}</span>
-              <span className="flex items-center gap-2">
-                <strong className="tabular-nums">{formatINR(b.total)}</strong>
-                <Button variant="outline" size="sm" className="h-10" onClick={() => setPrintIdx(i)}>
-                  <Printer className="mr-1 h-4 w-4" />{t("Print", "அச்சிடு")}
-                </Button>
-              </span>
+        {billItems.length > 0 && (
+          <div className="bg-gray-100 border-t-2 border-gray-400 p-3">
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <div className="text-sm">
+                <span className="font-medium">{t("Customer", "வாடிக்கையாளர்")}:</span> {selectedCustomerData ? getCustomerDisplayName(selectedCustomerData) : ""}
+                <span className="ml-4 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
+                <span className="ml-4 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
+              </div>
+              <div className="text-lg font-bold text-blue-700">{t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}</div>
             </div>
-          ))}
-          <Button variant="outline" className="h-11" onClick={clearAll}>
-            <Plus className="mr-2 h-4 w-4" />{t("New bulk entry", "புதிய மொத்த பதிவு")}
-          </Button>
-        </CardContent></Card>
-      )}
-
-      {!saved.length && (
-        <Button className="h-12 w-full text-base sm:w-auto sm:px-10" disabled={saving} onClick={save}>
-          <Save className="mr-2 h-5 w-5" />
-          {saving ? t("Saving…", "சேமிக்கிறது…") : t(`Save ${bills.length} bills`, `${bills.length} பில்களைச் சேமி`)}
-        </Button>
-      )}
-
-      {printBill && (
-        <BillTemplate isOpen onClose={() => setPrintIdx(null)}
-          billNo={printBill.billNo} billDate={date} customer={printBill.customer}
-          total={printBill.total} previousBalance={printBill.previous} todayCollection={0}
-          closingBalance={printBill.previous + printBill.total}
-          billItems={printBill.items.map((i) => ({
-            productId: i.productId,
-            product: products.find((p) => p.id === i.productId)!,
-            quantity: i.quantity, price: i.price, total: lineTotal(i),
-          }))} />
+          </div>
+        )}
+      </div>
+      {billItems.length > 0 && (
+        <div className="mt-2 p-2 bg-blue-100 border border-blue-400 rounded text-sm text-blue-700">
+          📋 {t("Bill ready with ${count} items for multiple customers", "பல வாடிக்கையாளர்களுக்கு ${count} பொருட்களுடன் பில் தயார்").replace('${count}', billItems.length.toString())}
+        </div>
       )}
     </div>
   );

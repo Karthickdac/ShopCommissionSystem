@@ -19,7 +19,6 @@ import {
   LogOut,
   FileText,
   ChevronDown,
-  ChevronRight,
   Settings,
   Menu,
   X,
@@ -56,6 +55,16 @@ interface MenuItem {
   disabled?: boolean;
 }
 
+// Subtle per-group accent (icon chip only — headers stay neutral enterprise)
+const GROUP_ACCENT: Record<string, string> = {
+  "sales-menu": "bg-teal-400/15 text-teal-300",
+  "purchase-menu": "bg-amber-400/15 text-amber-300",
+  "finance-menu": "bg-emerald-400/15 text-emerald-300",
+  "operations-menu": "bg-sky-400/15 text-sky-300",
+  "masters-menu": "bg-violet-400/15 text-violet-300",
+  "settings-menu": "bg-slate-400/15 text-slate-300",
+};
+
 interface SidebarLayoutProps {
   children: React.ReactNode;
   currentPage?: string;
@@ -69,7 +78,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const [location, setLocation] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(() => {
     const p = typeof window !== 'undefined' ? window.location.pathname : "/";
-    if (/^\/(pos|sales-bills|print-bills|collection|online-payment)/.test(p)) return ["sales-menu"];
+    if (/^\/(pos|individual-sale|bulk-sale|sales-bills|print-bills|collection|online-payment|masters\?tab=customers)/.test(p)) return ["sales-menu"];
     if (/^\/(purchase|supplier)/.test(p)) return ["purchase-menu"];
     if (/^\/(expenses|reports)/.test(p)) return ["finance-menu"];
     if (/^\/(staff|vehicles)/.test(p)) return ["operations-menu"];
@@ -256,7 +265,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Navigation Menu */}
       <nav aria-label="Main" className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <div className="p-4 space-y-1">
+        <div className="px-3 py-3">
           {menuStructure.map((item) => renderMenuItem(item))}
         </div>
       </nav>
@@ -287,83 +296,68 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     </>
   );
 
-  const renderMenuItem = (item: MenuItem, level: number = 0) => {
+  const renderMenuItem = (item: MenuItem) => {
     const Icon = item.icon;
     const isOpen = openMenus.includes(item.key);
     const hasChildren = item.children && item.children.length > 0;
     const current = location + (typeof window !== 'undefined' ? window.location.search : '');
     const isActive = current === `/${item.key}` || currentPage === item.key;
+    const childActive = hasChildren && item.children!.some(c => current === `/${c.key}` || currentPage === c.key);
+    const accent = GROUP_ACCENT[item.key] ?? "bg-teal-400/15 text-teal-300";
 
-
-    const handleParentMenuClick = () => {
-      // For parent menu items, just toggle - don't close sidebar
-      toggleMenu(item.key);
-    };
+    // Dashboard: single distinct top item
+    if (!hasChildren) {
+      return (
+        <Link key={item.key} href={`/${item.key}`}
+          onClick={(e) => { e.preventDefault(); setSidebarOpen(false); requestAnimationFrame(() => setLocation(`/${item.key}`)); }}
+          aria-current={isActive ? "page" : undefined}
+          className={`mobile-nav-item mb-1 flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
+            isActive ? 'border-teal-400/40 bg-teal-500/20 text-white' : 'border-white/10 bg-white/[0.04] text-slate-100 hover:bg-white/10'}`}
+          style={{ touchAction: 'manipulation' }}>
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-400/20 text-teal-300"><Icon className="h-[18px] w-[18px]" /></span>
+          <span className="truncate text-[15px] font-bold">{item.label}</span>
+          {isActive && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-teal-300" />}
+        </Link>
+      );
+    }
 
     return (
-      <div key={item.key}>
-        {hasChildren ? (
-          <button
-            onClick={handleParentMenuClick}
-            className={`mobile-nav-item touch-48 w-full flex items-center justify-between px-4 py-3 text-left transition-colors rounded-xl ${
-              isActive ? 'bg-teal-500/20 text-white active' : 'text-slate-200 hover:bg-white/10'
-            } ${level > 0 ? 'pl-8' : ''}`}
-            style={{ touchAction: 'manipulation' }}
-          >
-            <div className="flex items-center space-x-3 min-w-0">
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="font-semibold text-[15px] truncate">{item.label}</span>
-              {item.badge && <span className="shrink-0 rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-200">{item.badge}</span>}
+      <div key={item.key} className="mt-4 border-t border-white/[0.08] pt-3 first:mt-2">
+        {/* Group header — clearly a heading, not a page */}
+        <button onClick={() => toggleMenu(item.key)} aria-expanded={isOpen}
+          className={`group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] ${isOpen || childActive ? '' : 'opacity-90'}`}
+          style={{ touchAction: 'manipulation' }}>
+          <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${accent}`}><Icon className="h-4 w-4" /></span>
+          <span className={`min-w-0 flex-1 truncate text-[12.5px] font-extrabold uppercase tracking-[0.12em] ${isOpen || childActive ? 'text-white' : 'text-slate-300 group-hover:text-white'}`}>{item.label}</span>
+          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-all duration-300 ${isOpen ? 'rotate-180 bg-white/15 text-white' : 'bg-white/[0.06] text-slate-400'}`}>
+            <ChevronDown className="h-4 w-4" />
+          </span>
+        </button>
+
+        {/* Sub-items — indented, guide line, quieter than header */}
+        <div className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
+          <div className="overflow-hidden">
+            <div className="ml-[25px] mt-1.5 space-y-0.5 border-l border-white/[0.14] pl-3 pb-1">
+              {item.children?.map((child) => {
+                const active = current === `/${child.key}` || currentPage === child.key;
+                return (
+                  <Link key={`${child.key}-${child.label}`} href={`/${child.key}`}
+                    aria-disabled={child.disabled || undefined} aria-current={active ? "page" : undefined}
+                    onClick={(e) => { e.preventDefault(); if (child.disabled) return; setSidebarOpen(false); requestAnimationFrame(() => setLocation(`/${child.key}`)); }}
+                    className={`mobile-nav-item relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
+                      child.disabled ? 'cursor-not-allowed text-slate-600' :
+                      active ? 'bg-teal-600 font-semibold text-white shadow-md shadow-teal-950/40' : 'font-normal text-slate-400 hover:bg-white/[0.07] hover:text-slate-100'}`}
+                    style={{ touchAction: 'manipulation' }}>
+                    {active && <span className="absolute -left-[13px] top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-teal-300" aria-hidden />}
+                    <child.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-500'}`} />
+                    <span className="truncate text-[13.5px] leading-snug">{child.label}</span>
+                    {child.badge && <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">{child.badge}</span>}
+                  </Link>
+                );
+              })}
             </div>
-            {isOpen ? <ChevronDown className="h-5 w-5 text-gray-400" /> : <ChevronRight className="h-5 w-5 text-gray-400" />}
-          </button>
-        ) : (
-          <Link
-            href={`/${item.key}`}
-            onClick={(e) => {
-              e.preventDefault();
-              setSidebarOpen(false);
-              requestAnimationFrame(() => setLocation(`/${item.key}`));
-            }}
-            className={`mobile-nav-item touch-48 w-full flex items-center justify-between px-4 py-3 text-left transition-colors rounded-xl ${
-              isActive ? 'bg-teal-500/20 text-white active' : 'text-slate-200 hover:bg-white/10'
-            } ${level > 0 ? 'pl-8' : ''}`}
-            style={{ touchAction: 'manipulation' }}
-          >
-            <div className="flex items-center space-x-3 min-w-0">
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="font-semibold text-[15px] truncate">{item.label}</span>
-              {item.badge && <span className="shrink-0 rounded-full bg-purple-500/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-purple-200">{item.badge}</span>}
-            </div>
-          </Link>
-        )}
-        
-        {hasChildren && isOpen && (
-          <div className="rounded-lg mt-1 ml-4 space-y-0.5">
-            {item.children?.map((child) => (
-              <Link
-                key={`${child.key}-${child.label}`}
-                href={`/${child.key}`}
-                aria-disabled={child.disabled || undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (child.disabled) return;
-                  setSidebarOpen(false);
-                  requestAnimationFrame(() => setLocation(`/${child.key}`));
-                }}
-                className={`mobile-nav-item touch-48 w-full flex items-center space-x-3 px-4 py-2.5 text-left transition-colors rounded-lg ${
-                  child.disabled ? 'cursor-not-allowed text-slate-500' :
-                  current === `/${child.key}` || currentPage === child.key ? 'bg-teal-500 text-white shadow-md active' : 'text-slate-300 hover:bg-white/10'
-                }`}
-                style={{ touchAction: 'manipulation' }}
-              >
-                <child.icon className="h-4 w-4 shrink-0" />
-                <span className="text-sm font-medium truncate">{child.label}</span>
-                {child.badge && <span className="ml-auto shrink-0 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-300">{child.badge}</span>}
-              </Link>
-            ))}
           </div>
-        )}
+        </div>
       </div>
     );
   };
