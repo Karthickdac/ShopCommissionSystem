@@ -1,4 +1,4 @@
-# MandiPro (Commission Market PRO) — Deployment Guide
+# Fish Market PRO — Deployment Guide
 
 One production path everywhere: **`npm run build` → `npm start`**
 (`node dist/index.js`, serving the API and `dist/public/` frontend from a

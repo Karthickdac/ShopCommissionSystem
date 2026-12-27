@@ -8,7 +8,6 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { PlanCards, PlaceholderPriceNote, usePlans } from "@/components/plan-cards";
 import { useLanguage } from "@/lib/language-context";
 import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
-import { BrandLogo } from "@/components/brand-logo";
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
@@ -18,9 +17,9 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-nowrap items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
           <Link href="/" className="flex min-w-0 items-center gap-2 font-extrabold tracking-tight">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 sm:h-10 sm:w-10">
-              <BrandLogo className="h-6 w-6 text-white" />
+              <Store className="h-6 w-6 text-teal-300" />
             </span>
-            <span className="truncate text-[15px] sm:text-base">Mandi<span className="text-teal-300">Pro</span></span>
+            <span className="truncate text-[15px] sm:text-base">Commission Market<span className="hidden min-[400px]:inline"> PRO</span></span>
           </Link>
           <nav className="ml-auto flex shrink-0 flex-nowrap items-center gap-1 text-sm font-semibold sm:gap-2" aria-label="Public">
             <Link href="/pricing" className="hidden min-h-[44px] items-center rounded-lg px-3 py-2 hover:bg-white/10 sm:flex">
@@ -39,7 +38,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <main>{children}</main>
       <footer className="border-t bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-          <span className="font-semibold text-slate-700">MandiPro <span className="font-normal text-slate-500">· Commission Market PRO</span></span>
+          <span className="font-semibold text-slate-700">Commission Market PRO</span>
           <span>{t("Built for commission agents & traders in every market.", "அனைத்து சந்தைகளிலும் உள்ள கமிஷன் முகவர்கள் & வர்த்தகர்களுக்காக உருவாக்கப்பட்டது.")}</span>
           <span className="flex flex-wrap gap-x-4 gap-y-1 sm:ml-auto">
             <Link href="/pricing" className="hover:text-teal-700">{t("Pricing", "விலை")}</Link>

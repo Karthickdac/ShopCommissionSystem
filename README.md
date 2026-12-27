@@ -1,6 +1,4 @@
-# MandiPro — Commission Market PRO
-
-POS & commission system for all market trades — fish, fruit, vegetable, flower and general commission agents & traders.
+# Commission Market PRO — POS & Commission System for All Market Trades
 
 A multi-shop point-of-sale and ledger system for commission agents and
 traders in every market — fish, fruit, vegetable, flower, coconut/arecanut,

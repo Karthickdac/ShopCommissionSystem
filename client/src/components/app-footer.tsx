@@ -19,11 +19,11 @@ export function AppFooter() {
         <div className="flex flex-col sm:flex-row justify-between items-center text-sm text-gray-600 space-y-2 sm:space-y-0">
           <div className="flex items-center space-x-4">
             <span className="font-medium text-blue-600">
-              {shop?.name || "MandiPro"}
+              {shop?.name || "Commission Market PRO"}
             </span>
             <span className="hidden sm:inline">|</span>
             <span className="text-xs">
-              Powered by MandiPro
+              {t("Commission Market PRO", "Commission Market PRO")}
             </span>
           </div>
           
@@ -33,7 +33,7 @@ export function AppFooter() {
             </span>
             <span className="hidden sm:inline">|</span>
             <span>
-              © 2025 {shop?.name || "MandiPro"}
+              © 2025 {shop?.name || "Commission Market PRO"}
             </span>
           </div>
         </div>

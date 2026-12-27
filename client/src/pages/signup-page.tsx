@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { CheckCircle2, Loader2 } from "lucide-react";
-import { BrandLogo } from "@/components/brand-logo";
+import { CheckCircle2, Loader2, Store } from "lucide-react";
 import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -76,11 +75,11 @@ export default function SignupPage() {
         <div className="mb-6 text-center">
           <div className="mb-4 flex justify-center">
             <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
-              <BrandLogo className="h-10 w-10 text-white" />
+              <Store className="h-10 w-10 text-white" />
             </div>
           </div>
           <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
-            {t("Start your MandiPro free trial", "உங்கள் இலவச சோதனையைத் தொடங்குங்கள்")}
+            {t("Start your free trial", "உங்கள் இலவச சோதனையைத் தொடங்குங்கள்")}
           </h1>
           <p className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm text-slate-200">
             <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-4 w-4 text-teal-300" />{t("14 days free", "14 நாட்கள் இலவசம்")}</span>

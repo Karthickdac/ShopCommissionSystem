@@ -1,5 +1,5 @@
 {
-  "name": "mandipro",
+  "name": "commission-market-pro",
   "version": "1.0.0",
   "type": "module",
   "license": "MIT",
@@ -124,6 +124,5 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "description": "MandiPro \u2014 Commission Market PRO for all market trades"
+  }
 }
