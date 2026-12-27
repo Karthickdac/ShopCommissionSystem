@@ -16,11 +16,12 @@ const TemplatesTab = lazy(() => import("@/components/whatsapp-templates").then((
 export default function WhatsAppHubPage() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
-  const tab = new URLSearchParams(window.location.search).get("tab") || "connection";
+  const segment = window.location.pathname.split("/")[2];
+  const tab = segment || new URLSearchParams(window.location.search).get("tab") || "connection";
   const tabs = [
     { key: "connection", label: t("Connection", "இணைப்பு"), icon: QrCode },
     { key: "notifications", label: t("Notifications", "அறிவிப்புகள்"), icon: BellRing },
-    { key: "templates", label: t("Templates", "டெம்ப்ளேட்"), icon: MessageSquareText },
+    { key: "templates", label: t("WhatsApp Templates", "WhatsApp டெம்ப்ளேட்"), icon: MessageSquareText },
     { key: "log", label: t("Message Log", "செய்தி பதிவு"), icon: History },
   ];
   const active = tabs.some((x) => x.key === tab) ? tab : "connection";
@@ -29,7 +30,7 @@ export default function WhatsAppHubPage() {
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="WhatsApp">
         {tabs.map((x) => (
           <button key={x.key} type="button" role="tab" aria-selected={active === x.key}
-            onClick={() => setLocation(`/settings/whatsapp?tab=${x.key}`)}
+            onClick={() => setLocation(`/whatsapp/${x.key}`)}
             className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${
               active === x.key ? "bg-teal-600 text-white shadow-sm" : "bg-white text-slate-600 border hover:border-teal-300"}`}>
             <x.icon className="h-4 w-4" />{x.label}

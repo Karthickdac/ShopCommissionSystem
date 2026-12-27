@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
@@ -39,7 +39,7 @@ import {
   LineChart,
   Scale,
   MapPin,
-  LayoutGrid, Store
+  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -63,6 +63,7 @@ const GROUP_ACCENT: Record<string, string> = {
   "finance-menu": "bg-emerald-400/15 text-emerald-300",
   "operations-menu": "bg-sky-400/15 text-sky-300",
   "masters-menu": "bg-violet-400/15 text-violet-300",
+  "whatsapp-menu": "bg-green-400/20 text-green-300",
   "settings-menu": "bg-slate-400/15 text-slate-300",
 };
 
@@ -85,10 +86,18 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     if (/^\/(expenses|reports)/.test(p)) return ["finance-menu"];
     if (/^\/(staff|vehicles)/.test(p)) return ["operations-menu"];
     if (p.startsWith("/masters")) return ["masters-menu"];
+    if (/^\/(whatsapp|settings\/whatsapp)/.test(p)) return ["whatsapp-menu"];
     if (/^\/(settings|templates|admin|billing|platform)/.test(p)) return ["settings-menu"];
     return [];
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const navRef = useRef<HTMLElement | null>(null);
+  const [navCanScrollDown, setNavCanScrollDown] = useState(false);
+  const updateNavScrollHint = useCallback(() => {
+    const el = navRef.current;
+    if (!el) return;
+    setNavCanScrollDown(el.scrollHeight - el.scrollTop - el.clientHeight > 24);
+  }, []);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
 
   // Handle responsive behavior and sidebar management
@@ -116,7 +125,30 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     }
   }, [location, isMobile]);
 
-  // Force close sidebar method
+  // Keep the group containing the current page open, and bring the
+  // active item into view inside the (scrollable) menu.
+  useEffect(() => {
+    const groupFor = (p: string) =>
+      /^\/(pos|individual-sale|bulk-sale|sales-bills|print-bills|collection|online-payment)/.test(p) ? "sales-menu"
+      : /^\/(purchase|supplier)/.test(p) ? "purchase-menu"
+      : /^\/(expenses|reports)/.test(p) ? "finance-menu"
+      : /^\/(staff|vehicles)/.test(p) ? "operations-menu"
+      : p.startsWith("/masters") ? "masters-menu"
+      : /^\/(whatsapp|settings\/whatsapp)/.test(p) ? "whatsapp-menu"
+      : /^\/(settings|templates|admin|billing|platform)/.test(p) ? "settings-menu" : null;
+    const g = groupFor(location);
+    if (g) setOpenMenus(prev => prev.includes(g) ? prev : [g]);
+  }, [location]);
+
+  useEffect(() => {
+    const t = setTimeout(() => {
+      navRef.current?.querySelector('[data-nav-active="true"]')
+        ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      updateNavScrollHint();
+    }, 350);
+    return () => clearTimeout(t);
+  }, [location, openMenus, sidebarOpen, updateNavScrollHint]);
+
 
 
   // Grouped navigation (max 7 groups): Dashboard | Sales | Purchase |
@@ -169,8 +201,14 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       can('inventory.masters') && { key: "masters?tab=places", icon: MapPin, label: t("Places", "இடங்கள்") },
     ]);
 
+    add("whatsapp-menu", MessageSquare, "WhatsApp", [
+      features.canViewFinancialReports && { key: "whatsapp/connection", icon: QrCode, label: t("Connection", "இணைப்பு") },
+      features.canViewFinancialReports && { key: "whatsapp/templates", icon: MessageSquareText, label: t("WhatsApp Templates", "WhatsApp டெம்ப்ளேட்") },
+      features.canViewFinancialReports && { key: "whatsapp/notifications", icon: BellRing, label: t("Notifications", "அறிவிப்புகள்") },
+      features.canViewFinancialReports && { key: "whatsapp/log", icon: History, label: t("Message Log", "செய்தி பதிவு") },
+    ]);
+
     add("settings-menu", Settings, t("Settings", "அமைப்புகள்"), [
-      features.canViewFinancialReports && { key: "settings/whatsapp?tab=connection", icon: MessageSquare, label: "WhatsApp" },
       can('inventory.templates') && { key: "templates", icon: Printer, label: t("Print Templates", "அச்சு டெம்ப்ளேட்") },
       isTenantAdmin && { key: "settings/business", icon: Building2, label: t("Shop Settings", "கடை அமைப்புகள்") },
       can('admin.shop_settings') && { key: "admin/shops", icon: Building2, label: t("Branches", "கிளைகள்") },
@@ -199,6 +237,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/sales-bills-management": ["Sale Bills", "விற்பனை பில்கள்"],
     "/print-bills": ["Print Bills", "பில் அச்சிடு"],
     "/settings/whatsapp": ["WhatsApp", "வாட்ஸ்அப்"],
+    "/whatsapp/connection": ["WhatsApp Connection", "WhatsApp இணைப்பு"],
+    "/whatsapp/templates": ["WhatsApp Templates", "WhatsApp டெம்ப்ளேட்"],
+    "/whatsapp/notifications": ["WhatsApp Notifications", "WhatsApp அறிவிப்புகள்"],
+    "/whatsapp/log": ["WhatsApp Message Log", "WhatsApp செய்தி பதிவு"],
     "/onboarding": ["Getting Started", "தொடங்குங்கள்"], "/billing": ["Billing & Plan", "பில்லிங் & திட்டம்"],
     "/settings/business": ["Shop Settings", "கடை அமைப்புகள்"], "/platform": ["Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"],
   };
@@ -265,12 +307,22 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </div>
       </div>
 
-      {/* Navigation Menu */}
-      <nav aria-label="Main" className="flex-1 overflow-y-auto overflow-x-hidden" style={{ WebkitOverflowScrolling: 'touch' }}>
-        <div className="px-3 py-3">
-          {menuStructure.map((item) => renderMenuItem(item))}
-        </div>
-      </nav>
+      {/* Navigation Menu — min-h-0 is essential: without it this flex
+          child refuses to shrink below content height and cannot scroll */}
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <nav ref={navRef} aria-label="Main" onScroll={updateNavScrollHint}
+          className="sidebar-nav-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+          style={{ WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
+          <div className="px-3 py-3 pb-6">
+            {menuStructure.map((item) => renderMenuItem(item))}
+          </div>
+        </nav>
+        {navCanScrollDown && (
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 flex h-10 items-end justify-center bg-gradient-to-t from-[#0B1F3A] via-[#0B1F3A]/85 to-transparent pb-1">
+            <ChevronDown className="h-4 w-4 animate-bounce text-teal-300" />
+          </div>
+        )}
+      </div>
 
       {/* Sidebar footer: shop context, user/role, language, logout */}
       <div className="border-t border-white/10 p-3 flex-shrink-0 space-y-2">
@@ -344,7 +396,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 const active = current === `/${child.key}` || currentPage === child.key;
                 return (
                   <Link key={`${child.key}-${child.label}`} href={`/${child.key}`}
-                    aria-disabled={child.disabled || undefined} aria-current={active ? "page" : undefined}
+                    aria-disabled={child.disabled || undefined} aria-current={active ? "page" : undefined} data-nav-active={active || undefined}
                     onClick={(e) => { e.preventDefault(); if (child.disabled) return; setSidebarOpen(false); requestAnimationFrame(() => setLocation(`/${child.key}`)); }}
                     className={`mobile-nav-item relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${
                       child.disabled ? 'cursor-not-allowed text-slate-600' :
@@ -366,7 +418,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="flex h-dvh max-h-dvh overflow-hidden bg-background">
 
       {/* Mobile Sidebar Overlay */}
       {isMobile && sidebarOpen && (
@@ -381,7 +433,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       {/* Mobile Sidebar - Only render on mobile devices */}
       {isMobile && (
         <aside className={`
-          fixed inset-y-0 left-0 z-50 flex h-dvh w-[min(320px,88vw)] flex-col overflow-hidden shadow-lg transition-[transform,visibility] duration-300 ease-in-out
+          fixed inset-y-0 left-0 z-50 flex h-dvh max-h-dvh min-h-0 w-[min(320px,88vw)] flex-col overflow-hidden shadow-lg transition-[transform,visibility] duration-300 ease-in-out
           ${sidebarOpen ? 'visible translate-x-0' : 'invisible pointer-events-none -translate-x-full'}
         `} style={{ background: "#0B1F3A", paddingBottom: 'env(safe-area-inset-bottom)' }}>
           {renderSidebarContent(true)}
@@ -390,13 +442,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
       {/* Desktop/Tablet Sidebar - Only render on tablet/desktop */}
       {!isMobile && (
-        <aside className="no-print flex h-dvh w-72 shrink-0 flex-col overflow-hidden shadow-lg" style={{ background: "#0B1F3A" }}>
+        <aside className="no-print flex h-dvh max-h-dvh min-h-0 w-72 shrink-0 flex-col overflow-hidden shadow-lg" style={{ background: "#0B1F3A" }}>
           {renderSidebarContent(false)}
         </aside>
       )}
 
       {/* Main Content */}
-      <main className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <main className="flex-1 flex flex-col min-h-0 min-w-0 max-h-dvh overflow-hidden">
         {/* Header */}
         <header className="safe-top shrink-0 border-b bg-white/95 px-3 py-2 shadow-sm backdrop-blur sm:px-4">
           <div className="flex items-center gap-2 sm:gap-3">

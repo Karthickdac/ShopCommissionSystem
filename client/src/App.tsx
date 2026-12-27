@@ -103,6 +103,10 @@ function Router() {
       <ProtectedRoute path="/staff" component={StaffPage} />
       <ProtectedRoute path="/vehicles" component={VehiclesPage} />
       <ProtectedRoute path="/masters" component={MastersPage} />
+      <ProtectedRoute path="/whatsapp/connection" component={WhatsAppHubPage} />
+      <ProtectedRoute path="/whatsapp/templates" component={WhatsAppHubPage} />
+      <ProtectedRoute path="/whatsapp/notifications" component={WhatsAppHubPage} />
+      <ProtectedRoute path="/whatsapp/log" component={WhatsAppHubPage} />
       <ProtectedRoute path="/settings/whatsapp" component={WhatsAppHubPage} />
       <ProtectedRoute path="/templates" component={TemplatesPage} />
       <ProtectedRoute path="/settings/business" component={BusinessSettingsPage} />
@@ -138,10 +142,10 @@ function Router() {
       {redirect("/reports/customer-wise-sales", "/reports?tab=customer-wise-sales")}
       {redirect("/reports/net-balance", "/reports?tab=net-balance")}
       {redirect("/reports/profit-loss", "/reports?tab=profit-loss")}
-      {redirect("/whatsapp-settings", "/settings/whatsapp?tab=connection")}
-      {redirect("/sms-notifications", "/settings/whatsapp?tab=notifications")}
-      {redirect("/whatsapp-templates", "/settings/whatsapp?tab=templates")}
-      {redirect("/whatsapp-test", "/settings/whatsapp?tab=connection")}
+      {redirect("/whatsapp-settings", "/whatsapp/connection")}
+      {redirect("/sms-notifications", "/whatsapp/notifications")}
+      {redirect("/whatsapp-templates", "/whatsapp/templates")}
+      {redirect("/whatsapp-test", "/whatsapp/connection")}
       {redirect("/template-preview", "/templates")}
       {redirect("/templates/:type/edit", "/templates")}
       <Route component={NotFound} />
