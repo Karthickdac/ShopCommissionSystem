@@ -12,7 +12,7 @@ export interface ShopMessageInfo {
 }
 
 function shopVars(shop?: ShopMessageInfo | null) {
-  const name = shop?.name || process.env.SHOP_NAME || "Fish Trading";
+  const name = shop?.name || process.env.SHOP_NAME || "Commission Traders";
   return {
     shop_name: name,
     shop_name_url: encodeURIComponent(name),

@@ -16,6 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useLanguage } from "@/lib/language-context";
 import { ApiError, apiJson, apiRequest, queryClient } from "@/lib/queryClient";
 import { formatDate, normalizeList, type TenantInfo } from "@/types/api";
+import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 
 interface AuditRow {
   id: number;
@@ -32,11 +33,13 @@ type ProfileForm = {
   name: string; ownerName: string; email: string; mobile: string;
   gstNumber: string; address: string; city: string; state: string;
   logoUrl: string; brandColor: string;
+  tradeType: string; customTradeName: string; productLabel: string;
 };
 
 const emptyForm: ProfileForm = {
   name: "", ownerName: "", email: "", mobile: "", gstNumber: "",
   address: "", city: "", state: "", logoUrl: "", brandColor: "#0D9488",
+  tradeType: "general_commission", customTradeName: "", productLabel: "",
 };
 
 export default function BusinessSettingsPage() {
@@ -81,6 +84,9 @@ export default function BusinessSettingsPage() {
         state: src.state ?? "",
         logoUrl: src.logoUrl ?? "",
         brandColor: src.brandColor || "#0D9488",
+        tradeType: src.tradeType || "general_commission",
+        customTradeName: src.customTradeName ?? "",
+        productLabel: src.productLabel ?? "",
       });
     }
   }, [profile.data, tenant]);
@@ -98,6 +104,9 @@ export default function BusinessSettingsPage() {
         state: form.state.trim() || null,
         logoUrl: form.logoUrl.trim() || null,
         brandColor: form.brandColor || null,
+        tradeType: form.tradeType,
+        customTradeName: form.customTradeName.trim() || null,
+        productLabel: form.productLabel.trim() || null,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/tenant/profile"] });
@@ -114,6 +123,17 @@ export default function BusinessSettingsPage() {
         variant: "destructive",
       });
     },
+  });
+
+  const importTemplateMutation = useMutation({
+    mutationFn: () => apiJson("POST", "/api/tenant/trade-template", { tradeType: form.tradeType }),
+    onSuccess: (r: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/products"] });
+      toast({ title: t("Trade template imported", "வர்த்தக டெம்ப்ளேட் இறக்குமதி செய்யப்பட்டது"),
+        description: t(`${r?.added ?? 0} products added, ${r?.skipped ?? 0} already present. Set rates in Masters.`,
+                       `${r?.added ?? 0} பொருட்கள் சேர்க்கப்பட்டன, ${r?.skipped ?? 0} ஏற்கனவே உள்ளன. மாஸ்டரில் விலை அமைக்கவும்.`) });
+    },
+    onError: (err: Error) => toast({ title: t("Import failed", "இறக்குமதி தோல்வி"), description: err.message, variant: "destructive" }),
   });
 
   const handleExport = async () => {
@@ -227,6 +247,37 @@ export default function BusinessSettingsPage() {
                     <Input id={key} type={type ?? "text"} className="h-11" value={form[key]} onChange={set(key)} />
                   </div>
                 ))}
+                <div className="space-y-2">
+                  <Label htmlFor="tradeType">{t("Trade / market type", "வர்த்தகம் / சந்தை வகை")}</Label>
+                  <select id="tradeType" className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={form.tradeType}
+                    onChange={(e) => setForm((prev) => ({ ...prev, tradeType: e.target.value }))}>
+                    {TRADE_TYPES.map((code) => (
+                      <option key={code} value={code}>{t(TRADE_TYPE_INFO[code].labelEn, TRADE_TYPE_INFO[code].labelTa)}</option>
+                    ))}
+                  </select>
+                </div>
+                {form.tradeType === "other" && (
+                  <div className="space-y-2">
+                    <Label htmlFor="customTradeName">{t("Your trade name", "உங்கள் வர்த்தகப் பெயர்")}</Label>
+                    <Input id="customTradeName" className="h-11" value={form.customTradeName} onChange={set("customTradeName")} />
+                  </div>
+                )}
+                <div className="space-y-2">
+                  <Label htmlFor="productLabel">{t("Product label (optional)", "பொருள் பெயர் (விருப்பம்)")}</Label>
+                  <Input id="productLabel" className="h-11" value={form.productLabel} onChange={set("productLabel")}
+                    placeholder={t(TRADE_TYPE_INFO[form.tradeType as keyof typeof TRADE_TYPE_INFO]?.productLabelEn ?? "Item",
+                                   TRADE_TYPE_INFO[form.tradeType as keyof typeof TRADE_TYPE_INFO]?.productLabelTa ?? "பொருள்")} />
+                </div>
+                <div className="space-y-2">
+                  <Label>{t("Trade product template", "வர்த்தக பொருள் டெம்ப்ளேட்")}</Label>
+                  <Button type="button" variant="outline" className="h-11 w-full"
+                    disabled={importTemplateMutation.isPending}
+                    onClick={() => importTemplateMutation.mutate()}>
+                    {importTemplateMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {t("Import template products", "டெம்ப்ளேட் பொருட்களை இறக்குமதி செய்")}
+                  </Button>
+                </div>
                 <div className="space-y-2">
                   <Label htmlFor="brandColor">{t("Brand colour", "பிராண்ட் நிறம்")}</Label>
                   <div className="flex items-center gap-2">

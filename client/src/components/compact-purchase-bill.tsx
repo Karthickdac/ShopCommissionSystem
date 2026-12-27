@@ -5,7 +5,8 @@ import type { PartyWithMeta } from "@/types/api";
 import { supplierBillDocument } from "@/utils/document-print";
 import { BillPreviewDialog } from "./bill-preview-dialog";
 
-export interface PurchaseBillItem extends Purchase {
+export interface PurchaseBillItem extends Omit<Purchase, "unit" | "wastageQuantity"> {
+  unit?: string | null; wastageQuantity?: string | number | null;
   product?: Product | null;
   party: PartyWithMeta;
   otherCharges?: string | number | null;
@@ -35,8 +36,8 @@ export function SupplierBillDialog(props: SupplierBillProps) {
       .filter(Boolean).join(" • ") || undefined,
     items: purchases.map((purchase) => ({
       name: language === "ta"
-        ? (purchase.product?.tamilName || purchase.product?.englishName || "மீன்")
-        : (purchase.product?.englishName || purchase.product?.tamilName || "Fish"),
+        ? (purchase.product?.tamilName || purchase.product?.englishName || "பொருள்")
+        : (purchase.product?.englishName || purchase.product?.tamilName || "Item"),
       nameSub: language === "ta" ? purchase.product?.englishName : purchase.product?.tamilName,
       qty: parseFloat(purchase.quantity), unit: "kg",
       rate: parseFloat(purchase.price), amount: parseFloat(purchase.total),

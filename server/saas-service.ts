@@ -10,6 +10,7 @@ import {
   addDays, GRACE_DAYS, PLAN_SEEDS, slugify, TRIAL_DAYS, validateSignup,
 } from "@shared/saas";
 import { seedCitiesForShopTx, seedPlacesForShopTx } from "./cities-seed";
+import { tradeInfo } from "@shared/trade-types";
 import { invalidateEntitlements, writeAudit } from "./entitlements";
 import { hashPassword, HttpError } from "./security";
 
@@ -90,12 +91,13 @@ async function seedDemoTenant(): Promise<void> {
   if (existing) return;
   const password = process.env.DEMO_TENANT_PASSWORD || process.env.ADMIN_PASSWORD || "demo-password-123";
   const result = await signupTenant({
-    businessName: process.env.SHOP_NAME || "Demo Fish Market",
+    businessName: process.env.SHOP_NAME || "Demo Commission Market",
     ownerName: "Demo Owner", mobile,
     email: process.env.DEMO_TENANT_EMAIL || "demo@example.com",
     password, city: process.env.SHOP_CITY || null,
-    shopName: process.env.SHOP_NAME || "Demo Fish Market",
-    tamilName: process.env.SHOP_TAMIL_NAME || process.env.SHOP_NAME || "Demo Fish Market",
+    shopName: process.env.SHOP_NAME || "Demo Commission Market",
+    tamilName: process.env.SHOP_TAMIL_NAME || process.env.SHOP_NAME || "Demo Commission Market",
+    tradeType: process.env.SHOP_TRADE_TYPE || "general_commission",
   }, "127.0.0.1");
   console.warn(`[saas] Seeded demo tenant "${result.tenant.slug}" (SEED_DEMO_TENANT=true).`);
 }
@@ -128,6 +130,7 @@ export async function signupTenant(rawInput: Record<string, unknown>, ip?: strin
         const inserted = await tx.insert(tenants).values({
           name: input.businessName, slug, ownerName: input.ownerName,
           email: input.email, mobile: input.mobile, city: input.city,
+          tradeType: input.tradeType, customTradeName: input.customTradeName,
           status: "active",
         }).onConflictDoNothing({ target: tenants.slug }).returning();
         tenant = inserted[0];
@@ -137,6 +140,7 @@ export async function signupTenant(rawInput: Record<string, unknown>, ip?: strin
         tenantId: tenant.id, name: input.shopName, tamilName: input.tamilName,
         city: input.city, proprietorName: input.ownerName, address: "",
         phone: input.mobile, email: input.email, isActive: true,
+        businessType: input.tradeType,
         whatsappProvider: "whatsapp_web", whatsappEnabled: false,
       } as any).returning();
       const [owner] = await tx.insert(users).values({
@@ -151,6 +155,14 @@ export async function signupTenant(rawInput: Record<string, unknown>, ip?: strin
         trialEndsAt, currentPeriodStart: now, currentPeriodEnd: trialEndsAt,
         graceEndsAt: addDays(trialEndsAt, GRACE_DAYS),
       });
+      // Trade template: seed product masters for this trade (rates editable).
+      const templateProducts = tradeInfo(input.tradeType).products;
+      if (templateProducts.length) {
+        await tx.insert(products).values(templateProducts.map((p) => ({
+          shopId: shop.id, englishName: p.englishName, tamilName: p.tamilName,
+          price: "0", unit: p.unit, category: p.category,
+        })));
+      }
       await seedCitiesForShopTx(tx, shop.id);
       await seedPlacesForShopTx(tx, shop.id);
       for (const [billType, prefix] of [["sale_bill", "BILL-"], ["supplier_bill", "SB-"]] as const) {
@@ -167,7 +179,7 @@ export async function signupTenant(rawInput: Record<string, unknown>, ip?: strin
       await writeAudit({
         tenantId: tenant.id, actorUserId: owner.id, actorRole: "admin",
         action: "tenant.signup", entityType: "tenant", entityId: tenant.id,
-        metadata: { slug: tenant.slug, shopId: shop.id }, ip,
+        metadata: { slug: tenant.slug, shopId: shop.id, tradeType: input.tradeType }, ip,
       }, tx);
       return { tenant, shop, owner };
     });

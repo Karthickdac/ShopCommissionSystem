@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Download, Eye, Fish, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
+import { Download, Eye, Store, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -253,7 +253,7 @@ export default function ItemWiseReportPage() {
               </Button>
             </Link>
             <div className="flex items-center space-x-2">
-              <Fish className="h-6 w-6 text-purple-600" />
+              <Store className="h-6 w-6 text-purple-600" />
               <h1 className="text-2xl font-bold text-gray-800">
                 {t("Item-wise Report", "பொருள் வாரியான அறிக்கை")}
               </h1>

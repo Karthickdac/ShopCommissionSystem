@@ -7,6 +7,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useLanguage } from "@/lib/language-context";
+import { useTrade } from "@/hooks/use-trade";
+import { UNITS, UNIT_LABELS } from "@shared/trade-types";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Plus, Pencil, Trash2, Search, Camera, CreditCard, Eye } from "lucide-react";
@@ -21,7 +23,8 @@ interface MastersSectionProps {
 }
 
 export function MastersSection({ type }: MastersSectionProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { productName, defaultUnit } = useTrade();
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState("");
   const [editingItem, setEditingItem] = useState<any>(null);
@@ -224,7 +227,7 @@ export function MastersSection({ type }: MastersSectionProps) {
           aadhaarBackPhoto: ""
         };
       case "products":
-        return { tamilName: "", englishName: "", price: "0", unit: "kg" };
+        return { tamilName: "", englishName: "", price: "0", unit: defaultUnit, category: "" };
       default:
         return {};
     }
@@ -620,7 +623,7 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="tamilName"
                     value={formData.tamilName || ""}
                     onChange={(value) => setFormData({ ...formData, tamilName: value })}
-                    placeholder={t("Enter fish name in Tamil", "தமிழில் மீன் பெயரை உள்ளிடவும்")}
+                    placeholder={t(`Enter ${productName} name in Tamil`, `தமிழில் ${productName} பெயரை உள்ளிடவும்`)}
                     required
                   />
                 </div>
@@ -630,9 +633,15 @@ export function MastersSection({ type }: MastersSectionProps) {
                     id="englishName"
                     value={formData.englishName || ""}
                     onChange={(e) => setFormData({ ...formData, englishName: e.target.value })}
-                    placeholder={t("Enter fish name in English", "ஆங்கிலத்தில் மீன் பெயரை உள்ளிடவும்")}
+                    placeholder={t(`Enter ${productName} name in English`, `ஆங்கிலத்தில் ${productName} பெயரை உள்ளிடவும்`)}
                     required
                   />
+                </div>
+                <div>
+                  <Label htmlFor="category">{t("Category", "வகை")}</Label>
+                  <Input id="category" value={formData.category || ""}
+                    onChange={(e) => setFormData({ ...formData, category: e.target.value })}
+                    placeholder={t("e.g. Fruits", "எ.கா. பழங்கள்")} />
                 </div>
                 <div>
                   <Label htmlFor="price">{t("Price", "விலை")}</Label>
@@ -648,13 +657,13 @@ export function MastersSection({ type }: MastersSectionProps) {
                 </div>
                 <div>
                   <Label htmlFor="unit">{t("Unit", "அலகு")}</Label>
-                  <Input
-                    id="unit"
-                    value={formData.unit || "kg"}
-                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                    placeholder="kg"
-                    required
-                  />
+                  <select id="unit" className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                    value={formData.unit || defaultUnit}
+                    onChange={(e) => setFormData({ ...formData, unit: e.target.value })}>
+                    {UNITS.map((u) => (
+                      <option key={u} value={u}>{language === "ta" ? UNIT_LABELS[u].ta : UNIT_LABELS[u].en}</option>
+                    ))}
+                  </select>
                 </div>
               </>
             )}

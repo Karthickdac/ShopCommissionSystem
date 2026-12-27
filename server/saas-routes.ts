@@ -6,7 +6,7 @@ import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
 import { db } from "./db";
 import {
-  auditLog, collections, customers, plans, purchases,
+  auditLog, collections, customers, plans, products, purchases,
   sales, shopPrintHeaders, shops, subscriptions, supplierPayments, tenants,
   users,
 } from "@shared/schema";
@@ -26,6 +26,7 @@ import {
   verifyWebhookSignature,
 } from "./billing";
 import { onboardingChecklist } from "./saas-service";
+import { normalizeTradeType, tradeInfo, TRADE_TYPES } from "@shared/trade-types";
 import { getContext, HttpError, isPlatformAdmin, saasErrorBody } from "./security";
 import { storage } from "./storage";
 
@@ -226,6 +227,13 @@ export function registerSaasRoutes(app: Express) {
       str("name", 120); str("ownerName", 120); str("gstNumber", 20);
       str("address", 500); str("city", 80); str("state", 80);
       str("logoUrl", 1000); str("brandColor", 32);
+      str("customTradeName", 80); str("productLabel", 40);
+      if (body.tradeType !== undefined) {
+        const tt = String(body.tradeType || "");
+        if (!(TRADE_TYPES as readonly string[]).includes(tt))
+          throw new HttpError(400, "Unknown trade type");
+        updates.tradeType = tt;
+      }
       if (updates.name !== undefined && !updates.name) throw new HttpError(400, "Business name is required");
       if (body.email !== undefined) {
         const email = normalizeEmail(body.email);
@@ -253,12 +261,45 @@ export function registerSaasRoutes(app: Express) {
       const [tenant] = await db.update(tenants)
         .set({ ...updates, updatedAt: new Date() } as any)
         .where(eq(tenants.id, tenantId)).returning();
+      if (updates.tradeType) {
+        await db.update(shops).set({ businessType: String(updates.tradeType) })
+          .where(eq(shops.tenantId, tenantId));
+      }
       invalidate(tenantId);
       await audit({
         tenantId, action: "tenant.profile_updated", entityType: "tenant", entityId: tenantId,
         metadata: { fields: Object.keys(updates) }, ip: req.ip,
       });
       res.json({ tenant: serTenant(tenant), business: serTenant(tenant), shop: serTenant(tenant) });
+    } catch (e) { fail(res, e); }
+  });
+
+  // Import trade template products (missing only; never duplicates/edits rates).
+  app.post("/api/tenant/trade-template", async (req, res) => {
+    try {
+      const tenantId = requireTenantAdmin(req, res);
+      if (!tenantId) return;
+      const ent = await loadEntitlements(tenantId);
+      const tradeType = normalizeTradeType(req.body?.tradeType ?? (ent?.tenant as any)?.tradeType);
+      const tenantShops = await storage.getTenantShops(tenantId);
+      const wanted = Number(req.body?.shopId) || tenantShops[0]?.id;
+      const shop = tenantShops.find((x) => x.id === wanted) ?? tenantShops[0];
+      if (!shop) return res.status(400).json({ error: "No branch found" });
+      const existing = await db.select().from(products).where(eq(products.shopId, shop.id));
+      const have = new Set(existing.map((p) => p.englishName.trim().toLowerCase()));
+      const missing = tradeInfo(tradeType).products.filter(
+        (p) => !have.has(p.englishName.trim().toLowerCase()));
+      if (missing.length) {
+        await db.insert(products).values(missing.map((p) => ({
+          shopId: shop.id, englishName: p.englishName, tamilName: p.tamilName,
+          price: "0", unit: p.unit, category: p.category,
+        })));
+      }
+      await audit({ tenantId, action: "tenant.trade_template_imported",
+        entityType: "tenant", entityId: tenantId,
+        metadata: { tradeType, added: missing.length, shopId: shop.id }, ip: req.ip });
+      res.json({ tradeType, shopId: shop.id, added: missing.length,
+        skipped: tradeInfo(tradeType).products.length - missing.length });
     } catch (e) { fail(res, e); }
   });
 

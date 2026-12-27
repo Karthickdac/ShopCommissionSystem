@@ -29,6 +29,10 @@ export const tenants = pgTable("tenants", {
   state: text("state"),
   logoUrl: text("logo_url"),
   brandColor: text("brand_color"),
+  // Trade type: fish/fruit/vegetable/flower/... commission market (shared/trade-types.ts)
+  tradeType: text("trade_type").default("general_commission").notNull(),
+  customTradeName: text("custom_trade_name"),
+  productLabel: text("product_label"),
   status: text("status", { enum: ["active", "suspended"] }).default("active").notNull(),
   suspendedReason: text("suspended_reason"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -171,7 +175,7 @@ export const shops = pgTable("shops", {
   phone: text("phone"),
   email: text("email"),
   gstNumber: text("gst_number"),
-  businessType: text("business_type").default("fish_trading").notNull(),
+  businessType: text("business_type").default("general_commission").notNull(),
   // DEPRECATED legacy per-shop subscription fields: superseded by tenant
   // subscriptions/plans. Kept (not dropped) for existing DBs; never written
   // or exposed by new code.
@@ -315,6 +319,7 @@ export const products = pgTable("products", {
   englishName: text("english_name").notNull(),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   unit: text("unit").notNull().default("kg"),
+  category: text("category"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("products_shop_id_idx").on(table.shopId),
@@ -341,6 +346,8 @@ export const purchases = pgTable("purchases", {
   partyId: integer("party_id").references(() => parties.id).notNull(),
   productId: integer("product_id").references(() => products.id).notNull(),
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
+  wastageQuantity: numeric("wastage_quantity", { precision: 10, scale: 3 }).default("0"),
+  unit: text("unit"),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),
   commissionPercent: numeric("commission_percent", { precision: 5, scale: 2 }).default("0"),
@@ -372,6 +379,8 @@ export const sales = pgTable("sales", {
   productId: integer("product_id").references(() => products.id).notNull(),
   voucherId: integer("voucher_id").references(() => purchaseVouchers.id), // Track which voucher this sale comes from
   quantity: numeric("quantity", { precision: 10, scale: 3 }).notNull(),
+  wastageQuantity: numeric("wastage_quantity", { precision: 10, scale: 3 }).default("0"),
+  unit: text("unit"),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   total: numeric("total", { precision: 10, scale: 2 }).notNull(),
   saleDate: timestamp("sale_date").notNull(),

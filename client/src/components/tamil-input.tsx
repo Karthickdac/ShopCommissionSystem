@@ -29,7 +29,7 @@ export function TamilInput({
 
   // Comprehensive transliteration mapping for Tamil
   const transliterateMap: { [key: string]: string } = {
-    // Fish names (most common first)
+    // Market product names (most common first)
     'kendai': 'கெண்டை',
     'vanjaram': 'வஞ்சிரம்', 
     'nettili': 'நெத்திலி',
@@ -346,17 +346,17 @@ export function TamilInput({
               </div>
               
               <div className="border-t pt-3">
-                <h5 className="text-sm font-medium mb-2">Fish Names Quick Reference:</h5>
+                <h5 className="text-sm font-medium mb-2">Product Names Quick Reference:</h5>
                 <div className="grid grid-cols-1 gap-1 text-xs max-h-32 overflow-y-auto">
                   <div><code>kendai</code> → கெண்டை (Rohu)</div>
-                  <div><code>vanjaram</code> → வஞ்சிரம் (King Fish)</div>
+                  <div><code>vanjaram</code> → வஞ்சிரம் (Vanjaram)</div>
                   <div><code>nettili</code> → நெத்திலி (Anchovy)</div>
                   <div><code>mathi</code> → மத்தி (Sardine)</div>
                   <div><code>keluthi</code> → கெலுத்தி (Tuna)</div>
                   <div><code>vellai</code> → வெள்ளை (Pomfret)</div>
                   <div><code>soorai</code> → சூரை (Shark)</div>
                   <div><code>ayirai</code> → ஆயிரை (Mackerel)</div>
-                  <div><code>meen</code> → மீன் (Fish)</div>
+                  <div><code>meen</code> → மீன் (Meen)</div>
                 </div>
               </div>
             </div>

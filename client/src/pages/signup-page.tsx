@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { CheckCircle2, Fish, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2, Store } from "lucide-react";
+import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ export default function SignupPage() {
   const [, setLocation] = useLocation();
   const [form, setForm] = useState<SignupData>({
     businessName: "", ownerName: "", mobile: "", email: "", password: "",
-    city: "", shopName: "", tamilName: "",
+    city: "", shopName: "", tamilName: "", tradeType: "general_commission", customTradeName: "",
   });
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -56,6 +57,8 @@ export default function SignupPage() {
       city: form.city?.trim() || undefined,
       shopName: form.shopName?.trim() || undefined,
       tamilName: form.tamilName?.trim() || undefined,
+      tradeType: form.tradeType || "general_commission",
+      customTradeName: form.tradeType === "other" ? form.customTradeName?.trim() : undefined,
     });
   };
 
@@ -72,7 +75,7 @@ export default function SignupPage() {
         <div className="mb-6 text-center">
           <div className="mb-4 flex justify-center">
             <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
-              <Fish className="h-10 w-10 text-white" />
+              <Store className="h-10 w-10 text-white" />
             </div>
           </div>
           <h1 className="text-[26px] font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
@@ -110,7 +113,34 @@ export default function SignupPage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="businessName">{t("Shop (business) name", "வணிகப் பெயர்")} *</Label>
-                  <Input id="businessName" className="h-12" value={form.businessName} onChange={set("businessName")} required autoComplete="organization" placeholder={t("e.g. Vaigai Fish Traders", "எ.கா. வைகை மீன் வர்த்தகம்")} />
+                  <Input id="businessName" className="h-12" value={form.businessName} onChange={set("businessName")} required autoComplete="organization" placeholder={t("e.g. Vaigai Traders", "எ.கா. வைகை வர்த்தகம்")} />
+                </div>
+                <div className="space-y-2 sm:col-span-2">
+                  <Label>{t("Your trade / market type", "உங்கள் வர்த்தகம் / சந்தை வகை")} *</Label>
+                  <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("Trade type", "வர்த்தக வகை")}>
+                    {TRADE_TYPES.map((code) => {
+                      const info = TRADE_TYPE_INFO[code];
+                      const selected = form.tradeType === code;
+                      return (
+                        <button key={code} type="button" role="radio" aria-checked={selected}
+                          onClick={() => setForm((prev) => ({ ...prev, tradeType: code }))}
+                          className={selected
+                            ? "rounded-full bg-teal-600 px-3.5 py-2 text-sm font-semibold text-white"
+                            : "rounded-full border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:border-teal-500"}>
+                          {t(info.labelEn, info.labelTa)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {t("Product masters, units and charges for your trade are set up automatically. You can change this later in Shop Settings.",
+                       "உங்கள் வர்த்தகத்திற்கான பொருட்கள், அளவுகள் மற்றும் கட்டணங்கள் தானாக அமைக்கப்படும். பின்னர் கடை அமைப்புகளில் மாற்றலாம்.")}
+                  </p>
+                  {form.tradeType === "other" && (
+                    <Input id="customTradeName" className="h-12" value={form.customTradeName}
+                      onChange={set("customTradeName")} required
+                      placeholder={t("Your trade name, e.g. Turmeric Market", "உங்கள் வர்த்தகப் பெயர், எ.கா. மஞ்சள் சந்தை")} />
+                  )}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="ownerName">{t("Your name", "உங்கள் பெயர்")} *</Label>
@@ -134,7 +164,7 @@ export default function SignupPage() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="tamilName">{t("Shop name in Tamil (optional)", "கடை பெயர் தமிழில் (விருப்பம்)")}</Label>
-                  <Input id="tamilName" className="h-12" value={form.tamilName} onChange={set("tamilName")} placeholder="வைகை மீன் வர்த்தகம்" />
+                  <Input id="tamilName" className="h-12" value={form.tamilName} onChange={set("tamilName")} placeholder="வைகை வர்த்தகம்" />
                 </div>
                 <div className="space-y-2 sm:col-span-2">
                   <Label htmlFor="city">{t("City (optional)", "நகரம் (விருப்பம்)")}</Label>

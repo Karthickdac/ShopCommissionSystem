@@ -19,7 +19,7 @@ import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/sa
  */
 interface SaleLineItem {
   productId: number; productName: string; quantity: string; price: string; total: number;
-  customerId: number; customerName: string; partyId: number; partyName: string;
+  customerId: number; customerName: string; partyId: number; partyName: string; unit?: string;
 }
 const ls = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
 
@@ -97,10 +97,10 @@ export default function BulkSalePage() {
     setBillItems([...billItems, {
       productId: product.id, productName: product.tamilName, quantity: currentQuantity, price: basePrice,
       total: quantity * price, customerId: customer.id, customerName: getCustomerDisplayName(customer),
-      partyId: party.id, partyName: party.name,
+      partyId: party.id, partyName: party.name, unit: (product as any).unit || "kg",
     }]);
     setSelectedCustomer(""); setCustomerSearchTerm("");
-    toast({ title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"), description: `${product.tamilName} - ${quantity}kg @ ₹${price}` });
+    toast({ title: t("Item Added", "பொருள் சேர்க்கப்பட்டது"), description: `${product.tamilName} - ${quantity}${(product as any).unit || "kg"} @ ₹${price}` });
   };
 
   const removeItemFromBill = (idx: number) => {
@@ -125,7 +125,7 @@ export default function BulkSalePage() {
           const res = await saveSaleBill({
             customerId, customerMobile: customer?.mobile ?? customer?.phone ?? null,
             partyId, date: saleDate,
-            items: partyItems.map((i: SaleLineItem) => ({ productId: i.productId, quantity: parseFloat(i.quantity), price: parseFloat(i.price) })),
+            items: partyItems.map((i: SaleLineItem) => ({ productId: i.productId, quantity: parseFloat(i.quantity), price: parseFloat(i.price), unit: i.unit })),
             sendWhatsApp, attempt: attemptsRef.current.get(key)!,
           });
           billNos.push(res.billNo);
@@ -162,7 +162,7 @@ export default function BulkSalePage() {
       .grand-total{text-align:center;font-size:16px;font-weight:bold;margin-top:20px;padding:10px;border:2px solid #000}</style></head><body>
       <div class="header"><h2>Sales Allotment Entry</h2><p>Combined Sales Preview</p><p>Date: ${new Date(saleDate).toLocaleDateString()}</p></div>
       ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">Customer: ${g.customerName}</div>
-        <table class="items-table"><thead><tr><th>Product</th><th>Supplier</th><th>Qty (kg)</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead>
+        <table class="items-table"><thead><tr><th>Product</th><th>Supplier</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead>
         <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${i.productName}</td><td>${i.partyName}</td><td>${i.quantity}</td><td>₹${i.price}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
         <div class="customer-total">Customer Total: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
       <div class="grand-total">Grand Total: ₹${billTotal.toFixed(2)} | Total Items: ${billItems.length}</div>
@@ -274,7 +274,7 @@ export default function BulkSalePage() {
                 <div className="font-medium">{item.productName}</div>
                 <div>₹{item.price}</div>
                 <div>{item.customerName}</div>
-                <div>{item.quantity} kg</div>
+                <div>{item.quantity} {(item as any).unit || "kg"}</div>
                 <div className="font-medium">₹{item.total.toFixed(2)}</div>
                 <div>
                   <Button size="sm" onClick={() => removeItemFromBill(index)}

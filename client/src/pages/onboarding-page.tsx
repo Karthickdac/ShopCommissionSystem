@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import {
-  ArrowRight, CheckCircle2, Circle, Clock, Fish, MessageCircle, Receipt, Users,
+  ArrowRight, CheckCircle2, Circle, Clock, Store, Package, MessageCircle, Receipt, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,9 +36,9 @@ export default function OnboardingPage() {
   const steps = [
     {
       key: "products",
-      icon: Fish,
+      icon: Package,
       done: data?.hasProducts ?? (counts.products ?? 0) > 0,
-      title: t("Add your fish products", "உங்கள் மீன் பொருட்களைச் சேர்க்கவும்"),
+      title: t("Add your products", "உங்கள் பொருட்களைச் சேர்க்கவும்"),
       body: t(
         "English + Tamil names and rates. These become the tiles on your POS screen.",
         "ஆங்கிலம் + தமிழ் பெயர்கள் மற்றும் விலைகள். இவை உங்கள் POS திரையில் டைல்களாக மாறும்.",
@@ -79,7 +79,7 @@ export default function OnboardingPage() {
       done: data?.hasFirstBill ?? (counts.bills ?? 0) > 0,
       title: t("Create your first bill", "உங்கள் முதல் பில்லை உருவாக்கவும்"),
       body: t(
-        "Open the tile POS, tap a fish, enter kg and rate, and print or WhatsApp the bill.",
+        "Open the tile POS, tap a product, enter quantity and rate, and print or WhatsApp the bill.",
         "டைல் POS-ஐத் திறந்து, மீனைத் தட்டி, கிலோ மற்றும் விலையை உள்ளிட்டு, பில்லை அச்சிடவும் அல்லது WhatsApp செய்யவும்.",
       ),
       href: "/pos",

@@ -61,6 +61,9 @@ export interface TenantInfo {
   address?: string | null;
   city?: string | null;
   state?: string | null;
+  tradeType?: string | null;
+  customTradeName?: string | null;
+  productLabel?: string | null;
   createdAt?: string | null;
 }
 

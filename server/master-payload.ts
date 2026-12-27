@@ -12,7 +12,7 @@ const FIELDS: Record<string, string[]> = {
     "creditLimit", "openingBalance", "profilePhoto", "aadhaarFrontPhoto",
     "aadhaarBackPhoto", "dateOfBirth", "fatherName", "gender",
   ],
-  products: ["tamilName", "englishName", "price", "unit"],
+  products: ["tamilName", "englishName", "price", "unit", "category"],
   cities: ["name", "tamilName"],
 };
 const REQUIRED = new Set(["tamilName", "englishName", "name", "price", "unit"]);

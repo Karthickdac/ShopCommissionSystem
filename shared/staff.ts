@@ -60,12 +60,15 @@ export const maskLast4 = (v?: string | null) => {
 };
 export const isValidPeriod = (p: string) => /^\d{4}-(0[1-9]|1[0-2])$/.test(p);
 
-export const WORK_TYPES = ["loading","unloading","cleaning","cutting","packing","driver","helper","ice_box","custom"] as const;
+export const WORK_TYPES = ["loading","unloading","cleaning","cutting","packing","sorting","grading","weighing","garland","husking","auction","driver","helper","ice_box","custom"] as const;
 export const WORK_TYPE_LABELS: Record<string,{en:string;ta:string}> = {
   loading:{en:"Loading",ta:"ஏற்றுதல்"}, unloading:{en:"Unloading",ta:"இறக்குதல்"},
   cleaning:{en:"Cleaning",ta:"சுத்தம்"}, cutting:{en:"Cutting",ta:"வெட்டுதல்"},
   packing:{en:"Packing",ta:"பேக்கிங்"}, driver:{en:"Driver",ta:"ஓட்டுநர்"},
   helper:{en:"Helper",ta:"உதவியாளர்"}, ice_box:{en:"Ice / Box work",ta:"ஐஸ் / பெட்டி வேலை"},
+  sorting:{en:"Sorting",ta:"பிரித்தல்"}, grading:{en:"Grading",ta:"தரம் பிரித்தல்"},
+  weighing:{en:"Weighing",ta:"எடை போடுதல்"}, garland:{en:"Garland Making",ta:"மாலை கட்டுதல்"},
+  husking:{en:"Husking",ta:"உரித்தல்"}, auction:{en:"Auction Help",ta:"ஏல உதவி"},
   custom:{en:"Other",ta:"மற்றவை"},
 };
 export function labourDayPayable(i:{status:string;dailyWage:number;halfDayWage?:number|null;overtimeHours?:number;overtimeRate?:number;advanceGiven?:number}) {

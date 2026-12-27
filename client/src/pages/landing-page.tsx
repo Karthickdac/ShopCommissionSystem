@@ -1,12 +1,13 @@
 import { Link, useLocation } from "wouter";
 import {
-  ArrowRight, BarChart3, Fish, LayoutGrid, MessageCircle, Printer, Store,
+  ArrowRight, BarChart3, LayoutGrid, MessageCircle, Printer, Store, Truck, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { LanguageToggle } from "@/components/language-toggle";
 import { PlanCards, PlaceholderPriceNote, usePlans } from "@/components/plan-cards";
 import { useLanguage } from "@/lib/language-context";
+import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const { t } = useLanguage();
@@ -16,9 +17,9 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-nowrap items-center gap-2 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
           <Link href="/" className="flex min-w-0 items-center gap-2 font-extrabold tracking-tight">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-500/20 sm:h-10 sm:w-10">
-              <Fish className="h-6 w-6 text-teal-300" />
+              <Store className="h-6 w-6 text-teal-300" />
             </span>
-            <span className="truncate text-[15px] sm:text-base">Fish Market<span className="hidden min-[400px]:inline"> PRO</span></span>
+            <span className="truncate text-[15px] sm:text-base">Commission Market<span className="hidden min-[400px]:inline"> PRO</span></span>
           </Link>
           <nav className="ml-auto flex shrink-0 flex-nowrap items-center gap-1 text-sm font-semibold sm:gap-2" aria-label="Public">
             <Link href="/pricing" className="hidden min-h-[44px] items-center rounded-lg px-3 py-2 hover:bg-white/10 sm:flex">
@@ -37,8 +38,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
       <main>{children}</main>
       <footer className="border-t bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-start gap-2 px-4 py-6 text-sm text-muted-foreground sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
-          <span className="font-semibold text-slate-700">Fish Market PRO</span>
-          <span>{t("Built for fish trading shops.", "மீன் வர்த்தக வணிகங்களுக்காக உருவாக்கப்பட்டது.")}</span>
+          <span className="font-semibold text-slate-700">Commission Market PRO</span>
+          <span>{t("Built for commission agents & traders in every market.", "அனைத்து சந்தைகளிலும் உள்ள கமிஷன் முகவர்கள் & வர்த்தகர்களுக்காக உருவாக்கப்பட்டது.")}</span>
           <span className="flex flex-wrap gap-x-4 gap-y-1 sm:ml-auto">
             <Link href="/pricing" className="hover:text-teal-700">{t("Pricing", "விலை")}</Link>
             <Link href="/auth" className="hover:text-teal-700">{t("Sign in", "உள் நுழை")}</Link>
@@ -60,8 +61,8 @@ export default function LandingPage() {
       icon: LayoutGrid,
       title: t("Tile-based POS", "டைல் அடிப்படையிலான POS"),
       body: t(
-        "Tap fish tiles, enter kg and rate, done. Fast billing even in the morning rush, on phone or counter PC.",
-        "மீன் டைல்களைத் தட்டி, கிலோ மற்றும் விலையை உள்ளிடுங்கள். காலை அவசரத்திலும் வேகமான பில்லிங்.",
+        "Tap product tiles, enter quantity and rate, done. Bulk allotment entry for the morning auction, fast billing on phone or counter PC.",
+        "பொருள் டைல்களைத் தட்டி, அளவு மற்றும் விலையை உள்ளிடுங்கள். காலை ஏலத்திற்கு மொத்த ஒதுக்கீடு பதிவு, வேகமான பில்லிங்.",
       ),
     },
     {
@@ -89,6 +90,22 @@ export default function LandingPage() {
       ),
     },
     {
+      icon: Users,
+      title: t("Staff, labour & vehicles", "பணியாளர்கள், கூலி & வாகனங்கள்"),
+      body: t(
+        "Daily-wage muster and wage payment, staff attendance and salary, load trips, fuel and vehicle documents.",
+        "தினக்கூலி வருகை மற்றும் கூலி வழங்கல், பணியாளர் வருகை மற்றும் சம்பளம், லோடு பயணங்கள், எரிபொருள் மற்றும் வாகன ஆவணங்கள்.",
+      ),
+    },
+    {
+      icon: Truck,
+      title: t("Commission bill & net balance", "கமிஷன் பில் & நிகர இருப்பு"),
+      body: t(
+        "Supplier commission bills with market fee, transport, loading and packing breakup — and a net balance report grouped by place.",
+        "சந்தை கட்டணம், போக்குவரத்து, ஏற்றுக் கூலி மற்றும் பேக்கிங் விவரங்களுடன் சப்ளையர் கமிஷன் பில்கள் — இடம் வாரியாக நிகர இருப்பு அறிக்கை.",
+      ),
+    },
+    {
       icon: BarChart3,
       title: t("Collections & reports", "வசூல் & அறிக்கைகள்"),
       body: t(
@@ -104,12 +121,12 @@ export default function LandingPage() {
       <section className="text-white" style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 140%)" }}>
         <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14 md:py-20">
           <p className="ent-chip bg-teal-500/20 text-teal-200">
-            {t("For fish markets & commission shops", "மீன் சந்தைகள் & கமிஷன் கடைகளுக்கு")}
+            {t("For commission agents & traders — fish, fruit, vegetable & every market", "கமிஷன் முகவர்கள் & வர்த்தகர்களுக்கு — மீன், பழம், காய்கறி & அனைத்து சந்தைகளும்")}
           </p>
           <h1 className="mt-4 max-w-3xl text-[28px] font-extrabold leading-[1.15] tracking-tight sm:text-4xl md:text-5xl">
             {t(
-              "Billing, collections and commission — built for the fish trade.",
-              "பில்லிங், வசூல் மற்றும் கமிஷன் — மீன் வர்த்தகத்திற்காகவே உருவாக்கப்பட்டது.",
+              "Billing, collections and commission — built for every market trade.",
+              "பில்லிங், வசூல் மற்றும் கமிஷன் — அனைத்து சந்தை வர்த்தகத்திற்காகவும் உருவாக்கப்பட்டது.",
             )}
           </h1>
           <p className="mt-4 max-w-2xl text-base text-slate-200 md:text-lg">
@@ -128,6 +145,27 @@ export default function LandingPage() {
               <Link href="/pricing">{t("See pricing", "விலையைப் பார்")}</Link>
             </Button>
           </div>
+        </div>
+      </section>
+
+      {/* Trade types */}
+      <section className="border-b bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-8">
+          <h2 className="text-lg font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
+            {t("One system for every commission market", "ஒவ்வொரு கமிஷன் சந்தைக்கும் ஒரே அமைப்பு")}
+          </h2>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {TRADE_TYPES.filter((c) => c !== "other").map((code) => (
+              <Link key={code} href="/signup"
+                className="rounded-full border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 hover:border-teal-500 hover:text-teal-700">
+                {t(TRADE_TYPE_INFO[code].labelEn, TRADE_TYPE_INFO[code].labelTa)}
+              </Link>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {t("Choose your trade at signup — product masters, units (kg, box, crate, bag, dozen, bundle, quintal) and charge heads are set up for your market automatically.",
+               "பதிவில் உங்கள் வர்த்தகத்தைத் தேர்ந்தெடுங்கள் — பொருட்கள், அளவுகள் (கிலோ, பெட்டி, கிரேட், மூட்டை, டஜன், கட்டு, குவிண்டால்) மற்றும் கட்டணங்கள் உங்கள் சந்தைக்கு தானாக அமைக்கப்படும்.")}
+          </p>
         </div>
       </section>
 

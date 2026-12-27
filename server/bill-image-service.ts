@@ -168,7 +168,7 @@ export function buildSvgBillImage(data: BillImageData): string {
       <rect width="${width}" height="${height}" fill="white"/>
       <rect x="12" y="12" width="${width - 24}" height="${height - 24}" fill="none" stroke="#0b1f3a" stroke-width="3" rx="10"/>
       ${shop.tamilName ? text(width / 2, 58, shop.tamilName, 32, 700, "middle", "#0b1f3a", 720) : ""}
-      ${text(width / 2, shop.tamilName ? 96 : 62, shop.name || "Fish Traders", 30, 700, "middle", "#0b1f3a", 720)}
+      ${text(width / 2, shop.tamilName ? 96 : 62, shop.name || "Commission Traders", 30, 700, "middle", "#0b1f3a", 720)}
       ${shop.address ? text(width / 2, 126, shop.address, 18, 400, "middle", "#475569", 720) : ""}
       ${phones ? text(width / 2, 150, `Ph: ${phones}`, 18, 400, "middle", "#475569") : ""}
       ${text(width / 2, 188, `${doc.titleEn} / ${doc.titleTa ?? ""}`, 26, 700, "middle", "#0d9488")}

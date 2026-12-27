@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLanguage } from "@/lib/language-context";
+import { useTrade } from "@/hooks/use-trade";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
@@ -36,6 +37,7 @@ interface BillCharges {
 
 export default function SupplierBillPage() {
   const { t } = useLanguage();
+  const { tradeType, charges: tradeCharges } = useTrade();
   const { toast } = useToast();
   
   // Get URL parameters for editing existing bills
@@ -1036,6 +1038,7 @@ export default function SupplierBillPage() {
                       className="bg-white"
                     />
                   </div>
+                  {tradeType === "fish_market" && (
                   <div>
                     <label className="block text-sm font-medium mb-2">
                       {t("ICE Charges", "ஐஸ் கட்டணம்")}
@@ -1048,9 +1051,10 @@ export default function SupplierBillPage() {
                       className="bg-white"
                     />
                   </div>
+                  )}
                   <div>
                     <label className="block text-sm font-medium mb-2">
-                      {t("Box Charges", "பெட்டி கட்டணம்")}
+                      {t("Packing / Box / Crate Charges", "பேக்கிங் / பெட்டி / கிரேட் கட்டணம்")}
                     </label>
                     <Input
                       type="number"

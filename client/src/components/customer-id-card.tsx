@@ -200,7 +200,7 @@ export function CustomerIdCard({ isOpen, onClose, customer, place }: CustomerIdC
                 {/* Company Name and Address */}
                 <div className="flex flex-col items-center justify-center h-full px-4">
                   <h1 className="text-base font-bold text-white text-center leading-tight">
-                    {currentShop?.name || t("Fish Traders", "மீன் வியாபாரம்")}
+                    {currentShop?.name || t("Commission Traders", "கமிஷன் வர்த்தகம்")}
                   </h1>
                   <p className="text-[10px] text-blue-100 text-center leading-tight mt-0.5">
                     {currentShop?.address || ""}

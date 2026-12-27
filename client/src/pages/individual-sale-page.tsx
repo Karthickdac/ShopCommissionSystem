@@ -4,6 +4,7 @@ import { Plus, Trash2, Save, Printer, MessageCircle, PencilLine } from "lucide-r
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLanguage } from "@/lib/language-context";
+import { useTrade } from "@/hooks/use-trade";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { BillTemplate } from "@/components/bill-template";
@@ -20,6 +21,7 @@ const numCls = "h-11 w-full min-w-0 rounded-md border border-input bg-background
 
 export default function IndividualSalePage() {
   const { t, language } = useLanguage();
+  const { productName } = useTrade();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
   const { customers, products, parties, places } = useSaleMasters();
@@ -62,7 +64,7 @@ export default function IndividualSalePage() {
         title: t("Check the entry", "பதிவைச் சரிபார்க்கவும்"),
         description: errors.includes("customer_required") ? t("Select a customer", "வாடிக்கையாளரைத் தேர்ந்தெடுக்கவும்")
           : errors.includes("party_required") ? t("Select a supplier", "சப்ளையரைத் தேர்ந்தெடுக்கவும்")
-          : t("Complete every item row (fish, quantity, rate)", "ஒவ்வொரு பொருள் வரியையும் நிரப்பவும் (மீன், அளவு, விலை)"),
+          : t(`Complete every item row (${productName}, quantity, rate)`, `ஒவ்வொரு பொருள் வரியையும் நிரப்பவும் (${productName}, அளவு, விலை)`),
         variant: "destructive",
       });
       return;
@@ -135,14 +137,14 @@ export default function IndividualSalePage() {
         <CardHeader className="pb-2"><CardTitle className="text-base">{t("Items", "பொருட்கள்")}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
           <div className="hidden grid-cols-[1fr_110px_110px_120px_44px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
-            <span>{t("Fish", "மீன்")}</span><span className="text-right">{t("Qty", "அளவு")}</span>
+            <span>{productName}</span><span className="text-right">{t("Qty", "அளவு")}</span>
             <span className="text-right">{t("Rate", "விலை")}</span><span className="text-right">{t("Amount", "தொகை")}</span><span />
           </div>
           {items.map((item, idx) => (
             <div key={idx} className="grid grid-cols-[1fr_84px_84px_44px] items-center gap-2 sm:grid-cols-[1fr_110px_110px_120px_44px]">
-              <SearchSelect id={`ind-fish-${idx}`} value={item.productId}
+              <SearchSelect id={`ind-item-${idx}`} value={item.productId}
                 onChange={(id) => setItem(idx, { productId: id })}
-                placeholder={t("Search fish", "மீன் தேடவும்")}
+                placeholder={t(`Search ${productName}`, `${productName} தேடவும்`)}
                 options={products.map((p) => ({ id: p.id, label: productLabel(p, language), hint: `${p.unit} · ${formatINR(p.price)}` }))} />
               <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Quantity", "அளவு")}
                 value={item.quantity || ""} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) || 0 })} />

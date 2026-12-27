@@ -370,7 +370,7 @@ function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both"): string {
   return `<div class="shop-head">
     ${shop.proprietorName ? `<div class="proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
     ${lang !== "en" && shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
-    ${lang === "ta" && shop.tamilName ? "" : `<div class="shop-en">${escapeHtml(shop.name || (lang === "ta" ? "மீன் வியாபாரம்" : "Fish Traders"))}</div>`}
+    ${lang === "ta" && shop.tamilName ? "" : `<div class="shop-en">${escapeHtml(shop.name || (lang === "ta" ? "கமிஷன் வர்த்தகம்" : "Commission Traders"))}</div>`}
     ${meta ? `<div class="shop-meta">${meta}</div>` : ""}
     ${shop.headerText ? `<div class="print-header">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}
   </div>`;

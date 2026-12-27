@@ -32,8 +32,8 @@ export function CustomerPosBill(props: CustomerPosBillProps) {
     partySub: language === "ta" ? customer.englishName : customer.name,
     items: sales.map((sale) => ({
       name: language === "ta"
-        ? (sale.product?.tamilName || sale.product?.englishName || "மீன்")
-        : (sale.product?.englishName || sale.product?.tamilName || "Fish"),
+        ? (sale.product?.tamilName || sale.product?.englishName || "பொருள்")
+        : (sale.product?.englishName || sale.product?.tamilName || "Item"),
       nameSub: `${sale.billNo} • ${fmt(sale.saleDate)}`,
       qty: parseFloat(sale.quantity), unit: "kg",
       rate: parseFloat(sale.price), amount: parseFloat(sale.total),

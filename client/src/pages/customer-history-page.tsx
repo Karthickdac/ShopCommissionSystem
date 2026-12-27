@@ -623,10 +623,10 @@ export default function CustomerHistoryPage() {
                 <div className="bg-white p-6 rounded-lg" style={{ fontFamily: 'Arial, sans-serif', fontSize: '12px', lineHeight: '1.4' }}>
                   <div style={{ textAlign: 'center', marginBottom: '20px' }}>
                     <h2 style={{ color: '#1e40af', fontSize: '18px', fontWeight: 'bold', margin: '0 0 5px 0' }}>
-                      {shop?.name || t("Fish Traders", "மீன் வியாபாரம்")}
+                      {shop?.name || t("Commission Traders", "கமிஷன் வர்த்தகம்")}
                     </h2>
                     <p style={{ fontSize: '12px', color: '#6b7280', margin: '0' }}>
-                      Fish Market PRO - Customer History Report
+                      Commission Market PRO - Customer History Report
                     </p>
                   </div>
                   

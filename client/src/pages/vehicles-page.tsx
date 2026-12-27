@@ -342,7 +342,7 @@ function TripForm({ initial, vehicles, onClose, onSave }: any) {
       <Field label="To branch/customer/place" value={f.toPlace ?? ""} onChange={(e: any) => set("toPlace", e.target.value)} />
       <Field label="Driver name" value={f.driverName ?? ""} onChange={(e: any) => set("driverName", e.target.value)} />
       <Field label="Driver mobile" value={f.driverMobile ?? ""} onChange={(e: any) => set("driverMobile", e.target.value)} />
-      <div className="space-y-1 sm:col-span-2"><Label>Load items (one per line: fish, boxes, kg)</Label>
+      <div className="space-y-1 sm:col-span-2"><Label>Load items (one per line: item, boxes, kg)</Label>
         <textarea className="w-full rounded-md border p-2 text-sm" rows={3} value={f.itemsText}
           placeholder={"மத்தி Sardine, 40, 800"} onChange={(e) => set("itemsText", e.target.value)} /></div>
       {charges.map(([k, label]) => <Field key={k} label={label} type="number" value={f[k] ?? ""} onChange={(e: any) => set(k, Number(e.target.value))} />)}

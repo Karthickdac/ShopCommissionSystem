@@ -31,6 +31,8 @@ export interface SignupData {
   city?: string;
   shopName?: string;
   tamilName?: string;
+  tradeType?: string;
+  customTradeName?: string;
 }
 
 type AuthContextType = {

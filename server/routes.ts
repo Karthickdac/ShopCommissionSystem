@@ -265,7 +265,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/health", async (_req, res) => {
     try {
       await db.execute(sql`select 1`);
-      res.status(200).json({ status: "ok", database: "ok", timestamp: new Date().toISOString(), service: "fish-trading-pos" });
+      res.status(200).json({ status: "ok", database: "ok", timestamp: new Date().toISOString(), service: "commission-market-pos" });
     } catch {
       res.status(503).json({ status: "error", database: "unavailable", timestamp: new Date().toISOString() });
     }
@@ -1149,6 +1149,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         partyId,
         productId,
         quantity: String(req.body.quantity),
+        wastageQuantity: String(req.body.wastageQuantity ?? 0),
+        unit: req.body.unit ? String(req.body.unit) : null,
         price: String(req.body.price),
         total: "0", // recomputed server-side
         commissionPercent: String(commissionPercent),
@@ -1273,6 +1275,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         productId,
         voucherId: req.body.voucherId ? parseInt(req.body.voucherId) : null,
         quantity: String(req.body.quantity),
+        wastageQuantity: String(req.body.wastageQuantity ?? 0),
+        unit: req.body.unit ? String(req.body.unit) : null,
         price: String(req.body.price),
         total: "0",
         saleDate,
@@ -1667,7 +1671,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await whatsAppManager.sendCustomMessage(
         shopId,
         mobile,
-        "Test bill notification from Fish Market PRO. WhatsApp sending is working.",
+        "Test bill notification from Commission Market PRO. WhatsApp sending is working.",
         "test",
       );
       return whatsappQueuedResponse(res, result, "Test WhatsApp notification queued");
@@ -2006,7 +2010,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Test WhatsApp sending via WhatsApp Web - for debugging delivery issues
   app.post("/api/test-sms", requireAuth, async (req, res) => {
     try {
-      const { mobile, message = "Hello! This is a test message from KMM Fish Trading System. If you receive this, WhatsApp notifications are working correctly." } = req.body;
+      const { mobile, message = "Hello! This is a test message from Commission Market PRO. If you receive this, WhatsApp notifications are working correctly." } = req.body;
       
       if (!mobile) {
         return res.status(400).json({ error: "Mobile number is required" });
@@ -2114,7 +2118,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 4. மொத்த தொகைகள்
 5. நம்பிக்கை மதிப்பீடு (0-1)
 
-மீன் விற்பனை தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
+கமிஷன் சந்தை விற்பனை தொடர்பான தகவல்களில் கவனம் செலுத்தவும் (மீன், பழம், காய்கறி, பூ அல்லது பிற வர்த்தகம்).`
         : `Analyze this sales document image and extract sales information in JSON format. Extract:
 1. Product names (in Tamil and English if available)
 2. Quantities (kg, grams, pieces)
@@ -2122,7 +2126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 4. Total amounts
 5. Confidence scores (0-1)
 
-Focus on fish trading related information. Common fish types include: sankara, nethili, aayal, saalai, kanankeluthi, etc.`;
+Focus on commission-market trading information (fish, fruit, vegetable, flower or any other trade). Product names may be in Tamil or English.`;
 
       const response = await anthropic.messages.create({
         model: "claude-sonnet-4-20250514",
@@ -2136,13 +2140,13 @@ Focus on fish trading related information. Common fish types include: sankara, n
 
 Please respond with a JSON object in this exact format:
 {
-  "supplierInfo": "Customer/supplier name (e.g., AVM FISH)",
+  "supplierInfo": "Customer/supplier name",
   "billNumber": "Bill number",
   "date": "Date in DD-MM-YYYY format", 
   "totalAmount": "Overall bill amount",
   "items": [
     {
-      "productName": "Fish name from Particulars column",
+      "productName": "Product name from Particulars column",
       "quantity": "Weight from Total Wgt column", 
       "rate": "Rate from Rate column (price per kg)",
       "amount": "Amount from Amount column",
@@ -2220,36 +2224,36 @@ Please respond with a JSON object in this exact format:
 6. பில் எண் மற்றும் தேதி
 7. நம்பிக்கை மதிப்பீடு (0-1)
 
-மீன் கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும். பொதுவான மீன் வகைகள்: சங்கரா, நெத்திலி, ஆயில், சாளை, கானாங்கெளுத்தி போன்றவை.`
-        : `Analyze this fish trading purchase receipt/bill and extract information in JSON format. This appears to be from K.M.M. TRADERS or similar fish commission agents.
+கமிஷன் சந்தை கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும் (மீன், பழம், காய்கறி, பூ அல்லது பிற வர்த்தகம்).`
+        : `Analyze this commission-market purchase receipt/bill and extract information in JSON format. This appears to be from a commission agent / trader (any market trade).
 
 **Bill Structure Pattern:**
 - Header: Company name, customer name, bill number, date
-- Columns: Lot, Rate, Particulars (fish name), Box, Kilo, Total Wgt, Amount
-- Items: Each row has: Rate (price per kg), Fish name, Weight in kg, Total amount
+- Columns: Lot, Rate, Particulars (product name), Box/Crate/Bag, Quantity, Total, Amount
+- Items: Each row has: Rate (price per unit), Product name, Quantity with unit (kg/box/crate/bag/dozen/bundle/quintal), Total amount
 
-**Fish Name Mappings (Tamil to English):**
+**Example Product Name Mappings (Tamil to English, fish trade):**
 - RAAL = Red Snapper
 - OOLEY/OOLI = Pomfret varieties
 - NANDU = Crab varieties  
-- SANKARA = Sankara fish
+- SANKARA = Sankara
 - PAARAI = Trevally
-- ARANNA = King fish varieties
+- ARANNA = King fish (வஞ்சிரம்)
 - NETHILI = Anchovy
-- VAAVAL = Bat fish
-- KILAATHI = Small variety fish
+- VAAVAL = Pomfret (வாவல்)
+- KILAATHI = Kilaathi
 
 **Extract:**
-1. Supplier: Customer name (e.g., "AVM FISH")
+1. Supplier: Customer name
 2. Bill number and date 
-3. For each fish item row:
-   - Fish name from "Particulars" column
+3. For each product item row:
+   - Product name from "Particulars" column
    - Rate from "Rate" column (price per kg)
    - Weight from "Total Wgt" column
    - Amount from "Amount" column
 4. Overall totals if mentioned
 
-**Important:** Focus only on fish item rows, skip headers/footers/summary sections.`;
+**Important:** Focus only on product item rows, skip headers/footers/summary sections.`;
 
       const response = await anthropic.messages.create({
         model: "claude-sonnet-4-20250514",
@@ -2265,7 +2269,7 @@ Please respond with a JSON object in this format:
 {
   "items": [
     {
-      "productName": "Fish name",
+      "productName": "Product name",
       "quantity": "2.5",
       "rate": "150.00",
       "amount": "375.00",

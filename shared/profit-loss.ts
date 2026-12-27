@@ -1,7 +1,7 @@
-// Profit & Loss for a fish commission shop — pure, testable.
+// Profit & Loss for a commission shop — pure, testable.
 //
 // Accounting basis (no double counting):
-//   Sales revenue (fish sold to customers)
+//   Sales revenue (goods sold to customers)
 //   − Net payable to suppliers
 //       = Gross purchases − Commission retained − Charges deducted
 //         (market fee / transport / ice / box, deducted from supplier)

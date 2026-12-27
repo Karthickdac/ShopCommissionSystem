@@ -5,7 +5,7 @@ import { useLanguage } from "@/lib/language-context";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   BarChart3, TrendingUp, ShoppingCart, Banknote, Scale, LineChart,
-  Users, FileText, Fish, Handshake, ArrowRight, Receipt, Truck,
+  Users, FileText, Store, Package, Handshake, ArrowRight, Receipt, Truck,
 } from "lucide-react";
 
 const SalesReport = lazy(() => import("@/pages/sales-report-page"));
@@ -36,7 +36,7 @@ export default function ReportsHubPage() {
     { key: "customers", label: t("Customers", "வாடிக்கையாளர்"), icon: Users, page: CustomerReport, desc: t("Balances & credit summary", "இருப்பு & கடன் சுருக்கம்") },
     { key: "customer-history", label: t("Customer Ledger", "வாடிக்கையாளர் லெட்ஜர்"), icon: FileText, page: CustomerHistory, desc: t("Full ledger per customer", "ஒவ்வொரு வாடிக்கையாளருக்கும் முழு லெட்ஜர்") },
     { key: "customer-wise-sales", label: t("Customer-wise Sales", "வாடிக்கையாளர் வாரியான விற்பனை"), icon: BarChart3, page: CustomerWiseSales, desc: t("Sales grouped by customer", "வாடிக்கையாளர் வாரியாக விற்பனை") },
-    { key: "items", label: t("Items", "பொருட்கள்"), icon: Fish, page: ItemWiseReport, desc: t("Top fish by quantity & revenue", "அளவு & வருவாயில் முன்னணி மீன்கள்") },
+    { key: "items", label: t("Items", "பொருட்கள்"), icon: Package, page: ItemWiseReport, desc: t("Top items by quantity & revenue", "அளவு & வருவாயில் முன்னணி பொருட்கள்") },
     { key: "parties", label: t("Suppliers", "சப்ளையர்"), icon: Handshake, page: PartyWiseReport, desc: t("Commission, net payable & payments", "கமிஷன், நிகரம் & கட்டணங்கள்") },
   ];
   const active = tabs.find((x) => x.key === tab) ?? tabs[0];

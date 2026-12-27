@@ -79,7 +79,7 @@ export function groupBulkRows(rows: BulkSaleRow[]): {
 }
 
 /**
- * Parse pasted Excel/CSV/TSV rows: customer, fish, qty, rate (header optional).
+ * Parse pasted Excel/CSV/TSV rows: customer, item, qty, rate (header optional).
  * Names are matched by the caller against masters; unmatched names are kept
  * so the UI can flag them instead of silently dropping data.
  */

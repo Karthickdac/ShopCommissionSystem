@@ -1,6 +1,11 @@
-# Fish Market PRO — Fish Trading POS & Commission System
+# Commission Market PRO — POS & Commission System for All Market Trades
 
-A multi-shop point-of-sale and ledger system for fish trading businesses:
+A multi-shop point-of-sale and ledger system for commission agents and
+traders in every market — fish, fruit, vegetable, flower, coconut/arecanut,
+banana, onion/potato, grains/pulses, jaggery and general wholesale. Each
+shop picks its trade type at signup; product masters (Tamil/English), units
+(kg, box, crate, bag, dozen, piece, bundle, quintal), charge heads and
+labour work types are seeded from that trade's template:
 tile-based POS billing, supplier (party) purchases with commission, customer
 credit balances and collections, supplier payments, and daily/period reports —
 with a Tamil/English interface designed for mobile use in the market.
@@ -168,7 +173,7 @@ netAmount    = total − commission − marketFee − transport
 ```
 
 `commissionPercent` is the percentage; `commission` is the resulting rupee
-amount. Example: ₹1,000 of fish at 10% commission with ₹85 total charges
+amount. Example: ₹1,000 of goods at 10% commission with ₹85 total charges
 (market fee + transport + ice + box) → commission ₹100, **net payable to
 the supplier ₹815**. Supplier outstanding = Σ purchase `netAmount`
 − Σ supplier payments.

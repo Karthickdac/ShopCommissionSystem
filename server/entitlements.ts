@@ -295,6 +295,9 @@ export function serializeTenant(tenant: Tenant | null) {
     gstNumber: tenant.gstNumber, address: tenant.address, city: tenant.city,
     state: tenant.state, logoUrl: tenant.logoUrl, brandColor: tenant.brandColor,
     status: tenant.status, suspendedReason: tenant.suspendedReason,
+    tradeType: (tenant as any).tradeType ?? "general_commission",
+    customTradeName: (tenant as any).customTradeName ?? null,
+    productLabel: (tenant as any).productLabel ?? null,
   };
 }
 export function serializeSubscription(ent: Entitlements | null) {

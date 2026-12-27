@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
+import { useTrade } from "@/hooks/use-trade";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Plus, Trash2, Save, Printer, Search, MapPin, Fish, ShoppingBasket, Check } from "lucide-react";
+import { Plus, Trash2, Save, Printer, Search, MapPin, Package, ShoppingBasket, Check } from "lucide-react";
 import { queryClient, newIdempotencyKey } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
@@ -12,7 +13,7 @@ import type { Place, Customer, Party, Product, Sale, Purchase } from "@shared/sc
 import type { CustomerWithBalance } from "@/types/api";
 
 /** Vibrant tile gradients (original colorful POS look). Deterministic per
- *  tile so a place/customer/fish always keeps its colour. */
+ *  tile so a place/customer/product always keeps its colour. */
 const TILE_GRADIENTS = [
   "linear-gradient(135deg,#f97316,#dc2626)", // orange-red
   "linear-gradient(135deg,#06b6d4,#2563eb)", // cyan-blue
@@ -71,6 +72,7 @@ interface BillItem {
 
 export function POSSection() {
   const { t } = useLanguage();
+  const { productName } = useTrade();
   const { toast } = useToast();
   const [selectedPlace, setSelectedPlace] = useState<Place | null>(null);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerWithBalance | null>(null);
@@ -766,7 +768,7 @@ export function POSSection() {
             <div className="relative mb-3">
               <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
               <Input value={productSearchTerm} onChange={(e) => setProductSearchTerm(e.target.value)}
-                placeholder={t("Search fish by name (English / Tamil)…", "மீன் பெயரால் தேடுங்கள்…")}
+                placeholder={t(`Search ${productName} by name (English / Tamil)…`, `${productName} பெயரால் தேடுங்கள்…`)}
                 className="touch-48 pl-11 text-base" aria-label={t("Search products", "பொருட்களைத் தேடு")} />
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
@@ -788,7 +790,7 @@ export function POSSection() {
                       data-testid={`button-select-product-${product.id}`}>
                       {inCart > 0 && <span className="pos-tile-badge" aria-label={`In cart: ${inCart}`}><Check className="inline h-3.5 w-3.5" /> {inCart}</span>}
                       <div className="flex items-start gap-2.5">
-                        <span className="pos-tile-initial" aria-hidden><Fish className="h-6 w-6" /></span>
+                        <span className="pos-tile-initial" aria-hidden><Package className="h-6 w-6" /></span>
                         <span className="min-w-0">
                           <span className="block text-lg font-extrabold leading-tight [overflow-wrap:anywhere]">{product.tamilName}</span>
                           <span className="pos-tile-sub block truncate">{product.englishName}</span>
@@ -844,7 +846,7 @@ export function POSSection() {
             {billItems.length === 0 ? (
               <div className="ent-empty py-8">
                 <ShoppingBasket className="h-7 w-7" aria-hidden />
-                {t("Tap a fish tile to add it to the bill", "பில்லில் சேர்க்க மீன் டைலைத் தட்டுங்கள்")}
+                {t(`Tap a ${productName} tile to add it to the bill`, `பில்லில் சேர்க்க ${productName} டைலைத் தட்டுங்கள்`)}
               </div>
             ) : (
               <>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { Fish, Loader2 } from "lucide-react";
+import { Store, Loader2 } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,11 +50,11 @@ export default function AuthPage() {
         <div className="mb-6 text-center sm:mb-8">
           <div className="mb-6 flex justify-center">
             <div className="rounded-3xl bg-teal-500/20 p-4 shadow-lg ring-1 ring-teal-300/40">
-              <Fish className="h-12 w-12 text-white" />
+              <Store className="h-12 w-12 text-white" />
             </div>
           </div>
           <h1 className="mb-2 text-3xl font-extrabold tracking-tight text-white md:text-4xl">
-            {t("Fish Market PRO", "மீன் மார்க்கெட் PRO")}
+            {t("Commission Market PRO", "கமிஷன் மார்க்கெட் PRO")}
           </h1>
         </div>
 

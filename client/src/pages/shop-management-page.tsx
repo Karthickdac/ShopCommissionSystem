@@ -284,7 +284,7 @@ export default function ShopManagementPage() {
                           {language === "ta" ? "கடையின் பெயர் (ஆங்கிலம்)" : "Shop Name (English)"}
                         </FormLabel>
                         <FormControl>
-                          <Input placeholder="Fish Trading Co." {...field} />
+                          <Input placeholder="Vaigai Traders" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -300,7 +300,7 @@ export default function ShopManagementPage() {
                           {language === "ta" ? "கடையின் பெயர் (தமிழ்)" : "Shop Name (Tamil)"}
                         </FormLabel>
                         <FormControl>
-                          <Input placeholder="மீன் வர்த்தகம்" {...field} />
+                          <Input placeholder="வைகை வர்த்தகம்" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

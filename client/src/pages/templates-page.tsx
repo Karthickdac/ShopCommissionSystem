@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/lib/language-context";
 import { useShop } from "@/hooks/use-shop";
+import { useTrade } from "@/hooks/use-trade";
 import { openPrintDocument, billPrintHtml, reportPrintHtml, supplierBillDocument } from "@/utils/document-print";
 import { 
   Receipt, 
@@ -19,9 +20,14 @@ import {
 export default function TemplatesPage() {
   const { t, language } = useLanguage();
   const { shop } = useShop();
+  const { info } = useTrade();
+  const sampleProducts = info.products.length >= 2 ? info.products.slice(0, 2) : [
+    { englishName: "Sample Item 1", tamilName: "மாதிரி பொருள் 1", unit: "kg" as const, category: "General" },
+    { englishName: "Sample Item 2", tamilName: "மாதிரி பொருள் 2", unit: "kg" as const, category: "General" },
+  ];
   const sampleItems = [
-    { name: language === "ta" ? "வஞ்சிரம்" : "King Fish", nameSub: language === "ta" ? "King Fish" : "வஞ்சிரம்", qty: 12.5, unit: "kg", rate: 850, amount: 10625 },
-    { name: language === "ta" ? "கெண்டை மீன்" : "Rohu", nameSub: language === "ta" ? "Rohu" : "கெண்டை மீன்", qty: 40, unit: "kg", rate: 220, amount: 8800 },
+    { name: language === "ta" ? sampleProducts[0].tamilName : sampleProducts[0].englishName, nameSub: language === "ta" ? sampleProducts[0].englishName : sampleProducts[0].tamilName, qty: 12.5, unit: sampleProducts[0].unit, rate: 850, amount: 10625 },
+    { name: language === "ta" ? sampleProducts[1].tamilName : sampleProducts[1].englishName, nameSub: language === "ta" ? sampleProducts[1].englishName : sampleProducts[1].tamilName, qty: 40, unit: sampleProducts[1].unit, rate: 220, amount: 8800 },
   ];
   const previewTemplate = (edit: string) => {
     const shopInfo = (shop as any) ?? {};
@@ -45,7 +51,7 @@ export default function TemplatesPage() {
       const [titleEn, titleTa] = titles[edit] ?? titles["sales-report"];
       openPrintDocument(reportPrintHtml({
         shop: shopInfo, titleEn, titleTa, period: dateTime,
-        headers: ["Date", "Customer / வாடிக்கையாளர்", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
+        headers: ["Date", "Customer / வாடிக்கையாளர்", "Product / பொருள்", "Quantity", "Rate", "Amount"],
         rows: sampleItems.map((i) => [dateTime.split(",")[0], language === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer", i.name, i.qty, i.rate, i.amount]),
         totalsRow: ["", "", "Total / மொத்தம்", 52.5, "", 19425],
       }));

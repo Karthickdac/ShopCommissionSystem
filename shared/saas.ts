@@ -10,6 +10,8 @@
 // plan limit maxShops means max BRANCHES; feature multiShop = multiBranch.
 // No DB / Node-only imports here so the client bundle can use it safely.
 
+import { normalizeTradeType } from "./trade-types";
+
 export type PlanCode = "trial" | "starter" | "growth" | "enterprise";
 export type TenantStatus = "active" | "suspended";
 export type SubscriptionStatus =
@@ -201,10 +203,12 @@ export interface SignupInput {
   businessName?: unknown; ownerName?: unknown; mobile?: unknown;
   email?: unknown; password?: unknown; city?: unknown;
   shopName?: unknown; tamilName?: unknown;
+  tradeType?: unknown; customTradeName?: unknown;
 }
 export interface ValidatedSignup {
   businessName: string; ownerName: string; mobile: string; email: string;
   password: string; city: string | null; shopName: string; tamilName: string;
+  tradeType: string; customTradeName: string | null;
 }
 export function validateSignup(input: SignupInput):
   | { ok: true; value: ValidatedSignup }
@@ -230,9 +234,15 @@ export function validateSignup(input: SignupInput):
   if (cityRaw.length > 80) return { ok: false, error: "City is too long" };
   if (shopName.length > 120 || tamilName.length > 120)
     return { ok: false, error: "Shop name is too long" };
+  const tradeType = normalizeTradeType(input.tradeType ?? "general_commission");
+  const customTradeName = String(input.customTradeName ?? "").trim() || null;
+  if (customTradeName && customTradeName.length > 80)
+    return { ok: false, error: "Trade name is too long" };
+  if (tradeType === "other" && !customTradeName)
+    return { ok: false, error: "Enter your trade / business type name" };
   return {
     ok: true,
-    value: { businessName, ownerName, mobile, email, password, city: cityRaw || null, shopName, tamilName },
+    value: { businessName, ownerName, mobile, email, password, city: cityRaw || null, shopName, tamilName, tradeType, customTradeName },
   };
 }
 

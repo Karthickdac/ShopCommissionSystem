@@ -4,12 +4,13 @@ import { and, desc, eq, gte, ilike, inArray, lt, or } from "drizzle-orm";
 import { db } from "./db";
 import {
   collections, customers, expenseCategories, expenses, parties, products,
-  purchases, recurringExpenses, sales, shops, supplierPayments,
+  purchases, recurringExpenses, sales, shops, supplierPayments, tenants,
 } from "@shared/schema";
 import { EXPENSE_CATEGORIES, PAYMENT_MODES, computeProfitLoss } from "@shared/profit-loss";
 import { getContext, errMessage, HttpError } from "./security";
 import { writeAudit } from "./entitlements";
 import { objectStorageService } from "./objectStorage";
+import { expenseCategoryKeysForTrade } from "@shared/trade-types";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const MANAGER = ["admin", "manager", "super_admin", "superadmin"];
@@ -41,7 +42,10 @@ function istRange(from?: string, to?: string) {
 export async function seedExpenseCategories(shopId: number) {
   const existing = await db.select().from(expenseCategories).where(eq(expenseCategories.shopId, shopId));
   if (existing.length) return existing;
-  await db.insert(expenseCategories).values(EXPENSE_CATEGORIES.map((c) => ({
+  const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
+  const [tenant] = shop ? await db.select().from(tenants).where(eq(tenants.id, shop.tenantId)).limit(1) : [undefined];
+  const allowed = new Set(expenseCategoryKeysForTrade((tenant as any)?.tradeType ?? shop?.businessType));
+  await db.insert(expenseCategories).values(EXPENSE_CATEGORIES.filter((c) => allowed.has(c.key)).map((c) => ({
     shopId, key: c.key, nameEn: c.en, nameTa: c.ta, isPurchaseCharge: c.purchaseCharge,
   }))).onConflictDoNothing();
   return db.select().from(expenseCategories).where(eq(expenseCategories.shopId, shopId));
