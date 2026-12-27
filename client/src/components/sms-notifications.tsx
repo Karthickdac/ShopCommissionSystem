@@ -192,7 +192,7 @@ export function SMSNotifications() {
             <Badge variant="outline">{status?.paired ? t('Paired — reconnecting', 'இணைக்கப்பட்டது — மீண்டும் இணைக்கிறது') : t('Not connected', 'இணைக்கப்படவில்லை')}</Badge>
           )}
           <Button asChild variant="outline" size="sm">
-            <Link href="/whatsapp-settings">
+            <Link href="/settings/whatsapp?tab=connection">
               <Settings className="mr-1 h-4 w-4" />
               {t('WhatsApp Settings', 'WhatsApp அமைப்புகள்')}
             </Link>

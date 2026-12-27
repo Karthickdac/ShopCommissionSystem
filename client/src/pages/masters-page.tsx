@@ -6,7 +6,7 @@ import { Database, Users, MapPin, Truck, Package } from "lucide-react";
 import { MastersSection } from "@/components/masters-section";
 export default function MastersPage() {
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState("places");
+  const [activeTab, setActiveTab] = useState(() => { const tab = new URLSearchParams(window.location.search).get("tab"); return ["places","parties","customers","products"].includes(tab || "") ? tab! : "customers"; });
 
   return (
     <div className="p-3 md:p-6 space-y-4 md:space-y-6">

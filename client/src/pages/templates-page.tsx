@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,7 +12,6 @@ import {
   Eye, 
   Download,
   Printer,
-  Edit,
   Palette,
   Layout
 } from "lucide-react";
@@ -67,8 +65,6 @@ export default function TemplatesPage() {
       amountInWordsFor: 24425, paper: "thermal80",
     }));
   };
-  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
-  const [showQuickEditor, setShowQuickEditor] = useState(false);
 
   const templateCategories = [
     {
@@ -199,17 +195,7 @@ export default function TemplatesPage() {
                               <Eye className="h-4 w-4 mr-2" />
                               {t("Preview", "முன்னோட்டம்")}
                             </Button>
-                            <Button 
-                              variant="default" 
-                              size="sm" 
-                              className="flex-1"
-                              onClick={() => {
-                                window.location.href = `/templates/${template.edit}/edit`;
-                              }}
-                            >
-                              <Edit className="h-4 w-4 mr-2" />
-                              {t("Edit", "திருத்து")}
-                            </Button>
+
                           </div>
                         </CardContent>
                       </Card>
@@ -221,35 +207,6 @@ export default function TemplatesPage() {
           ))}
         </Tabs>
 
-        {/* Quick Actions */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-3">
-              <Settings className="h-6 w-6 text-purple-600" />
-              <span>{t("Quick Actions", "விரைவு செயல்கள்")}</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("pos-bill")}>
-                <Receipt className="h-6 w-6" />
-                <span className="text-sm">{t("Sale Bill Preview", "விற்பனை பில் முன்னோட்டம்")}</span>
-              </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("supplier-bill")}>
-                <FileText className="h-6 w-6" />
-                <span className="text-sm">{t("Supplier Bill Preview", "சப்ளையர் பில் முன்னோட்டம்")}</span>
-              </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("sales-report")}>
-                <BarChart3 className="h-6 w-6" />
-                <span className="text-sm">{t("Report Preview", "அறிக்கை முன்னோட்டம்")}</span>
-              </Button>
-              <Button variant="outline" className="h-20 flex flex-col space-y-2" onClick={() => previewTemplate("pos-bill")}>
-                <Printer className="h-6 w-6" />
-                <span className="text-sm">{t("Print Test", "அச்சு சோதனை")}</span>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
       </div>
     </>
   );

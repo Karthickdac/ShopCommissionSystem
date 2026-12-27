@@ -69,7 +69,7 @@ export default function OnboardingPage() {
         "Scan the QR with your business phone. Bills, receipts and reminders only — no bulk messages.",
         "உங்கள் வணிக தொலைபேசியால் QR-ஐ ஸ்கேன் செய்யவும். பில்கள், ரசீதுகள், நினைவூட்டல்கள் மட்டும் — மொத்த செய்திகள் இல்லை.",
       ),
-      href: "/whatsapp-settings",
+      href: "/settings/whatsapp?tab=connection",
       cta: t("Connect WhatsApp", "WhatsApp இணை"),
       count: undefined,
     },

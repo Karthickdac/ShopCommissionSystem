@@ -23,26 +23,26 @@ import {
   Settings,
   Menu,
   X,
-  Calculator,
   Users,
   MessageSquare,
   TrendingUp,
   Package,
   CreditCard,
-  BookOpen,
   Smartphone,
   ShieldCheck,
-  Rocket,
   CreditCard as BillingIcon,
   Building2,
-  ScanLine,
-  Lock,
-  Truck
+  Truck,
+  FilePlus2,
+  Handshake,
+  LineChart,
+  Scale,
+  MapPin,
+  LayoutGrid
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
 import { SubscriptionBanner } from "./subscription-banner";
-import { useEntitlements } from "@/hooks/use-entitlements";
 import { AppFooter } from "./app-footer";
 import { PageHeader } from "./page-header";
 
@@ -62,12 +62,20 @@ interface SidebarLayoutProps {
 
 export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const { user, logoutMutation, isPlatformAdmin, isTenantAdmin, tenant } = useAuth();
-  const entitlements = useEntitlements();
   const { can, canAccessRoute, roleInfo, features } = useRBAC();
   const { t, language } = useLanguage();
   const { shop } = useShop();
   const [location, setLocation] = useLocation();
-  const [openMenus, setOpenMenus] = useState<string[]>(["pos"]);
+  const [openMenus, setOpenMenus] = useState<string[]>(() => {
+    const p = typeof window !== 'undefined' ? window.location.pathname : "/";
+    if (/^\/(pos|sales-bills|print-bills|collection|online-payment)/.test(p)) return ["sales-menu"];
+    if (/^\/(purchase|supplier)/.test(p)) return ["purchase-menu"];
+    if (/^\/(expenses|reports)/.test(p)) return ["finance-menu"];
+    if (/^\/(staff|vehicles)/.test(p)) return ["operations-menu"];
+    if (p.startsWith("/masters")) return ["masters-menu"];
+    if (/^\/(settings|templates|admin|billing|platform)/.test(p)) return ["settings-menu"];
+    return [];
+  });
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 1024 : false);
 
@@ -99,229 +107,88 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   // Force close sidebar method
 
 
-  // Filter menu items based on user permissions
+  // Grouped navigation (max 7 groups): Dashboard | Sales | Purchase |
+  // Finance | Operations | Masters | Settings. Role visibility per item.
   const getFilteredMenuStructure = (): MenuItem[] => {
-    const menuItems: MenuItem[] = [
-      {
-        key: "",
-        icon: Home,
-        label: t("Dashboard", "டாஷ்போர்டு"),
-        children: []
-      }
+    const groups: MenuItem[] = [
+      { key: "", icon: Home, label: t("Dashboard", "டாஷ்போர்டு"), children: [] },
     ];
+    const add = (key: string, icon: any, label: string, children: (MenuItem | false)[]) => {
+      const kids = children.filter(Boolean) as MenuItem[];
+      if (kids.length) groups.push({ key, icon, label, children: kids });
+    };
 
-    // Sales - All sales operations
-    if (can('sales.create') || can('sales.combined_sales') || can('inventory.bills')) {
-      const salesChildren: MenuItem[] = [];
-      
-      if (can('sales.create')) {
-        salesChildren.push({ key: "pos", icon: ScanBarcode, label: t("Manual Entry", "கைமுறை நுழைவு") });
-        salesChildren.push({ key: "individual-sale", icon: ShoppingCart, label: t("Individual Sale", "தனி விற்பனை") });
-      }
-      if (can('sales.combined_sales')) {
-        salesChildren.push({ key: "combined-sales", icon: Receipt, label: t("Bulk Entry", "மொத்த நுழைவு") });
-      }
-      if (can('inventory.bills')) {
-        salesChildren.push({ key: "sales-bills-management", icon: FileText, label: t("Sales Bills", "விற்பனை பில்கள்") });
-      }
-      salesChildren.push({ key: "print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") });
-      if (can('sales.ocr_sales')) {
-        if (entitlements.hasFeature('ocr')) {
-          salesChildren.push({ key: "ocr", icon: ScanLine, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்") });
-        } else if (isTenantAdmin) {
-          // Plan-gated: send Shop Admin to Billing instead of a dead page.
-          salesChildren.push({ key: "billing", icon: Lock, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்"), badge: t("Upgrade", "மேம்படுத்து") });
-        } else {
-          salesChildren.push({ key: "ocr", icon: Lock, label: t("OCR Bill Scan", "OCR பில் ஸ்கேன்"), badge: t("Not in plan", "திட்டத்தில் இல்லை"), disabled: true });
-        }
-      }
+    add("sales-menu", TrendingUp, t("Sales", "விற்பனை"), [
+      can('sales.create') && { key: "pos", icon: ScanBarcode, label: t("POS — New Sale", "POS — புதிய விற்பனை") },
+      can('inventory.bills') && { key: "sales-bills-management", icon: FileText, label: t("Sale Bills", "விற்பனை பில்கள்") },
+      can('inventory.bills') && { key: "print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
+      can('finance.collections') && { key: "collection", icon: Banknote, label: t("Collections", "வசூல்") },
+      can('finance.collections') && { key: "online-payment-collection", icon: Smartphone, label: t("Online Payments", "ஆன்லைன் பணம்") },
+      can('masters.customers') && { key: "masters?tab=customers", icon: Users, label: t("Customers", "வாடிக்கையாளர்") },
+    ]);
 
-      if (salesChildren.length > 0) {
-        menuItems.push({
-          key: "sales-menu",
-          icon: TrendingUp,
-          label: t("Sales", "விற்பனை"),
-          children: salesChildren
-        });
-      }
-    }
+    add("purchase-menu", ShoppingCart, t("Purchase", "கொள்முதல்"), [
+      can('inventory.vouchers') && { key: "purchase-voucher", icon: FilePlus2, label: t("New Purchase Voucher", "புதிய கொள்முதல் வௌச்சர்") },
+      can('inventory.vouchers') && { key: "purchase-voucher-management", icon: Database, label: t("Purchase Vouchers", "கொள்முதல் வௌச்சர்கள்") },
+      can('inventory.purchase') && { key: "supplier-bill", icon: Receipt, label: t("New Supplier Bill", "புதிய சப்ளையர் பில்") },
+      can('inventory.purchase') && { key: "supplier-bills-management", icon: FileText, label: t("Purchase Bills", "கொள்முதல் பில்கள்") },
+      can('masters.customers') && { key: "masters?tab=parties", icon: Handshake, label: t("Suppliers", "சப்ளையர்") },
+      can('finance.supplier_payments') && { key: "supplier-payments", icon: CreditCard, label: t("Supplier Payments", "சப்ளையர் கட்டணம்") },
+    ]);
 
-    // Procurement - All purchase operations
-    if (can('inventory.purchase') || can('inventory.vouchers')) {
-      const procurementChildren: MenuItem[] = [];
-      
-      if (can('inventory.vouchers')) {
-        procurementChildren.push({ key: "purchase-voucher", icon: FileText, label: t("New Voucher", "புதிய வௌச்சர்") });
-        procurementChildren.push({ key: "purchase-voucher-management", icon: Database, label: t("Voucher List", "வௌச்சர் பட்டியல்") });
-      }
-      if (can('inventory.purchase')) {
-        procurementChildren.push({ key: "supplier-bill", icon: Receipt, label: t("Supplier Bill", "சப்ளையர் பில்") });
-        procurementChildren.push({ key: "supplier-bills-management", icon: FileText, label: t("Bill History", "பில் வரலாறு") });
-        procurementChildren.push({ key: "purchase", icon: Package, label: t("Manual Purchase", "கைமுறை கொள்முதல்") });
-      }
-      if (can('inventory.bills')) {
-        procurementChildren.push({ key: "bills-management", icon: BookOpen, label: t("Purchase Bills", "கொள்முதல் பில்கள்") });
-      }
+    add("finance-menu", Banknote, t("Finance", "நிதி"), [
+      features.canViewFinancialReports && { key: "expenses", icon: Receipt, label: t("Expenses", "செலவுகள்") },
+      (can('finance.reports') || features.canViewFinancialReports) && { key: "reports?tab=profit-loss", icon: LineChart, label: t("Profit & Loss", "இலாப நட்டம்") },
+      (can('finance.reports') || features.canViewFinancialReports) && { key: "reports?tab=net-balance", icon: Scale, label: t("Net Balance", "நிகர இருப்பு") },
+      (can('finance.reports') || features.canViewFinancialReports) && { key: "reports", icon: BarChart3, label: t("All Reports", "அனைத்து அறிக்கைகள்") },
+    ]);
 
-      if (procurementChildren.length > 0) {
-        menuItems.push({
-          key: "procurement",
-          icon: ShoppingCart,
-          label: t("Procurement", "கொள்முதல்"),
-          children: procurementChildren
-        });
-      }
-    }
+    add("operations-menu", Truck, t("Operations", "செயல்பாடுகள்"), [
+      can('admin.users') && { key: "staff", icon: Users, label: t("Staff & Labour", "பணியாளர் & கூலி") },
+      (can('admin.users') || can('inventory.purchase')) && { key: "vehicles", icon: Truck, label: t("Vehicles & Loads", "வாகனம் & லோடு") },
+    ]);
 
-    // Finance - Money operations
-    if (can('finance.collections') || can('finance.supplier_payments') || features.canViewFinancialReports) {
-      const financeChildren: MenuItem[] = [];
-      
-      if (can('finance.collections')) {
-        financeChildren.push({ key: "collection", icon: Banknote, label: t("Collections", "வசூல்") });
-        financeChildren.push({ key: "online-payment-collection", icon: Smartphone, label: t("Online Payments", "ஆன்லைன் பணம்") });
-      }
-      if (can('finance.supplier_payments')) {
-        financeChildren.push({ key: "supplier-payments", icon: CreditCard, label: t("Supplier Payments", "சப்ளையர் பணம்") });
-      }
-      if (features.canViewFinancialReports) {
-        financeChildren.push({ key: "expenses", icon: Receipt, label: t("Expense Management", "செலவு மேலாண்மை") });
-      }
+    add("masters-menu", Database, t("Masters", "மாஸ்டர் தரவு"), [
+      can('masters.customers') && { key: "masters?tab=customers", icon: Users, label: t("Customers", "வாடிக்கையாளர்") },
+      can('masters.customers') && { key: "masters?tab=parties", icon: Handshake, label: t("Suppliers", "சப்ளையர்") },
+      can('inventory.masters') && { key: "masters?tab=products", icon: Package, label: t("Products", "பொருட்கள்") },
+      can('inventory.masters') && { key: "masters?tab=places", icon: MapPin, label: t("Places", "இடங்கள்") },
+    ]);
 
-      if (financeChildren.length > 0) {
-        menuItems.push({
-          key: "finance",
-          icon: Banknote,
-          label: t("Finance", "நிதி"),
-          children: financeChildren
-        });
-      }
-    }
+    add("settings-menu", Settings, t("Settings", "அமைப்புகள்"), [
+      features.canViewFinancialReports && { key: "settings/whatsapp?tab=connection", icon: MessageSquare, label: "WhatsApp" },
+      can('inventory.templates') && { key: "templates", icon: Printer, label: t("Print Templates", "அச்சு டெம்ப்ளேட்") },
+      isTenantAdmin && { key: "settings/business", icon: Building2, label: t("Shop Settings", "கடை அமைப்புகள்") },
+      can('admin.shop_settings') && { key: "admin/shops", icon: Building2, label: t("Branches", "கிளைகள்") },
+      can('admin.users') && { key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") },
+      isTenantAdmin && { key: "billing", icon: BillingIcon, label: t("Billing & Plan", "பில்லிங் & திட்டம்") },
+      isPlatformAdmin && { key: "platform", icon: ShieldCheck, label: t("Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"), badge: "Platform" },
+    ]);
 
-    // Reports - All reporting & analytics
-    if (can('finance.reports') || features.canViewFinancialReports) {
-      const reportsChildren: MenuItem[] = [];
-      reportsChildren.push({ key: "reports", icon: BarChart3, label: t("All Reports", "அனைத்து அறிக்கைகள்") });
-      reportsChildren.push({ key: "reports/profit-loss", icon: TrendingUp, label: t("Profit & Loss", "இலாப நட்ட அறிக்கை") });
-      reportsChildren.push({ key: "expenses", icon: Receipt, label: t("Expense Report", "செலவு அறிக்கை") });
-      if (features.canViewFinancialReports) {
-        reportsChildren.push({ key: "analytics", icon: TrendingUp, label: t("Analytics", "பகுப்பாய்வு") });
-        reportsChildren.push({ key: "accounting", icon: Calculator, label: t("Accounting", "கணக்கியல்") });
-      }
-      menuItems.push({
-        key: "reports-menu",
-        icon: BarChart3,
-        label: t("Reports", "அறிக்கைகள்"),
-        children: reportsChildren
-      });
-    }
-
-    // Operations - Vehicles & Loads (manager/purchase/admin)
-    if (can('admin.users') || can('inventory.purchase')) {
-      menuItems.push({
-        key: "operations",
-        icon: Truck,
-        label: t("Operations", "செயல்பாடுகள்"),
-        children: [{ key: "vehicles", icon: Truck, label: t("Vehicles & Loads", "வாகனம் & லோடு") }]
-      });
-    }
-
-    // Master Data
-    if (can('inventory.masters') || can('masters.customers')) {
-      menuItems.push({
-        key: "masters",
-        icon: Database,
-        label: t("Master Data", "மாஸ்டர் தரவு"),
-        children: []
-      });
-    }
-
-    // Settings - Templates, notifications, WhatsApp
-    if (can('inventory.templates') || features.canViewFinancialReports) {
-      const settingsChildren: MenuItem[] = [];
-      if (can('inventory.templates')) {
-        settingsChildren.push({ key: "templates", icon: Printer, label: t("Bill Templates", "பில் டெம்ப்ளேட்") });
-      }
-      if (features.canViewFinancialReports) {
-        settingsChildren.push({ key: "whatsapp-settings", icon: Settings, label: t("WhatsApp", "வாட்ஸ்அப்") });
-        settingsChildren.push({ key: "whatsapp-templates", icon: MessageSquare, label: t("WA Templates", "WA டெம்ப்ளேட்") });
-        settingsChildren.push({ key: "sms-notifications", icon: MessageSquare, label: t("Notifications", "அறிவிப்புகள்") });
-      }
-      if (settingsChildren.length > 0) {
-        menuItems.push({
-          key: "settings-menu",
-          icon: Settings,
-          label: t("Settings", "அமைப்புகள்"),
-          children: settingsChildren
-        });
-      }
-    }
-
-    // Platform console - Platform Admin only
-    if (isPlatformAdmin) {
-      menuItems.push({
-        key: "platform",
-        icon: ShieldCheck,
-        label: t("Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"),
-        badge: "Platform",
-        children: []
-      });
-    }
-
-    // Administration - Shop Admin (tenant) / platform support context
-    if (features.canAccessAdminFeatures || isTenantAdmin) {
-      const adminChildren: MenuItem[] = [];
-
-      if (isTenantAdmin) {
-        adminChildren.push({ key: "onboarding", icon: Rocket, label: t("Getting Started", "தொடங்குங்கள்") });
-        adminChildren.push({ key: "billing", icon: BillingIcon, label: t("Billing & Plan", "பில்லிங் & திட்டம்") });
-        adminChildren.push({ key: "settings/business", icon: Building2, label: t("Shop Settings", "கடை அமைப்புகள்") });
-      }
-      if (can('admin.shop_settings')) {
-        adminChildren.push({ key: "admin/shops", icon: Database, label: t("Branches", "கிளைகள்") });
-      }
-      if (can('admin.users')) {
-        adminChildren.push({ key: "staff", icon: Users, label: t("Staff Management", "பணியாளர் மேலாண்மை") });
-        adminChildren.push({ key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") });
-      }
-
-      if (adminChildren.length > 0) {
-        menuItems.push({
-          key: "administration",
-          icon: Users,
-          label: t("Administration", "நிர்வாகம்"),
-          children: adminChildren
-        });
-      }
-    }
-
-    return menuItems;
+    return groups;
   };
 
   const menuStructure = getFilteredMenuStructure();
 
   const pageTitles: Record<string, [string, string]> = {
     "/": ["Dashboard", "டாஷ்போர்டு"], "/pos": ["Point of Sale", "விற்பனை பில்லிங்"],
-    "/individual-sale": ["Individual Sale", "தனி விற்பனை"], "/combined-sales": ["Bulk Sales Entry", "மொத்த விற்பனை"],
-    "/collection": ["Collections", "வசூல்"], "/collections": ["Collections", "வசூல்"],
+    "/collection": ["Collections", "வசூல்"],
     "/online-payment-collection": ["Online Payments", "ஆன்லைன் பணம்"],
-    "/purchase": ["Purchases", "கொள்முதல்"], "/purchase-voucher": ["Purchase Voucher", "கொள்முதல் வௌச்சர்"],
+    "/purchase-voucher": ["Purchase Voucher", "கொள்முதல் வௌச்சர்"],
     "/purchase-voucher-management": ["Purchase Vouchers", "கொள்முதல் வௌச்சர்கள்"],
-    "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Supplier Bills", "சப்ளையர் பில்கள்"],
-    "/supplier-payments": ["Supplier Payments", "சப்ளையர் பணம்"], "/masters": ["Master Data", "மாஸ்டர் தரவு"],
-    "/reports": ["Reports", "அறிக்கைகள்"], "/analytics": ["Analytics", "பகுப்பாய்வு"],
-    "/accounting": ["Accounting", "கணக்கியல்"], "/expenses": ["Expense Management", "செலவு மேலாண்மை"], "/reports/profit-loss": ["Profit & Loss", "இலாப நட்ட அறிக்கை"], "/admin/shops": ["Branch Management", "கிளை மேலாண்மை"],
-    "/admin/users": ["User Management", "பயனர் மேலாண்மை"], "/staff": ["Staff Management", "பணியாளர் மேலாண்மை"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"], "/templates": ["Bill Templates", "பில் டெம்ப்ளேட்"],
-    "/sales-bills-management": ["Sales Bills", "விற்பனை பில்கள்"], "/bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
-    "/print-bills": ["Print Bills", "பில் அச்சிடு"], "/pos-bills": ["POS Bills", "POS பில்கள்"],
-    "/voice": ["Voice POS", "குரல் POS"], "/ocr": ["OCR Sales", "OCR விற்பனை"], "/ocr-purchase": ["OCR Purchase", "OCR கொள்முதல்"],
-    "/whatsapp-settings": ["WhatsApp Settings", "வாட்ஸ்அப் அமைப்புகள்"], "/whatsapp-templates": ["WhatsApp Templates", "வாட்ஸ்அப் டெம்ப்ளேட்"],
-    "/sms-notifications": ["Notifications", "அறிவிப்புகள்"], "/home": ["Home", "முகப்பு"],
+    "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
+    "/supplier-payments": ["Supplier Payments", "சப்ளையர் கட்டணம்"], "/masters": ["Masters", "மாஸ்டர் தரவு"],
+    "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"],
+    "/admin/shops": ["Branches", "கிளைகள்"], "/admin/users": ["Users", "பயனர்கள்"],
+    "/staff": ["Staff & Labour", "பணியாளர் & கூலி"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"],
+    "/templates": ["Print Templates", "அச்சு டெம்ப்ளேட்"],
+    "/sales-bills-management": ["Sale Bills", "விற்பனை பில்கள்"],
+    "/print-bills": ["Print Bills", "பில் அச்சிடு"],
+    "/settings/whatsapp": ["WhatsApp", "வாட்ஸ்அப்"],
     "/onboarding": ["Getting Started", "தொடங்குங்கள்"], "/billing": ["Billing & Plan", "பில்லிங் & திட்டம்"],
     "/settings/business": ["Shop Settings", "கடை அமைப்புகள்"], "/platform": ["Platform Console", "பிளாட்ஃபார்ம் கன்சோல்"],
   };
-  const titlePair = pageTitles[location] ?? (location.startsWith("/reports/")
-    ? ["Reports", "அறிக்கைகள"] as [string, string] : ["Fish Market PRO", "Fish Market PRO"] as [string, string]);
+  const titlePair = pageTitles[location] ?? ["Fish Market PRO", "Fish Market PRO"] as [string, string];
   const pageTitle = currentPage ?? t(titlePair[0], titlePair[1]);
 
   const toggleMenu = (menuKey: string) => {
@@ -421,7 +288,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     const Icon = item.icon;
     const isOpen = openMenus.includes(item.key);
     const hasChildren = item.children && item.children.length > 0;
-    const isActive = location === `/${item.key}` || currentPage === item.key;
+    const current = location + (typeof window !== 'undefined' ? window.location.search : '');
+    const isActive = current === `/${item.key}` || currentPage === item.key;
 
 
     const handleParentMenuClick = () => {
@@ -482,7 +350,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 }}
                 className={`mobile-nav-item touch-48 w-full flex items-center space-x-3 px-4 py-2.5 text-left transition-colors rounded-lg ${
                   child.disabled ? 'cursor-not-allowed text-slate-500' :
-                  location === `/${child.key}` || currentPage === child.key ? 'bg-teal-500 text-white shadow-md active' : 'text-slate-300 hover:bg-white/10'
+                  current === `/${child.key}` || currentPage === child.key ? 'bg-teal-500 text-white shadow-md active' : 'text-slate-300 hover:bg-white/10'
                 }`}
                 style={{ touchAction: 'manipulation' }}
               >
@@ -635,32 +503,22 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </div>
       </main>
 
-      {/* Mobile bottom navigation: primary workflows, 48px+ targets */}
+      {/* Mobile bottom navigation: Dashboard, POS, Collection, Reports, More */}
       {isMobile && (
         <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_16px_rgba(11,31,58,0.12)] lg:hidden">
           {(isPlatformAdmin && !user?.selectedShopId
             ? [
                 { key: "platform", icon: ShieldCheck, label: t("Platform", "பிளாட்ஃபார்ம்") },
-                { key: "admin/shops", icon: Database, label: t("Branches", "கிளைகள்") },
+                { key: "admin/shops", icon: Building2, label: t("Branches", "கிளைகள்") },
                 { key: "admin/users", icon: Users, label: t("Users", "பயனர்கள்") },
                 { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
-                { key: "", icon: Home, label: t("Home", "முகப்பு") },
               ]
-            : isTenantAdmin
-              ? [
-                  { key: "", icon: Home, label: t("Home", "முகப்பு") },
-                  { key: "pos", icon: ScanBarcode, label: "POS" },
-                  { key: "collection", icon: Banknote, label: t("Collect", "வசூல்") },
-                  { key: "billing", icon: BillingIcon, label: t("Billing", "பில்லிங்") },
-                  { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
-                ]
-              : [
-                  { key: "", icon: Home, label: t("Home", "முகப்பு") },
-                  { key: "pos", icon: ScanBarcode, label: "POS" },
-                  { key: "collection", icon: Banknote, label: t("Collect", "வசூல்") },
-                  { key: "supplier-bill", icon: Receipt, label: t("Supplier", "சப்ளையர்") },
-                  { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
-                ]
+            : [
+                { key: "", icon: Home, label: t("Dashboard", "டாஷ்போர்டு") },
+                { key: "pos", icon: ScanBarcode, label: "POS" },
+                { key: "collection", icon: Banknote, label: t("Collection", "வசூல்") },
+                { key: "reports", icon: BarChart3, label: t("Reports", "அறிக்கை") },
+              ]
           ).map((item) => {
             const active = location === `/${item.key}`;
             return (
@@ -673,6 +531,12 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
               </button>
             );
           })}
+          <button type="button" onClick={() => setSidebarOpen(true)} aria-label={t("More", "மேலும்")}
+            data-testid="button-more-menu"
+            className="flex min-h-[60px] min-w-0 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 text-[11px] font-semibold leading-tight text-slate-500">
+            <LayoutGrid className="h-5 w-5 shrink-0" />
+            <span className="max-w-full truncate">{t("More", "மேலும்")}</span>
+          </button>
         </nav>
       )}
     </div>
