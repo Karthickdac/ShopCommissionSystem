@@ -84,9 +84,6 @@ export async function createCheckout(args: {
   tenantId: number; planCode: string; cycle: BillingCycle; actorUserId?: number; ip?: string;
 }): Promise<CheckoutResult> {
   if (args.planCode === "trial") throw new HttpError(400, "Trial plan cannot be purchased");
-  if (args.planCode === "enterprise") {
-    throw new HttpError(400, "Enterprise is activated manually — contact us to upgrade");
-  }
   const plan = await getPlan(args.planCode);
   if (!plan || !plan.isActive) throw new HttpError(400, "Unknown or inactive plan");
   const cfg = razorpayConfig();

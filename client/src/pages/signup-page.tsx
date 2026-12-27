@@ -181,6 +181,9 @@ export default function SignupPage() {
                   : t("Start 14-day free trial", "14 நாள் இலவச சோதனை தொடங்கு")}
               </Button>
               <p className="text-center text-sm text-muted-foreground">
+                {t("After trial: Basic ₹999 · Pro ₹1,999 · Premium ₹2,999 per month. No card required now.", "சோதனைக்குப் பிறகு: Basic ₹999 · Pro ₹1,999 · Premium ₹2,999 / மாதம். இப்போது கார்டு தேவையில்லை.")}
+              </p>
+              <p className="text-center text-sm text-muted-foreground">
                 {t("Already have an account?", "ஏற்கனவே கணக்கு உள்ளதா?")}{" "}
                 <Link href="/auth" className="font-semibold text-teal-700 hover:underline">{t("Sign in", "உள் நுழை")}</Link>
                 {" · "}

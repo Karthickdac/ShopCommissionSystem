@@ -64,8 +64,8 @@ export default function PricingPage() {
         {isFallback && (
           <p className="text-center text-sm text-muted-foreground">
             {t(
-              "Live pricing could not be loaded right now; the placeholder plans above are shown instead.",
-              "நேரடி விலையை இப்போது ஏற்ற முடியவில்லை; மேலே தற்காலிக திட்டங்கள் காட்டப்படுகின்றன.",
+              "Live pricing could not be loaded right now; the approved price list above is shown instead.",
+              "நேரடி விலையை இப்போது ஏற்ற முடியவில்லை; மேலே அங்கீகரிக்கப்பட்ட விலைப்பட்டியல் காட்டப்படுகிறது.",
             )}
           </p>
         )}
@@ -76,8 +76,7 @@ export default function PricingPage() {
             {t("Sign in", "உள் நுழை")}
           </Link>
           {" · "}
-          {t("Enterprise needs custom limits?", "Enterprise-க்கு தனிப்பயன் வரம்புகள் தேவையா?")}{" "}
-          {t("Start the trial and contact us from Billing.", "சோதனையைத் தொடங்கி பில்லிங்கிலிருந்து தொடர்பு கொள்ளவும்.")}
+          {t("Basic ₹999 · Pro ₹1,999 · Premium ₹2,999 per month.", "Basic ₹999 · Pro ₹1,999 · Premium ₹2,999 / மாதம்.")}
         </p>
       </section>
     </PublicShell>

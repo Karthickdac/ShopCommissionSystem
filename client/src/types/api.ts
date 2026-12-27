@@ -27,6 +27,10 @@ export interface PlanFeatures {
   whatsappWeb: boolean;
   reportsPdf: boolean;
   ocr: boolean;
+  staffLabour?: boolean;
+  vehicles?: boolean;
+  profitLoss?: boolean;
+  prioritySupport?: boolean;
 }
 
 export interface PlanLimits {
@@ -151,6 +155,10 @@ export function normalizeFeatures(raw: unknown): PlanFeatures {
     whatsappWeb: bool(f.whatsappWeb ?? f.whatsapp_web ?? f.whatsapp),
     reportsPdf: bool(f.reportsPdf ?? f.reports_pdf ?? f.pdfReports),
     ocr: bool(f.ocr),
+    staffLabour: bool(f.staffLabour ?? f.staff_labour),
+    vehicles: bool(f.vehicles),
+    profitLoss: bool(f.profitLoss ?? f.profit_loss),
+    prioritySupport: bool(f.prioritySupport ?? f.priority_support),
   };
 }
 
@@ -246,14 +254,15 @@ export function normalizeList<T>(payload: unknown, key: string): T[] {
 }
 
 /**
- * Fallback shown ONLY when GET /api/plans is unavailable. Prices are
- * placeholders Karthick can change — always labelled as such in the UI.
+ * Fallback shown ONLY when GET /api/plans is unavailable — same approved
+ * SandhaiBook prices as the server seeds (Basic ₹999 / Pro ₹1,999 /
+ * Premium ₹2,999; yearly = 10 months, 2 months free).
  */
 export const FALLBACK_PLANS: Plan[] = [
-  { code: "trial", name: "Free Trial", description: "14 days, full access to evaluate", priceMonthlyPaise: 0, priceYearlyPaise: 0, maxShops: 1, maxUsers: 5, maxBillsPerMonth: 500, maxWhatsappPerMonth: 200, features: { multiShop: false, whatsappWeb: true, reportsPdf: true, ocr: false }, isActive: true, sortOrder: 0 },
-  { code: "starter", name: "Starter", description: "For a single shop getting started", priceMonthlyPaise: 49900, priceYearlyPaise: 499000, maxShops: 1, maxUsers: 5, maxBillsPerMonth: 2000, maxWhatsappPerMonth: 1000, features: { multiShop: false, whatsappWeb: true, reportsPdf: true, ocr: false }, isActive: true, sortOrder: 1 },
-  { code: "growth", name: "Growth", description: "Multi-shop businesses that need more", priceMonthlyPaise: 99900, priceYearlyPaise: 999000, maxShops: 5, maxUsers: 25, maxBillsPerMonth: 10000, maxWhatsappPerMonth: 5000, features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true }, isActive: true, sortOrder: 2 },
-  { code: "enterprise", name: "Enterprise", description: "Custom limits and onboarding support", priceMonthlyPaise: 249900, priceYearlyPaise: 2499000, maxShops: null, maxUsers: null, maxBillsPerMonth: null, maxWhatsappPerMonth: null, features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true }, isActive: true, sortOrder: 3 },
+  { code: "trial", name: "Free Trial", description: "14 days, full access to evaluate", priceMonthlyPaise: 0, priceYearlyPaise: 0, maxShops: 1, maxUsers: 3, maxBillsPerMonth: 300, maxWhatsappPerMonth: 100, features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: false }, isActive: true, sortOrder: 0 },
+  { code: "starter", name: "Basic", description: "1 branch — POS, bills, collections & WhatsApp bills", priceMonthlyPaise: 99900, priceYearlyPaise: 999000, maxShops: 1, maxUsers: 5, maxBillsPerMonth: 1000, maxWhatsappPerMonth: 500, features: { multiShop: false, whatsappWeb: true, reportsPdf: true, ocr: false, staffLabour: false, vehicles: false, profitLoss: false, prioritySupport: false }, isActive: true, sortOrder: 1 },
+  { code: "growth", name: "Pro", description: "Multi-branch + staff/labour, vehicles, reports & P&L", priceMonthlyPaise: 199900, priceYearlyPaise: 1999000, maxShops: 3, maxUsers: 15, maxBillsPerMonth: 5000, maxWhatsappPerMonth: 3000, features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: false }, isActive: true, sortOrder: 2 },
+  { code: "enterprise", name: "Premium", description: "Everything unlimited + priority support", priceMonthlyPaise: 299900, priceYearlyPaise: 2999000, maxShops: null, maxUsers: null, maxBillsPerMonth: null, maxWhatsappPerMonth: null, features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: true }, isActive: true, sortOrder: 3 },
 ];
 
 export const balanceOf = (c?: CustomerWithBalance | null): number =>

@@ -25,6 +25,10 @@ export interface PlanFeatures {
   whatsappWeb: boolean;
   reportsPdf: boolean;
   ocr: boolean;
+  staffLabour?: boolean;
+  vehicles?: boolean;
+  profitLoss?: boolean;
+  prioritySupport?: boolean;
 }
 export type PlanFeature = keyof PlanFeatures;
 
@@ -48,39 +52,40 @@ export interface PlanSeed extends PlanLimits {
 }
 
 /**
- * PLACEHOLDER prices/limits — Karthick must confirm real pricing before
- * charging anyone. Seeded ON CONFLICT DO NOTHING and editable by the
- * platform admin (PATCH /api/platform/plans/:code); boot seeding never
- * overwrites an edited plan.
+ * Approved SandhaiBook pricing (Karthick, 2026-12-28): Basic ₹999/month,
+ * Pro ₹1,999/month, Premium ₹2,999/month. Yearly = 10 monthly payments
+ * (2 months free). Internal codes starter/growth/enterprise are retained
+ * so existing subscriptions (e.g. YAZN trial) are grandfathered unchanged.
+ * Editable later by platform admin (PATCH /api/platform/plans/:code).
  */
-export const PRICES_ARE_PLACEHOLDERS = true;
+export const PRICES_ARE_PLACEHOLDERS = false;
 export const PLAN_SEEDS: PlanSeed[] = [
   {
     code: "trial", name: "Trial", description: "14-day free trial, all features",
     priceMonthlyPaise: 0, priceYearlyPaise: 0,
     maxShops: 1, maxUsers: 3, maxBillsPerMonth: 300, maxWhatsappPerMonth: 100,
-    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true },
+    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: false },
     isActive: true, sortOrder: 0,
   },
   {
-    code: "starter", name: "Starter", description: "Single-branch shop essentials",
+    code: "starter", name: "Basic", description: "1 branch — POS, bills, collections & WhatsApp bills",
     priceMonthlyPaise: 99900, priceYearlyPaise: 999000,
     maxShops: 1, maxUsers: 5, maxBillsPerMonth: 1000, maxWhatsappPerMonth: 500,
-    features: { multiShop: false, whatsappWeb: true, reportsPdf: true, ocr: false },
+    features: { multiShop: false, whatsappWeb: true, reportsPdf: true, ocr: false, staffLabour: false, vehicles: false, profitLoss: false, prioritySupport: false },
     isActive: true, sortOrder: 1,
   },
   {
-    code: "growth", name: "Growth", description: "Multiple branches + OCR",
-    priceMonthlyPaise: 249900, priceYearlyPaise: 2499000,
+    code: "growth", name: "Pro", description: "Multi-branch + staff/labour, vehicles, reports & P&L",
+    priceMonthlyPaise: 199900, priceYearlyPaise: 1999000,
     maxShops: 3, maxUsers: 15, maxBillsPerMonth: 5000, maxWhatsappPerMonth: 3000,
-    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true },
+    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: false },
     isActive: true, sortOrder: 2,
   },
   {
-    code: "enterprise", name: "Enterprise", description: "Unlimited, manual onboarding",
-    priceMonthlyPaise: 499900, priceYearlyPaise: 4999000,
+    code: "enterprise", name: "Premium", description: "Everything unlimited + priority support",
+    priceMonthlyPaise: 299900, priceYearlyPaise: 2999000,
     maxShops: null, maxUsers: null, maxBillsPerMonth: null, maxWhatsappPerMonth: null,
-    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true },
+    features: { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: true, staffLabour: true, vehicles: true, profitLoss: true, prioritySupport: true },
     isActive: true, sortOrder: 3,
   },
 ];
@@ -151,6 +156,10 @@ export function normalizeFeatures(raw: unknown): PlanFeatures {
     whatsappWeb: Boolean(r.whatsappWeb ?? r.whatsapp_web),
     reportsPdf: Boolean(r.reportsPdf ?? r.reports_pdf),
     ocr: Boolean(r.ocr),
+    staffLabour: Boolean(r.staffLabour ?? r.staff_labour),
+    vehicles: Boolean(r.vehicles),
+    profitLoss: Boolean(r.profitLoss ?? r.profit_loss),
+    prioritySupport: Boolean(r.prioritySupport ?? r.priority_support),
   };
 }
 

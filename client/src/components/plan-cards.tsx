@@ -11,11 +11,11 @@ import {
 export type BillingCycle = "monthly" | "yearly";
 
 export const PLACEHOLDER_PRICE_NOTE_EN =
-  "Placeholder prices — final pricing will be confirmed before you are charged. Nothing is charged during the free trial.";
+  "Yearly plan = 10 months price (2 months free). Nothing is charged during the 14-day free trial.";
 export const PLACEHOLDER_PRICE_NOTE_TA =
-  "இவை தற்காலிக விலைகள் — கட்டணம் வசூலிக்கும் முன் இறுதி விலை உறுதிப்படுத்தப்படும். இலவச சோதனையில் கட்டணம் இல்லை.";
+  "ஆண்டு திட்டம் = 10 மாத விலை (2 மாதங்கள் இலவசம்). 14 நாள் இலவச சோதனையில் கட்டணம் இல்லை.";
 
-/** Public plans; falls back to clearly-labelled placeholder plans offline. */
+/** Public plans; falls back to the approved price list offline. */
 export function usePlans() {
   const query = useQuery({
     queryKey: ["/api/plans"],
@@ -25,7 +25,7 @@ export function usePlans() {
       const body = await res.json();
       const plans = normalizePlans(body);
       if (plans.length === 0) throw new Error("no plans");
-      return { plans, pricesArePlaceholders: body?.pricesArePlaceholders !== false };
+      return { plans, pricesArePlaceholders: body?.pricesArePlaceholders === true };
     },
     staleTime: 5 * 60 * 1000,
     retry: false,
@@ -34,7 +34,7 @@ export function usePlans() {
     plans: query.data?.plans ?? (query.isError ? FALLBACK_PLANS : []),
     isLoading: query.isLoading,
     isFallback: query.isError,
-    pricesArePlaceholders: true,
+    pricesArePlaceholders: query.data?.pricesArePlaceholders ?? false,
   };
 }
 
@@ -100,7 +100,11 @@ export function PlanCards({
           [t("Multi-branch", "பல கிளைகள்"), plan.features.multiShop],
           [t("WhatsApp bills (QR connect)", "WhatsApp பில்கள் (QR இணைப்பு)"), plan.features.whatsappWeb],
           [t("PDF reports & bills", "PDF அறிக்கைகள் & பில்கள்"), plan.features.reportsPdf],
+          [t("Staff & daily-wage labour", "பணியாளர் & தினக்கூலி தொழிலாளர்"), Boolean(plan.features.staffLabour)],
+          [t("Vehicles & loads", "வாகனங்கள் & லோடுகள்"), Boolean(plan.features.vehicles)],
+          [t("Profit & Loss report", "இலாப நட்ட அறிக்கை"), Boolean(plan.features.profitLoss)],
           [t("OCR bill scanning", "OCR பில் ஸ்கேன்"), plan.features.ocr],
+          [t("Priority support", "முன்னுரிமை ஆதரவு"), Boolean(plan.features.prioritySupport)],
         ];
         return (
           <Card
@@ -113,7 +117,12 @@ export function PlanCards({
                 {featured && <Badge className="bg-teal-600 text-white">{t("Popular", "பிரபலம்")}</Badge>}
                 {isCurrent && <Badge variant="outline">{t("Current plan", "தற்போதைய திட்டம்")}</Badge>}
               </div>
-              {plan.description && <p className="text-sm text-muted-foreground">{plan.description}</p>}
+              <p className="text-sm text-muted-foreground">{
+                plan.code === "starter" ? t("1 branch — POS, bills, collections & WhatsApp bills", "1 கிளை — POS, பில்கள், வசூல் & WhatsApp பில்கள்")
+                : plan.code === "growth" ? t("Multi-branch + staff/labour, vehicles, reports & P&L", "பல கிளைகள் + பணியாளர்/தொழிலாளர், வாகனம், அறிக்கைகள் & இலாப நட்டம்")
+                : plan.code === "enterprise" ? t("Everything unlimited + priority support", "அனைத்தும் வரம்பற்றது + முன்னுரிமை ஆதரவு")
+                : plan.description
+              }</p>
               <div className="pt-2">
                 <span className="text-3xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
                   {price === 0 ? t("Free", "இலவசம்") : formatPaise(price)}
@@ -123,9 +132,11 @@ export function PlanCards({
                     {" / "}{cycle === "monthly" ? t("month", "மாதம்") : t("year", "ஆண்டு")}
                   </span>
                 )}
-                <div className="text-xs font-medium text-amber-700">
-                  {t("Placeholder price", "தற்காலிக விலை")}
-                </div>
+                {price > 0 && cycle === "yearly" && (
+                  <div className="text-xs font-semibold text-teal-700">
+                    {t("2 months free vs monthly", "மாதாந்திரத்தை விட 2 மாதங்கள் இலவசம்")}
+                  </div>
+                )}
               </div>
             </CardHeader>
             <CardContent className="flex flex-1 flex-col gap-4">
@@ -160,7 +171,7 @@ export function PlanCards({
 export function PlaceholderPriceNote() {
   const { t } = useLanguage();
   return (
-    <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+    <p className="rounded-xl border border-teal-200 bg-teal-50 px-4 py-3 text-sm text-teal-900">
       {t(PLACEHOLDER_PRICE_NOTE_EN, PLACEHOLDER_PRICE_NOTE_TA)}
     </p>
   );

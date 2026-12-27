@@ -207,7 +207,7 @@ export default function PlatformPage() {
     [t("On trial", "சோதனையில்"), String(counts.trial ?? counts.trialing ?? "-"), <Clock key="i" className="h-5 w-5 text-sky-600" />],
     [t("Past due", "தாமதம்"), String(counts.pastDue ?? counts.past_due ?? "-"), <AlertTriangle key="i" className="h-5 w-5 text-amber-600" />],
     [t("Suspended", "நிறுத்தப்பட்டது"), String(counts.suspended ?? "-"), <PauseCircle key="i" className="h-5 w-5 text-red-600" />],
-    [t("MRR (placeholder prices)", "MRR (தற்காலிக விலைகள்)"), formatPaise(overview.data?.mrrPaise), <TrendingUp key="i" className="h-5 w-5 text-teal-700" />],
+    [t("MRR", "MRR"), formatPaise(overview.data?.mrrPaise), <TrendingUp key="i" className="h-5 w-5 text-teal-700" />],
   ];
 
   const openAction = (kind: ActionKind, tenant: TenantRow) => {
@@ -284,7 +284,7 @@ export default function PlatformPage() {
       <Tabs defaultValue="tenants">
         <TabsList className="flex h-auto flex-wrap">
           <TabsTrigger value="tenants" className="touch-48"><Building2 className="mr-2 h-4 w-4" />{t("Shops (businesses)", "கடைகள் (வணிகங்கள்)")}</TabsTrigger>
-          <TabsTrigger value="plans" className="touch-48"><Settings2 className="mr-2 h-4 w-4" />{t("Plans & placeholder prices", "திட்டங்கள் & தற்காலிக விலைகள்")}</TabsTrigger>
+          <TabsTrigger value="plans" className="touch-48"><Settings2 className="mr-2 h-4 w-4" />{t("Plans & prices", "திட்டங்கள் & விலைகள்")}</TabsTrigger>
           <TabsTrigger value="audit" className="touch-48"><ScrollText className="mr-2 h-4 w-4" />{t("Audit log", "தணிக்கைப் பதிவு")}</TabsTrigger>
         </TabsList>
 
@@ -559,13 +559,13 @@ export default function PlatformPage() {
             )}
             {(action?.kind === "change-plan" || action?.kind === "activate") && (
               <div className="space-y-2">
-                <Label>{t("Plan (placeholder prices)", "திட்டம் (தற்காலிக விலைகள்)")}</Label>
+                <Label>{t("Plan", "திட்டம்")}</Label>
                 <Select value={actionForm.planCode} onValueChange={(v) => setActionForm((f) => ({ ...f, planCode: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {(platformPlans.data ?? []).filter((p) => p.code !== "trial").map((p) => (
                       <SelectItem key={p.code} value={p.code}>
-                        {p.name} — {formatPaise(p.priceMonthlyPaise)}/{t("mo", "மாதம்")} ({t("placeholder", "தற்காலிகம்")})
+                        {p.name} — {formatPaise(p.priceMonthlyPaise)}/{t("mo", "மாதம்")} 
                       </SelectItem>
                     ))}
                     {(platformPlans.data ?? []).length === 0 &&
@@ -674,6 +674,10 @@ function PlanEditor({ plan }: { plan: Plan }) {
     ["whatsappWeb", "WhatsApp Web (QR)", "WhatsApp Web (QR)"],
     ["reportsPdf", "PDF reports", "PDF அறிக்கைகள்"],
     ["ocr", "OCR", "OCR"],
+    ["staffLabour", "Staff & labour", "பணியாளர் & தொழிலாளர்"],
+    ["vehicles", "Vehicles & loads", "வாகனங்கள் & லோடுகள்"],
+    ["profitLoss", "Profit & Loss", "இலாப நட்டம்"],
+    ["prioritySupport", "Priority support", "முன்னுரிமை ஆதரவு"],
   ];
 
   return (
@@ -682,7 +686,7 @@ function PlanEditor({ plan }: { plan: Plan }) {
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
           {plan.name}
           <Badge variant="outline">{plan.code}</Badge>
-          <span className="text-xs font-medium text-amber-700">{t("Placeholder prices", "தற்காலிக விலைகள்")}</span>
+          <span className="text-xs font-medium text-teal-700">{t("Approved prices", "அங்கீகரிக்கப்பட்ட விலைகள்")}</span>
           <span className="ml-auto flex items-center gap-2 text-sm font-medium">
             {t("Active", "செயலில்")}
             <Switch checked={form.isActive} onCheckedChange={(v) => setForm((f) => ({ ...f, isActive: v }))} aria-label={t("Plan active", "திட்டம் செயலில்")} />
@@ -699,8 +703,8 @@ function PlanEditor({ plan }: { plan: Plan }) {
             <Label htmlFor={`${plan.code}-desc`}>{t("Description", "விளக்கம்")}</Label>
             <Input id={`${plan.code}-desc`} className="h-10" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
           </div>
-          {numField("monthlyRupees", "Monthly price ₹ (placeholder)", "மாத விலை ₹ (தற்காலிகம்)")}
-          {numField("yearlyRupees", "Yearly price ₹ (placeholder)", "ஆண்டு விலை ₹ (தற்காலிகம்)")}
+          {numField("monthlyRupees", "Monthly price ₹", "மாத விலை ₹")}
+          {numField("yearlyRupees", "Yearly price ₹", "ஆண்டு விலை ₹")}
           {numField("maxShops", "Max branches", "அதிகபட்ச கிளைகள்")}
           {numField("maxUsers", "Max users", "அதிகபட்ச பயனர்கள்")}
           {numField("maxBillsPerMonth", "Max bills / month", "அதிகபட்ச பில்கள் / மாதம்")}

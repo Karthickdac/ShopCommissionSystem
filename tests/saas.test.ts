@@ -49,14 +49,25 @@ test("effective status: cancelled keeps access until period end", () => {
   assert.equal(deriveEffectiveStatus(tenant, { status: "cancelled", currentPeriodEnd: days(-1) }, now), "suspended");
 });
 
-test("plan seeds are the documented placeholders", () => {
+test("plan seeds are the approved SandhaiBook prices", () => {
   const byCode = Object.fromEntries(PLAN_SEEDS.map((p) => [p.code, p]));
   assert.equal(byCode.trial.priceMonthlyPaise, 0);
   assert.deepEqual([byCode.trial.maxShops, byCode.trial.maxUsers, byCode.trial.maxBillsPerMonth, byCode.trial.maxWhatsappPerMonth], [1, 3, 300, 100]);
   assert.equal(byCode.starter.priceMonthlyPaise, 99900);
   assert.equal(byCode.starter.features.multiShop, false);
   assert.equal(byCode.starter.features.ocr, false);
-  assert.equal(byCode.growth.priceMonthlyPaise, 249900);
+  assert.equal(byCode.starter.name, "Basic");
+  assert.equal(byCode.starter.priceYearlyPaise, 999000);
+  assert.equal(byCode.growth.name, "Pro");
+  assert.equal(byCode.growth.priceMonthlyPaise, 199900);
+  assert.equal(byCode.growth.priceYearlyPaise, 1999000);
+  assert.equal(byCode.growth.features.staffLabour, true);
+  assert.equal(byCode.growth.features.vehicles, true);
+  assert.equal(byCode.growth.features.profitLoss, true);
+  assert.equal(byCode.enterprise.name, "Premium");
+  assert.equal(byCode.enterprise.priceMonthlyPaise, 299900);
+  assert.equal(byCode.enterprise.priceYearlyPaise, 2999000);
+  assert.equal(byCode.enterprise.features.prioritySupport, true);
   assert.equal(byCode.growth.features.multiShop, true);
   assert.equal(byCode.enterprise.maxShops, null); // unlimited
   assert.equal(byCode.enterprise.maxBillsPerMonth, null);
@@ -72,11 +83,11 @@ test("limits: null is unlimited, downgrade grandfathers via live-count check", (
 
 test("features normalize camelCase and snake_case", () => {
   assert.deepEqual(normalizeFeatures({ multiShop: true, ocr: true }),
-    { multiShop: true, whatsappWeb: false, reportsPdf: false, ocr: true });
+    { multiShop: true, whatsappWeb: false, reportsPdf: false, ocr: true, staffLabour: false, vehicles: false, profitLoss: false, prioritySupport: false });
   assert.deepEqual(normalizeFeatures({ multi_shop: true, whatsapp_web: true, reports_pdf: true }),
-    { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: false });
+    { multiShop: true, whatsappWeb: true, reportsPdf: true, ocr: false, staffLabour: false, vehicles: false, profitLoss: false, prioritySupport: false });
   assert.deepEqual(normalizeFeatures(null),
-    { multiShop: false, whatsappWeb: false, reportsPdf: false, ocr: false });
+    { multiShop: false, whatsappWeb: false, reportsPdf: false, ocr: false, staffLabour: false, vehicles: false, profitLoss: false, prioritySupport: false });
 });
 
 test("IST period start is the Asia/Kolkata calendar month", () => {

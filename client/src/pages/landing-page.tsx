@@ -210,7 +210,7 @@ export default function LandingPage() {
         )}
         {isFallback && (
           <p className="text-sm text-muted-foreground">
-            {t("Live pricing could not be loaded; showing placeholder plans.", "நேரடி விலையை ஏற்ற முடியவில்லை; தற்காலிக திட்டங்கள் காட்டப்படுகின்றன.")}
+            {t("Live pricing could not be loaded; showing the approved price list.", "நேரடி விலையை ஏற்ற முடியவில்லை; அங்கீகரிக்கப்பட்ட விலைப்பட்டியல் காட்டப்படுகிறது.")}
           </p>
         )}
         <PlaceholderPriceNote />

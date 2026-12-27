@@ -49,19 +49,19 @@ duplicated, so nobody is locked out).
   mutations — **single-instance deployment assumed** (also required for
   WhatsApp Web sockets).
 
-## Plans (PLACEHOLDER prices — confirm before charging)
+## Plans (approved 2026-12-28: Basic ₹999 / Pro ₹1,999 / Premium ₹2,999; yearly = 10 months)
 
-| Plan | Price (placeholder) | Branches | Users | Bills/mo | WhatsApp/mo | Features |
+| Plan | Price | Branches | Users | Bills/mo | WhatsApp/mo | Features |
 |---|---|---|---|---|---|---|
 | Trial | ₹0, 14 days | 1 | 3 | 300 | 100 | all |
-| Starter | ₹999/mo, ₹9,990/yr | 1 | 5 | 1,000 | 500 | WhatsApp Web, PDF reports |
-| Growth | ₹2,499/mo, ₹24,990/yr | 3 | 15 | 5,000 | 3,000 | + multi-branch, OCR |
-| Enterprise | ₹4,999/mo, ₹49,990/yr | unlimited | unlimited | unlimited | unlimited | all, manual activation |
+| Basic (`starter`) | ₹999/mo, ₹9,990/yr | 1 | 5 | 1,000 | 500 | POS, bills, collections, WhatsApp bills, PDF |
+| Pro (`growth`) | ₹1,999/mo, ₹19,990/yr | 3 | 15 | 5,000 | 3,000 | + multi-branch, staff/labour, vehicles, reports/P&L, OCR |
+| Premium (`enterprise`) | ₹2,999/mo, ₹29,990/yr | unlimited | unlimited | unlimited | unlimited | everything + priority support |
 
 Seeded `ON CONFLICT DO NOTHING` (migration + boot); platform admin edits via
 `PATCH /api/platform/plans/:code` (prices/limits/features; `null` =
 unlimited) and edits are never overwritten by seeding. API responses carry
-`pricesArePlaceholders: true` until real pricing is confirmed.
+`pricesArePlaceholders: false` (approved pricing). Razorpay live collection stays off until Karthick adds live keys; test mode only.
 
 Limits: bills/month = distinct sale bills across the shop's branches (IST
 calendar month; multi-line bill counts once; idempotent retries and extra

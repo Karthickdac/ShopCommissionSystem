@@ -221,15 +221,6 @@ export default function BillingPage() {
     : limits.maxUsers;
 
   const handlePlanAction = (plan: Plan) => {
-    if (plan.code === "enterprise") {
-      setManualNote(
-        t(
-          "Enterprise is activated manually with custom limits. Contact the platform team (WhatsApp or phone) and we will set it up; your invoice will appear below.",
-          "Enterprise தனிப்பயன் வரம்புகளுடன் கைமுறையாகச் செயல்படுத்தப்படுகிறது. பிளாட்ஃபார்ம் குழுவைத் தொடர்பு கொள்ளவும்; உங்கள் இன்வாய்ஸ் கீழே தோன்றும்.",
-        ),
-      );
-      return;
-    }
     setPendingCode(plan.code);
     checkoutMutation.mutate(plan);
   };
@@ -379,9 +370,7 @@ export default function BillingPage() {
             currentPlanCode={subscription?.planCode ?? ent.planCode}
             pendingCode={pendingCode}
             actionLabel={(plan) =>
-              plan.code === "enterprise"
-                ? t("Contact for Enterprise", "Enterprise-க்கு தொடர்பு கொள்ளவும்")
-                : subscription?.planCode === plan.code && !ent.isTrial
+              subscription?.planCode === plan.code && !ent.isTrial
                   ? t("Renew this plan", "இந்தத் திட்டத்தைப் புதுப்பி")
                   : configured
                     ? t("Pay & activate", "பணம் செலுத்தி செயல்படுத்து")

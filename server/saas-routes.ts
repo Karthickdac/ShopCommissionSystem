@@ -543,6 +543,10 @@ export function registerSaasRoutes(app: Express) {
           whatsappWeb: Boolean(body.features.whatsappWeb ?? cur.whatsappWeb),
           reportsPdf: Boolean(body.features.reportsPdf ?? cur.reportsPdf),
           ocr: Boolean(body.features.ocr ?? cur.ocr),
+          staffLabour: Boolean(body.features.staffLabour ?? cur.staffLabour),
+          vehicles: Boolean(body.features.vehicles ?? cur.vehicles),
+          profitLoss: Boolean(body.features.profitLoss ?? cur.profitLoss),
+          prioritySupport: Boolean(body.features.prioritySupport ?? cur.prioritySupport),
         };
       }
       if (!Object.keys(updates).length) return res.status(400).json({ error: "Nothing to update" });
