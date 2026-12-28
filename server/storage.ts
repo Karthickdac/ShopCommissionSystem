@@ -785,6 +785,44 @@ export class DatabaseStorage {
     return deleted.length > 0;
   }
 
+  /** Delete one numbered supplier bill (all its lines) in one shop and
+   *  FIFO-reallocate that supplier's payments to the remaining bills.
+   *  Unlike deletePurchasesByPartyAndDate this never removes another bill
+   *  created for the same supplier on the same day. */
+  async deletePurchaseBill(shopId: number, partyId: number, billNumber: string, billDate?: string) {
+    return db.transaction(async (tx) => {
+      await this.lockSupplierParty(tx, shopId, partyId);
+      const rows = await tx.select().from(purchases).where(and(
+        eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
+        eq(purchases.billNumber, billNumber)));
+      const scoped = billDate
+        ? rows.filter((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10) === billDate)
+        : rows;
+      if (!scoped.length) return null;
+      const dates = Array.from(new Set(scoped.map((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10))));
+      for (const date of dates) {
+        await tx.delete(supplierPaymentAllocations).where(and(
+          eq(supplierPaymentAllocations.shopId, shopId),
+          eq(supplierPaymentAllocations.partyId, partyId),
+          eq(supplierPaymentAllocations.billNumber, billNumber),
+          eq(supplierPaymentAllocations.billDate, date)));
+      }
+      const deleted = await tx.delete(purchases).where(and(
+        eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
+        eq(purchases.billNumber, billNumber),
+        inArray(purchases.id, scoped.map((r: any) => r.id)))).returning();
+      // Re-apply payments (e.g. an amount allocated to the deleted duplicate)
+      // FIFO to remaining bills; any excess stays as supplier advance.
+      await this.reconcileSupplierPartyTx(tx, shopId, partyId);
+      return {
+        shopId, partyId, billNumber, billDates: dates,
+        deletedLineIds: deleted.map((r: any) => r.id),
+        gross: fromPaise(deleted.reduce((sum: number, r: any) => sum + toPaise(r.total), 0)),
+        netAmount: fromPaise(deleted.reduce((sum: number, r: any) => sum + toPaise(r.netAmount), 0)),
+      };
+    });
+  }
+
   // ---- Sales ---------------------------------------------------------------
   private computeSale(data: any) {
     const quantity = numField(data.quantity, "quantity", { exclusiveMin: true, max: 100000 });

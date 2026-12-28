@@ -1243,6 +1243,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete ONE numbered supplier bill (all lines) without touching other
+  // bills for the same supplier/date; payments reallocate FIFO and the
+  // deletion is audited with the removed amounts.
+  app.delete("/api/purchases/bill-number/:partyId/:billNumber", requireAuth, async (req, res) => {
+    try {
+      const partyId = parseInt(req.params.partyId);
+      const billNumber = String(req.params.billNumber || "").trim();
+      const billDate = req.query.billDate ? String(req.query.billDate) : undefined;
+      if (Number.isNaN(partyId) || !billNumber) {
+        return res.status(400).json({ message: "Invalid party ID or bill number" });
+      }
+      if (!(await storage.getParty(partyId))) {
+        return res.status(404).json({ message: "Supplier not found for this shop" });
+      }
+      const shopId = requireShopId(req);
+      const deleted = await storage.deletePurchaseBill(shopId, partyId, billNumber, billDate);
+      if (!deleted) return res.status(404).json({ message: "Supplier bill not found" });
+      const shop = await storage.getShopUnscoped(shopId).catch(() => undefined);
+      await writeAudit({
+        tenantId: (shop as any)?.tenantId ?? getContext()?.tenantId ?? null,
+        action: "supplier_bill.deleted", entityType: "purchase_bill",
+        entityId: billNumber,
+        metadata: {
+          shopId, partyId, billNumber, billDates: deleted.billDates,
+          deletedLineIds: deleted.deletedLineIds,
+          gross: deleted.gross, netAmount: deleted.netAmount,
+          reason: String(req.query.reason || req.body?.reason || "duplicate bill removed"),
+          paymentsReallocated: true,
+        },
+        ip: req.ip,
+      });
+      res.json({ success: true, deleted });
+    } catch (error) {
+      console.error("Error deleting supplier bill:", error);
+      res.status(error instanceof HttpError ? error.status : 500).json({ message: "Failed to delete supplier bill" });
+    }
+  });
+
   // Delete bill for supplier on specific date
   app.delete("/api/purchases/bill/:partyId/:date", requireAuth, async (req, res) => {
     try {
