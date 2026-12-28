@@ -23,7 +23,23 @@ function fontDir(): string | null {
     path.join(import.meta.dirname ?? process.cwd(), "public/fonts"),
     path.join(import.meta.dirname ?? process.cwd(), "../client/public/fonts"),
   ].filter(Boolean) as string[];
-  return candidates.find((dir) => fs.existsSync(path.join(dir, FONT_FILES[0]))) ?? null;
+  // A directory counts when it has the decoded TTF *or* its committed
+  // .ttf.b64 source (serverless bundles may carry only the .b64 files).
+  return candidates.find((dir) =>
+    fs.existsSync(path.join(dir, FONT_FILES[0]))
+    || fs.existsSync(path.join(dir, `${FONT_FILES[0]}.b64`))) ?? null;
+}
+
+function readFontBase64(dir: string, file: string): string | null {
+  const ttfPath = path.join(dir, file);
+  if (fs.existsSync(ttfPath)) return fs.readFileSync(ttfPath).toString("base64");
+  const b64Path = `${ttfPath}.b64`;
+  if (fs.existsSync(b64Path)) {
+    // Validate by decoding; return the compact source text for the data URI.
+    const text = fs.readFileSync(b64Path, "utf8").replace(/\s+/g, "");
+    return Buffer.from(text, "base64").length ? text : null;
+  }
+  return null;
 }
 
 let cachedCss: string | null = null;
@@ -36,10 +52,8 @@ export function printFontDataUris(): Record<string, string> {
   const uris: Record<string, string> = {};
   if (dir) {
     for (const file of FONT_FILES) {
-      const filePath = path.join(dir, file);
-      if (fs.existsSync(filePath)) {
-        uris[file] = `data:font/truetype;base64,${fs.readFileSync(filePath).toString("base64")}`;
-      }
+      const base64 = readFontBase64(dir, file);
+      if (base64) uris[file] = `data:font/truetype;base64,${base64}`;
     }
   } else {
     console.warn("[print] bundled fonts not found; falling back to host fonts (Tamil may not render)");

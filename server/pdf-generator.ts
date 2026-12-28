@@ -52,6 +52,10 @@ async function getBrowser(): Promise<Browser> {
     browserPromise = puppeteer.launch({
       executablePath: resolveChromiumPath(),
       headless: true,
+      // Bounded: a wedged Chromium must fail over (supplier-bill PDF has a
+      // serverless fallback) instead of hanging the request forever.
+      timeout: 20_000,
+      protocolTimeout: 30_000,
       args: [
         "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage",
         "--disable-gpu", "--no-first-run", "--disable-extensions",

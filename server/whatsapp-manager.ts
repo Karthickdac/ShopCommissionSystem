@@ -239,7 +239,7 @@ export class WhatsAppManager {
     activity: WhatsAppActivity,
     to: string,
     message: string,
-    opts: { mediaUrl?: string; mediaFilename?: string } = {},
+    opts: { mediaUrl?: string; mediaFilename?: string; dedupeKey?: string } = {},
   ): Promise<EnqueueResult> {
     let config = await this.getWhatsAppConfig(shopId);
     // A test sent seconds after QR scan used to fail "not connected"
@@ -300,7 +300,9 @@ export class WhatsAppManager {
     // Dedupe identical sends (triple-tap / POS retry): same shop +
     // activity + recipient + exact message within 10 minutes returns the
     // existing row instead of creating another copy to the customer.
-    const dedupeKey = createHash("sha256")
+    // Callers with a stable document identity (supplier bill PDF, whose
+    // media URL changes per generation) pass their own dedupe key.
+    const dedupeKey = opts.dedupeKey || createHash("sha256")
       .update(`${shopId}|${activity}|${phone.digits}|${message}|${opts.mediaUrl ?? ""}`)
       .digest("hex");
     if (activity !== "test") {
@@ -519,12 +521,17 @@ export class WhatsAppManager {
     shopId: number,
     mobile: string,
     args: Parameters<typeof buildSupplierBillMessage>[0],
-    opts: { mediaUrl?: string; mediaFilename?: string; language?: WhatsAppLanguage } = {},
+    opts: {
+      mediaUrl?: string; mediaFilename?: string; language?: WhatsAppLanguage;
+      /** Document caption summary; replaces the long template text. */
+      caption?: string; dedupeKey?: string;
+    } = {},
   ): Promise<EnqueueResult> {
     const lang = opts.language ?? "english";
-    const message = buildSupplierBillMessage(args, lang, await this.shopInfo(shopId),
+    const message = opts.caption ?? buildSupplierBillMessage(args, lang, await this.shopInfo(shopId),
       await templateStorage.getTemplateForShop(shopId, "supplier_bill", lang));
-    return this.enqueueMessage(shopId, "supplier_bill", mobile, message, opts);
+    const { caption: _caption, ...enqueueOpts } = opts;
+    return this.enqueueMessage(shopId, "supplier_bill", mobile, message, enqueueOpts);
   }
 
   async sendSupplierPaymentReminder(

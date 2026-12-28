@@ -9,8 +9,9 @@ import { useLanguage } from "@/lib/language-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { type Purchase } from "@shared/schema";
-import { Receipt, Edit, Eye, Printer, Send, Search, FileText, MessageSquare, Calendar, RefreshCw, ArrowLeft } from "lucide-react";
+import { Receipt, Edit, Eye, Printer, Search, FileText, MessageSquare, Calendar, RefreshCw, ArrowLeft } from "lucide-react";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
+import { SupplierBillWhatsAppButton } from "@/components/supplier-bill-whatsapp-button";
 import { Link } from "wouter";
 
 interface BillPaymentRow {
@@ -52,7 +53,6 @@ export default function SupplierBillsManagementPage() {
   const [dateFilter, setDateFilter] = useState<string>("");
   const [showPreview, setShowPreview] = useState(false);
   const [selectedBill, setSelectedBill] = useState<GroupedBill | null>(null);
-  const [showSendDialog, setShowSendDialog] = useState(false);
   const [showDetail, setShowDetail] = useState(false);
 
   // Grouped purchase bills with supplier payments allocated to each bill
@@ -104,56 +104,6 @@ export default function SupplierBillsManagementPage() {
       new Date(bill.purchaseDate).toISOString().split('T')[0] === dateFilter;
     
     return matchesSearch && matchesParty && matchesDate;
-  });
-
-  const sendBillMutation = useMutation({
-    mutationFn: async (bill: GroupedBill) => {
-      const response = await fetch("/api/whatsapp/send-supplier-bill", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          partyId: bill.partyId,
-          billNumber: bill.billNumber,
-          items: bill.items.map(item => ({
-            productId: item.productId,
-            quantity: item.quantity,
-            price: item.price,
-            total: item.total
-          })),
-          salesTotal: bill.salesTotal,
-          commissionPercent: bill.commissionPercent,
-          commissionAmount: bill.commission,
-          marketFee: bill.marketFee,
-          transport: bill.transport,
-          iceCharges: bill.iceCharges,
-          boxCharges: bill.boxCharges,
-          netAmount: bill.netAmount,
-          date: new Date(bill.purchaseDate).toLocaleDateString('en-GB')
-        }),
-      });
-      
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.error || "Failed to send bill");
-      }
-      
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: t("Bill Sent", "பில் அனுப்பப்பட்டது"),
-        description: t("Supplier bill sent via WhatsApp successfully", "சப்ளையர் பில் வாட்ஸ்அப் வழியாக வெற்றிகரமாக அனுப்பப்பட்டது"),
-      });
-      setShowSendDialog(false);
-      setSelectedBill(null);
-    },
-    onError: (error: Error) => {
-      toast({
-        title: t("Send Failed", "அனுப்புதல் தோல்வி"),
-        description: error.message,
-        variant: "destructive",
-      });
-    },
   });
 
   const sendPaymentReminderMutation = useMutation({
@@ -217,17 +167,6 @@ export default function SupplierBillsManagementPage() {
   const handlePrint = (bill: GroupedBill) => {
     setSelectedBill(bill);
     setShowPreview(true);
-  };
-
-  const handleSendBill = (bill: GroupedBill) => {
-    setSelectedBill(bill);
-    setShowSendDialog(true);
-  };
-
-  const confirmSendBill = () => {
-    if (selectedBill) {
-      sendBillMutation.mutate(selectedBill);
-    }
   };
 
   const handleSendPaymentReminder = (partyId: number) => {
@@ -395,16 +334,18 @@ export default function SupplierBillsManagementPage() {
                             >
                               <Printer className="h-4 w-4" />
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => handleSendBill(bill)}
-                              className="text-green-600 hover:text-green-700 hover:bg-green-50"
-                              title={t("Send via WhatsApp", "வாட்ஸ்அப் வழியாக அனுப்பு")}
-                              data-testid={`button-send-${index}`}
-                            >
-                              <Send className="h-4 w-4" />
-                            </Button>
+                            <SupplierBillWhatsAppButton
+                              iconOnly
+                              partyId={bill.partyId}
+                              partyName={bill.party.name}
+                              mobile={bill.party.mobile}
+                              billNumber={bill.billNumber}
+                              billDate={bill.billDate}
+                              netAmount={bill.netAmount}
+                              paidAmount={bill.paidAmount}
+                              balancePayable={bill.balancePayable}
+                              testId={`button-send-${index}`}
+                            />
                             <Button
                               variant="ghost"
                               size="sm"
@@ -472,65 +413,6 @@ export default function SupplierBillsManagementPage() {
           </CardContent>
         </Card>
 
-        <Dialog open={showSendDialog} onOpenChange={setShowSendDialog}>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t("Send Bill via WhatsApp", "வாட்ஸ்அப் வழியாக பில் அனுப்பு")}</DialogTitle>
-            </DialogHeader>
-            {selectedBill && (
-              <div className="space-y-4">
-                <div className="p-3 md:p-4 bg-gray-50 rounded-lg space-y-2">
-                  <p><strong>{t("Bill No", "பில் எண்")}:</strong> {selectedBill.billNumber}</p>
-                  <p><strong>{t("Supplier", "சப்ளையர்")}:</strong> {selectedBill.party.name}</p>
-                  <p><strong>{t("Mobile", "மொபைல்")}:</strong> {selectedBill.party.mobile || t("Not available", "கிடைக்கவில்லை")}</p>
-                  <p><strong>{t("Net Amount", "நிகர தொகை")}:</strong> ₹{selectedBill.netAmount.toFixed(2)}</p>
-                  <p><strong>{t("Paid", "செலுத்தியது")}:</strong> ₹{selectedBill.paidAmount.toFixed(2)}</p>
-                  <p><strong>{t("Balance Payable", "செலுத்த வேண்டிய நிலுவை")}:</strong> ₹{selectedBill.balancePayable.toFixed(2)} {statusBadge(selectedBill)}</p>
-                </div>
-                
-                {!selectedBill.party.mobile ? (
-                  <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-                    <p className="text-red-600 text-sm">
-                      {t("This supplier does not have a mobile number. Please update their details first.", 
-                         "இந்த சப்ளையருக்கு மொபைல் எண் இல்லை. முதலில் அவர்களின் விவரங்களை புதுப்பிக்கவும்.")}
-                    </p>
-                  </div>
-                ) : (
-                  <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                    <p className="text-green-700 text-sm">
-                      {t("A WhatsApp message with bill details will be sent to the supplier. The bill will be in English.", 
-                         "பில் விவரங்களுடன் கூடிய வாட்ஸ்அப் செய்தி சப்ளையருக்கு அனுப்பப்படும். பில் ஆங்கிலத்தில் இருக்கும்.")}
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex justify-end space-x-2">
-                  <Button variant="outline" onClick={() => setShowSendDialog(false)}>
-                    {t("Cancel", "ரத்து")}
-                  </Button>
-                  <Button 
-                    onClick={confirmSendBill}
-                    disabled={!selectedBill.party.mobile || sendBillMutation.isPending}
-                    className="bg-green-600 hover:bg-green-700"
-                  >
-                    {sendBillMutation.isPending ? (
-                      <>
-                        <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                        {t("Sending...", "அனுப்புகிறது...")}
-                      </>
-                    ) : (
-                      <>
-                        <Send className="h-4 w-4 mr-2" />
-                        {t("Send Bill", "பில் அனுப்பு")}
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </DialogContent>
-        </Dialog>
-
         <Dialog open={showDetail} onOpenChange={setShowDetail}>
           <DialogContent className="max-w-lg">
             <DialogHeader>
@@ -585,6 +467,17 @@ export default function SupplierBillsManagementPage() {
                   <Button variant="outline" onClick={() => setShowDetail(false)}>
                     {t("Close", "மூடு")}
                   </Button>
+                  <SupplierBillWhatsAppButton
+                    partyId={selectedBill.partyId}
+                    partyName={selectedBill.party.name}
+                    mobile={selectedBill.party.mobile}
+                    billNumber={selectedBill.billNumber}
+                    billDate={selectedBill.billDate}
+                    netAmount={selectedBill.netAmount}
+                    paidAmount={selectedBill.paidAmount}
+                    balancePayable={selectedBill.balancePayable}
+                    testId="button-send-detail"
+                  />
                   <Button onClick={() => { setShowDetail(false); setShowPreview(true); }}>
                     <Printer className="h-4 w-4 mr-2" />
                     {t("Print Bill", "பில் அச்சிடு")}

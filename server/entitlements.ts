@@ -7,7 +7,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "./db";
 import {
-  auditLog, plans, shops, subscriptions, tenants, usageCounters, users,
+  auditLog, plans, shops, subscriptions, tenantFeatureFlags, tenants,
+  usageCounters, users,
   type Plan, type Subscription, type Tenant,
 } from "@shared/schema";
 import {
@@ -18,6 +19,10 @@ import {
   featureNotInPlanError, getContext, HttpError, planLimitError,
   subscriptionSuspendedError,
 } from "./security";
+import {
+  mergeFeatureOverrides, mergeLimitOverrides,
+  type FeatureOverrides, type LimitOverrides,
+} from "./platform-admin";
 
 export const enforcementMode = (): "enforce" | "log" =>
   process.env.SAAS_ENFORCEMENT === "log" ? "log" : "enforce";
@@ -83,6 +88,9 @@ export interface Entitlements {
   isReadOnly: boolean;
   features: PlanFeatures;
   limits: { maxShops: number | null; maxUsers: number | null; maxBillsPerMonth: number | null; maxWhatsappPerMonth: number | null };
+  /** Raw per-tenant overrides merged over the plan (platform console). */
+  featureOverrides: FeatureOverrides;
+  limitOverrides: LimitOverrides;
   usage: UsageSnapshot;
 }
 
@@ -108,6 +116,18 @@ async function loadEntitlements(tenantId: number): Promise<Entitlements | null> 
     .from(shops).where(and(eq(shops.tenantId, tenantId), eq(shops.isActive, true)));
   const [userCount] = await db.select({ count: sql<number>`count(*)::int` })
     .from(users).where(and(eq(users.tenantId, tenantId), eq(users.isActive, true)));
+  // Per-tenant overrides (migration 0013). Safe before the table exists:
+  // any error just means "no overrides" so entitlements never break boot.
+  let featureOverrides: FeatureOverrides = {};
+  let limitOverrides: LimitOverrides = {};
+  try {
+    const [overrideRow] = await db.select().from(tenantFeatureFlags)
+      .where(eq(tenantFeatureFlags.tenantId, tenantId)).limit(1);
+    if (overrideRow) {
+      featureOverrides = (overrideRow.flags || {}) as FeatureOverrides;
+      limitOverrides = (overrideRow.limits || {}) as LimitOverrides;
+    }
+  } catch { /* table not migrated yet */ }
   const effectiveStatus = deriveEffectiveStatus(tenant, subscription ?? null);
   // Opportunistically persist a derived transition (trial/active -> past_due
   // or -> suspended) + audit, once. Never blocks the request on failure.
@@ -131,13 +151,15 @@ async function loadEntitlements(tenantId: number): Promise<Entitlements | null> 
     plan: plan ?? null,
     effectiveStatus,
     isReadOnly: isReadOnlyStatus(effectiveStatus),
-    features: normalizeFeatures(plan?.features),
-    limits: {
+    features: mergeFeatureOverrides(plan?.features, featureOverrides),
+    limits: mergeLimitOverrides({
       maxShops: plan?.maxShops ?? null,
       maxUsers: plan?.maxUsers ?? null,
       maxBillsPerMonth: plan?.maxBillsPerMonth ?? null,
       maxWhatsappPerMonth: plan?.maxWhatsappPerMonth ?? null,
-    },
+    }, limitOverrides),
+    featureOverrides,
+    limitOverrides,
     usage: {
       bills: usageRow?.billsCount ?? 0,
       whatsapp: usageRow?.whatsappCount ?? 0,

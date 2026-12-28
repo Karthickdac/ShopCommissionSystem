@@ -34,6 +34,7 @@ import { EncryptionService } from "../encryption";
 import type { WhatsAppConnectionState } from "../../shared/whatsapp";
 import { formatPhoneDisplay } from "./phone";
 import type { QueueJob, TransportResult, WhatsAppTransport } from "./queue-logic";
+import { isPdfMedia, pdfBufferFromDataUrl } from "./media";
 
 const logger = P({ level: "silent" }); // never log JIDs/message metadata
 const encryption = EncryptionService.getInstance();
@@ -1070,12 +1071,23 @@ class WhatsAppWebManager {
           }
           const target = check?.jid || jid;
           let sent;
+          // Supplier bills are PDF-document-only: a missing/failed PDF
+          // attachment must fail honestly (queue retry / message log),
+          // never silently downgrade to a text-only bill.
+          if (job.activity === "supplier_bill" && !isPdfMedia(job.mediaUrl, job.mediaFilename)) {
+            return {
+              ok: false,
+              error: "Supplier bill PDF attachment is missing; the bill was not sent as text",
+              retryable: false,
+            };
+          }
           if (job.mediaUrl) {
             try {
-              const isPdf = /\.pdf($|\?)/i.test(job.mediaUrl) || /\.pdf$/i.test(job.mediaFilename || "");
+              const pdfBuffer = pdfBufferFromDataUrl(job.mediaUrl);
+              const isPdf = isPdfMedia(job.mediaUrl, job.mediaFilename);
               sent = isPdf
                 ? await sock.sendMessage(target, {
-                    document: { url: job.mediaUrl },
+                    document: pdfBuffer ?? { url: job.mediaUrl },
                     mimetype: "application/pdf",
                     fileName: job.mediaFilename || "bill.pdf",
                     caption: job.message,
@@ -1084,9 +1096,17 @@ class WhatsAppWebManager {
                     image: { url: job.mediaUrl },
                     caption: job.message,
                   });
-            } catch {
-              // Bill image/PDF generation or fetch must never block the
-              // bill itself: fall back to the full text bill.
+            } catch (mediaError) {
+              if (job.activity === "supplier_bill") {
+                const detail = mediaError instanceof Error ? mediaError.message : String(mediaError);
+                return {
+                  ok: false,
+                  error: `Supplier bill PDF could not be sent (${detail.slice(0, 200)}); it was not sent as text`,
+                  retryable: true,
+                };
+              }
+              // Other bill images: generation/fetch must never block the
+              // bill itself, so fall back to the full text bill.
               sent = await sock.sendMessage(target, { text: job.message });
             }
           } else {

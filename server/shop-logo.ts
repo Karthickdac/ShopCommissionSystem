@@ -31,6 +31,8 @@ export interface ShopBranding {
   phone: string | null;
   email: string | null;
   gstNumber: string | null;
+  headerText: string | null;
+  footerText: string | null;
 }
 
 /** Letterhead branding: branch fields win, business (tenant) is fallback. */
@@ -43,6 +45,11 @@ export async function resolveShopBranding(shopId: number): Promise<ShopBranding 
       : [undefined];
     const trade = (tenant as any)?.tradeType ?? (shop as any).businessType;
     const custom = (tenant as any)?.customTradeName ?? null;
+    const [printHeader] = await db.select({
+      headerText: shopPrintHeaders.headerText,
+      footerText: shopPrintHeaders.footerText,
+    }).from(shopPrintHeaders).where(eq(shopPrintHeaders.shopId, shopId)).limit(1)
+      .catch(() => [undefined]);
     return {
       logoUrl: await resolveShopLogo(shopId),
       tradeLabel: tradeLabel(trade, custom, "en"),
@@ -53,6 +60,8 @@ export async function resolveShopBranding(shopId: number): Promise<ShopBranding 
       phone: shop.phone || (tenant as any)?.mobile || null,
       email: shop.email || (tenant as any)?.email || null,
       gstNumber: shop.gstNumber || (tenant as any)?.gstNumber || null,
+      headerText: printHeader?.headerText ?? null,
+      footerText: printHeader?.footerText ?? null,
     };
   } catch { return null; }
 }

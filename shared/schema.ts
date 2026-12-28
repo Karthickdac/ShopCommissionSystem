@@ -164,6 +164,41 @@ export const tenantInvites = pgTable("tenant_invites", {
   index("tenant_invites_tenant_idx").on(table.tenantId),
 ]);
 
+// Platform-admin console (migration 0013): announcements shown to shops,
+// global platform settings (signup/maintenance/WhatsApp switches), and
+// per-tenant feature/limit overrides merged over the tenant's plan.
+export const platformAnnouncements = pgTable("platform_announcements", {
+  id: serial("id").primaryKey(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  level: text("level", { enum: ["info", "warning", "critical"] }).default("info").notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+  startsAt: timestamp("starts_at"),
+  endsAt: timestamp("ends_at"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  index("platform_announcements_active_window_idx").on(table.isActive, table.startsAt, table.endsAt),
+]);
+
+export const platformSettings = pgTable("platform_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").$type<unknown>().notNull(),
+  updatedBy: integer("updated_by"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+// flags: partial PlanFeatures overrides (only present keys win).
+// limits: partial PlanLimits overrides; a present key with null = unlimited.
+export const tenantFeatureFlags = pgTable("tenant_feature_flags", {
+  tenantId: integer("tenant_id").references(() => tenants.id).primaryKey(),
+  flags: jsonb("flags").$type<Record<string, boolean>>().default({}).notNull(),
+  limits: jsonb("limits").$type<Record<string, number | null>>().default({}).notNull(),
+  updatedBy: integer("updated_by"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const shops = pgTable("shops", {
   tenantId: integer("tenant_id").references(() => tenants.id).notNull(),
   id: serial("id").primaryKey(),
@@ -1194,6 +1229,9 @@ export type BillingInvoice = typeof billingInvoices.$inferSelect;
 export type BillingPayment = typeof billingPayments.$inferSelect;
 export type AuditLogEntry = typeof auditLog.$inferSelect;
 export type TenantInvite = typeof tenantInvites.$inferSelect;
+export type PlatformAnnouncement = typeof platformAnnouncements.$inferSelect;
+export type PlatformSetting = typeof platformSettings.$inferSelect;
+export type TenantFeatureFlags = typeof tenantFeatureFlags.$inferSelect;
 
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;

@@ -46,6 +46,7 @@ import {
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
 import { SubscriptionBanner } from "./subscription-banner";
+import { AnnouncementBanner } from "./announcement-banner";
 import { AppFooter } from "./app-footer";
 import { PageHeader } from "./page-header";
 
@@ -523,6 +524,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         </header>
 
         <SubscriptionBanner />
+        <AnnouncementBanner />
         {(user as any)?.mustChangePassword && (
           <div className="flex flex-wrap items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900">
             <span>{t("Please change your temporary password.", "தற்காலிக கடவுச்சொல்லை மாற்றவும்.")}</span>

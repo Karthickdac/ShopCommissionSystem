@@ -11,6 +11,7 @@ import {
 } from "./security";
 import { buildUserPayload, writeAudit } from "./entitlements";
 import { signupTenant } from "./saas-service";
+import { isSignupEnabled } from "./platform-admin";
 
 declare global {
   namespace Express {
@@ -133,7 +134,7 @@ export function setupAuth(app: Express) {
   // Can never create a platform admin (role/tenant/plan fields ignored).
   app.post("/api/signup", async (req, res, next) => {
     try {
-      if (process.env.ALLOW_SIGNUP === "false") {
+      if (process.env.ALLOW_SIGNUP === "false" || !(await isSignupEnabled())) {
         return res.status(403).json({ error: "Signup is currently closed. Please contact support." });
       }
       const mobileKey = normalizeIndianMobile(req.body?.mobile) || "invalid";

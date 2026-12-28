@@ -4,6 +4,7 @@ import type { Purchase, Product } from "@shared/schema";
 import type { PartyWithMeta } from "@/types/api";
 import { supplierBillDocument } from "@/utils/document-print";
 import { BillPreviewDialog } from "./bill-preview-dialog";
+import { SupplierBillWhatsAppButton } from "./supplier-bill-whatsapp-button";
 
 export interface PurchaseBillItem extends Omit<Purchase, "unit" | "wastageQuantity"> {
   unit?: string | null; wastageQuantity?: string | number | null;
@@ -52,10 +53,24 @@ export function SupplierBillDialog(props: SupplierBillProps) {
     paid: paymentInfo?.totalPaymentsMade,
     outstanding: paymentInfo?.outstandingBalance,
   });
+  const billDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" })
+    .format(first?.purchaseDate ? new Date(first.purchaseDate) : new Date());
   return (
     <BillPreviewDialog isOpen={props.isOpen} onClose={props.onClose}
       title={t("Purchase Bill", "கொள்முதல் பில்")} doc={doc}
-      filename={`supplier-bill-${billNumber}`} />
+      filename={`supplier-bill-${billNumber}`}
+      extraActions={party.id ? (
+        <SupplierBillWhatsAppButton
+          partyId={party.id}
+          partyName={party.name}
+          mobile={party.mobile}
+          billNumber={billNumber}
+          billDate={billDate}
+          paidAmount={paymentInfo?.totalPaymentsMade}
+          balancePayable={paymentInfo?.outstandingBalance}
+          testId="button-send-supplier-bill-preview"
+        />
+      ) : undefined} />
   );
 }
 export function CompactPurchaseBill(props: SupplierBillProps) {

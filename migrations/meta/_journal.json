@@ -92,6 +92,13 @@
       "when": 1798480000000,
       "tag": "0012_supplier_opening_balance",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798500000000,
+      "tag": "0013_platform_admin",
+      "breakpoints": true
     }
   ]
 }
