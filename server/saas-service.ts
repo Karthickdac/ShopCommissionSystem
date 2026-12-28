@@ -12,7 +12,7 @@ import {
 import { seedCitiesForShopTx, seedPlacesForShopTx } from "./cities-seed";
 import { tradeInfo } from "@shared/trade-types";
 import { invalidateEntitlements, writeAudit } from "./entitlements";
-import { hashPassword, HttpError } from "./security";
+import { comparePasswords, hashPassword, HttpError } from "./security";
 
 /** Idempotent plan seed: never overwrites platform-edited prices/limits. */
 export async function seedPlans(): Promise<void> {
@@ -46,6 +46,23 @@ export async function seedPlatformAdmin(): Promise<void> {
   }
   const existing = await db.select().from(users).where(eq(users.username, username));
   const platform = existing.find((u) => u.isPlatformAdmin);
+  if (platform && password) {
+    // Env is the operator's source of truth for the platform admin password:
+    // rotating PLATFORM_ADMIN_PASSWORD + redeploy must actually change login.
+    if (password.length < 8) throw new Error("PLATFORM_ADMIN_PASSWORD/ADMIN_PASSWORD must be at least 8 characters");
+    if (!(await comparePasswords(password, platform.password))) {
+      await db.update(users).set({
+        password: await hashPassword(password),
+        failedLoginAttempts: 0, lockedUntil: null, isActive: true,
+      } as any).where(eq(users.id, platform.id));
+      await writeAudit({
+        actorUserId: platform.id, actorRole: "platform_admin",
+        action: "platform.admin_password_synced_from_env", entityType: "user", entityId: platform.id,
+        metadata: { username },
+      });
+      console.warn(`[saas] Platform admin "${username}" password synced from environment.`);
+    }
+  }
   if (!platform) {
     const candidate = existing[0];
     if (candidate) {
