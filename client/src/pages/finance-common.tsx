@@ -1,8 +1,7 @@
 import { EXPENSE_CATEGORIES } from "@shared/profit-loss";
 import { localizeLabel, localizeText, type PrintLang } from "@shared/print-documents";
-export const currentLang = (): PrintLang => {
-  try { return localStorage.getItem("app-language") === "ta" ? "ta" : "en"; } catch { return "en"; }
-};
+import { currentPrintLang } from "@/utils/document-print";
+export const currentLang = (): PrintLang => currentPrintLang();
 
 export const inr = (v: number) =>
   "₹" + Number(v || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

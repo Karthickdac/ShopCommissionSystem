@@ -10,13 +10,30 @@ import {
 export type { PrintLang };
 export { localizeLabel, localizeText } from "@shared/print-documents";
 
-/** Current app language (EN/தமிழ் toggle, persisted) for print/PDF. */
-export function currentPrintLang(): PrintLang {
-  try { return localStorage.getItem("app-language") === "ta" ? "ta" : "en"; }
-  catch { return "en"; }
+/** Explicit print/PDF language choice (English / தமிழ்). */
+export type PrintChoiceLang = "en" | "ta";
+export const PRINT_LANG_KEY = "sandhaibook-print-language";
+export const PRINT_LANG_EVENT = "sandhaibook-print-language-change";
+/**
+ * Chosen print/PDF language: the remembered per-user choice when set,
+ * otherwise the current app EN/தமிழ் toggle. WhatsApp bills are
+ * bilingual on the server and never use this.
+ */
+export function currentPrintLang(): PrintChoiceLang {
+  try {
+    const saved = localStorage.getItem(PRINT_LANG_KEY);
+    if (saved === "en" || saved === "ta") return saved;
+    return localStorage.getItem("app-language") === "ta" ? "ta" : "en";
+  } catch { return "en"; }
 }
+export function setPrintLang(lang: PrintChoiceLang): void {
+  try { localStorage.setItem(PRINT_LANG_KEY, lang); } catch { /* private mode */ }
+  try { window.dispatchEvent(new Event(PRINT_LANG_EVENT)); } catch { /* SSR/tests */ }
+}
+// The explicit choice always wins for print/PDF, even if a caller built
+// the document bilingual or in the app-toggle language.
 const withLang = <T extends { lang?: PrintLang }>(doc: T): T =>
-  doc.lang ? doc : { ...doc, lang: currentPrintLang() };
+  ({ ...doc, lang: currentPrintLang() });
 
 export type { BillDocument, PrintShop, ReportDocument, NetBalanceDocument };
 export { buildNetBalanceGroups, netBalanceDetail, formatIndian } from "@shared/print-documents";
@@ -151,7 +168,7 @@ export async function generateReportPDF(
     summaryLinesTa: options.summaryLinesTa,
     footerNote: options.footerNote,
     footerNoteTa: options.footerNoteTa,
-    lang: options.lang ?? currentPrintLang(),
+    lang: currentPrintLang(),
     columnWidths: options.columnWidths,
   };
   const safeName = `${filename.replace(/[^a-zA-Z0-9._-]/g, "_")}_${new Date().toISOString().split("T")[0]}.pdf`;

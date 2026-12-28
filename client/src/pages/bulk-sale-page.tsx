@@ -10,7 +10,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { queryClient } from "@/lib/queryClient";
 import { useSaleMasters } from "@/components/sale-entry-common";
 import { useAuth } from "@/hooks/use-auth";
-import { openPrintDocument } from "@/utils/document-print";
+import { openPrintDocument, currentPrintLang } from "@/utils/document-print";
+import { PrintLanguageSelector } from "@/components/print-language-selector";
+import { useShop } from "@/hooks/use-shop";
 import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/save-sale-bill";
 
 /**
@@ -34,6 +36,7 @@ export default function BulkSalePage() {
   draftScope = `${(user as any)?.tenantId ?? (user as any)?.tenant?.id ?? 't'}-${(user as any)?.selectedShopId ?? 's'}-${(user as any)?.id ?? 'u'}`;
   const { toast } = useToast();
   const { customers, products, parties, places } = useSaleMasters();
+  const { shop } = useShop();
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const attemptsRef = useRef<Map<number, SaveBillAttempt>>(new Map());
   const [saving, setSaving] = useState(false);
@@ -159,6 +162,10 @@ export default function BulkSalePage() {
   };
 
   const generateBillHTML = (): string => {
+    const pl = currentPrintLang();
+    const pt = (en: string, ta: string) => (pl === "ta" ? ta : en);
+    const shopName = pl === "ta" ? ((shop as any)?.tamilName || (shop as any)?.name || "") : ((shop as any)?.name || "");
+    const logo = (shop as any)?.logoUrl ? `<img src="${esc((shop as any).logoUrl)}" style="max-height:56px;max-width:160px;object-fit:contain" alt="">` : "";
     const grouped = new Map<number, { customerName: string; items: SaleLineItem[] }>();
     billItems.forEach(i => { const g = grouped.get(i.customerId) ?? { customerName: i.customerName, items: [] }; g.items.push(i); grouped.set(i.customerId, g); });
     return `<!DOCTYPE html><html><head><title>Combined Sales Preview - ${saleDate}</title>
@@ -167,13 +174,13 @@ export default function BulkSalePage() {
       .items-table{width:100%;border-collapse:collapse;margin-bottom:10px}.items-table th,.items-table td{border:1px solid #000;padding:5px;text-align:left}
       .items-table th{background:#f0f0f0}.customer-total{text-align:right;font-weight:bold;margin-top:10px}
       .grand-total{text-align:center;font-size:16px;font-weight:bold;margin-top:20px;padding:10px;border:2px solid #000}</style></head><body>
-      <div class="header"><h2>${t("Sales Allotment Entry","விற்பனை ஒதுக்கீடு நுழைவு")}</h2><p>${t("Combined Sales Preview","மொத்த விற்பனை முன்னோட்டம்")}</p><p>${t("Date","தேதி")}: ${esc(saleDate)}</p></div>
-      ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">${t("Customer","வாடிக்கையாளர்")}: ${esc(g.customerName)}</div>
-        <table class="items-table"><thead><tr><th>${t("Product","பொருள்")}</th><th>${t("Supplier","சப்ளையர்")}</th><th>${t("Qty","அளவு")}</th><th>${t("Rate","விலை")} (₹)</th><th>${t("Amount","தொகை")} (₹)</th></tr></thead>
+      <div class="header">${logo}${shopName ? `<div style="font-size:18px;font-weight:800">${esc(shopName)}</div>` : ""}<h2>${pt("Sales Allotment Entry","விற்பனை ஒதுக்கீடு நுழைவு")}</h2><p>${pt("Combined Sales Preview","மொத்த விற்பனை முன்னோட்டம்")}</p><p>${pt("Date","தேதி")}: ${esc(saleDate)}</p></div>
+      ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">${pt("Customer","வாடிக்கையாளர்")}: ${esc(g.customerName)}</div>
+        <table class="items-table"><thead><tr><th>${pt("Product","பொருள்")}</th><th>${pt("Supplier","சப்ளையர்")}</th><th>${pt("Qty","அளவு")}</th><th>${pt("Rate","விலை")} (₹)</th><th>${pt("Amount","தொகை")} (₹)</th></tr></thead>
         <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${esc(i.productName)}</td><td>${esc(i.partyName)}</td><td>${esc(i.quantity)}</td><td>₹${esc(i.price)}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
-        <div class="customer-total">${t("Customer Total","வாடிக்கையாளர் மொத்தம்")}: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
-      <div class="grand-total">${t("Grand Total","மொத்தம்")}: ₹${billTotal.toFixed(2)} | ${t("Total Items","மொத்த பொருட்கள்")}: ${billItems.length}</div>
-      <div style="text-align:center;margin-top:20px;font-size:10px">Generated on ${new Date().toLocaleString()}</div></body></html>`;
+        <div class="customer-total">${pt("Customer Total","வாடிக்கையாளர் மொத்தம்")}: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
+      <div class="grand-total">${pt("Grand Total","மொத்தம்")}: ₹${billTotal.toFixed(2)} | ${pt("Total Items","மொத்த பொருட்கள்")}: ${billItems.length}</div>
+      <div style="text-align:center;margin-top:20px;font-size:10px">${pt('Generated on','உருவாக்கிய நேரம்')} ${new Date().toLocaleString(pl === 'ta' ? 'ta-IN' : 'en-IN')}</div></body></html>`;
   };
   const previewBill = () => { openPrintDocument(generateBillHTML()); };
   const printBill = () => { openPrintDocument(generateBillHTML()); };
@@ -247,6 +254,7 @@ export default function BulkSalePage() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:justify-end">
+          <PrintLanguageSelector compact />
           <label className="flex min-h-[44px] items-center gap-2 pr-1 text-sm text-gray-700 sm:mr-auto sm:text-xs">
             <input type="checkbox" checked={sendWhatsApp} onChange={(e) => setSendWhatsApp(e.target.checked)} className="h-5 w-5 shrink-0" />
             WhatsApp

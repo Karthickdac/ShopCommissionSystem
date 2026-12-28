@@ -7,6 +7,7 @@ import { useShop } from "@/hooks/use-shop";
 import { useTrade } from "@/hooks/use-trade";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
+import { PrintLanguageSelector } from "@/components/print-language-selector";
 import { ThemeSelector } from "@/components/theme-selector";
 import { 
   Home,
@@ -341,6 +342,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             </div>
           </div>
         </div>
+        <PrintLanguageSelector dark />
         <div className="flex items-center gap-2">
           <LanguageToggle />
           <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate()}

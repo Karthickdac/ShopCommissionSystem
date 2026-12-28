@@ -6,6 +6,7 @@ import { useLanguage } from "@/lib/language-context";
 import {
   billPrintHtml, printBillDocument, downloadBillPDF, type BillDocument,
 } from "@/utils/document-print";
+import { PrintLanguageSelector, usePrintLang } from "./print-language-selector";
 
 /**
  * Bill preview that renders the EXACT print document (same HTML, same
@@ -22,8 +23,9 @@ export function BillPreviewDialog({ isOpen, onClose, title, doc, filename, extra
 }) {
   const { t } = useLanguage();
   const [paper, setPaper] = useState<BillDocument["paper"]>(doc.paper ?? "thermal80");
+  const printLang = usePrintLang();
   const effective = useMemo(() => ({ ...doc, paper }), [doc, paper]);
-  const html = useMemo(() => (isOpen ? billPrintHtml(effective) : ""), [isOpen, effective]);
+  const html = useMemo(() => (isOpen ? billPrintHtml(effective) : ""), [isOpen, effective, printLang]);
   const thermal = paper === "thermal80" || paper === "thermal58";
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -31,7 +33,8 @@ export function BillPreviewDialog({ isOpen, onClose, title, doc, filename, extra
         <DialogHeader>
           <DialogTitle className="flex flex-wrap items-center justify-between gap-2 pr-8">
             <span>{title}</span>
-            <span className="flex flex-wrap gap-1.5">
+            <span className="flex flex-wrap items-center gap-1.5">
+              <PrintLanguageSelector compact />
               <Button variant={thermal ? "default" : "outline"} size="sm" onClick={() => setPaper("thermal80")}>
                 {t("Thermal 80mm", "தெர்மல் 80mm")}
               </Button>

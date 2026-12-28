@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useLocation } from "wouter";
+import { PrintLanguageSelector } from "./print-language-selector";
 
 interface PageHeaderProps {
   title?: string;
@@ -30,6 +31,7 @@ export function PageHeader({ title, showBackButton = true, backPath = "/" }: Pag
       {title && (
         <h1 className="text-2xl font-bold">{title}</h1>
       )}
+      <div className="ml-auto"><PrintLanguageSelector /></div>
     </div>
   );
 }

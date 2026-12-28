@@ -2750,16 +2750,16 @@ Please respond with a JSON object in this format:
           || !Array.isArray(report.rows) || report.rows.length > 5000) {
           return res.status(400).json({ message: "Report too large" });
         }
-        htmlContent = createReportHTML({ ...report, shop: printShop });
+        htmlContent = createReportHTML({ ...report, lang: report.lang === "ta" ? "ta" : "en", shop: printShop });
         paper = report.paper ?? (report.headers.length > 6 ? "A4-landscape" : "A4");
       } else if (reportType === 'bill' && req.body.bill) {
-        htmlContent = createBillHTML({ ...req.body.bill, shop: printShop });
+        htmlContent = createBillHTML({ ...req.body.bill, lang: req.body.bill.lang === "ta" ? "ta" : "en", shop: printShop });
         paper = req.body.bill.paper ?? "thermal80";
       } else if (reportType === 'net-balance') {
-        htmlContent = createNetBalanceReportHTML({ ...data, shop: printShop });
+        htmlContent = createNetBalanceReportHTML({ ...data, lang: data?.lang === "ta" ? "ta" : "en", shop: printShop });
         paper = "A4";
       } else if (reportType === 'customer-wise-sales') {
-        htmlContent = createCustomerWiseSalesReportHTML({ ...data, shop: printShop });
+        htmlContent = createCustomerWiseSalesReportHTML({ ...data, lang: data?.lang === "ta" ? "ta" : "en", shop: printShop });
         paper = "A4-landscape";
       } else {
         return res.status(400).json({ message: "Unsupported report type" });

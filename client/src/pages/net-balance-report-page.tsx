@@ -14,11 +14,13 @@ import { Link } from "wouter";
 
 import { downloadNetBalancePDF, printNetBalanceDocument, buildNetBalanceGroups, formatIndian, netBalancePrintHtml, type NetBalanceDocument } from "@/utils/document-print";
 import { useShop } from "@/hooks/use-shop";
+import { PrintLanguageSelector, usePrintLang } from "@/components/print-language-selector";
 import type { Customer, Sale, Collection, Place } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
 
 export default function NetBalanceReportPage() {
   const { t, language } = useLanguage();
+  const printLang = usePrintLang();
   const { shop } = useShop();
   const { toast } = useToast();
   
@@ -248,7 +250,8 @@ export default function NetBalanceReportPage() {
               </h1>
             </div>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <PrintLanguageSelector />
             <Button onClick={handleTamilPreview} className="bg-green-600 hover:bg-green-700">
               <FileText className="h-4 w-4 mr-2" />
               {t("Preview & Print", "முன்னோட்டம் & அச்சிடு")}
@@ -459,7 +462,7 @@ export default function NetBalanceReportPage() {
             </div>
             
             <div className="overflow-auto max-h-[calc(90vh-80px)]">
-              <iframe title="Net Balance" srcDoc={netBalancePrintHtml(netBalanceDoc())}
+              <iframe title="Net Balance" srcDoc={netBalancePrintHtml({ ...netBalanceDoc(), lang: printLang })}
                 className="h-[70dvh] w-full bg-white" />
             </div>
           </div>

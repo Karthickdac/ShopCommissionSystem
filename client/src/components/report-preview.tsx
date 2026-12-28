@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Download, X, Printer } from "lucide-react";
 import { generateReportPDF, printReportDocument } from "@/utils/document-print";
+import { PrintLanguageSelector } from "./print-language-selector";
 import { useShop } from "@/hooks/use-shop";
 import { formatDateShort } from "@/utils/date-formatter";
 import { formatDate } from "@/types/api";
@@ -116,7 +117,8 @@ export function ReportPreview({
             <DialogTitle className="text-xl font-bold">
               {t("Report Preview", "அறிக்கை முன்னோட்டம்")}: {title}
             </DialogTitle>
-            <div className="flex space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <PrintLanguageSelector compact />
               <Button onClick={handlePrint} variant="outline" size="sm">
                 <Printer className="h-4 w-4 mr-2" />
                 {t("Print", "அச்சிடுக")}

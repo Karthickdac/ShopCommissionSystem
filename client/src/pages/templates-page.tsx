@@ -4,7 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/lib/language-context";
 import { useShop } from "@/hooks/use-shop";
 import { useTrade } from "@/hooks/use-trade";
-import { openPrintDocument, billPrintHtml, reportPrintHtml, supplierBillDocument } from "@/utils/document-print";
+import { openPrintDocument, billPrintHtml, reportPrintHtml, supplierBillDocument, currentPrintLang } from "@/utils/document-print";
+import { PrintLanguageSelector } from "@/components/print-language-selector";
 import { 
   Receipt, 
   FileText, 
@@ -25,18 +26,21 @@ export default function TemplatesPage() {
     { englishName: "Sample Item 1", tamilName: "மாதிரி பொருள் 1", unit: "kg" as const, category: "General" },
     { englishName: "Sample Item 2", tamilName: "மாதிரி பொருள் 2", unit: "kg" as const, category: "General" },
   ];
-  const sampleItems = [
-    { name: language === "ta" ? sampleProducts[0].tamilName : sampleProducts[0].englishName, nameSub: language === "ta" ? sampleProducts[0].englishName : sampleProducts[0].tamilName, qty: 12.5, unit: sampleProducts[0].unit, rate: 850, amount: 10625 },
-    { name: language === "ta" ? sampleProducts[1].tamilName : sampleProducts[1].englishName, nameSub: language === "ta" ? sampleProducts[1].englishName : sampleProducts[1].tamilName, qty: 40, unit: sampleProducts[1].unit, rate: 220, amount: 8800 },
-  ];
+  const sampleItemsFor = () => {
+    const pl = currentPrintLang();
+    return [
+      { name: pl === "ta" ? sampleProducts[0].tamilName : sampleProducts[0].englishName, qty: 12.5, unit: sampleProducts[0].unit, rate: 850, amount: 10625 },
+      { name: pl === "ta" ? sampleProducts[1].tamilName : sampleProducts[1].englishName, qty: 40, unit: sampleProducts[1].unit, rate: 220, amount: 8800 },
+    ];
+  };
   const previewTemplate = (edit: string) => {
     const shopInfo = (shop as any) ?? {};
     const dateTime = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
     if (edit === "supplier-bill") {
       openPrintDocument(billPrintHtml(supplierBillDocument({
         shop: shopInfo, billNo: "SAMPLE-1", dateTime,
-        partyName: language === "ta" ? "மாதிரி சப்ளையர்" : "Sample Supplier",
-        items: sampleItems, gross: 19425, commissionPercent: 10, commission: 1942.5,
+        partyName: currentPrintLang() === "ta" ? "மாதிரி சப்ளையர்" : "Sample Supplier",
+        items: sampleItemsFor(), gross: 19425, commissionPercent: 10, commission: 1942.5,
         marketFee: 200, transport: 800, iceCharges: 300, boxCharges: 150, otherCharges: 0,
         paid: 10000, outstanding: 6032.5,
       })));
@@ -52,7 +56,7 @@ export default function TemplatesPage() {
       openPrintDocument(reportPrintHtml({
         shop: shopInfo, titleEn, titleTa, period: dateTime,
         headers: ["Date", "Customer / வாடிக்கையாளர்", "Product / பொருள்", "Quantity", "Rate", "Amount"],
-        rows: sampleItems.map((i) => [dateTime.split(",")[0], language === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer", i.name, i.qty, i.rate, i.amount]),
+        rows: sampleItemsFor().map((i) => [dateTime.split(",")[0], currentPrintLang() === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer", i.name, i.qty, i.rate, i.amount]),
         totalsRow: ["", "", "Total / மொத்தம்", 52.5, "", 19425],
       }));
       return;
@@ -61,8 +65,8 @@ export default function TemplatesPage() {
     openPrintDocument(billPrintHtml({
       shop: shopInfo, titleEn: "Sales Bill", titleTa: "விற்பனை பில்", billNo: "SAMPLE-1", dateTime,
       partyLabelEn: "Customer", partyLabelTa: "வாடிக்கையாளர்",
-      partyName: language === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer",
-      items: sampleItems,
+      partyName: currentPrintLang() === "ta" ? "மாதிரி வாடிக்கையாளர்" : "Sample Customer",
+      items: sampleItemsFor(),
       summary: [
         { labelEn: "Previous Balance", labelTa: "முன் பாக்கி", amount: 5000 },
         { labelEn: "Add: Bill Amount", labelTa: "சேர்: பில் தொகை", amount: 19425 },
@@ -144,6 +148,7 @@ export default function TemplatesPage() {
   return (
     <>
       <div className="p-6">
+        <div className="mb-4 flex justify-end"><PrintLanguageSelector /></div>
         <div className="mb-6">
           <h1 className="text-3xl font-bold text-gray-800 mb-2">
             {t("Template Management", "டெம்ப்ளேட் மேலாண்மை")}
