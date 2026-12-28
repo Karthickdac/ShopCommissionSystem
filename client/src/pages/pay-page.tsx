@@ -53,7 +53,7 @@ export default function PayPage({ token }: { token: string }) {
   return (
     <div className="mx-auto w-full max-w-md space-y-4 p-4 py-8">
       <div className="text-center">
-        <div className="text-sm font-semibold text-teal-700">SandhaiBook</div>
+        {d.shopLogoUrl ? <img src={d.shopLogoUrl} alt="" className="mx-auto mb-2 max-h-20 max-w-[180px] object-contain" /> : <div className="text-sm font-semibold text-teal-700">SandhaiBook</div>}
         <h1 className="text-2xl font-extrabold" style={{ color: "#0B1F3A" }}>{d.shopName}</h1>
         <p className="text-muted-foreground">{d.customerName} · {d.reference}</p>
         {d.testMode && <Badge className="mt-2 bg-amber-100 text-amber-800">TEST link — no real money / சோதனை இணைப்பு</Badge>}

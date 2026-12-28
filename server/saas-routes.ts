@@ -29,6 +29,7 @@ import { onboardingChecklist } from "./saas-service";
 import { normalizeTradeType, tradeInfo, TRADE_TYPES } from "@shared/trade-types";
 import { getContext, HttpError, isPlatformAdmin, saasErrorBody } from "./security";
 import { storage } from "./storage";
+import { validateLogoUrl } from "./shop-logo";
 
 function fail(res: Response, e: unknown) {
   if (e instanceof HttpError) {
@@ -226,7 +227,7 @@ export function registerSaasRoutes(app: Express) {
       };
       str("name", 120); str("ownerName", 120); str("gstNumber", 20);
       str("address", 500); str("city", 80); str("state", 80);
-      str("logoUrl", 1000); str("brandColor", 32);
+      if (body.logoUrl !== undefined) { try { updates.logoUrl = validateLogoUrl(body.logoUrl); } catch (e:any) { throw new HttpError(400, e.message); } } str("brandColor", 32);
       str("customTradeName", 80); str("productLabel", 40);
       if (body.tradeType !== undefined) {
         const tt = String(body.tradeType || "");

@@ -136,6 +136,38 @@ export default function BusinessSettingsPage() {
     onError: (err: Error) => toast({ title: t("Import failed", "இறக்குமதி தோல்வி"), description: err.message, variant: "destructive" }),
   });
 
+
+  const handleLogoFile = async (file: File | undefined) => {
+    if (!file) return;
+    if (!["image/png","image/jpeg","image/webp","image/svg+xml"].includes(file.type)) {
+      toast({ title: t("Use PNG, JPG, WebP or SVG logo", "PNG, JPG, WebP அல்லது SVG லோகோ பயன்படுத்தவும்"), variant: "destructive" }); return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: t("Logo file too large (max 5 MB)", "லோகோ கோப்பு மிகப் பெரியது (அதிகபட்சம் 5 MB)"), variant: "destructive" }); return;
+    }
+    try {
+      let dataUrl: string;
+      if (file.type === "image/svg+xml") {
+        const text = await file.text();
+        if (/<script|<foreignObject|on\w+\s*=|javascript:/i.test(text)) throw new Error("unsafe svg");
+        dataUrl = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(text)))}`;
+      } else {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 512 / Math.max(bmp.width, bmp.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bmp.width * scale));
+        canvas.height = Math.max(1, Math.round(bmp.height * scale));
+        canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+        dataUrl = canvas.toDataURL("image/png");
+      }
+      if (dataUrl.length > 650000) throw new Error("too large");
+      setForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+      toast({ title: t("Logo ready — press Save profile", "லோகோ தயார் — விவரத்தைச் சேமிக்கவும்") });
+    } catch {
+      toast({ title: t("Could not read that logo image", "அந்த லோகோ படத்தைப் படிக்க முடியவில்லை"), variant: "destructive" });
+    }
+  };
+
   const handleExport = async () => {
     setExporting(true);
     try {
@@ -196,8 +228,7 @@ export default function BusinessSettingsPage() {
     ["gstNumber", "GST number", "GST எண்"],
     ["city", "City", "நகரம்"],
     ["state", "State", "மாநிலம்"],
-    ["logoUrl", "Logo URL", "லோகோ URL", "url"],
-  ];
+      ];
 
   return (
     <div className="mx-auto w-full max-w-4xl space-y-5">
@@ -296,13 +327,28 @@ export default function BusinessSettingsPage() {
                   <Textarea id="address" value={form.address} onChange={set("address")} rows={3} />
                 </div>
               </div>
-              {form.logoUrl && (
-                <div className="flex items-center gap-3 text-sm text-muted-foreground">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={form.logoUrl} alt="" className="h-12 w-12 rounded-lg border object-contain" />
-                  {t("Logo preview", "லோகோ முன்னோட்டம்")}
+              <div className="space-y-2 rounded-xl border p-4">
+                <Label>{t("Shop logo", "கடை லோகோ")}</Label>
+                <p className="text-sm text-muted-foreground">{t("Shown on customer bills, supplier bills, Net Balance, all reports, WhatsApp bill and payment page. PNG with transparent background works best.", "வாடிக்கையாளர் பில், சப்ளையர் பில், நிகர இருப்பு, அனைத்து அறிக்கைகள், WhatsApp பில் மற்றும் கட்டணப் பக்கத்தில் காட்டப்படும். வெளிப்படையான PNG சிறந்தது.")}</p>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex h-24 w-36 items-center justify-center rounded-lg border bg-white p-2">
+                    {form.logoUrl ? <img src={form.logoUrl} alt="" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-muted-foreground">{t("No logo", "லோகோ இல்லை")}</span>}
+                  </div>
+                  <div className="flex h-24 w-36 items-center justify-center rounded-lg border bg-[#0B1F3A] p-2">
+                    {form.logoUrl ? <img src={form.logoUrl} alt="" className="max-h-full max-w-full object-contain" /> : <span className="text-xs text-white/70">{t("Dark preview", "இருண்ட முன்னோட்டம்")}</span>}
+                  </div>
+                  <div className="space-y-2">
+                    <Input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="h-11 max-w-xs"
+                      aria-label={t("Upload shop logo", "கடை லோகோ பதிவேற்று")}
+                      onChange={(e) => void handleLogoFile(e.target.files?.[0])} />
+                    {form.logoUrl && (
+                      <Button type="button" variant="outline" size="sm" onClick={() => setForm((prev) => ({ ...prev, logoUrl: "" }))}>
+                        {t("Remove logo", "லோகோவை நீக்கு")}
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              )}
+              </div>
               <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-muted-foreground">
                 {t(
                   "Printed bills use each shop's own header (name, Tamil name, address, GST). Edit those per shop in",

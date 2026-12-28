@@ -5,6 +5,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import type { Express, Request, Response } from "express";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
+import { resolveShopLogo } from "./shop-logo";
 import {
   collections, customerOpeningBalances, customers, paymentLinkPayments,
   paymentLinks, paymentSettings, sales, shops,
@@ -412,7 +413,7 @@ export function registerPaymentLinkRoutes(app: Express) {
     const expired = Boolean(link.expiresAt && link.expiresAt < new Date());
     const alloc = await billAllocations(link.shopId, link.customerId);
     res.json({
-      shopName: shop?.name ?? "Shop", customerName: customer?.englishName || customer?.name || "Customer",
+      shopName: shop?.name ?? "Shop", shopLogoUrl: await resolveShopLogo(link.shopId), customerName: customer?.englishName || customer?.name || "Customer",
       reference: link.reference, provider: link.provider, status: expired && link.status === "active" ? "expired" : link.status,
       testMode: link.testMode, balancePaise, minAmountPaise: Math.min(link.minAmountPaise, balancePaise || link.minAmountPaise),
       expiresAt: link.expiresAt,

@@ -14,7 +14,7 @@ import { createBillHTML, generateBillPDF, renderHtmlToImage } from "./pdf-genera
 import { printFontDataUris } from "./print-fonts";
 import {
   escapeHtml, formatINR, formatQty, FONT_FAMILY,
-  type BillDocument, type PrintShop,
+  type BillDocument, type PrintShop, safeLogoSrc,
 } from "../shared/print-documents";
 
 export interface BillImageData {
@@ -167,6 +167,7 @@ export function buildSvgBillImage(data: BillImageData): string {
       <style>${fontCss} text{font-family:${FONT_FAMILY};}</style>
       <rect width="${width}" height="${height}" fill="white"/>
       <rect x="12" y="12" width="${width - 24}" height="${height - 24}" fill="none" stroke="#0b1f3a" stroke-width="3" rx="10"/>
+      ${safeLogoSrc(shop.logoUrl) ? `<image href="${escapeHtml(safeLogoSrc(shop.logoUrl)!)}" x="28" y="24" width="110" height="80" preserveAspectRatio="xMidYMid meet"/>` : ""}
       ${shop.tamilName ? text(width / 2, 58, shop.tamilName, 32, 700, "middle", "#0b1f3a", 720) : ""}
       ${text(width / 2, shop.tamilName ? 96 : 62, shop.name || "Commission Traders", 30, 700, "middle", "#0b1f3a", 720)}
       ${shop.address ? text(width / 2, 126, shop.address, 18, 400, "middle", "#475569", 720) : ""}

@@ -41,6 +41,7 @@ import { registerVehicleRoutes } from "./vehicle-routes";
 import { registerPaymentLinkRoutes } from "./payment-links";
 import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
+import { resolveShopLogo, resolveShopBranding } from "./shop-logo";
 
 // Function to extract transactions from text (works for both PDF and CSV)
 function extractTransactionsFromText(text: string) {
@@ -588,7 +589,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!shopId) return res.status(404).json({ message: "No shop selected" });
       const shop = await storage.getShop(shopId);
       if (!shop) return res.status(404).json({ message: "Shop not found" });
-      res.json(sanitizeShop(shop));
+      const branding = await resolveShopBranding(shopId);
+      res.json({ ...sanitizeShop(shop), logoUrl: branding?.logoUrl ?? null,
+        tradeLabel: branding?.tradeLabel, tradeLabelTa: branding?.tradeLabelTa,
+        brandColor: branding?.brandColor, businessName: branding?.businessName,
+        branchName: branding?.businessName && branding.businessName !== shop.name ? shop.name : null,
+        address: branding?.address ?? shop.address,
+        phone: branding?.phone ?? shop.phone, email: branding?.email ?? (shop as any).email,
+        gstNumber: branding?.gstNumber ?? (shop as any).gstNumber });
     } catch (error) {
       console.error("Error fetching current shop:", errMessage(error));
       res.status(500).json({ message: "Failed to fetch current shop" });
@@ -2719,10 +2727,18 @@ Please respond with a JSON object in this format:
       // rendering it in Chromium would be an SSRF/XSS surface. Clients
       // send structured report/bill data (shared/print-documents.ts).
       const shop = await storage.getShop(requireShopId(req)).catch(() => null);
+      const branding = shop ? await resolveShopBranding(shop.id) : null;
       const printShop = shop ? {
-        name: shop.name, tamilName: shop.tamilName,
-        proprietorName: (shop as any).proprietorName, address: shop.address,
-        phone: shop.phone, email: (shop as any).email, gstNumber: (shop as any).gstNumber,
+        name: branding?.businessName || shop.name, tamilName: shop.tamilName,
+        branchName: branding?.businessName && branding.businessName !== shop.name ? shop.name : null,
+        proprietorName: (shop as any).proprietorName,
+        address: branding?.address ?? shop.address,
+        phone: branding?.phone ?? shop.phone,
+        email: branding?.email ?? (shop as any).email,
+        gstNumber: branding?.gstNumber ?? (shop as any).gstNumber,
+        logoUrl: branding?.logoUrl ?? null,
+        tradeLabel: branding?.tradeLabel, tradeLabelTa: branding?.tradeLabelTa,
+        brandColor: branding?.brandColor, businessName: branding?.businessName,
       } : {};
 
       let htmlContent = '';

@@ -29,6 +29,25 @@ export interface PrintShop {
   headerText?: string | null;
   /** Plain-text print footer from shop print-header settings. */
   footerText?: string | null;
+  /** Shop logo: data:image/... URL (uploaded, stored in DB) or https URL. */
+  logoUrl?: string | null;
+  /** Trade label shown on the A4 letterhead, e.g. "Fish Market". */
+  tradeLabel?: string | null;
+  tradeLabelTa?: string | null;
+  /** Branch name when it differs from the business name. */
+  branchName?: string | null;
+  businessName?: string | null;
+  /** Letterhead rule colour (#rrggbb); defaults to SandhaiBook teal. */
+  brandColor?: string | null;
+}
+
+/** Only safe logo sources render: uploaded data URLs or https. */
+export function safeLogoSrc(logoUrl?: string | null): string | null {
+  if (!logoUrl) return null;
+  const v = String(logoUrl).trim();
+  if (/^data:image\/(png|jpeg|webp|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/.test(v)) return v;
+  if (/^https:\/\/[^\s"'<>]+$/.test(v)) return v;
+  return null;
 }
 
 export type PaperSize = "A4" | "A4-landscape" | "thermal80" | "thermal58";
@@ -304,11 +323,31 @@ body{font-family:${FONT_FAMILY};color:#0f172a;background:#fff;line-height:1.4;
 ${page}
 .doc{${thermal ? "" : "max-width:100%;"}}
 .shop-head{text-align:center;border-bottom:2.5px solid ${NAVY};padding-bottom:${thermal ? "6px" : "8px"};margin-bottom:${thermal ? "8px" : "9px"};}
+.shop-head .shop-logo{display:block;margin:0 auto 4px;max-height:${thermal ? "14mm" : "20mm"};max-width:${thermal ? "34mm" : "52mm"};width:auto;height:auto;object-fit:contain;filter:grayscale(0);}
 .shop-head .proprietor{font-size:${thermal ? "8.5pt" : "9pt"};color:#475569;}
 .shop-head .shop-ta{font-size:${thermal ? "14pt" : "15.5pt"};font-weight:700;color:${NAVY};line-height:1.3;}
 .shop-head .shop-en{font-size:${thermal ? "12pt" : "14pt"};font-weight:700;color:${NAVY};letter-spacing:.02em;line-height:1.3;}
 .shop-head .shop-meta{font-size:${thermal ? "8.5pt" : "9pt"};color:#334155;margin-top:2px;overflow-wrap:break-word;}
 .shop-head .print-header{font-size:${thermal ? "8.5pt" : "9pt"};color:#334155;white-space:pre-line;margin-top:2px;}
+/* A4 letterhead: logo left, shop details, document title/meta right. */
+.letterhead{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;
+  border-bottom:3px solid var(--brand,${TEAL});padding-bottom:9px;margin-bottom:12px;position:relative;text-align:left;}
+.letterhead:after{content:"";position:absolute;left:0;right:0;bottom:-6px;border-bottom:1px solid ${NAVY};}
+.lh-main{display:flex;gap:14px;align-items:center;min-width:0;flex:1;}
+.lh-logo{max-height:24mm;max-width:34mm;width:auto;height:auto;object-fit:contain;flex-shrink:0;}
+.lh-monogram{width:18mm;height:18mm;border-radius:4mm;background:${NAVY};color:#fff;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:17pt;font-weight:800;letter-spacing:.02em;}
+.lh-name{font-size:19pt;font-weight:800;color:${NAVY};line-height:1.18;letter-spacing:.01em;overflow-wrap:break-word;}
+.lh-name-sub{font-size:12.5pt;font-weight:700;color:#334155;line-height:1.25;overflow-wrap:break-word;}
+.lh-trade{font-size:9pt;font-weight:700;color:var(--brand,${TEAL});text-transform:uppercase;letter-spacing:.09em;margin-top:2px;}
+.lh-meta{font-size:9pt;color:#334155;margin-top:3px;line-height:1.45;overflow-wrap:break-word;}
+.lh-meta .sep{color:#94a3b8;padding:0 4px;}
+.lh-proprietor{font-size:9pt;color:#475569;}
+.lh-doc{text-align:right;flex-shrink:0;max-width:42%;}
+.lh-doc .lh-title{font-size:15pt;font-weight:800;color:${NAVY};text-transform:uppercase;letter-spacing:.03em;line-height:1.2;}
+.lh-doc .lh-title-ta{font-size:12pt;font-weight:700;color:var(--brand,${TEAL});line-height:1.3;}
+.lh-doc .lh-row{font-size:9.5pt;color:#334155;margin-top:3px;white-space:nowrap;}
+.lh-doc .lh-row b{color:${NAVY};}
 .doc-title{text-align:center;margin:${thermal ? "4px 0 8px" : "2px 0 10px"};}
 .doc-title .en{font-size:${thermal ? "12pt" : "13pt"};font-weight:700;color:${TEAL};text-transform:uppercase;letter-spacing:.04em;}
 .doc-title .ta{font-size:${thermal ? "11pt" : "11.5pt"};font-weight:700;color:${NAVY};}
@@ -358,21 +397,76 @@ th.num{text-align:right;}
 `;
 }
 
-function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both"): string {
+export interface LetterheadMeta { label: string; value: string; }
+export interface LetterheadOptions {
+  paper?: PaperSize;
+  titleEn?: string;
+  titleTa?: string;
+  meta?: LetterheadMeta[];
+}
+
+const safeBrandColor = (c?: string | null) =>
+  c && /^#[0-9a-fA-F]{6}$/.test(c.trim()) ? c.trim() : TEAL;
+
+function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both", opts: LetterheadOptions = {}): string {
   const phones = (Array.isArray(shop.phone) ? shop.phone : shop.phone ? [shop.phone] : [])
     .map((p) => String(p).trim()).filter(Boolean);
-  const meta = [
-    shop.address,
-    phones.length ? `${lang === "ta" ? "தொலைபேசி" : "Ph"}: ${phones.join(" / ")}` : "",
-    shop.email,
-    shop.gstNumber ? `GSTIN: ${shop.gstNumber}` : "",
-  ].filter(Boolean).map(escapeHtml).join(" &nbsp;•&nbsp; ");
-  return `<div class="shop-head">
+  const logo = safeLogoSrc(shop.logoUrl);
+  const paper = opts.paper ?? "A4";
+  const thermal = paper === "thermal80" || paper === "thermal58";
+  if (thermal) {
+    // Thermal receipts stay compact and centred.
+    const meta = [
+      shop.address,
+      phones.length ? `${lang === "ta" ? "தொலைபேசி" : "Ph"}: ${phones.join(" / ")}` : "",
+      shop.email,
+      shop.gstNumber ? `GSTIN: ${shop.gstNumber}` : "",
+    ].filter(Boolean).map(escapeHtml).join(" &nbsp;•&nbsp; ");
+    return `<div class="shop-head">
+    ${logo ? `<img class="shop-logo" src="${escapeHtml(logo)}" alt="">` : ""}
     ${shop.proprietorName ? `<div class="proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
     ${lang !== "en" && shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
     ${lang === "ta" && shop.tamilName ? "" : `<div class="shop-en">${escapeHtml(shop.name || (lang === "ta" ? "கமிஷன் வர்த்தகம்" : "Commission Traders"))}</div>`}
     ${meta ? `<div class="shop-meta">${meta}</div>` : ""}
     ${shop.headerText ? `<div class="print-header">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}
+  </div>`;
+  }
+  // A4 letterhead.
+  const primary = lang === "ta" && shop.tamilName ? shop.tamilName
+    : (shop.businessName || shop.name || shop.tamilName || "Commission Traders");
+  const secondary = primary === shop.tamilName ? (shop.businessName || shop.name) : shop.tamilName;
+  const trade = lang === "ta" ? (shop.tradeLabelTa || shop.tradeLabel)
+    : lang === "en" ? (shop.tradeLabel || shop.tradeLabelTa)
+    : [shop.tradeLabel, shop.tradeLabelTa].filter(Boolean).join(" / ");
+  const contact = [
+    phones.length ? `${lang === "ta" ? "தொலைபேசி" : "Ph"}: ${phones.join(" / ")}` : "",
+    shop.email || "",
+    shop.gstNumber ? `GSTIN: ${shop.gstNumber}` : "",
+  ].filter(Boolean).map(escapeHtml).join('<span class="sep">•</span>');
+  const initials = String(primary).trim().split(/\s+/).slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase()).join("") || "S";
+  const docMeta = (opts.meta ?? []).filter((m) => m.value);
+  return `<div class="letterhead" style="--brand:${safeBrandColor(shop.brandColor)}">
+    <div class="lh-main">
+      ${logo ? `<img class="lh-logo shop-logo" src="${escapeHtml(logo)}" alt="">`
+             : `<div class="lh-monogram">${escapeHtml(initials)}</div>`}
+      <div>
+        ${shop.proprietorName ? `<div class="lh-proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
+        <div class="lh-name">${escapeHtml(primary)}</div>
+        ${secondary && secondary !== primary ? `<div class="lh-name-sub">${escapeHtml(secondary)}</div>` : ""}
+        ${trade ? `<div class="lh-trade">${escapeHtml(trade)}</div>` : ""}
+        ${(shop.branchName || (shop.businessName && shop.name !== shop.businessName ? shop.name : null)) && (shop.branchName || shop.name) !== primary ? `<div class="lh-meta"><b>${docText(lang, "Branch", "கிளை")}:</b> ${escapeHtml(shop.branchName || shop.name || "")}</div>` : ""}
+        ${shop.address ? `<div class="lh-meta">${escapeHtml(shop.address)}</div>` : ""}
+        ${contact ? `<div class="lh-meta">${contact}</div>` : ""}
+        ${shop.headerText ? `<div class="lh-meta" style="white-space:pre-line">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}
+      </div>
+    </div>
+    ${(opts.titleEn || docMeta.length) ? `<div class="lh-doc">
+      ${opts.titleEn && lang !== "ta" ? `<div class="lh-title">${escapeHtml(opts.titleEn)}</div>` : ""}
+      ${opts.titleTa && lang !== "en" ? `<div class="lh-title-ta">${escapeHtml(opts.titleTa)}</div>`
+        : lang === "ta" && opts.titleEn ? `<div class="lh-title">${escapeHtml(opts.titleEn)}</div>` : ""}
+      ${docMeta.map((m) => `<div class="lh-row"><b>${escapeHtml(m.label)}:</b> ${escapeHtml(m.value)}</div>`).join("")}
+    </div>` : ""}
   </div>`;
 }
 
@@ -419,13 +513,17 @@ export function buildBillHtml(doc: BillDocument, fontCss: string): string {
   const chargesHtml = doc.charges?.length
     ? `<div class="party"><div class="label">${docText(lang, "Charges Breakup", "செலவு விவரம்")}</div></div>${summaryHtml(doc.charges, lang)}`
     : "";
+  const thermal = paper === "thermal80" || paper === "thermal58";
   const body = `
-    ${shopHeadHtml(doc.shop, lang)}
-    <div class="doc-title">${lang !== "ta" ? `<div class="en">${escapeHtml(doc.titleEn)}</div>` : ""}${lang !== "en" && doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : lang === "ta" && !doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleEn)}</div>` : ""}</div>
+    ${shopHeadHtml(doc.shop, lang, { paper, titleEn: doc.titleEn, titleTa: doc.titleTa, meta: [
+      ...(doc.billNo ? [{ label: docText(lang, "Bill No", "பில் எண்"), value: doc.billNo }] : []),
+      { label: docText(lang, "Date", "தேதி"), value: doc.dateTime },
+    ] })}
+    ${thermal ? `<div class="doc-title">${lang !== "ta" ? `<div class="en">${escapeHtml(doc.titleEn)}</div>` : ""}${lang !== "en" && doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : lang === "ta" && !doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleEn)}</div>` : ""}</div>
     <div class="meta">
       ${doc.billNo ? `<span><b>${docText(lang, "Bill No", "பில் எண்")}:</b> ${escapeHtml(doc.billNo)}</span>` : "<span></span>"}
       <span><b>${docText(lang, "Date", "தேதி")}:</b> ${escapeHtml(doc.dateTime)}</span>
-    </div>
+    </div>` : ""}
     ${doc.partyName ? `<div class="party">
       <div class="label">${escapeHtml(lang === "ta" ? (doc.partyLabelTa || doc.partyLabelEn || "வாடிக்கையாளர்") : lang === "en" ? (doc.partyLabelEn || "Customer") : `${doc.partyLabelEn || "Customer"}${doc.partyLabelTa ? ` / ${doc.partyLabelTa}` : ""}`)}</div>
       <div class="name">${escapeHtml(doc.partyName)}</div>
@@ -481,13 +579,13 @@ export function buildReportHtml(doc: ReportDocument, fontCss: string): string {
   const colgroup = doc.columnWidths?.length === doc.headers.length
     ? `<colgroup>${doc.columnWidths.map((w) => `<col style="width:${w}%">`).join("")}</colgroup>` : "";
   const body = `
-    ${shopHeadHtml(doc.shop, lang)}
-    <div class="doc-title">${lang !== "ta" ? `<div class="en">${escapeHtml(doc.titleEn)}</div>` : ""}${lang !== "en" && doc.titleTa ? `<div class="ta">${escapeHtml(doc.titleTa)}</div>` : lang === "ta" && !doc.titleTa ? `<div class="ta">${escapeHtml(localizeLabel(doc.titleEn, lang))}</div>` : ""}</div>
-    ${subtitle ? `<div class="doc-subtitle">${escapeHtml(localizeText(subtitle, lang))}</div>` : ""}
-    <div class="meta">
-      <span>${doc.period ? `<b>${docText(lang, "Period", "காலம்")}:</b> ${escapeHtml(doc.period.replace(/\bto\b/g, lang === "ta" ? "முதல்" : "to"))}` : ""}</span>
-      <span><b>${docText(lang, "Records", "பதிவுகள்")}:</b> ${doc.rows.length}</span>
-    </div>
+    ${shopHeadHtml(doc.shop, lang, { paper, titleEn: doc.titleEn,
+      titleTa: doc.titleTa || (lang === "ta" ? localizeLabel(doc.titleEn, lang) : undefined), meta: [
+      ...(doc.period ? [{ label: docText(lang, "Period", "காலம்"),
+        value: doc.period.replace(/\bto\b/g, lang === "ta" ? "முதல்" : "to") }] : []),
+      { label: docText(lang, "Records", "பதிவுகள்"), value: String(doc.rows.length) },
+    ] })}
+    ${subtitle ? `<div class="doc-subtitle" style="text-align:left">${escapeHtml(localizeText(subtitle, lang))}</div>` : ""}
     ${summary?.length
       ? `<div class="report-summary">${summary.map((l) => `<div>${escapeHtml(localizeText(l, lang))}</div>`).join("")}</div>` : ""}
     <table>${colgroup}
@@ -645,9 +743,12 @@ export function buildNetBalanceHtml(doc: NetBalanceDocument, fontCss: string): s
       return `<tr><td class="ctr">${l.sno}</td><td>${escapeHtml(l.detail)}</td><td class="num">${money(l.debit)}</td><td class="num">${money(l.credit)}</td></tr>`;
     }).join("");
     return `<div class="nb-page${isLast ? "" : " nb-break"}">
-      ${pageIdx === 0 ? shopHeadHtml(doc.shop, lang) : ""}
-      <div class="nb-title"><span>${lang === "ta" ? "நிகர இருப்பு - " : "Net Balance as on - "}${escapeHtml(doc.asOn)}</span><span class="nb-pageno">${pageIdx + 1}</span></div>
-      ${pageIdx === 0 ? `<div class="nb-records">${docText(lang, "Records", "பதிவுகள்")}: ${count}</div>` : ""}
+      ${pageIdx === 0 ? shopHeadHtml(doc.shop, lang, { paper: "A4",
+        titleEn: "Net Balance", titleTa: "நிகர இருப்பு", meta: [
+          { label: docText(lang, "As on", "தேதி"), value: doc.asOn },
+          { label: docText(lang, "Records", "பதிவுகள்"), value: String(count) },
+          { label: docText(lang, "Page", "பக்கம்"), value: `${pageIdx + 1} / ${pages.length}` },
+        ] }) : `<div class="nb-title"><span>${lang === "ta" ? "நிகர இருப்பு - " : "Net Balance as on - "}${escapeHtml(doc.asOn)}</span><span class="nb-pageno">${pageIdx + 1}</span></div>`}
       <table class="nb-table">
         <colgroup><col style="width:8%"><col style="width:56%"><col style="width:18%"><col style="width:18%"></colgroup>
         <thead><tr><th class="ctr">${lang === "en" ? "SNo" : "வ.எண்"}</th><th>${lang === "en" ? "Details" : "விபரம்"}</th><th class="num">${lang === "en" ? "Debit" : "பற்று"}</th><th class="num">${lang === "en" ? "Credit" : "வரவு"}</th></tr></thead>

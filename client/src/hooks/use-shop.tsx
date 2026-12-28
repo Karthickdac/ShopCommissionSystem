@@ -15,6 +15,12 @@ export interface ShopInfo {
   phone: string | string[] | null;
   email?: string | null;
   gstNumber?: string | null;
+  logoUrl?: string | null;
+  tradeLabel?: string | null;
+  tradeLabelTa?: string | null;
+  brandColor?: string | null;
+  branchName?: string | null;
+  businessName?: string | null;
   isActive?: boolean;
   createdAt?: string | null;
   [key: string]: unknown;

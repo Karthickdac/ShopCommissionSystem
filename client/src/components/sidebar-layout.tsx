@@ -268,7 +268,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "#0B1F3A" }}>
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3 flex-1 min-w-0">
-            <BrandLogo className="h-11 w-11 shrink-0" />
+            {(shop?.logoUrl || tenant?.logoUrl) ? <img src={(shop?.logoUrl || tenant?.logoUrl) as string} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : <BrandLogo className="h-11 w-11 shrink-0" />}
             <div className="min-w-0">
             <div className="text-lg font-bold truncate">
               {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "SandhaiBook") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "SandhaiBook"))}
