@@ -70,11 +70,11 @@ interface Overview {
   pastDue?: number;
   suspended?: number;
   mrrPaise?: number;
-  revenueTotalPaise?: number;
-  revenueMonthPaise?: number;
-  pendingInvoices?: number;
-  paidInvoices?: number;
-  trialConversionPct?: number;
+  revenueTotalPaise?: number; revenueCollectedPaise?: number;
+  revenueMonthPaise?: number; revenueThisMonthPaise?: number;
+  pendingInvoices?: number; invoicesPending?: number;
+  paidInvoices?: number; invoicesPaid?: number;
+  trialConversionPct?: number; trialConversionPercent?: number;
   expiringTrials7d?: number;
   newShops30d?: number;
   whatsappConnectedShops?: number;
@@ -607,14 +607,14 @@ export default function PlatformPage() {
     [t("Past due", "தாமதம்"), String(counts.pastDue), <AlertTriangle key="i" className="h-5 w-5 shrink-0 text-amber-600" />],
     [t("Suspended", "நிறுத்தப்பட்டது"), String(counts.suspended), <PauseCircle key="i" className="h-5 w-5 shrink-0 text-red-600" />],
     [t("MRR", "MRR"), formatPaise(ov?.mrrPaise), <TrendingUp key="i" className="h-5 w-5 shrink-0 text-teal-700" />],
-    [t("Revenue (total)", "வருவாய் (மொத்தம்)"), formatPaise(ov?.revenueTotalPaise), <IndianRupee key="i" className="h-5 w-5 shrink-0 text-emerald-700" />],
-    [t("Revenue (this month)", "வருவாய் (இந்த மாதம்)"), formatPaise(ov?.revenueMonthPaise), <Wallet key="i" className="h-5 w-5 shrink-0 text-emerald-600" />],
-    [t("Trial conversion", "சோதனை மாற்றம்"), ov?.trialConversionPct === undefined ? "-" : `${numOr(ov.trialConversionPct).toFixed(1)}%`, <CheckCircle2 key="i" className="h-5 w-5 shrink-0 text-teal-600" />],
+    [t("Revenue (total)", "வருவாய் (மொத்தம்)"), formatPaise(ov?.revenueTotalPaise ?? ov?.revenueCollectedPaise), <IndianRupee key="i" className="h-5 w-5 shrink-0 text-emerald-700" />],
+    [t("Revenue (this month)", "வருவாய் (இந்த மாதம்)"), formatPaise(ov?.revenueMonthPaise ?? ov?.revenueThisMonthPaise), <Wallet key="i" className="h-5 w-5 shrink-0 text-emerald-600" />],
+    [t("Trial conversion", "சோதனை மாற்றம்"), (ov?.trialConversionPct ?? ov?.trialConversionPercent) === undefined ? "-" : `${numOr(ov?.trialConversionPct ?? ov?.trialConversionPercent).toFixed(1)}%`, <CheckCircle2 key="i" className="h-5 w-5 shrink-0 text-teal-600" />],
     [t("Trials expiring (7 days)", "முடியும் சோதனைகள் (7 நாட்கள்)"), String(ov?.expiringTrials7d ?? "-"), <CalendarClock key="i" className="h-5 w-5 shrink-0 text-amber-600" />],
     [t("New shops (30 days)", "புதிய கடைகள் (30 நாட்கள்)"), String(ov?.newShops30d ?? "-"), <UserPlus key="i" className="h-5 w-5 shrink-0 text-sky-600" />],
     [t("WhatsApp connected shops", "WhatsApp இணைந்த கடைகள்"), String(ov?.whatsappConnectedShops ?? "-"), <MessageCircle key="i" className="h-5 w-5 shrink-0 text-emerald-600" />],
-    [t("Pending invoices", "நிலுவை இன்வாய்ஸ்கள்"), String(ov?.pendingInvoices ?? "-"), <Receipt key="i" className="h-5 w-5 shrink-0 text-amber-600" />],
-    [t("Paid invoices", "செலுத்திய இன்வாய்ஸ்கள்"), String(ov?.paidInvoices ?? "-"), <Receipt key="i" className="h-5 w-5 shrink-0 text-emerald-600" />],
+    [t("Pending invoices", "நிலுவை இன்வாய்ஸ்கள்"), String(ov?.pendingInvoices ?? ov?.invoicesPending ?? "-"), <Receipt key="i" className="h-5 w-5 shrink-0 text-amber-600" />],
+    [t("Paid invoices", "செலுத்திய இன்வாய்ஸ்கள்"), String(ov?.paidInvoices ?? ov?.invoicesPaid ?? "-"), <Receipt key="i" className="h-5 w-5 shrink-0 text-emerald-600" />],
   ];
   const byTrade = breakdownEntries(ov?.byTrade);
   const byPlan = breakdownEntries(ov?.byPlan);
