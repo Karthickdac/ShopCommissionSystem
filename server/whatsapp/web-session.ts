@@ -68,6 +68,9 @@ interface ShopSession {
   leaseLost: boolean;
   reconnectTimer: NodeJS.Timeout | null;
   socketSeq: number;
+  /** 440s absorbed by reconnecting as lease owner (thawed frozen
+   *  instances briefly replacing us). Reset on open; capped. */
+  conflictRetries: number;
 }
 
 // ---------------------------------------------------------------------------
@@ -374,6 +377,11 @@ async function releaseLease(
 // ---------------------------------------------------------------------------
 class WhatsAppWebManager {
   private sessions = new Map<number, ShopSession>();
+  /** Live pairing-stream holds per shop in this instance. Teardown of
+   *  an unscanned pairing socket happens only when the LAST hold ends,
+   *  so a second tab / overlapping client round aborting cannot kill
+   *  the pairing another stream is still showing. */
+  private pairingHolds = new Map<number, number>();
   /** Called when a shop connects, so queued messages start flowing. */
   onConnected: ((shopId: number) => void) | null = null;
   /** Called on each successful lease heartbeat (owner instance only),
@@ -398,6 +406,7 @@ class WhatsAppWebManager {
       leaseLost: false,
       reconnectTimer: null,
       socketSeq: 0,
+      conflictRetries: 0,
     };
   }
 
@@ -479,7 +488,8 @@ class WhatsAppWebManager {
     const now = Date.now();
     const leaseAlive = Boolean(lease?.owner && lease.expiresAt && lease.expiresAt.getTime() > now);
     const persisted = lease?.status ?? null;
-    if (persisted && (leaseAlive || persisted.state === "error")) {
+    const conflictActive = Boolean(lease?.conflictUntil && lease.conflictUntil.getTime() > now);
+    if (persisted && (leaseAlive || (persisted.state === "error" && conflictActive))) {
       const qrValid = leaseAlive && persisted.qrDataUrl && persisted.qrExpiresAt && persisted.qrExpiresAt > now;
       return {
         ...base,
@@ -680,6 +690,21 @@ class WhatsAppWebManager {
     emit: (status: WebSessionStatus, event: "status" | "timeout") => void,
     opts: { timeoutMs?: number; signal?: AbortSignal } = {},
   ): Promise<WebSessionStatus> {
+    this.pairingHolds.set(shopId, (this.pairingHolds.get(shopId) ?? 0) + 1);
+    try {
+      return await this.connectAndHoldInner(shopId, emit, opts);
+    } finally {
+      const left = (this.pairingHolds.get(shopId) ?? 1) - 1;
+      if (left <= 0) this.pairingHolds.delete(shopId);
+      else this.pairingHolds.set(shopId, left);
+    }
+  }
+
+  private async connectAndHoldInner(
+    shopId: number,
+    emit: (status: WebSessionStatus, event: "status" | "timeout") => void,
+    opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<WebSessionStatus> {
     const timeoutMs = opts.timeoutMs ?? 52_000;
     const hardDeadline = Date.now() + Math.max(timeoutMs, 56_000);
     let deadline = Date.now() + timeoutMs;
@@ -723,10 +748,15 @@ class WhatsAppWebManager {
     return final;
   }
 
-  /** Stop an unscanned pairing socket + release its lease (creds kept). */
+  /** Stop an unscanned pairing socket + release its lease (creds kept).
+   *  No-op while another pairing stream in this instance still holds
+   *  the shop (second tab / overlapping round must not kill pairing),
+   *  and no-op for a non-owner session (generation 0: another instance
+   *  owns the socket; its lease/status must not be touched). */
   private async teardownPairing(shopId: number): Promise<void> {
+    if ((this.pairingHolds.get(shopId) ?? 0) > 1) return;
     const session = this.sessions.get(shopId);
-    if (!session || session.state === "connected") return;
+    if (!session || session.state === "connected" || !session.generation) return;
     const generation = session.generation;
     this.stopLocal(session);
     session.state = "disconnected";
@@ -793,6 +823,7 @@ class WhatsAppWebManager {
       }
       if (connection === "open") {
         session.reconnectAttempts = 0;
+        session.conflictRetries = 0;
         await session.credsChain.catch(() => undefined);
         session.state = "connected";
         session.qrDataUrl = null;
@@ -837,19 +868,58 @@ class WhatsAppWebManager {
           return;
         }
         if (code === DisconnectReason.connectionReplaced) {
-          // 440 conflict: another socket (ours elsewhere, or WhatsApp
-          // Web open for this number) replaced us. STOP — reconnecting
-          // immediately just fights it and loops the conflict. Release
-          // the lease, set a 60s cooldown, surface clear recovery steps.
-          // Creds are kept: they are usually still valid after cooldown.
-          session.state = "error";
-          session.lastError = CONFLICT_MESSAGE;
-          const status = this.snapshot(session);
-          this.stopLocal(session);
-          session.state = "error";
-          session.lastError = CONFLICT_MESSAGE;
-          await releaseLease(shopId, generation, { status, conflictCooldown: true });
-          session.generation = 0;
+          // 440 conflict. On serverless this is usually OUR OWN thawed
+          // frozen instance briefly resuming its old socket and
+          // replacing the current lease owner (KMM 28 Dec: paired and
+          // connected 22:07 IST, then conflict error although no
+          // WhatsApp Web session was active). The thawed instance
+          // fails its next lease heartbeat and destroys its socket, so
+          // the lease OWNER must reconnect (newest socket wins) rather
+          // than poisoning status with a terminal error + cooldown.
+          // A stale instance (lease lost / intentional stop) just dies
+          // quietly. Only repeated 440s (a real external session, e.g.
+          // web.whatsapp.com left open) become the terminal error.
+          if (session.intentionalStop || session.leaseLost) {
+            session.state = "disconnected";
+            session.lastError = null;
+            return;
+          }
+          session.conflictRetries += 1;
+          if (session.conflictRetries > 3) {
+            session.state = "error";
+            session.lastError = CONFLICT_MESSAGE;
+            const status = this.snapshot(session);
+            this.stopLocal(session);
+            session.state = "error";
+            session.lastError = CONFLICT_MESSAGE;
+            await releaseLease(shopId, generation, { status, conflictCooldown: true });
+            session.generation = 0;
+            return;
+          }
+          session.state = "connecting";
+          session.lastError = null;
+          await session.credsChain.catch(() => undefined);
+          await this.persistStatus(shopId, session);
+          if (session.reconnectTimer) clearTimeout(session.reconnectTimer);
+          session.reconnectTimer = setTimeout(() => {
+            void (async () => {
+              if (session.intentionalStop || session.leaseLost || session.state === "connected") return;
+              if (!(await heartbeatLease(shopId, generation))) {
+                session.leaseLost = true;
+                session.state = "disconnected";
+                this.stopLocal(session);
+                return;
+              }
+              session.connecting = this.openSocket(shopId, session)
+                .catch((e) => {
+                  session.state = "error";
+                  session.lastError = friendlyError(e, "WhatsApp Web reconnect failed");
+                  void this.persistStatus(shopId, session);
+                })
+                .finally(() => { session.connecting = null; });
+            })();
+          }, 3_000 * session.conflictRetries);
+          session.reconnectTimer.unref?.();
           return;
         }
         if (session.intentionalStop || session.leaseLost) {
