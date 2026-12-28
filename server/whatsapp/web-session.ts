@@ -663,6 +663,82 @@ class WhatsAppWebManager {
     return this.getStatus(shopId);
   }
 
+  /**
+   * Pairing hold (serverless-critical): the plain connect() request
+   * returns as soon as the QR exists (~1s), then Vercel freezes that
+   * instance — the socket is dead while the owner scans, so pairing
+   * NEVER completes (KMM, 28 Dec: QR shown, scan does nothing, lease
+   * then blocks takeover for 70s). This hold keeps ONE request open
+   * for the whole scan window, streaming status/QR-refresh events, so
+   * the socket-owning instance stays alive through scan -> 515 restart
+   * -> connected, with creds persisted on every creds.update.
+   * Emits (status, "status"|"timeout"); client auto-starts a fresh
+   * round on timeout (fresh QR) up to a few rounds.
+   */
+  async connectAndHold(
+    shopId: number,
+    emit: (status: WebSessionStatus, event: "status" | "timeout") => void,
+    opts: { timeoutMs?: number; signal?: AbortSignal } = {},
+  ): Promise<WebSessionStatus> {
+    const timeoutMs = opts.timeoutMs ?? 52_000;
+    const hardDeadline = Date.now() + Math.max(timeoutMs, 56_000);
+    let deadline = Date.now() + timeoutMs;
+    let lastKey = "";
+    let lastConnectAttempt = 0;
+    const push = async (force = false) => {
+      const status = await this.getStatus(shopId);
+      const key = [status.state, status.qrExpiresAt, status.connectedNumber, status.lastError].join("|");
+      if (force || key !== lastKey) { lastKey = key; emit(status, "status"); }
+      return status;
+    };
+    await push(true).catch(() => undefined);
+    lastConnectAttempt = Date.now();
+    await this.connect(shopId).catch(() => undefined);
+    let status = await push(true);
+    while (Date.now() < deadline) {
+      if (status.state === "connected" || status.state === "error") return status;
+      if (opts.signal?.aborted) {
+        await this.teardownPairing(shopId);
+        return this.getStatus(shopId);
+      }
+      // A frozen previous owner's lease eventually expires and status
+      // falls back to disconnected: take over with a fresh socket/QR
+      // inside this same held request instead of making the owner retry.
+      if (status.state === "disconnected" && Date.now() - lastConnectAttempt > 4_000) {
+        lastConnectAttempt = Date.now();
+        await this.connect(shopId).catch(() => undefined);
+      }
+      await new Promise((r) => setTimeout(r, 700));
+      status = await push();
+      // Scan landed and the 515-restart/reconnect is in flight: give it
+      // the remaining hard window rather than cutting pairing off.
+      if (status.state === "connecting" && status.paired) deadline = hardDeadline;
+    }
+    if (status.state === "connected" || status.state === "error") return status;
+    // Window over, still unscanned: tear the socket down cleanly so the
+    // client's next round gets a fresh QR immediately (no stale lease).
+    await this.teardownPairing(shopId);
+    const final = await this.getStatus(shopId);
+    emit(final, "timeout");
+    return final;
+  }
+
+  /** Stop an unscanned pairing socket + release its lease (creds kept). */
+  private async teardownPairing(shopId: number): Promise<void> {
+    const session = this.sessions.get(shopId);
+    if (!session || session.state === "connected") return;
+    const generation = session.generation;
+    this.stopLocal(session);
+    session.state = "disconnected";
+    session.qrDataUrl = null;
+    session.qrExpiresAt = null;
+    session.lastError = null;
+    session.leaseLost = false;
+    session.intentionalStop = false;
+    await releaseLease(shopId, generation, { status: this.snapshot(session) });
+    session.generation = 0;
+  }
+
   private async openSocket(shopId: number, session: ShopSession): Promise<void> {
     // Never two sockets in this instance either: kill any previous one
     // and invalidate its event handlers before opening a new socket.

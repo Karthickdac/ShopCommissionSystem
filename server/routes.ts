@@ -3213,6 +3213,49 @@ Please respond with a JSON object in this format:
     }
   });
 
+  // Pairing stream (SSE): holds the request open for the whole QR scan
+  // window so the serverless instance owning the socket cannot freeze
+  // mid-pairing. Streams status events: connecting -> waiting_for_scan
+  // (QR, refreshed on rotation) -> connected | error | timeout.
+  app.post("/api/whatsapp/web/connect-stream/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
+    try {
+      const shopId = parseInt(req.params.shopId);
+      await assertFeature("whatsappWeb", "WhatsApp Web");
+      await whatsAppManager.saveWhatsAppSettings(shopId, { provider: "whatsapp_web", isEnabled: true });
+      await writeAudit({
+        action: "whatsapp.web_connect_started", entityType: "shop", entityId: shopId, ip: req.ip,
+      });
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no",
+      });
+      const abort = new AbortController();
+      req.on("close", () => abort.abort());
+      const heartbeat = setInterval(() => { try { res.write(": ping\n\n"); } catch { /* closed */ } }, 10_000);
+      try {
+        await whatsAppWebManager.connectAndHold(
+          shopId,
+          (status, event) => {
+            try { res.write(`event: ${event}\ndata: ${JSON.stringify(status)}\n\n`); } catch { /* closed */ }
+          },
+          { signal: abort.signal },
+        );
+      } finally {
+        clearInterval(heartbeat);
+        try { res.end(); } catch { /* closed */ }
+      }
+    } catch (error) {
+      if (res.headersSent) { try { res.end(); } catch { /* closed */ } return; }
+      if (error instanceof HttpError) {
+        return res.status(error.status).json(error.code ? saasErrorBody(error) : { error: error.message });
+      }
+      console.error("Error streaming WhatsApp Web pairing:", errMessage(error));
+      res.status(500).json({ error: "Failed to start WhatsApp Web connection" });
+    }
+  });
+
   app.post("/api/whatsapp/web/disconnect/:shopId", requireAuth, requireWhatsAppAdmin, async (req, res) => {
     try {
       const shopId = parseInt(req.params.shopId);

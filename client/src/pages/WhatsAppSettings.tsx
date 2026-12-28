@@ -171,14 +171,58 @@ export default function WhatsAppSettings() {
     onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to save settings" }),
   });
 
+  // Pairing stream: one held-open request per round streams QR ->
+  // scan -> connected, keeping the server socket alive while scanning
+  // (a plain connect request returns after the QR and the serverless
+  // socket then dies before the scan). Auto fresh-QR rounds on timeout.
   const connectMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", `/api/whatsapp/web/connect/${shopId}`, {});
-      return res.json();
+    mutationFn: async (): Promise<WebStatus | null> => {
+      let last: WebStatus | null = null;
+      for (let round = 0; round < 4; round++) {
+        const res = await fetch(`/api/whatsapp/web/connect-stream/${shopId}`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        if (!res.ok || !res.body) {
+          const body = await res.json().catch(() => ({} as any));
+          throw new Error(body.error || "Failed to start connection");
+        }
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        let timedOut = false;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const blocks = buffer.split("\n\n");
+          buffer = blocks.pop() ?? "";
+          for (const block of blocks) {
+            const event = /^event: (.+)$/m.exec(block)?.[1] ?? "status";
+            const dataLine = /^data: (.+)$/m.exec(block)?.[1];
+            if (!dataLine) continue;
+            let parsed: WebStatus;
+            try { parsed = JSON.parse(dataLine) as WebStatus; } catch { continue; }
+            last = parsed;
+            queryClient.setQueryData(["whatsapp-web-status", shopId], parsed);
+            if (event === "timeout") timedOut = true;
+          }
+          if ((last as WebStatus | null)?.state === "connected" || (last as WebStatus | null)?.state === "error") return last;
+        }
+        if (!timedOut && (last as WebStatus | null)?.state !== "waiting_for_scan" && (last as WebStatus | null)?.state !== "connecting") break;
+      }
+      return last;
     },
-    onSuccess: () => {
+    onSuccess: (status) => {
       setProvider("whatsapp_web");
       setIsEnabled(true);
+      if (status?.state === "connected") {
+        toast({ description: t("WhatsApp connected", "WhatsApp இணைக்கப்பட்டது") });
+      } else if (status?.state === "error" && status.lastError) {
+        toast({ variant: "destructive", description: status.lastError });
+      }
       invalidate();
     },
     onError: (e: any) => toast({ variant: "destructive", description: e.message || "Failed to start connection" }),
