@@ -6,7 +6,7 @@
 // editing "Current Balance" was silently ignored (ledger-derived).
 const FIELDS: Record<string, string[]> = {
   places: ["tamilName", "englishName", "cityId"],
-  parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode"],
+  parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode", "openingBalance"],
   customers: [
     "name", "englishName", "placeId", "aadhaar", "mobile", "address", "referredBy",
     "creditLimit", "openingBalance", "profilePhoto", "aadhaarFrontPhoto",
@@ -31,7 +31,8 @@ export function normalizeMasterPayload(type: string, body: any): Record<string, 
       out[field] = value;
       continue;
     }
-    if (value === "" && !REQUIRED.has(field)) value = null;
+    if (field === "openingBalance" && (value === "" || value == null)) value = "0";
+    else if (value === "" && !REQUIRED.has(field)) value = null;
     out[field] = value;
   }
   return out;

@@ -933,9 +933,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const updates = insertPartySchema.partial().parse(normalizeMasterPayload("parties", req.body));
+      const before = await storage.getParty(id);
       const updatedParty = await storage.updateParty(id, updates);
       if (!updatedParty) {
         return res.status(404).json({ message: "Party not found" });
+      }
+      if (before && String((before as any).openingBalance ?? "0") !== String((updatedParty as any).openingBalance ?? "0")) {
+        await writeAudit({ action: "supplier.opening_balance_changed", entityType: "party", entityId: id,
+          metadata: { name: updatedParty.name, from: (before as any).openingBalance, to: (updatedParty as any).openingBalance }, ip: req.ip }).catch(() => undefined);
       }
       res.json(updatedParty);
     } catch (error) {
@@ -948,9 +953,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const id = parseInt(req.params.id);
       const updates = insertPartySchema.partial().parse(normalizeMasterPayload("parties", req.body));
+      const before = await storage.getParty(id);
       const updatedParty = await storage.updateParty(id, updates);
       if (!updatedParty) {
         return res.status(404).json({ message: "Party not found" });
+      }
+      if (before && String((before as any).openingBalance ?? "0") !== String((updatedParty as any).openingBalance ?? "0")) {
+        await writeAudit({ action: "supplier.opening_balance_changed", entityType: "party", entityId: id,
+          metadata: { name: updatedParty.name, from: (before as any).openingBalance, to: (updatedParty as any).openingBalance }, ip: req.ip }).catch(() => undefined);
       }
       res.json(updatedParty);
     } catch (error) {
@@ -2067,8 +2077,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Template and mobile number are required" });
       }
 
-      // Process template using template storage
-      const processedTemplate = templateStorage.processTemplate(template, testData || {});
+      const shopIdForVars = requireShopId(req);
+      const shopRow = await storage.getShop(shopIdForVars).catch(() => null);
+      const branding = await resolveShopBranding(shopIdForVars).catch(() => null);
+      const businessName = branding?.businessName || shopRow?.name || "";
+      const processedTemplate = templateStorage.processTemplate(template, {
+        ...(testData || {}),
+        shop_name: businessName,
+        shop_name_url: encodeURIComponent(businessName),
+        branch_name: shopRow && businessName !== shopRow.name ? shopRow.name : "",
+        shop_address: branding?.address ?? shopRow?.address ?? "",
+        branch_address: branding?.address ?? shopRow?.address ?? "",
+        shop_phone: branding?.phone ?? shopRow?.phone ?? "",
+      });
 
       // Send test message using database settings
       const shopId = requireShopId(req);

@@ -97,16 +97,24 @@ export default function SupplierPaymentsPage() {
       b.outstanding += Number(bill.balancePayable) || 0;
       balances.set(bill.partyId, b);
     }
-    // Advance-only suppliers (paid, no bills yet)
-    for (const payment of supplierPayments) {
-      if (balances.has(payment.partyId)) continue;
-      const party = parties.find((x) => x.id === payment.partyId);
-      if (!party) continue;
-      const paid = supplierPayments.filter((x) => x.partyId === payment.partyId)
-        .reduce((sum, x) => sum + parseFloat(x.amount), 0);
-      balances.set(payment.partyId, { totalDue: 0, totalPaid: paid, outstanding: -paid, party });
+    // Opening balance (+ payable to supplier / - advance) and unallocated
+    // payments: outstanding = opening + bill balances - unallocated paid.
+    for (const party of parties) {
+      const opening = Number((party as any).openingBalance) || 0;
+      const paidAll = supplierPayments.filter((x) => x.partyId === party.id)
+        .reduce((sum, x) => sum + (parseFloat(x.amount) || 0), 0);
+      const b = balances.get(party.id);
+      if (!b) {
+        if (opening !== 0 || paidAll > 0)
+          balances.set(party.id, { totalDue: opening, totalPaid: paidAll, outstanding: opening - paidAll, party });
+        continue;
+      }
+      const unallocated = Math.max(0, paidAll - b.totalPaid);
+      b.totalDue += opening;
+      b.totalPaid = paidAll;
+      b.outstanding += opening - unallocated;
     }
-    return Array.from(balances.values()).filter(b => b.totalDue > 0 || b.totalPaid > 0);
+    return Array.from(balances.values()).filter(b => b.totalDue !== 0 || b.totalPaid > 0 || b.outstanding !== 0);
   };
 
   const handleSubmit = (e: React.FormEvent) => {

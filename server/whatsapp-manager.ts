@@ -444,7 +444,18 @@ export class WhatsAppManager {
   // Activity wrappers (build the EN/Tamil template text, then enqueue).
   private async shopInfo(shopId: number): Promise<ShopMessageInfo | null> {
     const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
-    return shop ? { name: shop.name, phone: shop.phone, address: shop.address } : null;
+    if (!shop) return null;
+    // shop_name must be the business name (e.g. KMM Fish Traders), not the
+    // branch/address name stored on the branch row (e.g. Anna Fish Market).
+    const { resolveShopBranding } = await import("./shop-logo");
+    const branding = await resolveShopBranding(shopId).catch(() => null);
+    const businessName = branding?.businessName || shop.name;
+    return {
+      name: businessName,
+      branchName: businessName !== shop.name ? shop.name : null,
+      phone: branding?.phone ?? shop.phone,
+      address: branding?.address ?? shop.address,
+    };
   }
 
   async sendBillNotification(

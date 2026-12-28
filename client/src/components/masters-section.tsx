@@ -136,7 +136,7 @@ export function MastersSection({ type }: MastersSectionProps) {
         return [
           { key: "name", label: t("Name", "பெயர்") },
           { key: "mobile", label: t("Mobile", "மொபைல்") },
-          { key: "gstNumber", label: t("GST Number", "ஜிஎஸ்டி எண்") },
+          { key: "openingBalance", label: t("Opening Balance", "தொடக்க இருப்பு") },
         ];
       case "customers":
         return [
@@ -176,7 +176,7 @@ export function MastersSection({ type }: MastersSectionProps) {
 
   const renderCellValue = (item: any, columnKey: string) => {
     const value = item[columnKey];
-    if (columnKey === "currentBalance" || columnKey === "creditLimit" || columnKey === "price") {
+    if (columnKey === "currentBalance" || columnKey === "creditLimit" || columnKey === "price" || columnKey === "openingBalance") {
       return value ? `₹${parseFloat(value).toFixed(2)}` : "₹0.00";
     }
     if (columnKey === "place" && type === "customers") {
@@ -188,7 +188,9 @@ export function MastersSection({ type }: MastersSectionProps) {
 
   const handleEdit = (item: any) => {
     setEditingItem(item);
-    setFormData({ ...item });
+    const opening = Number(item.openingBalance) || 0;
+    setFormData({ ...item, openingBalance: String(Math.abs(opening)),
+      openingDirection: opening < 0 ? "advance" : "payable" });
     setIsEditDialogOpen(true);
   };
 
@@ -208,7 +210,7 @@ export function MastersSection({ type }: MastersSectionProps) {
       case "places":
         return { tamilName: "", englishName: "" };
       case "parties":
-        return { name: "", mobile: "", address: "", bankName: "", accountNumber: "", ifscCode: "" };
+        return { name: "", mobile: "", address: "", bankName: "", accountNumber: "", ifscCode: "", openingBalance: "0", openingDirection: "payable" };
       case "customers":
         return { 
           name: "", 
@@ -236,7 +238,7 @@ export function MastersSection({ type }: MastersSectionProps) {
   const sanitizePayload = (data: any) => {
     const fields: Record<string, string[]> = {
       places: ["tamilName", "englishName", "cityId"],
-      parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode"],
+      parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode", "openingBalance"],
       customers: ["name", "englishName", "placeId", "aadhaar", "mobile", "address", "referredBy",
         "creditLimit", "openingBalance", "profilePhoto", "aadhaarFrontPhoto", "aadhaarBackPhoto",
         "dateOfBirth", "fatherName", "gender"],
@@ -262,6 +264,10 @@ export function MastersSection({ type }: MastersSectionProps) {
     }
     
     const payload = sanitizePayload(formData);
+    if (type === "parties") {
+      const amt = Math.abs(Number(formData.openingBalance) || 0);
+      payload.openingBalance = String(formData.openingDirection === "advance" ? -amt : amt);
+    }
     if (editingItem) {
       updateMutation.mutate({ id: editingItem.id, data: payload });
     } else {
@@ -289,10 +295,39 @@ export function MastersSection({ type }: MastersSectionProps) {
       <CardHeader>
         <div className="flex justify-between items-center">
           <CardTitle>{getTitle()}</CardTitle>
+          <div className="flex gap-2 flex-wrap">
+          {type === "parties" && (<>
+            <Button size="sm" variant="outline" onClick={() => {
+              const csv = "name,mobile,address,openingBalance,direction\nExample Supplier,9876543210,Dindigul,5000,payable\nAdvance Supplier,9876543211,Dindigul,2000,advance\n";
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+              a.download = "supplier-import-template.csv"; a.click();
+            }}>{t("Import Template", "இறக்குமதி மாதிரி")}</Button>
+            <label className="inline-flex items-center px-3 h-9 rounded-md border text-sm cursor-pointer">
+              {t("Import CSV", "CSV இறக்குமதி")}
+              <input type="file" accept=".csv" className="hidden" onChange={async (e) => {
+                const file = e.target.files?.[0]; if (!file) return;
+                const lines = (await file.text()).trim().split(/\r?\n/); const head = lines[0].split(",").map((h) => h.trim());
+                let ok = 0, fail = 0;
+                for (const line of lines.slice(1)) {
+                  if (!line.trim()) continue;
+                  const cells = line.split(",").map((c) => c.trim());
+                  const row: any = {}; head.forEach((h, i) => row[h] = cells[i] ?? "");
+                  const amt = Math.abs(Number(row.openingBalance) || 0);
+                  try { await apiRequest('POST', '/api/parties', { name: row.name, mobile: row.mobile || null, address: row.address || null,
+                    openingBalance: String(String(row.direction).toLowerCase() === "advance" ? -amt : amt) }); ok++; } catch { fail++; }
+                }
+                await queryClient.invalidateQueries({ queryKey: ['/api/parties'] });
+                toast({ title: t("Import done", "இறக்குமதி முடிந்தது"), description: `${ok} imported, ${fail} failed` });
+                e.target.value = "";
+              }} />
+            </label>
+          </>)}
           <Button size="sm" onClick={handleCreate}>
             <Plus className="h-4 w-4 mr-2" />
             {t("Add New", "புதிதாக சேர்")}
           </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent>
@@ -490,6 +525,23 @@ export function MastersSection({ type }: MastersSectionProps) {
                   />
                 </div>
                 
+                <div>
+                  <Label htmlFor="openingBalance">{t("Opening Balance (₹)", "தொடக்க இருப்பு (₹)")}</Label>
+                  <div className="flex gap-2">
+                    <Input id="openingBalance" type="number" min="0" step="0.01" className="flex-1"
+                      value={formData.openingBalance ?? "0"}
+                      onChange={(e) => setFormData({ ...formData, openingBalance: e.target.value })} />
+                    <Select value={formData.openingDirection || "payable"}
+                      onValueChange={(value) => setFormData({ ...formData, openingDirection: value })}>
+                      <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="payable">{t("Payable to supplier (we owe)", "சப்ளையருக்கு கொடுக்க வேண்டியது")}</SelectItem>
+                        <SelectItem value="advance">{t("Advance paid to supplier", "சப்ளையருக்கு முன்பணம் கொடுத்தது")}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">{t("Balance before using SandhaiBook. Shown in ledger/outstanding; not counted in profit & loss.", "SandhaiBook-க்கு முந்தைய இருப்பு. லெட்ஜர்/நிலுவையில் காட்டும்; லாப-நஷ்டத்தில் சேராது.")}</p>
+                </div>
                 {/* Bank Details Section */}
                 <div className="border-t pt-4 mt-4">
                   <h3 className="font-semibold text-sm mb-3 text-blue-700">{t("Bank Details", "வங்கி விவரங்கள்")}</h3>

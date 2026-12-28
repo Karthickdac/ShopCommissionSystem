@@ -113,7 +113,14 @@ export default function PartyWiseReportPage() {
       }
     });
 
+    // Suppliers with only an opening balance still appear (payable report).
+    parties.forEach((party:any) => {
+      if (!partyStats.has(party.id) && Number(party.openingBalance))
+        partyStats.set(party.id, { partyId: party.id, partyName: party.name, mobile: party.mobile || '',
+          totalSalesQty:0,totalSalesValue:0,totalPurchaseQty:0,totalPurchaseValue:0,salesCount:0,purchaseCount:0,lastTransaction:null });
+    });
     let filteredStats = Array.from(partyStats.values()).map(stats => ({
+      openingBalance: Number((parties.find((p:any)=>p.id===stats.partyId) as any)?.openingBalance) || 0,
       ...stats,
       profitLoss: stats.totalSalesValue - stats.totalPurchaseValue,
       totalTransactions: stats.salesCount + stats.purchaseCount,
@@ -164,6 +171,7 @@ export default function PartyWiseReportPage() {
     const columns = [
       { key: 'partyName', label: 'Party Name', labelTamil: 'கட்சி பெயர்' },
       { key: 'mobile', label: 'Mobile', labelTamil: 'மொபைல்' },
+      { key: 'openingBalance', label: 'Opening Balance', labelTamil: 'தொடக்க இருப்பு' },
       { key: 'totalPurchaseValue', label: 'Purchase Value', labelTamil: 'கொள்முதல் மதிப்பு' },
       { key: 'totalSalesValue', label: 'Sales Value', labelTamil: 'விற்பனை மதிப்பு' },
       { key: 'profitLoss', label: 'Profit/Loss', labelTamil: 'லாபம்/நஷ்டம்' },
@@ -176,6 +184,7 @@ export default function PartyWiseReportPage() {
       ...item,
       'Party Name': item.partyName,
       'Mobile': item.mobile,
+      'Opening Balance': `₹${(item.openingBalance||0).toFixed(2)}`,
       'Purchase Value': `₹${item.totalPurchaseValue.toFixed(2)}`,
       'Sales Value': `₹${item.totalSalesValue.toFixed(2)}`,
       'Profit/Loss': `₹${item.profitLoss.toFixed(2)}`,
@@ -194,10 +203,11 @@ export default function PartyWiseReportPage() {
 
   const generatePartyReport = () => {
     const data = getFilteredData();
-    const headers = ['Party Name', 'Mobile', 'Purchase Value', 'Sales Value', 'Profit/Loss', 'Total Transactions', 'Avg Transaction', 'Last Transaction'];
+    const headers = ['Party Name', 'Mobile', 'Opening Balance', 'Purchase Value', 'Sales Value', 'Profit/Loss', 'Total Transactions', 'Avg Transaction', 'Last Transaction'];
     const formattedData = data.map(item => ({
       'Party Name': item.partyName,
       'Mobile': item.mobile,
+      'Opening Balance': `₹${(item.openingBalance||0).toFixed(2)}`,
       'Purchase Value': `₹${item.totalPurchaseValue.toFixed(2)}`,
       'Sales Value': `₹${item.totalSalesValue.toFixed(2)}`,
       'Profit/Loss': `₹${item.profitLoss.toFixed(2)}`,

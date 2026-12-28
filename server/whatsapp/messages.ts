@@ -6,7 +6,9 @@ import { templateStorage } from "../template-storage";
 export type WhatsAppLanguage = "tamil" | "english";
 
 export interface ShopMessageInfo {
+  /** Business/shop name (tenant), NOT branch/address name. */
   name?: string | null;
+  branchName?: string | null;
   phone?: string | null;
   address?: string | null;
 }
@@ -16,6 +18,8 @@ function shopVars(shop?: ShopMessageInfo | null) {
   return {
     shop_name: name,
     shop_name_url: encodeURIComponent(name),
+    branch_name: shop?.branchName || "",
+    branch_address: shop?.address || "",
     shop_phone: shop?.phone ? String(shop.phone).split(",")[0].trim() : process.env.SHOP_CONTACT_PHONE || "",
     shop_address: shop?.address || "",
     upi_id: process.env.SHOP_UPI_ID || "",

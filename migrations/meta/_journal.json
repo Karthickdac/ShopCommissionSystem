@@ -85,6 +85,13 @@
       "when": 1798401000000,
       "tag": "0011_payment_links",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798480000000,
+      "tag": "0012_supplier_opening_balance",
+      "breakpoints": true
     }
   ]
 }

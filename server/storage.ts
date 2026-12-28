@@ -433,7 +433,8 @@ export class DatabaseStorage {
     return party || undefined;
   }
   async createParty(insertParty: InsertParty): Promise<Party> {
-    const data = forceShop({ ...insertParty });
+    const data: any = forceShop({ ...insertParty });
+    data.openingBalance = money(numField(data.openingBalance ?? 0, "openingBalance", { min: -1e9 }));
     const [party] = await db.insert(parties).values(data).returning();
     return party;
   }
@@ -441,6 +442,8 @@ export class DatabaseStorage {
     const existing = await this.getParty(id);
     if (!existing) return undefined;
     const set: any = stripShopMove(updates);
+    if (set.openingBalance != null && set.openingBalance !== "")
+      set.openingBalance = money(numField(set.openingBalance, "openingBalance", { min: -1e9 }));
     const [updated] = await db
       .update(parties)
       .set(set)
@@ -1363,17 +1366,31 @@ export class DatabaseStorage {
       fromPaise(bills.reduce((s, b) => s + toPaise(f(b)), 0));
     const paymentsTotal = fromPaise(paymentRows.reduce((s, p) => s + toPaise(p.amount), 0));
     const allocatedTotal = sum((b) => b.paidAmount);
+    // Supplier opening balances (signed: + payable to supplier, - advance).
+    // Included in payable/outstanding, never in P&L purchases.
+    const openingParties = partyRows.filter((p: any) => partyId == null || p.id === partyId);
+    const openingBalance = fromPaise(openingParties.reduce((s: number, p: any) => s + toPaise(p.openingBalance), 0));
+    const billBalance = sum((b) => b.balancePayable);
+    const unallocated = fromPaise(Math.max(0, toPaise(paymentsTotal) - toPaise(allocatedTotal)));
+    // Unallocated payments first cover a positive opening payable; the rest
+    // (plus a negative opening) is advance.
+    const balancePayable = fromPaise(toPaise(openingBalance) + toPaise(billBalance) - toPaise(unallocated));
     return {
       bills,
+      openingBalances: openingParties
+        .filter((p: any) => toPaise(p.openingBalance) !== 0)
+        .map((p: any) => ({ partyId: p.id, partyName: p.name, openingBalance: fromPaise(toPaise(p.openingBalance)) })),
       totals: {
         billCount: bills.length,
         gross: sum((b) => b.gross),
         commission: sum((b) => b.commission),
         netAmount: sum((b) => b.netAmount),
+        openingBalance,
+        totalDue: fromPaise(toPaise(openingBalance) + toPaise(sum((b) => b.netAmount))),
         paidAmount: allocatedTotal,
-        balancePayable: sum((b) => b.balancePayable),
+        balancePayable,
         paymentsTotal,
-        advanceAmount: fromPaise(Math.max(0, toPaise(paymentsTotal) - toPaise(allocatedTotal))),
+        advanceAmount: fromPaise(Math.max(0, -toPaise(balancePayable))),
       },
     };
   }
@@ -1388,6 +1405,9 @@ export class DatabaseStorage {
     ]);
     return {
       party: { id: party.id, name: party.name, mobile: party.mobile, shopId: party.shopId },
+      openingBalance: totals.openingBalance,
+      balanceBroughtForward: totals.openingBalance,
+      totalDue: totals.totalDue,
       totalNet: totals.netAmount,
       totalPaid: totals.paymentsTotal,
       allocatedAmount: totals.paidAmount,

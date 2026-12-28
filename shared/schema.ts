@@ -256,6 +256,9 @@ export const parties = pgTable("parties", {
   bankName: text("bank_name"),
   accountNumber: text("account_number"),
   ifscCode: text("ifsc_code"),
+  // Signed opening balance: positive = payable TO supplier (we owe them),
+  // negative = advance already paid to supplier. Excluded from P&L.
+  openingBalance: numeric("opening_balance", { precision: 12, scale: 2 }).default("0").notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("parties_shop_id_idx").on(table.shopId),
@@ -977,6 +980,8 @@ export const insertShopPrintHeaderSchema = createInsertSchema(shopPrintHeaders).
 export const insertPartySchema = createInsertSchema(parties).omit({
   id: true,
   createdAt: true,
+}).extend({
+  openingBalance: z.union([z.string(), z.number()]).optional(),
 });
 
 export const insertCustomerSchema = createInsertSchema(customers).omit({

@@ -3,6 +3,7 @@ import React from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/hooks/use-auth';
+import { useShop } from '@/hooks/use-shop';
 import { apiRequest } from '@/lib/queryClient';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
     name: 'Bill Confirmation',
     category: 'bill_confirmation',
     description: 'Sent automatically after each sale to confirm bill details',
-    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'shop_name', 'shop_phone'],
+    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Bill Confirmation*
 
@@ -71,7 +72,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
     name: 'Payment Reminder',
     category: 'payment_reminder',
     description: 'Sent manually to remind customers about outstanding payments',
-    variables: ['customer_name', 'place', 'outstanding_amount', 'days_overdue', 'shop_name', 'shop_phone'],
+    variables: ['customer_name', 'place', 'outstanding_amount', 'days_overdue', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 ⏰ *Payment Reminder*
 
@@ -114,7 +115,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
     name: 'Payment Receipt',
     category: 'collection_receipt',
     description: 'Sent automatically after payment collection',
-    variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no', 'shop_name', 'shop_phone'],
+    variables: ['customer_name', 'amount_received', 'remaining_balance', 'payment_method', 'receipt_no', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Payment Receipt*
 
@@ -149,7 +150,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
     name: 'Daily Sales Report',
     category: 'daily_report',
     description: 'Sent daily to admin with sales summary',
-    variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding', 'shop_name', 'shop_phone'],
+    variables: ['date', 'sales_count', 'total_sales', 'collections_count', 'total_collections', 'total_outstanding', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 📊 *Daily Sales Report*
 
@@ -180,7 +181,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
     name: 'Supplier Bill',
     category: 'supplier_bill',
     description: 'Sent to suppliers with their bill details after sales',
-    variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount', 'shop_name', 'shop_phone'],
+    variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 📋 *Supplier Bill*
 
@@ -239,7 +240,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
     name: 'Supplier Payment Reminder',
     category: 'supplier_payment_reminder',
     description: 'Sent to suppliers to remind about pending payments',
-    variables: ['supplier_name', 'total_purchases', 'payments_made', 'balance_due', 'last_bill_date', 'last_bill_number', 'shop_name', 'shop_phone'],
+    variables: ['supplier_name', 'total_purchases', 'payments_made', 'balance_due', 'last_bill_date', 'last_bill_number', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 💰 *Payment Update*
 
@@ -278,6 +279,7 @@ We will process your payment shortly. Thank you for your continued partnership.
 export function WhatsAppTemplates() {
   const { t } = useLanguage();
   const { user } = useAuth();
+  const { shop } = useShop();
   const queryClient = useQueryClient();
   
   const [selectedTemplate, setSelectedTemplate] = useState<WhatsAppTemplate | null>(null);
@@ -422,7 +424,14 @@ export function WhatsAppTemplates() {
   // Replace template variables with preview data
   const renderPreview = (template: string) => {
     let preview = template;
-    Object.entries(previewData).forEach(([key, value]) => {
+    // shop_name = business name, branch/address separate (never branch as shop).
+    const businessName = (shop as any)?.businessName || shop?.name || '';
+    const vars: Record<string,string> = { ...previewData,
+      shop_name: businessName, shop_name_url: encodeURIComponent(businessName),
+      branch_name: shop?.branchName || '', shop_address: shop?.address || '',
+      branch_address: shop?.address || '',
+      shop_phone: Array.isArray(shop?.phone) ? String(shop.phone[0] ?? '') : String(shop?.phone ?? '') };
+    Object.entries(vars).forEach(([key, value]) => {
       const regex = new RegExp(`{{${key}}}`, 'g');
       preview = preview.replace(regex, value);
     });
