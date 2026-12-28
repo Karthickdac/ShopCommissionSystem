@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Trash2, FileText, ArrowLeft, Filter, Download, Eye, Plus, Search, Edit, Printer } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { generateReportPDF } from "@/utils/document-print";
 import { formatCollectionDate } from "@/utils/date-formatter";
@@ -310,6 +311,9 @@ export default function CollectionReportPage() {
           </CardContent>
         </Card>
 
+        <InlineReportTable title={t("Collections","வசூல்")} totalLabel={t("Total","மொத்தம்")} totalValue={`₹${totalCollections.toFixed(2)}`}
+          columns={[{key:'date',label:'Date',labelTamil:'தேதி'},{key:'customer',label:'Customer',labelTamil:'வாடிக்கையாளர்'},{key:'place',label:'Place',labelTamil:'இடம்'},{key:'mode',label:'Mode',labelTamil:'முறை'},{key:'amount',label:'Amount',labelTamil:'தொகை',numeric:true}]}
+          rows={filteredCollections.map(c=>({date:new Date(c.collectionDate).toLocaleDateString('en-GB'),customer:customers.find(x=>x.id===c.customerId)?.name||'-',place:places.find(x=>x.id===(c as any).placeId)?.tamilName||'-',mode:(c as any).paymentType||'-',amount:`₹${parseFloat(c.amount).toFixed(2)}`}))} />
         {/* Actions */}
         <Card className="mb-6">
           <CardContent className="p-6">

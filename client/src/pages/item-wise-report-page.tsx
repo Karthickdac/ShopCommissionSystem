@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Download, Eye, Store, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -403,6 +404,9 @@ export default function ItemWiseReportPage() {
           </Card>
         </div>
 
+        <InlineReportTable title={t("Items","பொருட்கள்")}
+          columns={[{key:'productTamil',label:'Product',labelTamil:'பொருள்'},{key:'totalSalesQty',label:'Sales Qty',labelTamil:'விற்பனை அளவு',numeric:true},{key:'totalSalesValue',label:'Sales Value',labelTamil:'விற்பனை மதிப்பு',numeric:true},{key:'totalPurchaseQty',label:'Purchase Qty',labelTamil:'கொள்முதல் அளவு',numeric:true},{key:'totalPurchaseValue',label:'Purchase Value',labelTamil:'கொள்முதல் மதிப்பு',numeric:true}]}
+          rows={data.map((d:any)=>({...d,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`,totalPurchaseValue:`₹${Number(d.totalPurchaseValue||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
           <CardContent className="p-6">

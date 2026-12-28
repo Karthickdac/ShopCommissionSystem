@@ -1951,8 +1951,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Get today's sales and collections
-      const today = new Date();
-      const startOfDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const istToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+      const startOfDay = new Date(Date.parse(istToday + "T00:00:00Z") - 330 * 60000);
       const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
       const todaySales = await storage.getSalesByDateRange(startOfDay, endOfDay, requireShopId(req));
@@ -1963,7 +1963,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Calculate total outstanding from all customers
       const allCustomers = await storage.getAllCustomers(effectiveShopId(req) ?? undefined);
-      const totalOutstanding = allCustomers.reduce((sum, customer) => sum + parseFloat(customer.currentBalance || '0'), 0);
+      const totalOutstanding = allCustomers.reduce((sum, customer) => sum + Math.max(0, parseFloat(customer.currentBalance || '0')), 0);
 
       const shopId = requireShopId(req);
       const { expenses: expensesTable } = await import("@shared/schema");
@@ -1973,7 +1973,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         gteOp(expensesTable.expenseDate, startOfDay), ltOp(expensesTable.expenseDate, endOfDay),
       )).catch(() => []);
       const result = await whatsAppManager.sendDailySummary(shopId, adminMobile, {
-        salesCount: todaySales.length,
+        salesCount: new Set(todaySales.map((s) => s.billNo || s.id)).size,
         totalSales,
         collectionsCount: todayCollections.length,
         totalCollections,
@@ -2064,23 +2064,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Reports routes
+  const reportRange = (req: any, res: any) => {
+    const { startDate, endDate } = req.query;
+    if (!startDate && !endDate) return null;
+    const valid = (v: any) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v + "T00:00:00Z"));
+    if (!valid(startDate) || !valid(endDate) || String(startDate) > String(endDate)) {
+      res.status(400).json({ message: "Valid startDate and endDate (YYYY-MM-DD) are required" });
+      return undefined;
+    }
+    // IST inclusive: stored timestamps are UTC; IST day = UTC-5:30 bounds.
+    return {
+      start: new Date(Date.parse(startDate + "T00:00:00Z") - 330 * 60000),
+      end: new Date(Date.parse(endDate + "T00:00:00Z") + 86400000 - 330 * 60000),
+    };
+  };
   app.get("/api/reports/sales", async (req, res) => {
     try {
-      const { startDate, endDate } = req.query;
-      // ?branch=all => consolidated across accessible branches of the shop.
       const branchScope = (req as any).consolidatedBranches
         ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
-      if (startDate && endDate) {
-        const sales = await storage.getSalesByDateRange(
-          new Date(startDate as string),
-          new Date(endDate as string),
-          branchScope
-        );
-        res.json(sales);
-      } else {
-        const sales = await storage.getAllSales(branchScope);
-        res.json(sales);
-      }
+      const range = reportRange(req, res);
+      if (range === undefined) return;
+      const sales = range
+        ? await storage.getSalesByDateRange(range.start, range.end, branchScope)
+        : await storage.getAllSales(branchScope);
+      res.json(sales);
     } catch (error) {
       res.status(500).json({ message: "Failed to generate sales report" });
     }
@@ -2088,20 +2095,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/reports/collections", async (req, res) => {
     try {
-      const { startDate, endDate } = req.query;
       const branchScope = (req as any).consolidatedBranches
         ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
-      if (startDate && endDate) {
-        const collections = await storage.getCollectionsByDateRange(
-          new Date(startDate as string),
-          new Date(endDate as string),
-          branchScope
-        );
-        res.json(collections);
-      } else {
-        const collections = await storage.getAllCollections(branchScope);
-        res.json(collections);
-      }
+      const range = reportRange(req, res);
+      if (range === undefined) return;
+      const collections = range
+        ? await storage.getCollectionsByDateRange(range.start, range.end, branchScope)
+        : await storage.getAllCollections(branchScope);
+      res.json(collections);
     } catch (error) {
       res.status(500).json({ message: "Failed to generate collections report" });
     }

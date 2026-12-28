@@ -109,7 +109,7 @@ export const fromPaise = (p: number): number => Math.round(p) / 100;
 
 export function billDateOf(purchaseDate: Date | string): string {
   const d = purchaseDate instanceof Date ? purchaseDate : new Date(purchaseDate);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().split("T")[0];
+  return Number.isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(d);
 }
 
 export function billKeyFor(partyId: number, billNumber: string, billDate: string): string {
@@ -123,8 +123,10 @@ export function groupPurchaseBills<T extends PurchaseLineLike>(
 ): GroupedPurchaseBill<T>[] {
   const groups = new Map<string, T[]>();
   for (const p of purchases) {
-    if (!p.billNumber) continue;
-    const key = `${p.shopId}|${billKeyFor(p.partyId, p.billNumber, billDateOf(p.purchaseDate))}`;
+    // Rows without a bill number still owe the supplier: group by party+day
+    // under a synthetic number so payable/ledger include them.
+    const billNumber = p.billNumber || `NB-${billDateOf(p.purchaseDate)}`;
+    const key = `${p.shopId}|${billKeyFor(p.partyId, billNumber, billDateOf(p.purchaseDate))}`;
     const arr = groups.get(key);
     if (arr) arr.push(p);
     else groups.set(key, [p]);
@@ -143,10 +145,10 @@ export function groupPurchaseBills<T extends PurchaseLineLike>(
       .map((p) => (p.createdAt ? new Date(p.createdAt).getTime() : NaN))
       .filter(Number.isFinite);
     bills.push({
-      billKey: billKeyFor(first.partyId, first.billNumber!, billDateOf(first.purchaseDate)),
+      billKey: billKeyFor(first.partyId, first.billNumber || `NB-${billDateOf(first.purchaseDate)}`, billDateOf(first.purchaseDate)),
       shopId: first.shopId,
       partyId: first.partyId,
-      billNumber: first.billNumber!,
+      billNumber: first.billNumber || `NB-${billDateOf(first.purchaseDate)}`,
       billDate: billDateOf(first.purchaseDate),
       purchaseDate: new Date(first.purchaseDate),
       firstCreatedAt: created.length ? new Date(Math.min(...created)) : null,

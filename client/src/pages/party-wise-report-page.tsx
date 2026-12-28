@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Download, Eye, Handshake, ArrowLeft, Filter, Check, ChevronsUpDown } from "lucide-react";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -368,6 +369,9 @@ export default function PartyWiseReportPage() {
           </Card>
         </div>
 
+        <InlineReportTable title={t("Suppliers","சப்ளையர்")}
+          columns={[{key:'partyName',label:'Supplier',labelTamil:'சப்ளையர்'},{key:'totalPurchaseValue',label:'Purchase Value',labelTamil:'கொள்முதல் மதிப்பு',numeric:true},{key:'totalSalesValue',label:'Sales Value',labelTamil:'விற்பனை மதிப்பு',numeric:true},{key:'totalTransactions',label:'Transactions',labelTamil:'பரிவர்த்தனைகள்',numeric:true}]}
+          rows={data.map((d:any)=>({...d,totalPurchaseValue:`₹${Number(d.totalPurchaseValue||0).toFixed(2)}`,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
           <CardContent className="p-6">

@@ -168,7 +168,7 @@ export function registerFinanceRoutes(app: Express) {
       const search = String(req.query.search ?? "").trim();
       if (search) conds.push(or(ilike(expenses.paidTo, `%${search}%`), ilike(expenses.notes, `%${search}%`), ilike(expenses.billNo, `%${search}%`)));
       const rows = await db.select().from(expenses).where(and(...conds))
-        .orderBy(desc(expenses.expenseDate), desc(expenses.id)).limit(1000);
+        .orderBy(desc(expenses.expenseDate), desc(expenses.id)); // summary over full range; list sliced below
       const approved = rows.filter((r) => r.status === "approved");
       const sum = (list: typeof rows) => Math.round(list.reduce((s, r) => s + parseFloat(r.amount), 0) * 100) / 100;
       const group = (key: (r: (typeof rows)[number]) => string) =>
@@ -183,7 +183,7 @@ export function registerFinanceRoutes(app: Express) {
         db.select({ amount: expenses.amount }).from(expenses).where(and(inArray(expenses.shopId, shopIds), eq(expenses.status, "approved"), gte(expenses.expenseDate, month.start), lt(expenses.expenseDate, month.end))),
       ]);
       res.json({
-        from, to, expenses: rows,
+        from, to, expenses: rows.slice(0, 1000),
         summary: {
           total: sum(approved), count: rows.length, pendingCount: rows.filter((r) => r.status === "pending").length,
           todayTotal: Math.round(todayRows.reduce((s, r) => s + parseFloat(r.amount), 0) * 100) / 100,

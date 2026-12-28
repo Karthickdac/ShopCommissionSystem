@@ -296,7 +296,7 @@ export function registerVehicleRoutes(app: Express) {
       const ctx = getContext()!;
       const from = String(req.query.from ?? istToday().slice(0, 8) + "01");
       const to = String(req.query.to ?? istToday());
-      const [vehicleRows, trips, fuel, maint] = await Promise.all([
+      const [vehicleRows, allTrips, fuel, maint] = await Promise.all([
         db.select().from(vehicles).where(eq(vehicles.tenantId, ctx.tenantId!)),
         db.select().from(loadTrips).where(and(eq(loadTrips.tenantId, ctx.tenantId!),
           gte(loadTrips.tripDate, new Date(`${from}T00:00:00+05:30`)),
@@ -304,6 +304,7 @@ export function registerVehicleRoutes(app: Express) {
         db.select().from(fuelLogs).where(and(eq(fuelLogs.tenantId, ctx.tenantId!), gte(fuelLogs.fuelDate, from), lte(fuelLogs.fuelDate, to))),
         db.select().from(maintenanceLogs).where(and(eq(maintenanceLogs.tenantId, ctx.tenantId!), gte(maintenanceLogs.serviceDate, from), lte(maintenanceLogs.serviceDate, to))),
       ]);
+      const trips = allTrips.filter((t: any) => t.status !== "cancelled");
       const group = (key: (t: any) => string, val: (t: any) => number) => {
         const m: Record<string, { count: number; amount: number }> = {};
         for (const t of trips) { const k = key(t) || "-"; m[k] = m[k] ?? { count: 0, amount: 0 }; m[k].count += 1; m[k].amount = r2(m[k].amount + val(t)); }

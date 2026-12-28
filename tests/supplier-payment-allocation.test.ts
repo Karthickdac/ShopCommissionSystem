@@ -24,12 +24,14 @@ test("grouping: two lines of SB-0002 net 540 + 1440 = 1980", () => {
   const bills = groupPurchaseBills([
     line({ billNumber: "SB-0002", purchaseDate: "2026-12-26T00:00:00Z", total: "600", commission: "60", marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0", netAmount: "540" }),
     line({ billNumber: "SB-0002", purchaseDate: "2026-12-26T00:00:00Z", total: "1600", commission: "160", marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0", netAmount: "1440" }),
-    line({ billNumber: null, netAmount: "999" }), // unnumbered rows are not bills
+    line({ billNumber: null, netAmount: "999" }), // unnumbered rows group as NB-<date> bills
   ]);
-  assert.equal(bills.length, 1);
-  assert.equal(bills[0].netAmount, 1980);
-  assert.equal(bills[0].gross, 2200);
-  assert.equal(bills[0].billKey, billKeyFor(3, "SB-0002", "2026-12-26"));
+  assert.equal(bills.length, 2);
+  const sb = bills.find((b) => b.billNumber === "SB-0002")!;
+  assert.equal(sb.netAmount, 1980);
+  assert.equal(sb.gross, 2200);
+  assert.equal(sb.billKey, billKeyFor(3, "SB-0002", "2026-12-26"));
+  assert.equal(bills.reduce((sum, b) => sum + b.netAmount, 0), 2979);
 });
 
 test("FIFO partial: net 815, pay 315 -> paid 315, balance 500, partial", () => {

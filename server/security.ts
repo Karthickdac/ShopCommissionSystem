@@ -136,6 +136,10 @@ export function canAccessShopId(ctx: RequestContext, shopId: number): boolean {
  * query/body/params never silently moves anyone.
  */
 export function effectiveShopId(req: Request): number | null {
+  // After the tenant guard resolves scope, its decision wins (shop admin
+  // may select any own branch; consolidated handled by callers).
+  const ctx = getContext();
+  if (ctx?.shopId != null) return ctx.shopId;
   const user: any = req.user;
   if (!user) return null;
   const selected = (req.session as any)?.selectedShopId;

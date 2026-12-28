@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Download, Eye, TrendingUp, ArrowLeft, Filter } from "lucide-react";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -327,6 +328,9 @@ export default function SalesReportPage() {
           </Card>
         </div>
 
+        <InlineReportTable title={t("Sales","விற்பனை")} totalLabel={t("Total","மொத்தம்")} totalValue={`₹${totalSales.toFixed(2)}`}
+          columns={[{key:'billNo',label:'Bill No',labelTamil:'பில் எண்'},{key:'date',label:'Date',labelTamil:'தேதி'},{key:'customer',label:'Customer',labelTamil:'வாடிக்கையாளர்'},{key:'product',label:'Product',labelTamil:'பொருள்'},{key:'quantity',label:'Qty',labelTamil:'அளவு',numeric:true},{key:'price',label:'Price',labelTamil:'விலை',numeric:true},{key:'total',label:'Total',labelTamil:'மொத்தம்',numeric:true}]}
+          rows={filteredSales.map(s=>({billNo:s.billNo,date:formatDate(s.saleDate),customer:customers.find(c=>c.id===s.customerId)?.name||'-',product:products.find(p=>p.id===s.productId)?.tamilName||'-',quantity:s.quantity,price:`₹${parseFloat(s.price).toFixed(2)}`,total:`₹${parseFloat(s.total).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
           <CardContent className="p-6">

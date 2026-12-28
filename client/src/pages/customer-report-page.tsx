@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Download, Eye, Users, ArrowLeft, Filter } from "lucide-react";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -325,6 +326,9 @@ export default function CustomerReportPage() {
           </Card>
         </div>
 
+        <InlineReportTable title={t("Customers","வாடிக்கையாளர்")}
+          columns={[{key:'customerName',label:'Customer',labelTamil:'வாடிக்கையாளர்'},{key:'place',label:'Place',labelTamil:'இடம்'},{key:'totalSalesValue',label:'Sales',labelTamil:'விற்பனை',numeric:true},{key:'totalCollections',label:'Collections',labelTamil:'வசூல்',numeric:true},{key:'currentBalance',label:'Balance',labelTamil:'இருப்பு',numeric:true}]}
+          rows={data.map((d:any)=>({...d,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`,totalCollections:`₹${Number(d.totalCollections||0).toFixed(2)}`,currentBalance:`₹${Number(d.currentBalance||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
           <CardContent className="p-6">

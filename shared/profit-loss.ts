@@ -54,7 +54,7 @@ const n = (v: unknown) => {
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
 
 export interface ProfitLossInput {
-  sales: Array<{ total: unknown; saleDate: string | Date; customerId?: number; productId?: number; shopId?: number }>;
+  sales: Array<{ total: unknown; saleDate: string | Date; customerId?: number; productId?: number; shopId?: number; billNo?: string }>;
   purchases: Array<{
     total: unknown; commission?: unknown; marketFee?: unknown; transport?: unknown;
     iceCharges?: unknown; boxCharges?: unknown; netAmount?: unknown;
@@ -103,11 +103,15 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   const netPayable = r2(input.purchases.reduce((s, r) => {
     const stored = n(r.netAmount);
     const derived = n(r.total) - n(r.commission) - n(r.marketFee) - n(r.transport) - n(r.iceCharges) - n(r.boxCharges);
-    return s + (r.netAmount != null && String(r.netAmount) !== "" ? stored : derived);
+    return s + (stored !== 0 ? stored : derived);
   }, 0));
   const grossProfit = r2(salesRevenue - netPayable);
 
-  const approvedExpenses = input.expenses.filter((e) => !e.status || e.status === "approved");
+  const purchaseChargeKeys = new Set(EXPENSE_CATEGORIES.filter((c) => c.purchaseCharge).map((c) => c.key as string));
+  // Purchase charges are already deducted in supplier net payable; counting
+  // the same transport/ice/box/market-fee expense again double-counts.
+  const approvedExpenses = input.expenses.filter((e) =>
+    (!e.status || e.status === "approved") && !purchaseChargeKeys.has(e.category));
   const operatingExpenses = r2(approvedExpenses.reduce((s, r) => s + n(r.amount), 0));
   const expensesByCategory = Object.entries(
     approvedExpenses.reduce<Record<string, number>>((acc, e) => {
@@ -145,7 +149,7 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   };
   for (const s of input.sales) day(s.saleDate).sales = r2(day(s.saleDate).sales + n(s.total));
   for (const p of input.purchases) {
-    const net = p.netAmount != null && String(p.netAmount) !== ""
+    const net = n(p.netAmount) !== 0
       ? n(p.netAmount)
       : n(p.total) - n(p.commission) - n(p.marketFee) - n(p.transport) - n(p.iceCharges) - n(p.boxCharges);
     day(p.purchaseDate).netPayable = r2(day(p.purchaseDate).netPayable + net);
@@ -177,7 +181,7 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   }).sort((a, b) => b.netProfit - a.netProfit);
 
   return {
-    salesRevenue, salesCount: input.sales.length,
+    salesRevenue, salesCount: new Set(input.sales.map((s) => s.billNo || `${s.saleDate}-${s.customerId}`)).size,
     grossPurchases, purchaseCount: input.purchases.length,
     commission, charges, chargesTotal, netPayable,
     grossProfit, grossMarginPercent,

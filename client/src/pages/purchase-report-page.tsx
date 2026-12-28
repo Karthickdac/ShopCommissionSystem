@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Download, Eye, BarChart3, ArrowLeft, Filter } from "lucide-react";
+import { InlineReportTable } from "@/components/inline-report-table";
 import { ReportPreview } from "@/components/report-preview";
 import { useToast } from "@/hooks/use-toast";
 import { generateReportPDF } from "@/utils/document-print";
@@ -298,6 +299,9 @@ export default function PurchaseReportPage() {
           </Card>
         </div>
 
+        <InlineReportTable title={t("Purchases","கொள்முதல்")}
+          columns={[{key:'date',label:'Date',labelTamil:'தேதி'},{key:'billNo',label:'Bill No',labelTamil:'பில் எண்'},{key:'party',label:'Supplier',labelTamil:'சப்ளையர்'},{key:'product',label:'Product',labelTamil:'பொருள்'},{key:'quantity',label:'Qty',labelTamil:'அளவு',numeric:true},{key:'total',label:'Total',labelTamil:'மொத்தம்',numeric:true},{key:'net',label:'Net Payable',labelTamil:'நிகரம்',numeric:true}]}
+          rows={filteredPurchases.map(p=>({date:new Date(p.purchaseDate).toLocaleDateString('en-GB'),billNo:(p as any).billNumber||'-',party:parties.find(x=>x.id===p.partyId)?.name||'-',product:products.find(x=>x.id===p.productId)?.tamilName||'-',quantity:p.quantity,total:`₹${parseFloat(p.total).toFixed(2)}`,net:`₹${parseFloat((p as any).netAmount||p.total).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
           <CardContent className="p-6">
