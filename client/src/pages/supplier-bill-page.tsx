@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { istToday } from "@/lib/date";
 import { useShop } from "@/hooks/use-shop";
 import { Button } from "@/components/ui/button";
@@ -391,20 +391,27 @@ export default function SupplierBillPage() {
     calculateCharges(billItems);
   }, [billItems]);
 
+  // Stable draft identity: retrying the same bill reuses its number and
+  // idempotency keys instead of creating a duplicate bill (SB-0001/SB-0002).
+  const draftRef = useRef<{ signature: string; billNumber?: string; keyBase: string } | null>(null);
   const savePurchaseBillMutation = useMutation({
     mutationFn: async (billData: any[]) => {
       console.log("Sending bill data:", billData);
       
-      // Get next bill number for supplier bills
-      const billNumberResponse = await fetch(`/api/bill-number/supplier_bill`, {
-        method: "GET", credentials: "include",
-      });
-      
-      if (!billNumberResponse.ok) {
-        throw new Error("Failed to generate bill number");
+      const signature = JSON.stringify(billData.map((b: any) => [b.partyId, b.productId, b.quantity, b.price, b.purchaseDate]));
+      if (!draftRef.current || draftRef.current.signature !== signature) {
+        draftRef.current = { signature, keyBase: `sb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` };
       }
-      
-      const { billNumber } = await billNumberResponse.json();
+      if (!draftRef.current.billNumber) {
+        const billNumberResponse = await fetch(`/api/bill-number/supplier_bill`, {
+          method: "GET", credentials: "include",
+        });
+        if (!billNumberResponse.ok) {
+          throw new Error("Failed to generate bill number");
+        }
+        draftRef.current.billNumber = (await billNumberResponse.json()).billNumber;
+      }
+      const billNumber = draftRef.current.billNumber;
       console.log("Generated bill number:", billNumber);
       
       if (isEditingBill && existingBill) {
@@ -426,7 +433,8 @@ export default function SupplierBillPage() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...purchase,
-              billNumber: billNumber
+              billNumber: billNumber,
+              idempotencyKey: `${draftRef.current!.keyBase}-${purchase.productId}`,
             }),
           });
           
@@ -453,6 +461,7 @@ export default function SupplierBillPage() {
       return results;
     },
     onSuccess: (results) => {
+      draftRef.current = null;
       toast({
         title: t("Sale Completed Successfully", "விற்பனை வெற்றிகரமாக முடிவடைந்தது"),
         description: isEditingBill 

@@ -85,38 +85,27 @@ export default function SupplierPaymentsPage() {
   });
 
   const calculateSupplierBalances = () => {
+    // Single source of truth: purchase-bills (net payable, allocated paid,
+    // balance) — same numbers as supplier ledger, no recomputation drift.
     const balances = new Map<number, { totalDue: number, totalPaid: number, outstanding: number, party: Party }>();
-    
-    // Calculate total amounts due from purchases
-    purchases.forEach(purchase => {
-      const partyId = purchase.partyId;
-      const party = parties.find(p => p.id === partyId);
-      if (!party) return;
-      
-      if (!balances.has(partyId)) {
-        balances.set(partyId, { totalDue: 0, totalPaid: 0, outstanding: 0, party });
-      }
-      
-      const balance = balances.get(partyId)!;
-      balance.totalDue += parseFloat(purchase.netAmount || purchase.total);
-    });
-    
-    // Subtract payments made (including advance-only suppliers)
-    supplierPayments.forEach(payment => {
-      const partyId = payment.partyId;
-      if (!balances.has(partyId)) {
-        const party = parties.find(p => p.id === partyId);
-        if (!party) return;
-        balances.set(partyId, { totalDue: 0, totalPaid: 0, outstanding: 0, party });
-      }
-      balances.get(partyId)!.totalPaid += parseFloat(payment.amount);
-    });
-    
-    // Calculate outstanding amounts
-    balances.forEach(balance => {
-      balance.outstanding = balance.totalDue - balance.totalPaid;
-    });
-    
+    for (const bill of purchaseBills?.bills ?? []) {
+      const party = parties.find((x) => x.id === bill.partyId);
+      if (!party) continue;
+      const b = balances.get(bill.partyId) ?? { totalDue: 0, totalPaid: 0, outstanding: 0, party };
+      b.totalDue += Number(bill.netAmount) || 0;
+      b.totalPaid += Number(bill.paidAmount) || 0;
+      b.outstanding += Number(bill.balancePayable) || 0;
+      balances.set(bill.partyId, b);
+    }
+    // Advance-only suppliers (paid, no bills yet)
+    for (const payment of supplierPayments) {
+      if (balances.has(payment.partyId)) continue;
+      const party = parties.find((x) => x.id === payment.partyId);
+      if (!party) continue;
+      const paid = supplierPayments.filter((x) => x.partyId === payment.partyId)
+        .reduce((sum, x) => sum + parseFloat(x.amount), 0);
+      balances.set(payment.partyId, { totalDue: 0, totalPaid: paid, outstanding: -paid, party });
+    }
     return Array.from(balances.values()).filter(b => b.totalDue > 0 || b.totalPaid > 0);
   };
 

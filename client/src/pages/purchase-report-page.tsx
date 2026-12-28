@@ -43,7 +43,7 @@ export default function PurchaseReportPage() {
 
   const getFilteredPurchases = () => {
     return purchases.filter(purchase => {
-      const purchaseDate = new Date(purchase.purchaseDate).toISOString().split('T')[0];
+      const purchaseDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(purchase.purchaseDate));
       const dateInRange = purchaseDate >= dateRange.startDate && purchaseDate <= dateRange.endDate;
       const partyMatch = selectedParty === "all" || purchase.partyId.toString() === selectedParty;
       const productMatch = selectedProduct === "all" || purchase.productId.toString() === selectedProduct;

@@ -57,7 +57,7 @@ export default function PartyWiseReportPage() {
 
     // Process sales data
     sales.forEach(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(sale.saleDate));
       if (saleDate >= dateRange.startDate && saleDate <= dateRange.endDate) {
         const partyId = sale.partyId;
         if (!partyStats.has(partyId)) {
@@ -86,7 +86,7 @@ export default function PartyWiseReportPage() {
 
     // Process purchase data
     purchases.forEach(purchase => {
-      const purchaseDate = new Date(purchase.purchaseDate).toISOString().split('T')[0];
+      const purchaseDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(purchase.purchaseDate));
       if (purchaseDate >= dateRange.startDate && purchaseDate <= dateRange.endDate) {
         const partyId = purchase.partyId;
         if (!partyStats.has(partyId)) {

@@ -90,7 +90,7 @@ export default function CustomerHistoryPage() {
       if (sale.customerId !== customerId) return false;
       
       // Convert sale date to date string for comparison
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(sale.saleDate));
       const isInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
       
       console.log('Debug: Sale date comparison:', {
@@ -112,7 +112,7 @@ export default function CustomerHistoryPage() {
       if (collection.customerId !== customerId) return false;
       
       // Convert collection date to date string for comparison
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(collection.collectionDate));
       return collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
     }).sort((a, b) => new Date(a.collectionDate).getTime() - new Date(b.collectionDate).getTime());
     
@@ -121,7 +121,7 @@ export default function CustomerHistoryPage() {
     // Group sales by bill number and date - using Map with composite key
     const salesByBill = new Map<string, { billNo: string; saleDate: any; items: Sale[] }>();
     customerSales.forEach(sale => {
-      const key = `${sale.billNo}::${sale.id}`; // Use :: as separator and include ID for uniqueness
+      const key = `${sale.billNo}::${new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata"}).format(new Date(sale.saleDate))}`;
       if (!salesByBill.has(key)) {
         salesByBill.set(key, {
           billNo: sale.billNo,
@@ -179,7 +179,7 @@ export default function CustomerHistoryPage() {
     // Balance brought forward: opening + all movement before period start.
     const cust: any = customers.find((c: any) => c.id === customerId);
     const before = (rows: any[], dateKey: string, sign: number) => rows
-      .filter((r) => r.customerId === customerId && new Date(r[dateKey]).toISOString().split('T')[0] < dateRange.startDate)
+      .filter((r) => r.customerId === customerId && new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(r[dateKey])) < dateRange.startDate)
       .reduce((sum, r) => sum + sign * parseFloat(r.total ?? r.amount ?? 0), 0);
     let runningBalance = Number(cust?.openingBalance ?? 0)
       + before(sales as any[], 'saleDate', 1) + before(collections as any[], 'collectionDate', -1);
@@ -311,9 +311,11 @@ export default function CustomerHistoryPage() {
 
   // Filter customers based on place selection and search text
   const filteredCustomers = customers.filter(customer => {
-    // Only show customers with sales data
-    const hasSales = sales.some(sale => sale.customerId === customer.id);
-    if (!hasSales) return false;
+    const hasActivity = sales.some(sale => sale.customerId === customer.id)
+      || collections.some(c => c.customerId === customer.id)
+      || parseFloat((customer as any).openingBalance || "0") !== 0
+      || parseFloat((customer as any).currentBalance || "0") !== 0;
+    if (!hasActivity) return false;
     
     // Filter by place if selected
     if (selectedPlaceId && customer.placeId?.toString() !== selectedPlaceId) {

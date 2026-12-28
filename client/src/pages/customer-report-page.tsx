@@ -72,7 +72,7 @@ export default function CustomerReportPage() {
       const saleDateObj = parseDate(sale.saleDate);
       if (!saleDateObj) return;
       
-      const saleDate = saleDateObj.toISOString().split('T')[0];
+      const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(saleDateObj);
       if (saleDate >= dateRange.startDate && saleDate <= dateRange.endDate) {
         const customerId = sale.customerId;
         if (customerStats.has(customerId)) {
@@ -96,7 +96,7 @@ export default function CustomerReportPage() {
       const collectionDateObj = parseDate(collection.collectionDate);
       if (!collectionDateObj) return;
       
-      const collectionDate = collectionDateObj.toISOString().split('T')[0];
+      const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(collectionDateObj);
       if (collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate) {
         const customerId = collection.customerId;
         if (customerStats.has(customerId)) {

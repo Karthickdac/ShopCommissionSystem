@@ -52,7 +52,7 @@ export default function SalesReportPage() {
       const saleDateObj = parseDate(sale.saleDate);
       if (!saleDateObj) return false;
       
-      const saleDate = saleDateObj.toISOString().split('T')[0];
+      const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(saleDateObj);
       const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
       const customerMatch = selectedCustomer === "all" || sale.customerId.toString() === selectedCustomer;
       const partyMatch = selectedParty === "all" || sale.partyId.toString() === selectedParty;

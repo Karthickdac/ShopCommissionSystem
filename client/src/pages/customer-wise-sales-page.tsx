@@ -145,7 +145,7 @@ export default function CustomerWiseSalesPage() {
 
   // Filter and group sales data
   const filteredSales = sales.filter(sale => {
-    const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+    const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(sale.saleDate));
     const isInDateRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
     
     if (!isInDateRange) return false;
@@ -176,7 +176,7 @@ export default function CustomerWiseSalesPage() {
 
   // Add customers with collections but no sales
   const filteredCollections = collections.filter(collection => {
-    const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+    const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(collection.collectionDate));
     return collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
   });
 
@@ -218,7 +218,7 @@ export default function CustomerWiseSalesPage() {
 
     // Get collections for this customer in the date range
     const customerCollections = collections.filter(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(collection.collectionDate));
       return collection.customerId === customerId && 
              collectionDate >= dateRange.startDate && 
              collectionDate <= dateRange.endDate;
@@ -232,12 +232,12 @@ export default function CustomerWiseSalesPage() {
     
     // Get all sales and collections BEFORE the start date
     const salesBeforeRange = sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(sale.saleDate));
       return sale.customerId === customerId && saleDate < dateRange.startDate;
     });
     
     const collectionsBeforeRange = collections.filter(collection => {
-      const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+      const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(collection.collectionDate));
       return collection.customerId === customerId && collectionDate < dateRange.startDate;
     });
     

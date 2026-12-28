@@ -72,7 +72,7 @@ export default function CollectionReportPage() {
 
   // Filter collections based on date range and customer
   const filteredCollections = collections.filter(collection => {
-    const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+    const collectionDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(collection.collectionDate));
     const isInDateRange = collectionDate >= dateRange.startDate && collectionDate <= dateRange.endDate;
     
     if (!isInDateRange) return false;
@@ -140,7 +140,7 @@ export default function CollectionReportPage() {
           customer: customer?.name || t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்"),
           place: place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை"),
           amount: parseFloat(collection.amount),
-          paymentMode: t("Cash", "பணம்"), // Default to cash as payment mode not stored
+          paymentMode: (collection as any).paymentType || "cash",
           notes: collection.notes || ''
         };
       });
@@ -187,7 +187,7 @@ export default function CollectionReportPage() {
           'Customer': customer?.name || 'Unknown Customer',
           'Place': place ? `${place.tamilName} (${place.englishName})` : 'Not specified',
           'Amount': collection.amount,
-          'Payment Mode': 'Cash', // Default to cash as payment mode not stored
+          'Payment Mode': (collection as any).paymentType || 'cash',
           'Notes': collection.notes || ''
         };
       });
@@ -408,7 +408,7 @@ export default function CollectionReportPage() {
                           </td>
                           <td className="border border-gray-300 p-3 text-sm">
                             <Badge variant="default">
-                              {t("Cash", "பணம்")}
+                              {(collection as any).paymentType || t("Cash", "பணம்")}
                             </Badge>
                           </td>
                           <td className="border border-gray-300 p-3 text-center">

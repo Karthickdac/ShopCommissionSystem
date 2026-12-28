@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,7 +23,8 @@ const PartyWiseReport = lazy(() => import("@/pages/party-wise-report-page"));
 export default function ReportsHubPage() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
-  const tab = new URLSearchParams(window.location.search).get("tab") || "overview";
+  const search = useSearch();
+  const tab = new URLSearchParams(search).get("tab") || "overview";
   const go = (next: string) => setLocation(next === "overview" ? "/reports" : `/reports?tab=${next}`);
 
   const tabs: { key: string; label: string; icon: any; page?: any; desc?: string }[] = [
