@@ -695,8 +695,20 @@ class WhatsAppWebManager {
       return await this.connectAndHoldInner(shopId, emit, opts);
     } finally {
       const left = (this.pairingHolds.get(shopId) ?? 1) - 1;
-      if (left <= 0) this.pairingHolds.delete(shopId);
-      else this.pairingHolds.set(shopId, left);
+      if (left <= 0) {
+        this.pairingHolds.delete(shopId);
+        // Last hold in this instance ended (abort/timeout/error):
+        // tear down an unscanned pairing socket we own. Doing it here,
+        // after decrement, avoids the both-streams-skip race where each
+        // abort saw holds>1 and neither cleaned up, leaving a zombie
+        // QR/lease. Connected sessions are never torn down.
+        const session = this.sessions.get(shopId);
+        if (session && session.state !== "connected" && session.generation) {
+          await this.teardownPairing(shopId).catch(() => undefined);
+        }
+      } else {
+        this.pairingHolds.set(shopId, left);
+      }
     }
   }
 

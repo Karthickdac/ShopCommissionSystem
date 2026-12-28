@@ -3271,6 +3271,10 @@ Please respond with a JSON object in this format:
       });
       const abort = new AbortController();
       req.on("close", () => abort.abort());
+      // Serverless proxies may not surface client abort on req; res
+      // close is the reliable signal that the pairing page went away.
+      // Without it a zombie stream kept reconnecting after disconnect.
+      res.on("close", () => abort.abort());
       const heartbeat = setInterval(() => { try { res.write(": ping\n\n"); } catch { /* closed */ } }, 10_000);
       try {
         await whatsAppWebManager.connectAndHold(
