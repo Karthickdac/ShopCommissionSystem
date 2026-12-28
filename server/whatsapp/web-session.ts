@@ -236,13 +236,21 @@ async function clearStoredSession(shopId: number): Promise<void> {
 // A 440 sets a conflict cooldown during which no instance may reconnect.
 // ---------------------------------------------------------------------------
 const INSTANCE_ID = Math.random().toString(36).slice(2) + Date.now().toString(36);
-const LEASE_MS = 20_000;
+// Lease must outlive the QR scan window (55s): on serverless the owner
+// instance can freeze after responding, heartbeat stops, and a 20s lease
+// let another instance steal + open a second socket with the same creds
+// while the QR was still on screen -> "Stream Errored (conflict)".
+const LEASE_MS = 70_000;
 const HEARTBEAT_MS = 5_000;
 const CONFLICT_COOLDOWN_MS = 60_000;
 export const CONFLICT_MESSAGE =
   "WhatsApp session conflict (another WhatsApp Web session took over). " +
   "Close web.whatsapp.com tabs / other linked sessions for this number, wait 1 minute, " +
-  "then tap Connect and scan the QR again, keeping this page open.";
+  "then tap Connect once and scan the QR, keeping this page open. Do not tap Connect again while the QR is showing.";
+export const isConflictError = (e: unknown) =>
+  /conflict|connectionReplaced/i.test(e instanceof Error ? e.message : String(e ?? ""));
+const friendlyError = (e: unknown, fallback: string) =>
+  isConflictError(e) ? CONFLICT_MESSAGE : e instanceof Error ? e.message : fallback;
 
 interface PersistedStatus {
   state: WhatsAppConnectionState;
@@ -480,7 +488,7 @@ class WhatsAppWebManager {
         connectedName: persisted.connectedName ?? base.connectedName,
         qrDataUrl: qrValid ? persisted.qrDataUrl : null,
         qrExpiresAt: qrValid ? new Date(persisted.qrExpiresAt!).toISOString() : null,
-        lastError: persisted.lastError,
+        lastError: persisted.lastError && isConflictError(persisted.lastError) ? CONFLICT_MESSAGE : persisted.lastError,
       };
     }
     if (lease?.conflictUntil && lease.conflictUntil.getTime() > now) {
@@ -493,7 +501,7 @@ class WhatsAppWebManager {
       state: "disconnected",
       qrDataUrl: null,
       qrExpiresAt: null,
-      lastError: session?.lastError ?? persisted?.lastError ?? null,
+      lastError: (() => { const e = session?.lastError ?? persisted?.lastError ?? null; return e && isConflictError(e) ? CONFLICT_MESSAGE : e; })(),
     };
   }
 
@@ -580,6 +588,17 @@ class WhatsAppWebManager {
       return this.getStatus(shopId);
     }
     const attempt = (async () => {
+      // Another instance already put a QR on screen: never open a second
+      // socket with the same creds (that is the conflict). Return its QR.
+      const existing = await readLease(shopId).catch(() => null);
+      const persisted = existing?.status;
+      if (persisted && existing?.owner && existing.owner !== INSTANCE_ID &&
+          persisted.state === "waiting_for_scan" && persisted.qrDataUrl &&
+          persisted.qrExpiresAt && persisted.qrExpiresAt > Date.now()) {
+        session!.state = "disconnected";
+        session!.generation = 0;
+        return;
+      }
       const acquired = await acquireLease(shopId);
       if (!acquired.ok) {
         // Another instance owns the socket, or conflict cooldown.
@@ -619,10 +638,13 @@ class WhatsAppWebManager {
     const chained: Promise<void> = attempt
       .catch(async (e) => {
         session!.state = "error";
-        session!.lastError = e instanceof Error ? e.message : "WhatsApp Web connection failed";
+        session!.lastError = friendlyError(e, "WhatsApp Web connection failed");
         await this.persistStatus(shopId, session!);
         if (session!.leaseTimer) clearInterval(session!.leaseTimer);
-        await releaseLease(shopId, session!.generation, { status: this.snapshot(session!) });
+        await releaseLease(shopId, session!.generation, {
+          status: this.snapshot(session!),
+          conflictCooldown: isConflictError(e),
+        });
         session!.generation = 0;
       })
       .finally(() => {
@@ -793,7 +815,7 @@ class WhatsAppWebManager {
               session.connecting = this.openSocket(shopId, session)
                 .catch((e) => {
                   session.state = "error";
-                  session.lastError = e instanceof Error ? e.message : "WhatsApp Web reconnect failed";
+                  session.lastError = friendlyError(e, "WhatsApp Web reconnect failed");
                   void this.persistStatus(shopId, session);
                 })
                 .finally(() => { session.connecting = null; });

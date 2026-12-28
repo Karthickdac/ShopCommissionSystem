@@ -361,9 +361,9 @@ export default function WhatsAppSettings() {
               </div>
               <div className="flex flex-wrap justify-center gap-2">
                 {webStatus?.state !== "connected" ? (
-                  <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending} className="bg-emerald-600 hover:bg-emerald-700">
-                    {connectMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
-                    {webStatus?.paired ? t("Reconnect", "மீண்டும் இணை") : t("Connect WhatsApp", "WhatsApp இணை")}
+                  <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending || webStatus?.state === "waiting_for_scan" || webStatus?.state === "connecting"} className="bg-emerald-600 hover:bg-emerald-700">
+                    {connectMutation.isPending || webStatus?.state === "waiting_for_scan" || webStatus?.state === "connecting" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <QrCode className="mr-2 h-4 w-4" />}
+                    {webStatus?.state === "waiting_for_scan" ? t("Waiting for scan — do not tap again", "ஸ்கேனுக்காக காத்திருக்கிறது — மீண்டும் தட்டாதீர்கள்") : webStatus?.state === "connecting" ? t("Connecting…", "இணைக்கிறது…") : webStatus?.paired ? t("Reconnect", "மீண்டும் இணை") : t("Connect WhatsApp", "WhatsApp இணை")}
                   </Button>
                 ) : (
                   <Button variant="outline" onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending}>
