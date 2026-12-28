@@ -396,8 +396,8 @@ export default function SupplierBillPage() {
       console.log("Sending bill data:", billData);
       
       // Get next bill number for supplier bills
-      const billNumberResponse = await fetch(`/api/bill-number/supplier_bill?shopId=1`, {
-        method: "GET",
+      const billNumberResponse = await fetch(`/api/bill-number/supplier_bill`, {
+        method: "GET", credentials: "include",
       });
       
       if (!billNumberResponse.ok) {

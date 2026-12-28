@@ -623,8 +623,20 @@ export class DatabaseStorage {
       .where(and(eq(billCounters.shopId, shopId), eq(billCounters.billType, billType)))
       .for("update");
     let n: number;
+    // Never reuse a number already on a bill (imported/migrated data may be
+    // ahead of the counter, e.g. SB-0002 with counter still at 0).
+    let existingMax = 0;
+    if (billType === "supplier_bill" || billType === "sale_bill") {
+      const col = billType === "supplier_bill" ? purchases.billNumber : sales.billNo;
+      const tbl = billType === "supplier_bill" ? purchases : sales;
+      const [row] = await tx
+        .select({ max: sql<number>`coalesce(max(nullif(regexp_replace(${col}, '\\D', '', 'g'), '')::int), 0)` })
+        .from(tbl as any)
+        .where(eq((tbl as any).shopId, shopId));
+      existingMax = row?.max ?? 0;
+    }
     if (existing) {
-      n = existing.currentNumber + 1;
+      n = Math.max(existing.currentNumber, existingMax) + 1;
       await tx
         .update(billCounters)
         .set({ currentNumber: n, nextNumber: n + 1, updatedAt: new Date() })
@@ -632,16 +644,7 @@ export class DatabaseStorage {
       prefix = existing.prefix || prefix;
     } else {
       // Seed from existing sale bills so a migrated DB doesn't reuse numbers.
-      let seed = 0;
-      if (billType === "sale_bill") {
-        const [row] = await tx
-          .select({
-            max: sql<number>`coalesce(max(nullif(regexp_replace(${sales.billNo}, '\\D', '', 'g'), '')::int), 0)`,
-          })
-          .from(sales)
-          .where(eq(sales.shopId, shopId));
-        seed = row?.max ?? 0;
-      }
+      const seed = existingMax;
       n = seed + 1;
       const inserted = await tx
         .insert(billCounters)
