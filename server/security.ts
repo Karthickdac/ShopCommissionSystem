@@ -232,7 +232,7 @@ export function csrfOriginCheck(req: Request, res: Response, next: NextFunction)
   // Razorpay webhook is authenticated by HMAC signature over the raw body,
   // not by cookie — it is the ONLY CSRF-exempt mutating path.
   const pathOnly = (req.originalUrl || req.url || "").split("?")[0];
-  if (req.method === "POST" && pathOnly === "/api/billing/webhook") return next();
+  if (req.method === "POST" && (pathOnly === "/api/billing/webhook" || pathOnly.startsWith("/api/payment-links/webhook/"))) return next();
   const origin = req.get("origin");
   const referer = req.get("referer");
   const host = req.get("host");

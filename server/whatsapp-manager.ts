@@ -455,8 +455,14 @@ export class WhatsAppManager {
   ): Promise<EnqueueResult> {
     const config = await this.getWhatsAppConfig(shopId);
     const lang = opts.language ?? config.defaultLanguage;
-    const message = buildBillMessage(billData, lang, await this.shopInfo(shopId),
+    let message = buildBillMessage(billData, lang, await this.shopInfo(shopId),
       await templateStorage.getTemplateForShop(shopId, "bill_confirmation", lang));
+    const billCustomerId = billData.customer?.id ?? billData.customerId;
+    if (billCustomerId) {
+      const { paymentBlockForCustomer } = await import("./payment-links");
+      const block = await paymentBlockForCustomer(shopId, Number(billCustomerId), lang).catch(() => null);
+      if (block) message += block;
+    }
     return this.enqueueMessage(shopId, opts.activity ?? "sale_bill", mobile, message, opts);
   }
 
@@ -481,14 +487,20 @@ export class WhatsAppManager {
     placeEnglishName: string,
     outstandingAmount: number,
     language: string = "tamil",
+    customerId?: number,
   ): Promise<EnqueueResult> {
     const lang = language === "english" ? "english" : "tamil";
-    const message = buildPaymentReminderMessage(
+    let message = buildPaymentReminderMessage(
       { customerName, customerEnglishName, placeEnglishName, outstandingAmount },
       lang,
       await this.shopInfo(shopId),
       await templateStorage.getTemplateForShop(shopId, "payment_reminder", lang),
     );
+    if (customerId) {
+      const { paymentBlockForCustomer } = await import("./payment-links");
+      const block = await paymentBlockForCustomer(shopId, customerId, lang).catch(() => null);
+      if (block) message += block;
+    }
     return this.enqueueMessage(shopId, "customer_reminder", mobile, message);
   }
 

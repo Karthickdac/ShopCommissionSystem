@@ -38,6 +38,7 @@ import { registerSaasRoutes } from "./saas-routes";
 import { registerFinanceRoutes } from "./finance-routes";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
+import { registerPaymentLinkRoutes } from "./payment-links";
 import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
 
@@ -285,6 +286,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     const ext = key.split(".").pop()?.toLowerCase();
     const type = ext === "pdf" ? "application/pdf" : ext === "svg" ? "image/svg+xml" : ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
     res.setHeader("Content-Type", type);
+    res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (ext === "svg") res.setHeader("Content-Disposition", "attachment");
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.send(data);
   });
@@ -298,6 +302,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Public exceptions: health + signed files (above), auth routes, public
   // plans, Razorpay webhook (HMAC-authenticated).
   const PUBLIC_PATHS = new Set(["/plans", "/billing/webhook"]);
+  const isPublicPath = (path: string) => PUBLIC_PATHS.has(path)
+    || path.startsWith("/pay/") || path.startsWith("/payment-links/webhook/");
   const READ_ONLY_ALLOWED = (method: string, path: string) =>
     method === "GET" || method === "HEAD" ||
     path === "/logout" || path === "/select-shop" ||
@@ -306,7 +312,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const user: any = req.user;
       const path = req.originalUrl.split("?")[0].replace(/^\/api/, "");
-      if (PUBLIC_PATHS.has(path)) return next();
+      if (isPublicPath(path)) return next();
       if (!user) return res.status(401).json({ error: "Authentication required" });
       if (!user.isActive) return res.status(403).json({ error: "Account is deactivated" });
       const platform = isPlatformAdmin(user);
@@ -328,6 +334,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "Finance access required for expenses" });
       if (path.startsWith("/bank-statement-transactions") && denyUnless(FINANCE_ROLES))
         return res.status(403).json({ error: "Finance access required for bank statements" });
+      // Role-based mutation guard: viewer is read-only; money writes need
+      // the matching operational role (admin/manager always allowed).
+      const mutating = !["GET", "HEAD"].includes(req.method);
+      if (mutating && !platform && role === "viewer" && path !== "/logout" && path !== "/select-shop")
+        return res.status(403).json({ error: "Viewer role is read-only" });
+      if (mutating && denyUnless([...MANAGER_ROLES, "cashier", "salesman", "collection", "accountant"]) &&
+          (path.startsWith("/sales") || path.startsWith("/collections")))
+        return res.status(403).json({ error: "Sales/collection role required" });
+      if (mutating && denyUnless([...MANAGER_ROLES, "purchase", "accountant"]) &&
+          (path.startsWith("/purchases") || path.startsWith("/purchase") || path.startsWith("/supplier-payments")))
+        return res.status(403).json({ error: "Purchase role required" });
+      if (mutating && denyUnless(MANAGER_ROLES) &&
+          (path.includes("bulk-sms") || path.includes("bulk-reminder") || path.startsWith("/ocr")))
+        return res.status(403).json({ error: "Manager or admin access required" });
       if ((path.startsWith("/test") || path === "/whatsapp/send" ||
            path.startsWith("/whatsapp-templates/save") || path.startsWith("/whatsapp-templates/test")) &&
           denyUnless(MANAGER_ROLES))
@@ -429,6 +449,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerFinanceRoutes(app);
   registerStaffRoutes(app);
   registerVehicleRoutes(app);
+  registerPaymentLinkRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 
@@ -950,12 +971,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { placeId } = req.query;
       // Super admin sees all customers, regular users see only their shop's customers
       const shopId = effectiveShopId(req) ?? undefined;
+      const mask = (c: any) => ({ ...c,
+        aadhaar: c.aadhaar ? `XXXX-XXXX-${String(c.aadhaar).slice(-4)}` : c.aadhaar,
+        aadhaarFrontPhoto: undefined, aadhaarBackPhoto: undefined });
       if (placeId) {
         const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
-        res.json(customers);
+        res.json(customers.map(mask));
       } else {
         const customers = await storage.getAllCustomers(shopId);
-        res.json(customers);
+        res.json(customers.map(mask));
       }
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch customers" });
@@ -1740,7 +1764,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer.englishName || customer.name,
         placeEnglishName,
         outstandingAmount,
-        language
+        language,
+        customer.id
       );
 
       return whatsappQueuedResponse(res, result, "Payment reminder queued for WhatsApp sending");
@@ -1781,7 +1806,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         customer.englishName || customer.name,
         placeEnglishName,
         outstandingAmount,
-        language
+        language,
+        customer.id
       );
       return whatsappQueuedResponse(res, result, "Payment reminder queued for WhatsApp sending");
     } catch (error) {
@@ -1874,7 +1900,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             customerData.customer.englishName || customerData.customer.name,
             "",
             customerData.amount,
-            language
+            language,
+            customerData.customer.id
           );
           if (result.accepted) {
             successCount++;
@@ -2078,7 +2105,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { to, message } = req.body || {};
       if (!to || !message) return res.status(400).json({ success: false, error: "to and message are required" });
       const shopId = requireShopId(req);
-      const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl : undefined;
+      const mediaUrl = typeof req.body?.mediaUrl === "string" && /^\/api\/files\//.test(req.body.mediaUrl) ? req.body.mediaUrl : undefined;
       const result = mediaUrl
         ? await whatsAppManager.sendMediaMessage(shopId, String(to), String(message), mediaUrl, req.body?.filename)
         : await whatsAppManager.sendCustomMessage(shopId, String(to), String(message));
@@ -3219,7 +3246,7 @@ Please respond with a JSON object in this format:
   // processing is the primary path). Protected by CRON_SECRET when set.
   app.get("/api/whatsapp/cron/process", async (req, res) => {
     const secret = process.env.CRON_SECRET;
-    if (secret && req.headers.authorization !== `Bearer ${secret}`) {
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
       return res.status(401).json({ error: "Unauthorized" });
     }
     try {
@@ -3295,8 +3322,9 @@ Please respond with a JSON object in this format:
         const unit = product?.unit || item.unit || "kg";
         return `${index + 1}. ${name} - ${qty} ${unit} @ ₹${price.toFixed(2)} = ₹${total.toFixed(2)}`;
       }));
-      const mediaUrl = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl
+      const rawMedia = typeof req.body?.mediaUrl === "string" ? req.body.mediaUrl
         : typeof req.body?.pdfUrl === "string" ? req.body.pdfUrl : undefined;
+      const mediaUrl = rawMedia && /^\/api\/files\//.test(rawMedia) ? rawMedia : undefined;
       const result = await whatsAppManager.sendSupplierBill(shopId, party.mobile, {
         supplierName: party.name,
         billNumber,

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { istToday } from "@/lib/date";
+import { useShop } from "@/hooks/use-shop";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -36,6 +38,7 @@ interface BillCharges {
 }
 
 export default function SupplierBillPage() {
+  const { shop } = useShop();
   const { t } = useLanguage();
   const { tradeType, charges: tradeCharges } = useTrade();
   const { toast } = useToast();
@@ -49,7 +52,7 @@ export default function SupplierBillPage() {
     urlPartyId ? parseInt(urlPartyId) : undefined
   );
   const [billDate, setBillDate] = useState(
-    urlDate || new Date().toISOString().split('T')[0]
+    urlDate || istToday()
   );
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([]);
   const [charges, setCharges] = useState<BillCharges>({
@@ -514,18 +517,29 @@ export default function SupplierBillPage() {
       const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
       const totalChargesPerItem = totalCharges / billItems.length;
       
-      const billData = billItems.map(item => ({
+      // Bill-level charges are split across lines in paise (sum = bill charge,
+      // never deducted once per line).
+      const splitCharge = (v: string) => {
+        const totalPaise = Math.round((parseFloat(v) || 0) * 100);
+        const weights = billItems.map((i) => Math.max(i.total, 0));
+        const wsum = weights.reduce((a, b) => a + b, 0) || billItems.length;
+        let used = 0;
+        return billItems.map((_, idx) => {
+          const paise = idx === billItems.length - 1 ? totalPaise - used
+            : Math.round(totalPaise * ((weights[idx] || 1) / wsum));
+          used += paise; return (paise / 100).toFixed(2);
+        });
+      };
+      const mf = splitCharge(charges.marketFee), tr = splitCharge(charges.transport),
+        ic = splitCharge(charges.iceCharges), bx = splitCharge(charges.boxCharges);
+      const billData = billItems.map((item, idx) => ({
         partyId: selectedPartyId,
         productId: item.productId,
         quantity: item.editedQuantity,
         price: item.editedPrice,
         total: item.total.toFixed(2),
         commissionPercent: safeCommissionPercent,
-        // commission amount is derived server-side from commissionPercent
-        marketFee: charges.marketFee,
-        transport: charges.transport,
-        iceCharges: charges.iceCharges,
-        boxCharges: charges.boxCharges,
+        marketFee: mf[idx], transport: tr[idx], iceCharges: ic[idx], boxCharges: bx[idx],
         netAmount: (item.total - totalChargesPerItem).toFixed(2),
         purchaseDate: billDate,
         billNumber: `PB-${Date.now()}`,
@@ -558,8 +572,8 @@ export default function SupplierBillPage() {
     const safeCommissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? String(pct) : "0";
     
     const mockPurchases = billItems.map((item, index) => ({
+      shopId: shop?.id ?? 0,
       id: index + 1,
-      shopId: 1,
       partyId: selectedPartyId,
       productId: item.productId,
       quantity: item.editedQuantity,
@@ -585,7 +599,7 @@ export default function SupplierBillPage() {
   const clearAll = () => {
     setBillItems([]);
     setSelectedPartyId(undefined);
-    setBillDate(new Date().toISOString().split('T')[0]);
+    setBillDate(istToday());
     setCharges({
       commissionPercent: "10.0",
       commission: 0,
@@ -700,7 +714,7 @@ export default function SupplierBillPage() {
     }
 
     makePaymentMutation.mutate({
-      shopId: 1, // Assuming shop ID 1 for now
+      shopId: shop?.id ?? 0,
       partyId: selectedPartyId,
       amount: amount,
       paymentMethod: paymentType,
@@ -1281,8 +1295,8 @@ export default function SupplierBillPage() {
           isOpen={showCompactBill}
           onClose={() => setShowCompactBill(false)}
           purchases={billItems.map(item => ({
+            shopId: shop?.id ?? 0,
             id: parseInt(item.id.replace('manual-', '') || '0'),
-            shopId: 1,
             partyId: selectedPartyId,
             productId: item.productId,
             quantity: item.editedQuantity,

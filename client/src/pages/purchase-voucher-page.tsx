@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { istToday } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,7 @@ export default function PurchaseVoucherPage() {
   const { toast } = useToast();
   
   const [selectedPartyId, setSelectedPartyId] = useState<number | undefined>();
-  const [voucherDate, setVoucherDate] = useState(new Date().toISOString().split('T')[0]);
+  const [voucherDate, setVoucherDate] = useState(istToday());
   const [items, setItems] = useState<VoucherItem[]>([
     { id: '1', productId: undefined, estimatedQuantity: '', estimatedPrice: '', estimatedTotal: '' }
   ]);
@@ -175,7 +176,7 @@ export default function PurchaseVoucherPage() {
   const clearAll = () => {
     setItems([{ id: '1', productId: undefined, estimatedQuantity: '', estimatedPrice: '', estimatedTotal: '' }]);
     setSelectedPartyId(undefined);
-    setVoucherDate(new Date().toISOString().split('T')[0]);
+    setVoucherDate(istToday());
     setOcrResult(null);
   };
 

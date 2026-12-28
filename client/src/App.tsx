@@ -33,6 +33,8 @@ const PricingPage = lazy(() => import("@/pages/pricing-page"));
 const SignupPage = lazy(() => import("@/pages/signup-page"));
 const OnboardingPage = lazy(() => import("@/pages/onboarding-page"));
 const BillingPage = lazy(() => import("@/pages/billing-page"));
+const PaymentLinksPage = lazy(() => import("@/pages/payment-links-page"));
+const PayPage = lazy(() => import("@/pages/pay-page"));
 const BusinessSettingsPage = lazy(() => import("@/pages/business-settings-page"));
 const PlatformPage = lazy(() => import("@/pages/platform-page"));
 import { AuthProvider, useAuth } from "./hooks/use-auth";
@@ -99,6 +101,7 @@ function Router() {
       <ProtectedRoute path="/supplier-bills-management" component={SupplierBillsManagementPage} />
       <ProtectedRoute path="/supplier-payments" component={SupplierPaymentsPage} />
       <ProtectedRoute path="/expenses" component={ExpensesPage} />
+      <ProtectedRoute path="/payment-links" component={PaymentLinksPage} />
       <ProtectedRoute path="/reports" component={ReportsHubPage} />
       <ProtectedRoute path="/staff" component={StaffPage} />
       <ProtectedRoute path="/vehicles" component={VehiclesPage} />
@@ -116,6 +119,7 @@ function Router() {
       <ProtectedRoute path="/billing" component={BillingPage} />
       <ProtectedRoute path="/platform" component={PlatformPage} guard="platform" />
       <Route path="/pricing" component={PricingPage} />
+      <Route path="/pay/:token">{(params: any) => <PayPage token={params.token} />}</Route>
       <Route path="/signup" component={SignupPage} />
       <Route path="/auth" component={AuthPage} />
 

@@ -13,7 +13,7 @@ import { useShop, useShops } from "@/hooks/use-shop";
 import { apiRequest } from "@/lib/queryClient";
 import { printReportDocument, generateReportPDF } from "@/utils/document-print";
 import { AlertTriangle, CalendarClock, Download, Paperclip, Pencil, Plus, Printer, Receipt, Search, Trash2 } from "lucide-react";
-import { TILE_GRADIENTS, categoryLabel, downloadCsv, inr, isPurchaseChargeCategory, istToday, presetRange } from "./finance-common";
+import { categoryLabel, downloadCsv, inr, isPurchaseChargeCategory, istToday, presetRange } from "./finance-common";
 
 type Category = { id: number; shopId: number; key: string; nameEn: string; nameTa: string; isPurchaseCharge: boolean };
 type Expense = {
@@ -25,7 +25,7 @@ type Expense = {
 const MODES = ["cash", "upi", "bank", "cheque"];
 
 export default function ExpensesPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const qc = useQueryClient();
   const { shop } = useShop();
@@ -102,20 +102,20 @@ export default function ExpensesPage() {
     <div className="mx-auto w-full max-w-7xl space-y-4 p-3 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-bold sm:text-2xl">செலவு மேலாண்மை / Expense Management</h1>
-          <p className="text-sm text-muted-foreground">Operating expenses feed Profit &amp; Loss. Purchase charges deducted from suppliers are not counted again.</p>
+          <h1 className="text-xl font-bold sm:text-2xl">{t("Expense Management","செலவு மேலாண்மை")}</h1>
+          <p className="text-sm text-muted-foreground">{t("Operating expenses feed Profit & Loss. Purchase charges deducted from suppliers are not counted again.","இயக்கச் செலவுகள் இலாப நட்டத்தில் சேரும். சப்ளையரிடம் கழித்த கட்டணங்கள் மீண்டும் கணக்கிடப்படாது.")}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setCategoryOpen(true)}><Plus className="mr-1 h-4 w-4" />Category</Button>
-          <Button variant="outline" onClick={() => setRecurringOpen(true)}><CalendarClock className="mr-1 h-4 w-4" />Recurring</Button>
-          <Button onClick={() => setDialog({})}><Plus className="mr-1 h-4 w-4" />Add Expense / செலவு சேர்</Button>
+          <Button variant="outline" onClick={() => setCategoryOpen(true)}><Plus className="mr-1 h-4 w-4" />{t("Category","வகை")}</Button>
+          <Button variant="outline" onClick={() => setRecurringOpen(true)}><CalendarClock className="mr-1 h-4 w-4" />{t("Recurring","மாதாந்திர")}</Button>
+          <Button onClick={() => setDialog({})}><Plus className="mr-1 h-4 w-4" />{t("Add Expense","செலவு சேர்")}</Button>
         </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          ["Today / இன்று", summary?.todayTotal], ["This month / இந்த மாதம்", summary?.monthTotal],
-          ["Selected period / தேர்ந்த காலம்", summary?.total], ["Pending approval", null],
+          [t("Today","இன்று"), summary?.todayTotal], [t("This month","இந்த மாதம்"), summary?.monthTotal],
+          [t("Selected period","தேர்ந்த காலம்"), summary?.total], [t("Pending approval","ஒப்புதல் நிலுவை"), null],
         ].map(([label, value], i) => (
           <Card key={label as string}><CardContent className="p-4">
             <div className="text-xs text-muted-foreground">{label}</div>
@@ -124,14 +124,13 @@ export default function ExpensesPage() {
         ))}
       </div>
 
-      <Card><CardHeader className="pb-2"><CardTitle className="text-base">Quick add / விரைவு சேர்க்கை</CardTitle></CardHeader>
+      <Card><CardHeader className="pb-2"><CardTitle className="text-base">{t("Quick add","விரைவு சேர்க்கை")}</CardTitle></CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             {uniqueCategories.map((c, i) => (
               <button key={c.key} onClick={() => setDialog({ categoryKey: c.key })}
-                className={`min-h-[64px] rounded-xl bg-gradient-to-br ${TILE_GRADIENTS[i % TILE_GRADIENTS.length]} p-3 text-left text-white shadow transition hover:scale-[1.02] active:scale-[0.99]`}>
-                <div className="font-bold leading-tight">{c.nameTa}</div>
-                <div className="text-xs opacity-90">{c.nameEn}</div>
+                className="min-h-[64px] rounded-xl border bg-card p-3 text-left shadow-sm transition hover:border-teal-500 active:scale-[0.99]">
+                <div className="font-bold leading-tight">{language === "ta" ? c.nameTa : c.nameEn}</div>
               </button>
             ))}
           </div>
@@ -139,10 +138,10 @@ export default function ExpensesPage() {
       </Card>
 
       <Card><CardContent className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-6">
-        <div><Label>Period</Label>
+        <div><Label>{t("Period","காலம்")}</Label>
           <Select value={preset} onValueChange={applyPreset}><SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>{["today", "week", "month", "custom"].map((p) => <SelectItem key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</SelectItem>)}</SelectContent></Select></div>
-        <div><Label>From</Label><Input type="date" value={range.from} onChange={(e) => { setPreset("custom"); setRange({ ...range, from: e.target.value }); }} /></div>
+        <div><Label>{t("From","முதல்")}</Label><Input type="date" value={range.from} onChange={(e) => { setPreset("custom"); setRange({ ...range, from: e.target.value }); }} /></div>
         <div><Label>To</Label><Input type="date" value={range.to} onChange={(e) => { setPreset("custom"); setRange({ ...range, to: e.target.value }); }} /></div>
         <div><Label>Branch / கிளை</Label>
           <Select value={branch} onValueChange={setBranch}><SelectTrigger><SelectValue /></SelectTrigger>

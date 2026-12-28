@@ -152,7 +152,8 @@ export class ObjectStorageService {
     return this.put(`supplier-bills/bill-${safeKey(billNo)}-${Date.now()}.pdf`, pdfBuffer, "application/pdf");
   }
   async uploadExpenseAttachment(buffer: Buffer, fileName: string, contentType: string): Promise<string> {
-    const ext = (fileName.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+    // Extension from validated type only — never the client filename (SVG XSS).
+    const ext = ({ "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" } as Record<string,string>)[contentType] ?? "bin";
     return this.put(`expenses/attachment-${Date.now()}-${randomUUID()}.${ext}`, buffer, contentType);
   }
   async getBillImageUrl(_billNo: string): Promise<string | null> {

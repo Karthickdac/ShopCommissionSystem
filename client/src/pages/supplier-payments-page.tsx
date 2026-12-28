@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { istToday } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,7 @@ export default function SupplierPaymentsPage() {
   const [amount, setAmount] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [notes, setNotes] = useState("");
-  const [paymentDate, setPaymentDate] = useState(new Date().toISOString().split('T')[0]);
+  const [paymentDate, setPaymentDate] = useState(istToday());
   // "auto" = FIFO to oldest unpaid bills; otherwise a billKey to settle first.
   const [selectedBillKey, setSelectedBillKey] = useState("auto");
 
@@ -133,7 +134,7 @@ export default function SupplierPaymentsPage() {
 
     const chosenBill = openBills.find((b) => b.billKey === selectedBillKey);
     createPaymentMutation.mutate({
-      shopId: 1, // TODO: Get from auth context
+      shopId: shop?.id ?? 0,
       partyId: selectedPartyId,
       amount,
       paymentDate: new Date(paymentDate),
@@ -151,7 +152,7 @@ export default function SupplierPaymentsPage() {
     setAmount("");
     setPaymentMethod("cash");
     setNotes("");
-    setPaymentDate(new Date().toISOString().split('T')[0]);
+    setPaymentDate(istToday());
     setSelectedBillKey("auto");
   };
 

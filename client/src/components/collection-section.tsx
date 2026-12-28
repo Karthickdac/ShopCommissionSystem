@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
@@ -85,7 +86,7 @@ export function CollectionSection() {
       customerId: 0,
       amount: "",
       paymentType: "cash",
-      collectionDate: new Date().toISOString().split('T')[0],
+      collectionDate: istToday(),
       notes: "",
     },
     mode: "onChange",
@@ -202,7 +203,7 @@ export function CollectionSection() {
         customerId: 0,
         amount: "",
         paymentType: "cash",
-        collectionDate: new Date().toISOString().split('T')[0],
+        collectionDate: istToday(),
         notes: "",
       });
     }
@@ -269,7 +270,7 @@ export function CollectionSection() {
           customerId: 0,
           amount: "",
           paymentType: "cash",
-          collectionDate: new Date().toISOString().split('T')[0],
+          collectionDate: istToday(),
           notes: "",
         });
         setSelectedCustomerId(null);
@@ -698,7 +699,7 @@ export function CollectionSection() {
                         <Input 
                           {...field} 
                           type="date" 
-                          value={typeof field.value === 'string' ? field.value : new Date().toISOString().split('T')[0]}
+                          value={typeof field.value === 'string' ? field.value : istToday()}
                           onChange={(e) => field.onChange(e.target.value)}
                         />
                       </FormControl>

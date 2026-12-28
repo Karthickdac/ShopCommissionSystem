@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -28,8 +29,8 @@ export default function PrintBillsPage() {
   const [showBillPreview, setShowBillPreview] = useState(false);
   const [billItems, setBillItems] = useState<any[]>([]);
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+    startDate: istToday().slice(0,8)+'01',
+    endDate: istToday()
   });
   const [selectedPlace, setSelectedPlace] = useState<string>("all");
   const [selectedCustomerFilter, setSelectedCustomerFilter] = useState<string>("all");

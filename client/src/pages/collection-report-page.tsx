@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -23,8 +24,8 @@ export default function CollectionReportPage() {
   const queryClient = useQueryClient();
   
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+    startDate: istToday().slice(0,8)+'01',
+    endDate: istToday()
   });
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("all");
   const [customerSearchText, setCustomerSearchText] = useState("");
@@ -98,8 +99,8 @@ export default function CollectionReportPage() {
 
   const clearFilters = () => {
     setDateRange({
-      startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0]
+      startDate: istToday().slice(0,8)+'01',
+      endDate: istToday()
     });
     setSelectedCustomerId("");
     setCustomerSearchText("");

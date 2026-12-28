@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -37,8 +38,8 @@ export default function CustomerHistoryPage() {
   const { shop } = useShop();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+    startDate: istToday().slice(0,8)+'01',
+    endDate: istToday()
   });
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>("");
   const [selectedPlaceId, setSelectedPlaceId] = useState<string>("");
@@ -175,8 +176,15 @@ export default function CustomerHistoryPage() {
     // Sort all transactions by date
     transactions.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-    // Calculate running balance - start from 0 and build up chronologically
-    let runningBalance = 0;
+    // Balance brought forward: opening + all movement before period start.
+    const cust: any = customers.find((c: any) => c.id === customerId);
+    const before = (rows: any[], dateKey: string, sign: number) => rows
+      .filter((r) => r.customerId === customerId && new Date(r[dateKey]).toISOString().split('T')[0] < dateRange.startDate)
+      .reduce((sum, r) => sum + sign * parseFloat(r.total ?? r.amount ?? 0), 0);
+    let runningBalance = Number(cust?.openingBalance ?? 0)
+      + before(sales as any[], 'saleDate', 1) + before(collections as any[], 'collectionDate', -1);
+    transactions.unshift({ date: dateRange.startDate, type: 'opening' as any,
+      description: t('Balance brought forward', 'முன் இருப்பு'), amount: 0, balance: runningBalance });
 
     transactions.forEach(transaction => {
       runningBalance += transaction.amount;
@@ -292,8 +300,8 @@ export default function CustomerHistoryPage() {
   };
   const clearFilters = () => {
     setDateRange({
-      startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0]
+      startDate: istToday().slice(0,8)+'01',
+      endDate: istToday()
     });
     setSelectedCustomerId("");
     setSelectedPlaceId("");

@@ -6,6 +6,7 @@ import { SubscriptionBanner } from "@/components/subscription-banner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/lib/language-context";
+import { ROUTE_PERMISSIONS, hasAnyPermission, type UserRole } from "@shared/rbac";
 
 export type RouteGuard = "platform" | "tenant" | "tenantAdmin";
 
@@ -60,9 +61,13 @@ export function ProtectedRoute({
     );
   }
 
+  const routePerms = ROUTE_PERMISSIONS[path];
+  const role = (user as any).role as UserRole | undefined;
+  const rbacDenied = !!routePerms && !isPlatformAdmin && !isTenantAdmin && !!role && role !== "admin" && !hasAnyPermission(role, routePerms);
   const denied =
     (guard === "platform" && !isPlatformAdmin) ||
-    (guard === "tenantAdmin" && !isTenantAdmin);
+    (guard === "tenantAdmin" && !isTenantAdmin) ||
+    rbacDenied;
 
   if (denied) {
     return (
@@ -74,7 +79,7 @@ export function ProtectedRoute({
               <p className="font-bold">
                 {guard === "platform"
                   ? t("This area is for the Platform Admin only.", "இந்தப் பகுதி பிளாட்ஃபார்ம் நிர்வாகிக்கு மட்டும்.")
-                  : t("This area is for your Business Admin.", "இந்தப் பகுதி உங்கள் வணிக நிர்வாகிக்கு மட்டும்.")}
+                  : rbacDenied ? t("You do not have permission for this page. Ask your Shop Admin.", "இந்தப் பக்கத்திற்கு உங்களுக்கு அனுமதி இல்லை. கடை நிர்வாகியிடம் கேளுங்கள்.") : t("This area is for your Business Admin.", "இந்தப் பகுதி உங்கள் வணிக நிர்வாகிக்கு மட்டும்.")}
               </p>
               <Button asChild variant="outline">
                 <Link href="/">{t("Back to dashboard", "டாஷ்போர்டிற்குத் திரும்பு")}</Link>

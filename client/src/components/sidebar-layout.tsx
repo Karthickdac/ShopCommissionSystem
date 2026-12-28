@@ -29,6 +29,7 @@ import {
   TrendingUp,
   Package,
   CreditCard,
+  Link2,
   Smartphone,
   ShieldCheck,
   CreditCard as BillingIcon,
@@ -184,6 +185,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
 
     add("finance-menu", Banknote, t("Finance", "நிதி"), [
       features.canViewFinancialReports && { key: "expenses", icon: Receipt, label: t("Expenses", "செலவுகள்") },
+      features.canViewFinancialReports && { key: "payment-links", icon: Link2, label: t("Payment Links", "கட்டண இணைப்புகள்") },
       (can('finance.reports') || features.canViewFinancialReports) && { key: "reports?tab=profit-loss", icon: LineChart, label: t("Profit & Loss", "இலாப நட்டம்") },
       (can('finance.reports') || features.canViewFinancialReports) && { key: "reports?tab=net-balance", icon: Scale, label: t("Net Balance", "நிகர இருப்பு") },
       (can('finance.reports') || features.canViewFinancialReports) && { key: "reports", icon: BarChart3, label: t("All Reports", "அனைத்து அறிக்கைகள்") },
@@ -230,7 +232,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/purchase-voucher-management": ["Purchase Vouchers", "கொள்முதல் வௌச்சர்கள்"],
     "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
     "/supplier-payments": ["Supplier Payments", "சப்ளையர் கட்டணம்"], "/masters": ["Masters", "மாஸ்டர் தரவு"],
-    "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"],
+    "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"], "/payment-links": ["Payment Links", "கட்டண இணைப்புகள்"],
     "/admin/shops": ["Branches", "கிளைகள்"], "/admin/users": ["Users", "பயனர்கள்"],
     "/staff": ["Staff & Labour", "பணியாளர் & கூலி"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"],
     "/templates": ["Print Templates", "அச்சு டெம்ப்ளேட்"],

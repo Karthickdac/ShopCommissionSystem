@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -19,8 +20,8 @@ export default function ItemWiseReportPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+    startDate: istToday().slice(0,8)+'01',
+    endDate: istToday()
   });
   const [itemNameFilter, setItemNameFilter] = useState("");
   const [itemDropdownOpen, setItemDropdownOpen] = useState(false);
@@ -228,8 +229,8 @@ export default function ItemWiseReportPage() {
 
   const clearFilters = () => {
     setDateRange({
-      startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0]
+      startDate: istToday().slice(0,8)+'01',
+      endDate: istToday()
     });
     setItemNameFilter("");
     setItemDropdownOpen(false);

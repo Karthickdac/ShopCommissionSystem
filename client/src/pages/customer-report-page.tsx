@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -18,8 +19,8 @@ export default function CustomerReportPage() {
   const { t } = useLanguage();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+    startDate: istToday().slice(0,8)+'01',
+    endDate: istToday()
   });
   const [previewData, setPreviewData] = useState<any[]>([]);
   const [previewTitle, setPreviewTitle] = useState("");
@@ -114,7 +115,7 @@ export default function CustomerReportPage() {
 
     return Array.from(customerStats.values()).map(stats => ({
       ...stats,
-      outstandingAmount: stats.totalSalesValue - stats.totalCollections + stats.currentBalance,
+      outstandingAmount: stats.currentBalance,
       avgSaleValue: stats.salesCount > 0 ? stats.totalSalesValue / stats.salesCount : 0,
       avgCollectionValue: stats.collectionCount > 0 ? stats.totalCollections / stats.collectionCount : 0,
       lastSaleDate: stats.lastSaleDate ? formatDate(stats.lastSaleDate) : '',
@@ -223,8 +224,8 @@ export default function CustomerReportPage() {
 
   const clearFilters = () => {
     setDateRange({
-      startDate: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-      endDate: new Date().toISOString().split('T')[0]
+      startDate: istToday().slice(0,8)+'01',
+      endDate: istToday()
     });
   };
 

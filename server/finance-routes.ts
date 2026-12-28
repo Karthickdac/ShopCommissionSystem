@@ -57,10 +57,14 @@ export async function generateRecurringExpenses(shopId: number, now = new Date()
     .where(and(eq(recurringExpenses.shopId, shopId), eq(recurringExpenses.isActive, true)));
   const ist = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
   const [y, m, d] = ist.split("-").map(Number);
-  const periodKey = `${y}-${String(m).padStart(2, "0")}`;
   let created = 0;
   for (const t of templates) {
-    if (d < Math.min(t.dayOfMonth, 28)) continue;
+   for (let back = 11; back >= 0; back--) {
+    const base = new Date(Date.UTC(y, m - 1 - back, 1));
+    const periodKey = `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(2, "0")}`;
+    if (back === 0 && d < Math.min(t.dayOfMonth, 28)) continue;
+    // Don't backfill before the template existed.
+    if (t.createdAt && periodKey < new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",year:"numeric",month:"2-digit"}).format(new Date(t.createdAt))) continue;
     const date = new Date(`${periodKey}-${String(Math.min(t.dayOfMonth, 28)).padStart(2, "0")}T09:00:00+05:30`);
     const inserted = await db.insert(expenses).values({
       shopId, categoryId: t.categoryId, category: t.category, amount: t.amount,
@@ -73,11 +77,13 @@ export async function generateRecurringExpenses(shopId: number, now = new Date()
       await db.update(recurringExpenses).set({ lastGeneratedPeriod: periodKey, updatedAt: new Date() })
         .where(eq(recurringExpenses.id, t.id));
     }
+   }
   }
   return created;
 }
 
 async function profitLossFor(shopIds: number[], start: Date, end: Date) {
+  for (const id of shopIds) await generateRecurringExpenses(id).catch(() => 0);
   if (!shopIds.length) return computeProfitLoss({ sales: [], purchases: [], expenses: [], collections: [], supplierPayments: [] });
   const [saleRows, purchaseRows, expenseRows, collectionRows, paymentRows, customerRows, productRows, partyRows, branchRows] =
     await Promise.all([
@@ -241,7 +247,9 @@ export function registerFinanceRoutes(app: Express) {
       if (!isManager(req) && existing.createdBy !== getContext()?.userId)
         return res.status(403).json({ error: "You can edit only your own expenses" });
       const data = parseExpense({ body: { ...existing, ...req.body, amount: req.body?.amount ?? existing.amount, category: req.body?.category ?? existing.category, expenseDate: req.body?.expenseDate ?? existing.expenseDate } } as Request);
-      const [row] = await db.update(expenses).set({ ...data, updatedAt: new Date() })
+      const resetApproval = !isManager(req) && existing.status === "approved";
+      const [row] = await db.update(expenses).set({ ...data, updatedAt: new Date(),
+        ...(resetApproval ? { status: "pending" as const, approvedBy: null } : {}) })
         .where(eq(expenses.id, id)).returning();
       await writeAudit({ action: "expense.update", entityType: "expense", entityId: id, metadata: { amount: row.amount } });
       res.json(row);

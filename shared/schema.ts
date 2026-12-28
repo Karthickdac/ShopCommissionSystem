@@ -1078,6 +1078,76 @@ export type InsertProduct = z.infer<typeof insertProductSchema>;
 export type PurchaseVoucher = typeof purchaseVouchers.$inferSelect;
 export type InsertPurchaseVoucher = z.infer<typeof insertPurchaseVoucherSchema>;
 
+
+// ---------------------------------------------------------------------------
+// Customer payment links: Free UPI (manual UTR verification) + Razorpay
+// Payment Links (shop's own keys, encrypted). Money goes to shop account.
+// ---------------------------------------------------------------------------
+export const paymentSettings = pgTable("payment_settings", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  upiEnabled: boolean("upi_enabled").default(false).notNull(),
+  upiId: text("upi_id"),
+  payeeName: text("payee_name"),
+  razorpayEnabled: boolean("razorpay_enabled").default(false).notNull(),
+  razorpayKeyId: text("razorpay_key_id"),
+  razorpayKeySecretEncrypted: text("razorpay_key_secret_encrypted"),
+  razorpayWebhookSecretEncrypted: text("razorpay_webhook_secret_encrypted"),
+  minAmountPaise: integer("min_amount_paise").default(10000).notNull(),
+  expiryDays: integer("expiry_days").default(7).notNull(),
+  uniquePaise: boolean("unique_paise").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [uniqueIndex("payment_settings_shop_unique").on(table.shopId)]);
+
+export const paymentLinks = pgTable("payment_links", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  customerId: integer("customer_id").references(() => customers.id).notNull(),
+  token: text("token").notNull(),
+  reference: text("reference").notNull(),
+  provider: text("provider", { enum: ["upi", "razorpay"] }).notNull(),
+  amountDuePaise: integer("amount_due_paise").notNull(),
+  minAmountPaise: integer("min_amount_paise").default(10000).notNull(),
+  paidPaise: integer("paid_paise").default(0).notNull(),
+  status: text("status", { enum: ["active", "partial", "paid", "expired", "cancelled"] }).default("active").notNull(),
+  providerLinkId: text("provider_link_id"),
+  shortUrl: text("short_url"),
+  testMode: boolean("test_mode").default(false).notNull(),
+  expiresAt: timestamp("expires_at"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("payment_links_token_unique").on(table.token),
+  index("payment_links_shop_idx").on(table.shopId),
+  index("payment_links_customer_idx").on(table.customerId),
+]);
+
+export const paymentLinkPayments = pgTable("payment_link_payments", {
+  id: serial("id").primaryKey(),
+  paymentLinkId: integer("payment_link_id").references(() => paymentLinks.id).notNull(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  customerId: integer("customer_id").references(() => customers.id).notNull(),
+  amountPaise: integer("amount_paise").notNull(),
+  method: text("method").notNull(), // upi | razorpay | card | netbanking | wallet
+  status: text("status", { enum: ["pending_verification", "approved", "rejected", "captured", "captured_pending_settlement", "settling", "refunded", "failed"] }).notNull(),
+  utr: text("utr"),
+  providerPaymentId: text("provider_payment_id"),
+  collectionId: integer("collection_id").references(() => collections.id),
+  excessPaise: integer("excess_paise").default(0).notNull(),
+  note: text("note"),
+  verifiedBy: integer("verified_by"),
+  verifiedAt: timestamp("verified_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("payment_link_payments_shop_utr_unique").on(table.shopId, table.utr),
+  uniqueIndex("payment_link_payments_provider_unique").on(table.providerPaymentId),
+  index("payment_link_payments_shop_idx").on(table.shopId),
+  index("payment_link_payments_status_idx").on(table.status),
+]);
+
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
 
@@ -1122,4 +1192,7 @@ export type TenantInvite = typeof tenantInvites.$inferSelect;
 
 export type ExpenseCategory = typeof expenseCategories.$inferSelect;
 export type Expense = typeof expenses.$inferSelect;
+export type PaymentSettings = typeof paymentSettings.$inferSelect;
+export type PaymentLink = typeof paymentLinks.$inferSelect;
+export type PaymentLinkPayment = typeof paymentLinkPayments.$inferSelect;
 export type RecurringExpense = typeof recurringExpenses.$inferSelect;

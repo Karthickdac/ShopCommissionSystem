@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLanguage } from "@/lib/language-context";
@@ -6,7 +7,10 @@ import { Database, Users, MapPin, Truck, Package } from "lucide-react";
 import { MastersSection } from "@/components/masters-section";
 export default function MastersPage() {
   const { t } = useLanguage();
-  const [activeTab, setActiveTab] = useState(() => { const tab = new URLSearchParams(window.location.search).get("tab"); return ["places","parties","customers","products"].includes(tab || "") ? tab! : "customers"; });
+  const [location] = useLocation();
+  const readTab = () => { const tab = new URLSearchParams(window.location.search).get("tab"); return ["places","parties","customers","products"].includes(tab || "") ? tab! : "customers"; };
+  const [activeTab, setActiveTab] = useState(readTab);
+  useEffect(() => { setActiveTab(readTab()); }, [location, window.location.search]);
 
   return (
     <div className="p-3 md:p-6 space-y-4 md:space-y-6">

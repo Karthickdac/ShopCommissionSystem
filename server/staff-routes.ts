@@ -402,9 +402,10 @@ export function registerStaffRoutes(app: Express) {
           .where(and(eq(staffPayrolls.userId, target.id), eq(staffPayrolls.period, period))).limit(1);
         if (again?.status === "paid") return { payroll: again, alreadyPaid: true };
         let expenseId: number | null = null;
-        if (calc.net > 0) {
+        const salaryCost = r2(calc.net + calc.advances); // advances are prepaid salary, not a cost reduction
+        if (salaryCost > 0) {
           const [exp] = await tx.insert(expenses).values({
-            shopId, categoryId: salaryCat?.id ?? null, category: "salary", amount: String(calc.net),
+            shopId, categoryId: salaryCat?.id ?? null, category: "salary", amount: String(salaryCost),
             expenseDate: new Date(), paidTo: preview.staff.fullName || preview.staff.username,
             paymentMode: ["cash", "upi", "bank", "cheque"].includes(b.paymentMode) ? b.paymentMode : "cash",
             billNo: `SAL-${period}-${target.id}`, notes: `Salary ${period} (${calc.payableDays} payable days)`,
@@ -434,6 +435,9 @@ export function registerStaffRoutes(app: Express) {
             if (num(a.amount) <= remaining) {
               await tx.update(staffAdvances).set({ status: "recovered", recoveredPayrollId: payroll.id }).where(eq(staffAdvances.id, a.id));
               remaining = r2(remaining - num(a.amount));
+            } else if (remaining > 0) {
+              await tx.update(staffAdvances).set({ amount: String(r2(num(a.amount) - remaining)) }).where(eq(staffAdvances.id, a.id));
+              remaining = 0;
             }
           }
         }
@@ -594,6 +598,9 @@ export function registerStaffRoutes(app: Express) {
         const [row] = await db.insert(labourMuster).values(values).onConflictDoUpdate({
           target: [labourMuster.labourerId, labourMuster.musterDate], set: values,
         }).returning();
+        await db.delete(labourAdvances).where(and(eq(labourAdvances.labourerId, lab.id),
+          eq(labourAdvances.advanceDate, date), eq(labourAdvances.notes, "Advance given at muster"),
+          eq(labourAdvances.status, "outstanding")));
         if (num(e.advanceGiven) > 0) {
           await db.insert(labourAdvances).values({
             tenantId: ctx.tenantId!, shopId: lab.shopId, labourerId: lab.id,
@@ -671,6 +678,12 @@ export function registerStaffRoutes(app: Express) {
       const advanceTotal = r2(outstanding.reduce((s, a) => s + num(a.amount), 0));
       const advanceDeducted = Math.min(advanceTotal, num(b.advanceDeducted ?? advanceTotal));
       const amountPaid = b.amountPaid != null ? num(b.amountPaid) : Math.max(0, r2(gross - advanceDeducted));
+      if (amountPaid < 0 || advanceDeducted < 0) return res.status(400).json({ error: "Amounts cannot be negative" });
+      const priorPayments = await db.select().from(labourPayments).where(and(
+        eq(labourPayments.labourerId, lab.id), gte(labourPayments.fromDate, from), lte(labourPayments.toDate, to)));
+      const alreadySettled = r2(priorPayments.reduce((s2, p2) => s2 + num(p2.amountPaid) + num(p2.advanceDeducted), 0));
+      if (r2(amountPaid + advanceDeducted) > r2(gross - alreadySettled) + 0.01)
+        return res.status(400).json({ error: `Payment exceeds pending wages ₹${Math.max(0, r2(gross - alreadySettled))} for this period` });
       const cats = await seedExpenseCategories(lab.shopId);
       const cat = cats.find((c) => c.key === "labour") ?? cats.find((c) => c.key === "salary");
       const payment = await db.transaction(async (tx) => {
@@ -702,6 +715,9 @@ export function registerStaffRoutes(app: Express) {
           if (num(a.amount) <= remaining) {
             await tx.update(labourAdvances).set({ status: "recovered", recoveredPaymentId: row.id }).where(eq(labourAdvances.id, a.id));
             remaining = r2(remaining - num(a.amount));
+          } else if (remaining > 0) {
+            await tx.update(labourAdvances).set({ amount: String(r2(num(a.amount) - remaining)) }).where(eq(labourAdvances.id, a.id));
+            remaining = 0;
           }
         }
         return row;

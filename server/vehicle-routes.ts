@@ -221,8 +221,11 @@ export function registerVehicleRoutes(app: Express) {
       const [trip] = await db.select().from(loadTrips)
         .where(and(eq(loadTrips.id, id), eq(loadTrips.tenantId, ctx.tenantId!))).limit(1);
       if (!trip) return res.status(404).json({ error: "Trip not found" });
-      if (trip.expenseId) return res.json({ trip, alreadyPaid: true });
-      const amount = b.amount != null ? num(b.amount) : Math.max(0, num(trip.totalCost) - num(trip.driverAdvance));
+      const payable = Math.max(0, r2(num(trip.totalCost) - num(trip.driverAdvance) - num(trip.amountPaid)));
+      if (payable <= 0) return res.json({ trip, alreadyPaid: true });
+      const amount = b.amount != null ? num(b.amount) : payable;
+      if (!(amount > 0) || amount > payable + 0.01)
+        return res.status(400).json({ error: `Amount must be between ₹0.01 and pending payable ₹${payable}` });
       const vehicle = await targetVehicle(ctx.tenantId!, trip.vehicleId);
       const expenseId = await makeExpense(trip.shopId, "transport", amount,
         trip.payableTo || vehicle?.ownerName || trip.driverName || vehicle?.vehicleNo || "Transport",

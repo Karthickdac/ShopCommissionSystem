@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
@@ -8,6 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { queryClient } from "@/lib/queryClient";
 import { useSaleMasters } from "@/components/sale-entry-common";
+import { useAuth } from "@/hooks/use-auth";
+import { openPrintDocument } from "@/utils/document-print";
 import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/save-sale-bill";
 
 /**
@@ -21,41 +24,45 @@ interface SaleLineItem {
   productId: number; productName: string; quantity: string; price: string; total: number;
   customerId: number; customerName: string; partyId: number; partyName: string; unit?: string;
 }
-const ls = (k: string) => { try { return localStorage.getItem(k) || ""; } catch { return ""; } };
+let draftScope = "anon";
+const ls = (k: string) => { try { return localStorage.getItem(`combinedSales_${draftScope}_${k}`) || ""; } catch { return ""; } };
+const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
 
 export default function BulkSalePage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { user } = useAuth();
+  draftScope = `${(user as any)?.tenantId ?? (user as any)?.tenant?.id ?? 't'}-${(user as any)?.selectedShopId ?? 's'}-${(user as any)?.id ?? 'u'}`;
   const { toast } = useToast();
   const { customers, products, parties, places } = useSaleMasters();
   const customerDropdownRef = useRef<HTMLDivElement>(null);
   const attemptsRef = useRef<Map<number, SaveBillAttempt>>(new Map());
   const [saving, setSaving] = useState(false);
   const [sendWhatsApp, setSendWhatsApp] = useState(true);
-  const [selectedCustomer, setSelectedCustomer] = useState(() => ls('combinedSales_selectedCustomer'));
-  const [customerSearchTerm, setCustomerSearchTerm] = useState(() => ls('combinedSales_customerSearchTerm'));
+  const [selectedCustomer, setSelectedCustomer] = useState(() => ls('selectedCustomer'));
+  const [customerSearchTerm, setCustomerSearchTerm] = useState(() => ls('customerSearchTerm'));
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
-  const [selectedParty, setSelectedParty] = useState(() => ls('combinedSales_selectedParty'));
-  const [selectedProduct, setSelectedProduct] = useState(() => ls('combinedSales_selectedProduct'));
-  const [basePrice, setBasePrice] = useState(() => ls('combinedSales_basePrice'));
-  const [currentQuantity, setCurrentQuantity] = useState(() => ls('combinedSales_currentQuantity'));
+  const [selectedParty, setSelectedParty] = useState(() => ls('selectedParty'));
+  const [selectedProduct, setSelectedProduct] = useState(() => ls('selectedProduct'));
+  const [basePrice, setBasePrice] = useState(() => ls('basePrice'));
+  const [currentQuantity, setCurrentQuantity] = useState(() => ls('currentQuantity'));
   const [billItems, setBillItems] = useState<SaleLineItem[]>(() => {
-    try { return JSON.parse(ls('combinedSales_billItems') || '[]'); } catch { return []; }
+    try { return JSON.parse(ls('billItems') || '[]'); } catch { return []; }
   });
-  const [saleDate, setSaleDate] = useState(() => ls('combinedSales_saleDate') || new Date().toISOString().split('T')[0]);
+  const [saleDate, setSaleDate] = useState(() => ls('saleDate') || istToday());
   const { data: purchaseVouchers = [] } = useQuery<any[]>({ queryKey: ["/api/purchase-vouchers"], staleTime: 0, refetchOnWindowFocus: true });
 
   useEffect(() => {
     const h = (e: MouseEvent) => { if (customerDropdownRef.current && !customerDropdownRef.current.contains(e.target as Node)) setShowCustomerDropdown(false); };
     document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h);
   }, []);
-  useEffect(() => { localStorage.setItem('combinedSales_billItems', JSON.stringify(billItems)); }, [billItems]);
-  useEffect(() => { localStorage.setItem('combinedSales_saleDate', saleDate); }, [saleDate]);
-  useEffect(() => { localStorage.setItem('combinedSales_selectedCustomer', selectedCustomer); }, [selectedCustomer]);
-  useEffect(() => { localStorage.setItem('combinedSales_customerSearchTerm', customerSearchTerm); }, [customerSearchTerm]);
-  useEffect(() => { localStorage.setItem('combinedSales_selectedParty', selectedParty); }, [selectedParty]);
-  useEffect(() => { localStorage.setItem('combinedSales_selectedProduct', selectedProduct); }, [selectedProduct]);
-  useEffect(() => { localStorage.setItem('combinedSales_basePrice', basePrice); }, [basePrice]);
-  useEffect(() => { localStorage.setItem('combinedSales_currentQuantity', currentQuantity); }, [currentQuantity]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_billItems`, JSON.stringify(billItems)); }, [billItems]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_saleDate`, saleDate); }, [saleDate]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_selectedCustomer`, selectedCustomer); }, [selectedCustomer]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_customerSearchTerm`, customerSearchTerm); }, [customerSearchTerm]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_selectedParty`, selectedParty); }, [selectedParty]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_selectedProduct`, selectedProduct); }, [selectedProduct]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_basePrice`, basePrice); }, [basePrice]);
+  useEffect(() => { localStorage.setItem(`combinedSales_${draftScope}_currentQuantity`, currentQuantity); }, [currentQuantity]);
 
   const getCustomerDisplayName = (customer: any) => {
     const place = places.find(p => p.id === customer.placeId);
@@ -138,12 +145,12 @@ export default function BulkSalePage() {
           `${billItems.length} பொருட்கள் ${byCustomer.size} வாடிக்கையாளர் பில்களில் சேமிக்கப்பட்டன: ${billNos.join(", ")}`) +
           (whatsAppErrors ? t(` · WhatsApp failed for ${whatsAppErrors} (retry from Notifications)`, ` · ${whatsAppErrors} WhatsApp தோல்வி`) : ""),
       });
-      ['combinedSales_billItems','combinedSales_saleDate','combinedSales_selectedCustomer','combinedSales_customerSearchTerm','combinedSales_selectedParty','combinedSales_selectedProduct','combinedSales_basePrice','combinedSales_currentQuantity']
-        .forEach(k => localStorage.removeItem(k));
+      ['billItems','saleDate','selectedCustomer','customerSearchTerm','selectedParty','selectedProduct','basePrice','currentQuantity']
+        .forEach(k => localStorage.removeItem(`combinedSales_${draftScope}_${k}`));
       attemptsRef.current.clear();
       setBillItems([]); setSelectedCustomer(""); setCustomerSearchTerm(""); setSelectedParty("");
       setSelectedProduct(""); setBasePrice(""); setCurrentQuantity("");
-      setSaleDate(new Date().toISOString().split('T')[0]);
+      setSaleDate(istToday());
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
     } catch (e) {
@@ -155,21 +162,21 @@ export default function BulkSalePage() {
     const grouped = new Map<number, { customerName: string; items: SaleLineItem[] }>();
     billItems.forEach(i => { const g = grouped.get(i.customerId) ?? { customerName: i.customerName, items: [] }; g.items.push(i); grouped.set(i.customerId, g); });
     return `<!DOCTYPE html><html><head><title>Combined Sales Preview - ${saleDate}</title>
-      <style>body{font-family:Arial,sans-serif;margin:20px;font-size:12px}.header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px}
+      <style>@font-face{font-family:'Noto Sans Tamil';src:url('/fonts/NotoSansTamil-Regular.ttf')}body{font-family:'Noto Sans Tamil','Noto Sans',sans-serif;margin:20px;font-size:12px}.header{text-align:center;border-bottom:2px solid #000;padding-bottom:10px;margin-bottom:15px}
       .customer-section{margin-bottom:20px;border:1px solid #ccc;padding:10px}.customer-header{font-weight:bold;background:#f0f0f0;padding:5px;margin-bottom:10px}
       .items-table{width:100%;border-collapse:collapse;margin-bottom:10px}.items-table th,.items-table td{border:1px solid #000;padding:5px;text-align:left}
       .items-table th{background:#f0f0f0}.customer-total{text-align:right;font-weight:bold;margin-top:10px}
       .grand-total{text-align:center;font-size:16px;font-weight:bold;margin-top:20px;padding:10px;border:2px solid #000}</style></head><body>
-      <div class="header"><h2>Sales Allotment Entry</h2><p>Combined Sales Preview</p><p>Date: ${new Date(saleDate).toLocaleDateString()}</p></div>
-      ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">Customer: ${g.customerName}</div>
-        <table class="items-table"><thead><tr><th>Product</th><th>Supplier</th><th>Qty</th><th>Rate (₹)</th><th>Amount (₹)</th></tr></thead>
-        <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${i.productName}</td><td>${i.partyName}</td><td>${i.quantity}</td><td>₹${i.price}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
-        <div class="customer-total">Customer Total: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
-      <div class="grand-total">Grand Total: ₹${billTotal.toFixed(2)} | Total Items: ${billItems.length}</div>
+      <div class="header"><h2>${t("Sales Allotment Entry","விற்பனை ஒதுக்கீடு நுழைவு")}</h2><p>${t("Combined Sales Preview","மொத்த விற்பனை முன்னோட்டம்")}</p><p>${t("Date","தேதி")}: ${esc(saleDate)}</p></div>
+      ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">${t("Customer","வாடிக்கையாளர்")}: ${esc(g.customerName)}</div>
+        <table class="items-table"><thead><tr><th>${t("Product","பொருள்")}</th><th>${t("Supplier","சப்ளையர்")}</th><th>${t("Qty","அளவு")}</th><th>${t("Rate","விலை")} (₹)</th><th>${t("Amount","தொகை")} (₹)</th></tr></thead>
+        <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${esc(i.productName)}</td><td>${esc(i.partyName)}</td><td>${esc(i.quantity)}</td><td>₹${esc(i.price)}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
+        <div class="customer-total">${t("Customer Total","வாடிக்கையாளர் மொத்தம்")}: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
+      <div class="grand-total">${t("Grand Total","மொத்தம்")}: ₹${billTotal.toFixed(2)} | ${t("Total Items","மொத்த பொருட்கள்")}: ${billItems.length}</div>
       <div style="text-align:center;margin-top:20px;font-size:10px">Generated on ${new Date().toLocaleString()}</div></body></html>`;
   };
-  const previewBill = () => { const w = window.open('', '_blank'); if (w) { w.document.write(generateBillHTML()); w.document.close(); } };
-  const printBill = () => { const w = window.open('', '_blank'); if (w) { w.document.write(generateBillHTML()); w.document.close(); w.print(); } };
+  const previewBill = () => { openPrintDocument(generateBillHTML()); };
+  const printBill = () => { openPrintDocument(generateBillHTML()); };
 
   return (
     <div className="min-h-full bg-yellow-50 p-2 pb-28 sm:p-4 lg:pb-4">
