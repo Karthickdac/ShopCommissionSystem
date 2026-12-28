@@ -1,42 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { BrandLogo } from "@/components/brand-logo";
-import { Link, useLocation } from "wouter";
-import { Store, Loader2 } from "lucide-react";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { LoginForm } from "@/components/login-form";
 import { LanguageToggle } from "@/components/language-toggle";
 import { ThemeSelector } from "@/components/theme-selector";
 import { useAuth } from "@/hooks/use-auth";
 import { useLanguage } from "@/lib/language-context";
 
 export default function AuthPage() {
-  const { user, isLoading, isPlatformAdmin, loginMutation } = useAuth();
+  const { user, isLoading, isPlatformAdmin } = useAuth();
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [localError, setLocalError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!isLoading && user) {
-      setLocation(isPlatformAdmin && !user.selectedShopId ? "/platform" : "/");
-    }
-  }, [isLoading, user, isPlatformAdmin, setLocation]);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setLocalError(null);
-    if (!identifier.trim() || !password) {
-      setLocalError(
-        t("Enter your mobile, email or username and password.", "மொபைல், மின்னஞ்சல் அல்லது பயனர் பெயர் மற்றும் கடவுச்சொல்லை உள்ளிடவும்."),
-      );
-      return;
-    }
-    loginMutation.mutate({ identifier: identifier.trim(), password });
-  };
-
   return (
     <div
       className="relative flex min-h-dvh items-start justify-center overflow-x-hidden px-3 pb-10 pt-20 sm:items-center sm:px-4 sm:py-10"
@@ -65,55 +40,7 @@ export default function AuthPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
-            <form onSubmit={handleLogin} className="space-y-4" noValidate>
-              {localError && (
-                <div className="ent-error" role="alert">{localError}</div>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="identifier">{t("Mobile / Email / Username", "மொபைல் / மின்னஞ்சல் / பயனர் பெயர்")}</Label>
-                <Input
-                  id="identifier"
-                  type="text"
-                  autoComplete="username"
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  required
-                  className="h-12"
-                  placeholder={t("e.g. 98765 43210", "எ.கா. 98765 43210")}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">{t("Password", "கடவுச்சொல்")}</Label>
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  className="h-12"
-                  placeholder={t("Enter password", "கடவுச்சொல்லை உள்ளிடவும்")}
-                />
-              </div>
-              <Button
-                type="submit"
-                className="touch-48 h-14 w-full bg-teal-600 text-base font-bold text-white hover:bg-teal-700"
-                disabled={loginMutation.isPending}
-              >
-                {loginMutation.isPending && <Loader2 className="mr-2 h-5 w-5 animate-spin" />}
-                {loginMutation.isPending ? t("Signing in…", "உள் நுழைகிறது…") : t("Sign in", "உள் நுழை")}
-              </Button>
-            </form>
-            <p className="text-center text-sm text-muted-foreground">
-              {t("New business?", "புதிய வணிகமா?")}{" "}
-              <Link href="/signup" className="font-semibold text-teal-700 hover:underline">
-                {t("Start free trial", "இலவச சோதனை தொடங்கு")}
-              </Link>
-              {" · "}
-              <Link href="/pricing" className="font-semibold text-teal-700 hover:underline">
-                {t("Pricing", "விலை")}
-              </Link>
-            </p>
+            <LoginForm idPrefix="auth" />
           </CardContent>
         </Card>
       </div>

@@ -1,12 +1,12 @@
 import { Link, useLocation } from "wouter";
 import {
-  ArrowRight, BarChart3, LayoutGrid, MessageCircle, Printer, Store, Truck, Users,
+  BarChart3, LayoutGrid, MessageCircle, Printer, Store, Truck, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BrandLogo, BRAND_DESCRIPTOR_EN, BRAND_DESCRIPTOR_TA } from "@/components/brand-logo";
 import { LanguageToggle } from "@/components/language-toggle";
-import { PlanCards, PlaceholderPriceNote, usePlans } from "@/components/plan-cards";
+import { LoginForm } from "@/components/login-form";
 import { useLanguage } from "@/lib/language-context";
 import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 
@@ -53,7 +53,6 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 export default function LandingPage() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
-  const { plans, isLoading, isFallback } = usePlans();
 
   const features = [
     {
@@ -116,33 +115,41 @@ export default function LandingPage() {
 
   return (
     <PublicShell>
-      {/* Hero */}
+      {/* Hero + login */}
       <section className="text-white" style={{ background: "linear-gradient(150deg,#071426 0%,#0B1F3A 55%,#0D9488 140%)" }}>
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14 md:py-20">
-          <p className="ent-chip bg-teal-500/20 text-teal-200">
-            {t("For commission agents & traders — fish, fruit, vegetable & every market", "கமிஷன் முகவர்கள் & வர்த்தகர்களுக்கு — மீன், பழம், காய்கறி & அனைத்து சந்தைகளும்")}
-          </p>
-          <h1 className="mt-4 max-w-3xl text-[28px] font-extrabold leading-[1.15] tracking-tight sm:text-4xl md:text-5xl">
-            {t(
-              "Billing, collections and commission — built for every market trade.",
-              "பில்லிங், வசூல் மற்றும் கமிஷன் — அனைத்து சந்தை வர்த்தகத்திற்காகவும் உருவாக்கப்பட்டது.",
-            )}
-          </h1>
-          <p className="mt-4 max-w-2xl text-base text-slate-200 md:text-lg">
-            {t(
-              "Start with a 14-day free trial. Add your products and customers, connect WhatsApp, and print your first Tamil bill today — no card required.",
-              "14 நாள் இலவச சோதனையில் தொடங்குங்கள். பொருட்கள் மற்றும் வாடிக்கையாளர்களைச் சேர்த்து, WhatsApp இணைத்து, இன்றே முதல் தமிழ் பில்லை அச்சிடுங்கள் — கார்டு தேவையில்லை.",
-            )}
-          </p>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-            <Button asChild size="lg" className="touch-48 w-full bg-teal-500 font-bold text-white hover:bg-teal-400 sm:w-auto">
-              <Link href="/signup">
-                {t("Start free trial", "இலவச சோதனை தொடங்கு")} <ArrowRight className="ml-2 h-5 w-5" />
-              </Link>
-            </Button>
-            <Button asChild size="lg" variant="outline" className="touch-48 w-full border-white/40 bg-transparent font-bold text-white hover:bg-white/10 hover:text-white sm:w-auto">
-              <Link href="/pricing">{t("See pricing", "விலையைப் பார்")}</Link>
-            </Button>
+        <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 py-8 sm:py-12 lg:grid-cols-[1.15fr_420px] lg:py-16">
+          <div className="order-2 lg:order-1">
+            <p className="ent-chip bg-teal-500/20 text-teal-200">
+              {t("For commission agents & traders — fish, fruit, vegetable & every market", "கமிஷன் முகவர்கள் & வர்த்தகர்களுக்கு — மீன், பழம், காய்கறி & அனைத்து சந்தைகளும்")}
+            </p>
+            <h1 className="mt-4 text-[28px] font-extrabold leading-[1.15] tracking-tight sm:text-4xl md:text-5xl">
+              {t("Billing, collections and commission — built for every market trade.",
+                 "பில்லிங், வசூல் மற்றும் கமிஷன் — அனைத்து சந்தை வர்த்தகத்திற்காகவும் உருவாக்கப்பட்டது.")}
+            </h1>
+            <p className="mt-4 max-w-xl text-base text-slate-200 md:text-lg">
+              {t("Tile POS, Tamil + English bills, WhatsApp bills from your own number, supplier commission, net balance and reports — one shop account for all branches.",
+                 "டைல் POS, தமிழ் + ஆங்கில பில்கள், உங்கள் எண்ணிலிருந்து WhatsApp பில்கள், சப்ளையர் கமிஷன், நிகர இருப்பு மற்றும் அறிக்கைகள் — அனைத்து கிளைகளுக்கும் ஒரே கடைக் கணக்கு.")}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-semibold text-teal-100">
+              <span>{t("Basic ₹999/mo", "அடிப்படை ₹999/மாதம்")}</span>
+              <span>{t("Pro ₹1,999/mo", "ப்ரோ ₹1,999/மாதம்")}</span>
+              <span>{t("Premium ₹2,999/mo", "பிரீமியம் ₹2,999/மாதம்")}</span>
+              <Link href="/pricing" className="underline underline-offset-4 hover:text-white">{t("Compare plans", "திட்டங்களை ஒப்பிடு")}</Link>
+            </div>
+            <p className="mt-3 text-sm text-slate-300">{t("14-day free trial · No card required", "14 நாள் இலவச சோதனை · கார்டு தேவையில்லை")}</p>
+          </div>
+          <div className="order-1 lg:order-2">
+            <div className="rounded-2xl bg-white p-5 text-slate-900 shadow-[0_16px_40px_rgba(0,0,0,0.35)] sm:p-6">
+              <div className="mb-5 flex items-center gap-3">
+                <BrandLogo className="h-12 w-12 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="text-xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>{t("Welcome back", "மீண்டும் வரவேற்கிறோம்")}</h2>
+                  <p className="truncate text-sm text-muted-foreground">{t("Sign in to your shop", "உங்கள் கடையில் உள் நுழையவும்")}</p>
+                </div>
+                <span className="ml-auto shrink-0"><LanguageToggle /></span>
+              </div>
+              <LoginForm idPrefix="landing" />
+            </div>
           </div>
         </div>
       </section>
@@ -188,32 +195,18 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* Pricing teaser */}
-      <section className="mx-auto max-w-6xl space-y-4 px-4 pb-14">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
-            {t("Simple plans", "எளிய திட்டங்கள்")}
-          </h2>
-          <Link href="/pricing" className="font-semibold text-teal-700 hover:underline">
-            {t("Compare plans", "திட்டங்களை ஒப்பிடு")} →
-          </Link>
+      {/* Pricing strip */}
+      <section className="mx-auto max-w-6xl px-4 pb-14">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border bg-white p-6 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>{t("Simple plans from ₹999/month", "மாதம் ₹999 முதல் எளிய திட்டங்கள்")}</h2>
+            <p className="mt-1 text-sm text-muted-foreground">{t("Basic ₹999 · Pro ₹1,999 · Premium ₹2,999 — yearly = 10 months. Start with a 14-day free trial.", "அடிப்படை ₹999 · ப்ரோ ₹1,999 · பிரீமியம் ₹2,999 — ஆண்டு = 10 மாதங்கள். 14 நாள் இலவச சோதனையில் தொடங்குங்கள்.")}</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild className="touch-48 bg-teal-600 font-bold text-white hover:bg-teal-700"><Link href="/signup">{t("Start free trial", "இலவச சோதனை தொடங்கு")}</Link></Button>
+            <Button asChild variant="outline" className="touch-48 font-bold"><Link href="/pricing">{t("See pricing", "விலையைப் பார்")}</Link></Button>
+          </div>
         </div>
-        {isLoading ? (
-          <div className="ent-loading"><span className="h-6 w-6 animate-spin rounded-full border-[3px] border-teal-100 border-t-teal-600" />{t("Loading plans…", "திட்டங்கள் ஏற்றப்படுகின்றன…")}</div>
-        ) : (
-          <PlanCards
-            plans={plans}
-            cycle="monthly"
-            actionLabel={(p) => (p.code === "trial" ? t("Start free trial", "இலவச சோதனை தொடங்கு") : t("Start with trial", "சோதனையில் தொடங்கு"))}
-            onAction={() => setLocation("/signup")}
-          />
-        )}
-        {isFallback && (
-          <p className="text-sm text-muted-foreground">
-            {t("Live pricing could not be loaded; showing the approved price list.", "நேரடி விலையை ஏற்ற முடியவில்லை; அங்கீகரிக்கப்பட்ட விலைப்பட்டியல் காட்டப்படுகிறது.")}
-          </p>
-        )}
-        <PlaceholderPriceNote />
       </section>
     </PublicShell>
   );
