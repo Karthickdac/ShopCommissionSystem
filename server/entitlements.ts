@@ -339,9 +339,11 @@ export function serializeSubscription(ent: Entitlements | null) {
 export async function buildUserPayload(user: any, selectedShopId: number | null) {
   let ent: Entitlements | null = null;
   let tenantId: number | null = user.tenantId ?? null;
+  let supportShop: { id: number; name: string; tamilName: string | null; tenantId: number } | null = null;
   if (user.isPlatformAdmin && selectedShopId) {
-    const [shop] = await db.select({ tenantId: shops.tenantId }).from(shops)
+    const [shop] = await db.select({ id: shops.id, name: shops.name, tamilName: shops.tamilName, tenantId: shops.tenantId }).from(shops)
       .where(eq(shops.id, selectedShopId)).limit(1);
+    supportShop = shop ?? null;
     tenantId = shop?.tenantId ?? null;
   }
   if (tenantId) ent = await getEntitlements(tenantId).catch(() => null);
@@ -361,6 +363,17 @@ export async function buildUserPayload(user: any, selectedShopId: number | null)
     mustChangePassword: Boolean(user.mustChangePassword),
     permissions: user.permissions || [],
     selectedShopId,
+    // Platform-admin shop access ("Open Shop"): explicit, session-scoped,
+    // server-derived. Null for shop users and platform console (no shop).
+    supportView: supportShop ? {
+      active: true,
+      tenantId: supportShop.tenantId,
+      tenantName: ent?.tenant?.name ?? null,
+      shopName: ent?.tenant?.name ?? supportShop.name,
+      branchId: supportShop.id,
+      branchName: supportShop.name,
+      branchTamilName: supportShop.tamilName ?? null,
+    } : null,
     // Domain aliases: tenant = shop/business, shop = branch.
     selectedBranchId: selectedShopId,
     branchId: user.shopId ?? null,

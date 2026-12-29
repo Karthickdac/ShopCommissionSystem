@@ -401,7 +401,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (Number.isFinite(requested) && !accessibleShopIds.includes(requested)) {
           return res.status(403).json({ error: "Access denied to this shop" });
         }
-        if (Number.isFinite(requested) && !platform) selectedShopId = requested;
+        if (Number.isFinite(requested)) selectedShopId = requested; // accessible branch (platform: within entered tenant)
       }
       const isBusinessRoute = !path.startsWith("/platform/") &&
         !path.startsWith("/billing/") && !path.startsWith("/tenant/") &&
@@ -447,6 +447,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           });
         }
+      }
+      // Audit every mutating action the platform admin takes inside a
+      // shop (entry/exit audited in /api/select-shop). Path + status only,
+      // never request bodies (no secrets/customer payloads in audit).
+      if (platform && tenantId && selectedShopId && mutating &&
+          !path.startsWith("/platform/") && path !== "/select-shop" && path !== "/logout") {
+        res.on("finish", () => {
+          if (res.statusCode < 400) {
+            writeAudit({
+              tenantId, actorUserId: user.id, actorRole: "platform_admin",
+              action: "platform.shop_action", entityType: "shop", entityId: selectedShopId,
+              metadata: { method: req.method, path, status: res.statusCode }, ip: req.ip,
+            }).catch(() => undefined);
+          }
+        });
       }
       requestContext.run(ctx, () => next());
     } catch (e) {

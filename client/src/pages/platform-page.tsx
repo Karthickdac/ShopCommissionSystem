@@ -556,7 +556,7 @@ export default function PlatformPage() {
       window.location.replace("/");
     } catch (err) {
       toast({
-        title: t("Could not enter support view", "ஆதரவு பார்வையில் நுழைய முடியவில்லை"),
+        title: t("Could not open shop", "கடையைத் திறக்க முடியவில்லை"),
         description: err instanceof Error ? err.message : String(err),
         variant: "destructive",
       });
@@ -1011,16 +1011,16 @@ export default function PlatformPage() {
                 </div>
 
                 <div>
-                  <div className="ent-section-title mb-2">{t("Shops — enter support view", "கடைகள் — ஆதரவு பார்வையில் நுழை")}</div>
+                  <div className="ent-section-title mb-2">{t("Open Shop / View Data — full access as shop admin (audited)", "கடையைத் திற / தரவைப் பார் — கடை நிர்வாகி முழு அணுகல்")}</div>
                   {(detail.data?.shops ?? []).length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("No shops returned for this business.", "இந்த வணிகத்திற்கு கடைகள் இல்லை.")}</p>
                   ) : (
                     <div className="flex flex-wrap gap-2">
                       {(detail.data?.shops ?? []).map((shop) => (
-                        <Button key={String(shop.id)} variant="outline" size="sm" className="h-11" onClick={() => enterSupportView(Number(shop.id))}>
+                        <Button key={String(shop.id)} size="sm" className="h-11 bg-purple-700 font-bold text-white hover:bg-purple-800" onClick={() => enterSupportView(Number(shop.id))}>
                           <Eye className="mr-1 h-4 w-4" />
-                          {String(shop.name ?? `#${shop.id}`)}
-                          {shop.tamilName ? <span className="ml-1 text-muted-foreground">({String(shop.tamilName)})</span> : null}
+                          {t("Open Shop", "கடையைத் திற")}: {String(shop.name ?? `#${shop.id}`)}
+                          {shop.tamilName ? <span className="ml-1 font-normal text-purple-200">({String(shop.tamilName)})</span> : null}
                         </Button>
                       ))}
                     </div>

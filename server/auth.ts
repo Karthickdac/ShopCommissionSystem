@@ -219,14 +219,20 @@ export function setupAuth(app: Express) {
     if (!req.isAuthenticated() || !req.user) return res.sendStatus(401);
     const user: any = req.user;
     const shopId = req.body?.shopId ? parseInt(String(req.body.shopId), 10) : null;
+    const previousShopId = (req.session as any).selectedShopId ?? null;
     if (shopId != null) {
       const shop = await storage.getShopUnscoped(shopId).catch(() => undefined);
       if (!shop) return res.status(404).json({ error: "Shop not found" });
       if (isPlatformAdmin(user)) {
-        // Support access: explicit selection, audited.
+        // Open Shop: explicit session-scoped tenant override, audited
+        // entry / branch switch. Shop users can never reach this branch.
+        const previous = previousShopId ? await storage.getShopUnscoped(previousShopId).catch(() => undefined) : undefined;
         await writeAudit({
           tenantId: shop.tenantId, actorUserId: user.id, actorRole: "platform_admin",
-          action: "platform.support_select_shop", entityType: "shop", entityId: shopId,
+          action: previous && previous.tenantId === shop.tenantId && previous.id !== shop.id
+            ? "platform.shop_branch_switch" : "platform.shop_enter",
+          entityType: "shop", entityId: shopId,
+          metadata: { branchName: shop.name, previousShopId: previousShopId ?? null },
           ip: req.ip,
         });
       } else {
@@ -236,6 +242,13 @@ export function setupAuth(app: Express) {
       }
     } else if (!isPlatformAdmin(user)) {
       return res.status(403).json({ error: "Only the platform admin can clear shop selection" });
+    } else if (previousShopId) {
+      const previous = await storage.getShopUnscoped(previousShopId).catch(() => undefined);
+      await writeAudit({
+        tenantId: previous?.tenantId ?? null, actorUserId: user.id, actorRole: "platform_admin",
+        action: "platform.shop_exit", entityType: "shop", entityId: previousShopId,
+        metadata: { branchName: previous?.name ?? null }, ip: req.ip,
+      });
     }
     (req.session as any).selectedShopId = shopId;
     req.session.save(async (err) => {

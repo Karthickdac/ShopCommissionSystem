@@ -47,6 +47,7 @@ import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
 import { SubscriptionBanner } from "./subscription-banner";
 import { AnnouncementBanner } from "./announcement-banner";
+import { PlatformShopBanner } from "./platform-shop-banner";
 import { AppFooter } from "./app-footer";
 import { PageHeader } from "./page-header";
 
@@ -523,6 +524,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           </div>
         </header>
 
+        <PlatformShopBanner />
         <SubscriptionBanner />
         <AnnouncementBanner />
         {(user as any)?.mustChangePassword && (

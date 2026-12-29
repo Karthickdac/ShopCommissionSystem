@@ -3,6 +3,7 @@ import { Loader2, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { SidebarLayout } from "@/components/sidebar-layout";
 import { SubscriptionBanner } from "@/components/subscription-banner";
+import { PlatformShopBanner } from "@/components/platform-shop-banner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useLanguage } from "@/lib/language-context";
@@ -95,6 +96,7 @@ export function ProtectedRoute({
     <Route path={path}>
       {fullScreen ? (
         <div className="flex h-dvh flex-col overflow-hidden">
+          <PlatformShopBanner compact />
           <SubscriptionBanner compact />
           <div className="min-h-0 flex-1 overflow-hidden [&>*]:!h-full">
             <Component />

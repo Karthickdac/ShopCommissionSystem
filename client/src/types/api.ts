@@ -116,6 +116,11 @@ export interface SessionUser {
   lastLoginAt?: string | null;
   createdAt?: string | null;
   selectedShopId?: number | null;
+  supportView?: {
+    active: boolean; tenantId: number; tenantName?: string | null;
+    shopName?: string | null; branchId: number; branchName?: string | null;
+    branchTamilName?: string | null;
+  } | null;
   tenant?: TenantInfo | null;
   subscription?: SubscriptionInfo | null;
   plan?: Plan | null;
@@ -133,7 +138,10 @@ export const isPlatformUser = (user?: SessionUser | null): boolean =>
   !!user && (user.isPlatformAdmin === true || isPlatformRole(user.role));
 
 export const isTenantAdminUser = (user?: SessionUser | null): boolean =>
-  !!user && !isPlatformUser(user) && user.role === "admin";
+  !!user && ((user.role === "admin" && !isPlatformUser(user)) ||
+    // Platform Admin inside a shop ("Open Shop") acts as that shop's admin:
+    // Shop Settings / Billing & Plan included. Console (no shop) is not.
+    (isPlatformUser(user) && !!user.selectedShopId));
 
 /* Defensive normalizers: backend payloads may use snake_case feature keys,
    wrap lists in an envelope, or omit optional fields entirely. */
