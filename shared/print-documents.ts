@@ -326,7 +326,8 @@ ${page}
 .shop-head .shop-logo{display:block;margin:0 auto 4px;max-height:${thermal ? "14mm" : "20mm"};max-width:${thermal ? "34mm" : "52mm"};width:auto;height:auto;object-fit:contain;filter:grayscale(0);}
 .shop-head .proprietor{font-size:${thermal ? "8.5pt" : "9pt"};color:#475569;}
 .shop-head .shop-ta{font-size:${thermal ? "14pt" : "15.5pt"};font-weight:700;color:${NAVY};line-height:1.3;}
-.shop-head .shop-en{font-size:${thermal ? "12pt" : "14pt"};font-weight:700;color:${NAVY};letter-spacing:.02em;line-height:1.3;}
+.shop-head .shop-branch{font-size:10pt;font-weight:600;color:#475569;line-height:1.3;}
+.shop-head .shop-en{font-size:${thermal ? "15pt" : "16pt"};font-weight:700;color:${NAVY};letter-spacing:.02em;line-height:1.3;}
 .shop-head .shop-meta{font-size:${thermal ? "8.5pt" : "9pt"};color:#334155;margin-top:2px;overflow-wrap:break-word;}
 .shop-head .print-header{font-size:${thermal ? "8.5pt" : "9pt"};color:#334155;white-space:pre-line;margin-top:2px;}
 /* A4 letterhead: logo left, shop details, document title/meta right. */
@@ -337,7 +338,8 @@ ${page}
 .lh-logo{max-height:24mm;max-width:34mm;width:auto;height:auto;object-fit:contain;flex-shrink:0;}
 .lh-monogram{width:18mm;height:18mm;border-radius:4mm;background:${NAVY};color:#fff;flex-shrink:0;
   display:flex;align-items:center;justify-content:center;font-size:17pt;font-weight:800;letter-spacing:.02em;}
-.lh-name{font-size:19pt;font-weight:800;color:${NAVY};line-height:1.18;letter-spacing:.01em;overflow-wrap:break-word;}
+.lh-name{font-size:22pt;font-weight:800;color:${NAVY};line-height:1.18;letter-spacing:.01em;overflow-wrap:break-word;}
+.lh-branch{font-size:11pt;font-weight:600;color:#475569;line-height:1.3;overflow-wrap:break-word;}
 .lh-name-sub{font-size:12.5pt;font-weight:700;color:#334155;line-height:1.25;overflow-wrap:break-word;}
 .lh-trade{font-size:9pt;font-weight:700;color:var(--brand,${TEAL});text-transform:uppercase;letter-spacing:.09em;margin-top:2px;}
 .lh-meta{font-size:9pt;color:#334155;margin-top:3px;line-height:1.45;overflow-wrap:break-word;}
@@ -408,6 +410,18 @@ export interface LetterheadOptions {
 const safeBrandColor = (c?: string | null) =>
   c && /^#[0-9a-fA-F]{6}$/.test(c.trim()) ? c.trim() : TEAL;
 
+/** Letterhead hierarchy: business/shop name is always primary (largest);
+ *  branch/market name is secondary. shop.tamilName is the branch row's
+ *  Tamil name, so it must never outrank the business name. */
+export function letterheadNames(shop: PrintShop): { primary: string; branch: string | null; tamilSub: string | null } {
+  const primary = String(shop.businessName || shop.name || shop.tamilName || "Commission Traders").trim();
+  let branch = String(shop.branchName || (shop.businessName && shop.name && shop.name.trim() !== shop.businessName.trim() ? shop.name : "") || "").trim() || null;
+  if (branch && (branch === primary || primary.toLowerCase().startsWith(branch.toLowerCase()))) branch = null;
+  const ta = String(shop.tamilName || "").trim();
+  const tamilSub = ta && /[\u0B80-\u0BFF]/.test(ta) && ta !== primary && ta !== branch ? ta : null;
+  return { primary, branch, tamilSub };
+}
+
 function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both", opts: LetterheadOptions = {}): string {
   const phones = (Array.isArray(shop.phone) ? shop.phone : shop.phone ? [shop.phone] : [])
     .map((p) => String(p).trim()).filter(Boolean);
@@ -424,17 +438,16 @@ function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both", opts: Letterhea
     ].filter(Boolean).map(escapeHtml).join(" &nbsp;•&nbsp; ");
     return `<div class="shop-head">
     ${logo ? `<img class="shop-logo" src="${escapeHtml(logo)}" alt="">` : ""}
+    ${(() => { const n = letterheadNames(shop); return `<div class="shop-en">${escapeHtml(n.primary)}</div>`
+      + (n.tamilSub && lang !== "en" ? `<div class="shop-ta">${escapeHtml(n.tamilSub)}</div>` : "")
+      + (n.branch ? `<div class="shop-branch">${escapeHtml(n.branch)}</div>` : ""); })()}
     ${shop.proprietorName ? `<div class="proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
-    ${lang !== "en" && shop.tamilName && shop.tamilName !== shop.name ? `<div class="shop-ta">${escapeHtml(shop.tamilName)}</div>` : ""}
-    ${lang === "ta" && shop.tamilName ? "" : `<div class="shop-en">${escapeHtml(shop.name || (lang === "ta" ? "கமிஷன் வர்த்தகம்" : "Commission Traders"))}</div>`}
     ${meta ? `<div class="shop-meta">${meta}</div>` : ""}
     ${shop.headerText ? `<div class="print-header">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}
   </div>`;
   }
   // A4 letterhead.
-  const primary = lang === "ta" && shop.tamilName ? shop.tamilName
-    : (shop.businessName || shop.name || shop.tamilName || "Commission Traders");
-  const secondary = primary === shop.tamilName ? (shop.businessName || shop.name) : shop.tamilName;
+  const { primary, branch, tamilSub } = letterheadNames(shop);
   const trade = lang === "ta" ? (shop.tradeLabelTa || shop.tradeLabel)
     : lang === "en" ? (shop.tradeLabel || shop.tradeLabelTa)
     : [shop.tradeLabel, shop.tradeLabelTa].filter(Boolean).join(" / ");
@@ -451,11 +464,11 @@ function shopHeadHtml(shop: PrintShop, lang: PrintLang = "both", opts: Letterhea
       ${logo ? `<img class="lh-logo shop-logo" src="${escapeHtml(logo)}" alt="">`
              : `<div class="lh-monogram">${escapeHtml(initials)}</div>`}
       <div>
-        ${shop.proprietorName ? `<div class="lh-proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
         <div class="lh-name">${escapeHtml(primary)}</div>
-        ${secondary && secondary !== primary ? `<div class="lh-name-sub">${escapeHtml(secondary)}</div>` : ""}
+        ${tamilSub && lang !== "en" ? `<div class="lh-name-sub">${escapeHtml(tamilSub)}</div>` : ""}
+        ${branch ? `<div class="lh-branch">${escapeHtml(branch)}</div>` : ""}
         ${trade ? `<div class="lh-trade">${escapeHtml(trade)}</div>` : ""}
-        ${(shop.branchName || (shop.businessName && shop.name !== shop.businessName ? shop.name : null)) && (shop.branchName || shop.name) !== primary ? `<div class="lh-meta"><b>${docText(lang, "Branch", "கிளை")}:</b> ${escapeHtml(shop.branchName || shop.name || "")}</div>` : ""}
+        ${shop.proprietorName ? `<div class="lh-proprietor">${escapeHtml(shop.proprietorName)}</div>` : ""}
         ${shop.address ? `<div class="lh-meta">${escapeHtml(shop.address)}</div>` : ""}
         ${contact ? `<div class="lh-meta">${contact}</div>` : ""}
         ${shop.headerText ? `<div class="lh-meta" style="white-space:pre-line">${escapeHtml(localizeText(shop.headerText, lang))}</div>` : ""}

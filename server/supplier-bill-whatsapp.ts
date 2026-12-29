@@ -12,7 +12,7 @@
 import sharp from "sharp";
 import { createHash } from "crypto";
 import {
-  amountInWords, docText, escapeHtml, formatINR, formatQty, safeLogoSrc,
+  amountInWords, docText, escapeHtml, formatINR, formatQty, safeLogoSrc, letterheadNames,
   FONT_FAMILY, type BillDocument, type PrintShop,
 } from "../shared/print-documents";
 import { generateBillPDF } from "./pdf-generator";
@@ -354,12 +354,8 @@ function fontCss(): string {
 function headerSvg(doc: BillDocument, page: number, pages: number): { svg: string; height: number } {
   const lang = doc.lang === "ta" ? "ta" : "en";
   const shop = doc.shop;
-  const primary = lang === "ta" && shop.tamilName
-    ? shop.tamilName
-    : shop.businessName || shop.name || shop.tamilName || "Commission Traders";
-  const secondary = primary === shop.tamilName
-    ? shop.businessName || shop.name
-    : shop.tamilName;
+  const { primary, branch, tamilSub } = letterheadNames(shop);
+  const secondary = lang !== "en" ? tamilSub : null;
   const trade = lang === "ta" ? shop.tradeLabelTa || shop.tradeLabel : shop.tradeLabel || shop.tradeLabelTa;
   const phones = (Array.isArray(shop.phone) ? shop.phone : shop.phone ? [shop.phone] : [])
     .map((p) => String(p).trim()).filter(Boolean);
@@ -379,11 +375,8 @@ function headerSvg(doc: BillDocument, page: number, pages: number): { svg: strin
   const nameLines = wrapText(primary, 24, 2);
   let y = 92;
   const parts: string[] = [logoSvg];
-  if (shop.proprietorName) {
-    parts.push(text(nameX, y - 28, shop.proprietorName, { size: 22, fill: GREY, maxWidth: 560 }));
-  }
   for (const line of nameLines) {
-    parts.push(text(nameX, y, line, { size: 42, weight: 700, fill: NAVY, maxWidth: 540 }));
+    parts.push(text(nameX, y, line, { size: 48, weight: 700, fill: NAVY, maxWidth: 540 }));
     y += 50;
   }
   if (secondary && secondary !== primary) {
@@ -394,10 +387,13 @@ function headerSvg(doc: BillDocument, page: number, pages: number): { svg: strin
     parts.push(text(nameX, y, trade.toUpperCase(), { size: 21, weight: 700, fill: TEAL, maxWidth: 580 }));
     y += 32;
   }
-  if (shop.branchName && shop.branchName !== primary) {
-    parts.push(text(nameX, y, `${docText(lang, "Branch", "கிளை")}: ${shop.branchName}`,
-      { size: 23, fill: "#334155", maxWidth: 580 }));
-    y += 32;
+  if (branch) {
+    parts.push(text(nameX, y, branch, { size: 26, weight: 600, fill: "#475569", maxWidth: 580 }));
+    y += 34;
+  }
+  if (shop.proprietorName) {
+    parts.push(text(nameX, y, shop.proprietorName, { size: 22, fill: GREY, maxWidth: 560 }));
+    y += 30;
   }
   for (const line of wrapText(shop.address || "", 52, 2)) {
     parts.push(text(nameX, y, line, { size: 23, fill: "#334155", maxWidth: 580 }));

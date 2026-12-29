@@ -3566,8 +3566,7 @@ Please respond with a JSON object in this format:
       const amounts = supplierBillAmounts(bill);
       const caption = buildSupplierBillCaption({
         bill, party, lang,
-        shopName: lang === "ta" && shop.tamilName
-          ? shop.tamilName : branding?.businessName || shop.name,
+        shopName: branding?.businessName || shop.name,
       });
       const result = await whatsAppManager.sendSupplierBill(shopId, party.mobile, {
         supplierName: party.name,

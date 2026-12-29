@@ -49,3 +49,31 @@ test("net balance html: older columns, grand total, Indian format", () => {
   assert.match(html, /21,09,404\.00/);
   assert.equal(formatIndian(335185.25), "3,35,185.25");
 });
+
+test("letterhead: business name largest, branch secondary (RA/KMM/YAZN, EN/TA/thermal)", async () => {
+  const { letterheadNames, buildBillHtml } = await import("../shared/print-documents");
+  const ra = { name: "Kasivilangi Market", tamilName: "Kasivilangi Market", businessName: "RA Fisheries",
+    branchName: "Kasivilangi Market", proprietorName: "Prop: R. Ajith Kumar",
+    address: "Kasivilangi Market, Kulumani Main Rd, Tiruchirappalli", phone: "8760278483",
+    tradeLabel: "Fish Market", tradeLabelTa: "மீன் சந்தை" };
+  assert.deepEqual(letterheadNames(ra), { primary: "RA Fisheries", branch: "Kasivilangi Market", tamilSub: null });
+  assert.equal(letterheadNames({ name: "Anna Fish Market", tamilName: "KMM Fish Traders",
+    businessName: "KMM Fish Traders", branchName: "Anna Fish Market" }).primary, "KMM Fish Traders");
+  assert.deepEqual(letterheadNames({ name: "YAZN ", tamilName: "Fisheries",
+    businessName: "YAZN Fisheries", branchName: "YAZN " }),
+    { primary: "YAZN Fisheries", branch: null, tamilSub: null });
+  for (const lang of ["en", "ta"] as const) {
+    const html = buildNetBalanceHtml({ shop: ra, asOn: "29/Dec/2026", lang,
+      customers: [{ name: "11-11", placeEnglish: "Kasivilangi", placeTamil: "காசிவிளங்கி", balance: 8637 }] }, "");
+    assert.match(html, /lh-name">RA Fisheries</);
+    assert.match(html, /lh-branch">Kasivilangi Market</);
+    assert.doesNotMatch(html, /lh-name">Kasivilangi/);
+    assert.ok(html.indexOf("RA Fisheries") < html.indexOf("Kasivilangi Market"));
+    assert.ok(html.indexOf("Kasivilangi Market") < html.indexOf("Prop: R. Ajith Kumar"));
+  }
+  const thermal = buildBillHtml({ shop: ra, titleEn: "Sales Bill", dateTime: "29/12/2026",
+    paper: "thermal80", lang: "ta", items: [{ name: "சங்கரா", qty: 1, amount: 100 }],
+    summary: [{ labelEn: "Total", amount: 100, bold: true }] }, "");
+  assert.match(thermal, /shop-en">RA Fisheries</);
+  assert.match(thermal, /shop-branch">Kasivilangi Market</);
+});
