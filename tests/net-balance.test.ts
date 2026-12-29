@@ -29,6 +29,13 @@ test("net balance detail: name - phone / note / -", () => {
   assert.equal(netBalanceDetail(customers[2]), "ஈஸ்வரி - திண்டுக்கல்");
   assert.equal(netBalanceDetail(customers[3]), "வக்.கண்ணன் - -");
   assert.equal(netBalanceDetail(customers[4]), "CUSTOMER - திண்டுக்கல்");
+  // RA Chart List import: chart date in address must not print with name.
+  assert.equal(netBalanceDetail({ id: 6, name: "11-11", englishName: "11-11", mobile: "",
+    address: "Kasivilangi, Trichy · Chart date 27/12/2026 · SNo 1 · Opening balance as on 29/12/2026 (RA Chart List)",
+    placeEnglish: "Kasivilangi", placeTamil: "காசிவிளங்கி", balance: 8637 }), "11-11 - -");
+  assert.equal(netBalanceDetail({ id: 7, name: "அ.பாரூக்", englishName: "A.paarook", mobile: "",
+    address: "Kasivilangi, Trichy · Chart date 17/06/2025 · SNo 2 · Opening balance as on 29/12/2026 (RA Chart List)",
+    placeEnglish: "Kasivilangi", placeTamil: "காசிவிளங்கி", balance: 9070 }, "en"), "A.paarook - -");
 });
 
 test("net balance html: older columns, grand total, Indian format", () => {

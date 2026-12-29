@@ -659,7 +659,10 @@ export function netBalanceDetail(c: NetBalanceCustomer, lang: PrintLang = "both"
   const address = String(c.address ?? "");
   if (/Opening balance as on/i.test(address)) {
     const parts = address.split("·").map((p) => p.trim());
-    const note = parts.length > 1 && !/^SNo\b/i.test(parts[1]) ? parts[1] : "";
+    // Internal import metadata must never print beside the name — e.g. RA
+    // Chart List imports carry "Chart date 27/12/2026" as a segment.
+    const internal = /^(SNo\b|Chart date\b|Opening balance\b|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$)/i;
+    const note = parts.slice(1).find((p) => p && !internal.test(p)) || "";
     return `${name} - ${note || "-"}`;
   }
   const note = (lang === "en" ? (c.placeEnglish || "") : (c.placeTamil || "")).trim();
