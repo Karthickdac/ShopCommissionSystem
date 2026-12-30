@@ -17,7 +17,8 @@ import time
 from urllib.parse import parse_qs, urlparse
 
 import httpx
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, Response
 from loguru import logger
 
 from conversation import Conversation, greeting, sanitize
@@ -43,6 +44,57 @@ async def health():
     missing = configured()
     return {"ok": not missing, "service": "sandhaibook-voice-agent",
             "stack": "pipecat+plivo-websocket", "missingEnv": missing}
+
+
+_tts_cache: dict = {}
+
+
+@app.post("/tts-preview")
+async def tts_preview(request: Request):
+    """Real Sarvam Tamil TTS preview (male shubh / female priya) for the
+    SandhaiBook page. Server-to-server only: shared-secret header, the
+    Sarvam key never leaves this service. Returns MP3 audio."""
+    given = request.headers.get("x-voice-agent-secret", "")
+    if len(AGENT_SECRET) < 16 or not hmac.compare_digest(given, AGENT_SECRET):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not os.getenv("SARVAM_API_KEY"):
+        return JSONResponse({"error": "SARVAM_API_KEY not configured"}, status_code=503)
+    body = await request.json()
+    text = str(body.get("text") or "")[:2500].strip()
+    if not text:
+        return JSONResponse({"error": "text required"}, status_code=400)
+    voice = "female" if body.get("voice") == "female" else "male"
+    tone = body.get("tone") if body.get("tone") in ("soft", "firm", "scolding") else "firm"
+    speaker = (os.getenv("SARVAM_TTS_VOICE_MALE", "shubh") if voice == "male"
+               else os.getenv("SARVAM_TTS_VOICE_FEMALE", "priya"))
+    pace = {"soft": 0.95, "firm": 1.0, "scolding": 1.05}[tone]
+    key = hashlib.sha256(f"{speaker}|{tone}|{text}".encode()).hexdigest()
+    if key in _tts_cache:
+        return Response(_tts_cache[key], media_type="audio/mpeg",
+                        headers={"X-Sarvam-Speaker": speaker, "X-TTS-Cache": "hit"})
+    async with httpx.AsyncClient(timeout=45) as client:
+        r = await client.post(
+            "https://api.sarvam.ai/text-to-speech",
+            headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
+            json={"text": text, "target_language_code": "ta-IN",
+                  "language_code": "ta-IN",
+                  "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
+                  "speaker": speaker, "pace": pace,
+                  "speech_sample_rate": 24000, "output_audio_codec": "mp3",
+                  "enable_preprocessing": True})
+    if r.status_code != 200:
+        logger.warning(f"sarvam tts preview failed {r.status_code}")
+        return JSONResponse({"error": f"sarvam tts failed ({r.status_code})"},
+                            status_code=502)
+    audios = r.json().get("audios") or []
+    if not audios:
+        return JSONResponse({"error": "sarvam returned no audio"}, status_code=502)
+    audio = base64.b64decode("".join(audios))
+    if len(_tts_cache) >= 40:
+        _tts_cache.pop(next(iter(_tts_cache)))
+    _tts_cache[key] = audio
+    return Response(audio, media_type="audio/mpeg",
+                    headers={"X-Sarvam-Speaker": speaker, "X-TTS-Cache": "miss"})
 
 
 def plivo_stream_signature_valid(ws: WebSocket, call_id: str, token: str) -> bool:

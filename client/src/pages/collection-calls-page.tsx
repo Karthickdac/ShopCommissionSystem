@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { PhoneCall, Play, ShieldCheck, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -73,21 +73,32 @@ export default function CollectionCallsPage() {
     enabled: Boolean(data),
   });
 
-  const playPreview = () => {
-    const script = preview.data?.script;
-    if (!script || !("speechSynthesis" in window)) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(script);
-    u.lang = "ta-IN";
-    const voices = speechSynthesis.getVoices();
-    const tamil = voices.filter((v) => v.lang?.toLowerCase().startsWith("ta"));
-    const pick = tamil.find((v) => voice === "female"
-      ? /female|woman|priya|veena|lekha/i.test(v.name)
-      : /male|man|arun|ravi/i.test(v.name)) || tamil[0];
-    if (pick) u.voice = pick;
-    u.pitch = preview.data.voiceProfile.previewPitch;
-    u.rate = preview.data.voiceProfile.previewRate;
-    speechSynthesis.speak(u);
+  // Real Sarvam Tamil TTS audio from the server (male shubh / female
+  // priya) — never browser speechSynthesis, which reads Tamil in a
+  // robotic English voice on phones without a Tamil voice.
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const playPreview = async () => {
+    setPreviewLoading(true);
+    try {
+      const res = await fetch("/api/collection-calls/preview-audio", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tone, voice, payByDate: payBy || null,
+          customerName: first?.name, balancePaise: first?.balancePaise,
+          oldestDays: first?.oldestDays }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `Voice preview failed (${res.status})`);
+      }
+      const url = URL.createObjectURL(await res.blob());
+      setPreviewAudioUrl((old) => { if (old) URL.revokeObjectURL(old); return url; });
+      requestAnimationFrame(() => previewAudioRef.current?.play().catch(() => {}));
+    } catch (e: any) {
+      toast({ title: e.message, variant: "destructive" });
+    } finally { setPreviewLoading(false); }
   };
 
   const createBatch = async () => {
@@ -212,8 +223,8 @@ export default function CollectionCallsPage() {
               <Button key={v} variant={voice === v ? "default" : "outline"} onClick={() => setVoice(v)}>
                 <Volume2 className="mr-1 h-4 w-4" />{t(en, ta)}</Button>))}</div>
             <p className="mt-1 text-xs text-muted-foreground">{t(
-              "Natural Tamil voice. Preview uses your phone/browser Tamil voice; live call uses the provider's male/female Tamil voice.",
-              "இயல்பான தமிழ் குரல். முன்னோட்டம் உங்கள் தொலைபேசி/உலாவி தமிழ் குரலைப் பயன்படுத்தும்; நேரடி அழைப்பில் வழங்குநரின் ஆண்/பெண் தமிழ் குரல் ஒலிக்கும்.")}</p>
+              "Real Sarvam Tamil voice — male Shubh / female Priya. Preview and live call use the same voice.",
+              "உண்மையான Sarvam தமிழ் குரல் — ஆண் Shubh / பெண் Priya. முன்னோட்டமும் நேரடி அழைப்பும் அதே குரல்.")}</p>
           </div>
           <label className="block text-sm">{t("Pay by date", "செலுத்த வேண்டிய தேதி")}
             <Input type="date" className="w-48" value={payBy} onChange={(e) => setPayBy(e.target.value)} /></label>
@@ -221,8 +232,13 @@ export default function CollectionCallsPage() {
             {preview.data?.script || t("Loading script…", "ஸ்கிரிப்ட் ஏற்றுகிறது…")}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={playPreview}><Play className="mr-1 h-4 w-4" />
-              {t("Play voice preview", "குரல் முன்னோட்டம் கேள்")}</Button>
+            <Button variant="outline" disabled={previewLoading} onClick={playPreview}><Play className="mr-1 h-4 w-4" />
+              {previewLoading
+                ? t("Generating Tamil voice… (first time may take ~1 min)", "தமிழ் குரல் உருவாகிறது… (முதல் முறை ~1 நிமிடம்)")
+                : t("Play Tamil voice preview", "தமிழ் குரல் முன்னோட்டம் கேள்")}</Button>
+            {previewAudioUrl && (
+              <audio ref={previewAudioRef} controls src={previewAudioUrl}
+                className="h-10 w-full max-w-sm" preload="auto" />)}
             <Button disabled={!selected.size} onClick={createBatch}>
               <ShieldCheck className="mr-1 h-4 w-4" />
               {t(`Review batch (${selected.size} customers, ${inr(selectedRows.reduce((s, r) => s + r.balancePaise, 0))})`,

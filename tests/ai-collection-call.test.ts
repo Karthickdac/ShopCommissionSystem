@@ -119,3 +119,54 @@ test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, stat
   assert.equal(plivoStatusMapping({ CallStatus: "busy" }).outcome, "busy");
   assert.equal(plivoStatusMapping({ CallStatus: "no-answer" }).status, "no_answer");
 });
+
+import { sarvamSpeaker, sarvamTtsBody, synthesizeTamilPreview, ttsPreviewRoute, voiceAgentHttpsBase } from "../server/sarvam-tts";
+
+test("sarvam preview: male shubh / female priya, ta-IN, tone pace, routes", async () => {
+  assert.equal(sarvamSpeaker("male", {}), "shubh");
+  assert.equal(sarvamSpeaker("female", {}), "priya");
+  const body = sarvamTtsBody("வணக்கம், நிலுவை 5000 ரூபாய்.", "female", "scolding", {});
+  assert.equal(body.speaker, "priya");
+  assert.equal(body.target_language_code, "ta-IN");
+  assert.equal(body.model, "bulbul:v3");
+  assert.equal(body.pace, 1.05);
+  assert.equal(ttsPreviewRoute({}), "unconfigured");
+  assert.equal(ttsPreviewRoute({ SARVAM_API_KEY: "k" }), "sarvam_direct");
+  assert.equal(ttsPreviewRoute({ VOICE_AGENT_WS_URL: "wss://voice.example.com",
+    VOICE_AGENT_SHARED_SECRET: "s" }), "voice_agent");
+  assert.equal(voiceAgentHttpsBase({ VOICE_AGENT_WS_URL: "wss://shopcommissionsystem.onrender.com",
+    VOICE_AGENT_SHARED_SECRET: "s" }), "https://shopcommissionsystem.onrender.com");
+  // Direct route: mocked Sarvam, Tamil script + speaker asserted, audio decoded
+  const mp3 = Buffer.alloc(2048, 7);
+  let seen: any = null;
+  const out = await synthesizeTamilPreview({
+    text: "வணக்கம் அண்ணே, நிலுவை 5000 ரூபாய் இன்றே செலுத்துங்கள்.",
+    voice: "male", tone: "firm", env: { SARVAM_API_KEY: "test-key" },
+    fetchFn: (async (url: string, init: any) => {
+      seen = { url, body: JSON.parse(init.body), key: init.headers["api-subscription-key"] };
+      return { ok: true, status: 200, json: async () => ({ audios: [mp3.toString("base64")] }) };
+    }) as any,
+  });
+  assert.equal(seen.url, "https://api.sarvam.ai/text-to-speech");
+  assert.equal(seen.body.speaker, "shubh");
+  assert.match(seen.body.text, /வணக்கம்/);
+  assert.equal(out.audio.length, 2048);
+  assert.equal(out.speaker, "shubh");
+  // Voice-agent route: shared-secret header, MP3 bytes passthrough
+  let agentSeen: any = null;
+  const out2 = await synthesizeTamilPreview({
+    text: "வணக்கம், பகுதித் தொகையாவது செலுத்துங்கள்.",
+    voice: "female", tone: "soft",
+    env: { VOICE_AGENT_WS_URL: "wss://voice.example.com", VOICE_AGENT_SHARED_SECRET: "sekret" },
+    fetchFn: (async (url: string, init: any) => {
+      agentSeen = { url, secret: init.headers["x-voice-agent-secret"], body: JSON.parse(init.body) };
+      return { ok: true, status: 200, arrayBuffer: async () => mp3.buffer.slice(0) };
+    }) as any,
+  });
+  assert.equal(agentSeen.url, "https://voice.example.com/tts-preview");
+  assert.equal(agentSeen.secret, "sekret");
+  assert.equal(agentSeen.body.voice, "female");
+  assert.equal(out2.route, "voice_agent");
+  await assert.rejects(() => synthesizeTamilPreview({
+    text: "வணக்கம்", voice: "male", tone: "firm", env: {} }), /not configured/);
+});

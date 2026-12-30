@@ -19,6 +19,7 @@ import { writeAudit } from "./entitlements";
 import { createPaymentLink, getSettings as getPaymentSettings, publicBaseUrl } from "./payment-links";
 import { plivoAnswerXml, plivoAudioUrl, plivoCallBody, plivoSignatureValid, plivoStatusMapping, plivoThanksXml } from "./plivo";
 import { agentTurn, greeting, newAgentState } from "@shared/voice-agent";
+import { sarvamSpeaker, synthesizeTamilPreview, ttsPreviewRoute } from "./sarvam-tts";
 
 const MANAGER = ["admin", "manager"];
 const VIEW = ["admin", "manager", "accountant", "collection"];
@@ -64,6 +65,9 @@ export function providerStatus() {
     audioConfigured: { male: Boolean(plivoAudioUrl(process.env as any, "male")),
       female: Boolean(plivoAudioUrl(process.env as any, "female")) },
     voices: VOICE_PROFILES,
+    ttsPreview: { route: ttsPreviewRoute(),
+      speakers: { male: sarvamSpeaker("male"), female: sarvamSpeaker("female") },
+      language: "ta-IN" },
     note: p.provider === "simulation"
       ? "SIMULATION — no telephony provider configured, no real calls will be made."
       : `${p.provider} configured from environment secrets.`,
@@ -288,8 +292,7 @@ export function registerCollectionCallRoutes(app: Express) {
     res.json({ settings: row, provider: providerStatus() });
   }));
 
-  app.post("/api/collection-calls/preview", wrap(async (req, res) => {
-    requireRole(VIEW);
+  const previewScript = async (req: Request) => {
     const ctx = ctxShop(req);
     const [shop] = await db.select().from(shops).where(eq(shops.id, ctx.shopId)).limit(1);
     const [tenant] = shop ? await db.select().from(tenants).where(eq(tenants.id, shop.tenantId)).limit(1) : [];
@@ -297,13 +300,32 @@ export function registerCollectionCallRoutes(app: Express) {
     const voice = (req.body?.voice === "female" ? "female" : "male") as CallVoice;
     const script = buildCallScript({
       shopName: tenant?.name || shop?.name || "SandhaiBook",
-      customerName: String(req.body?.customerName || "வாடிக்கையாளர்"),
-      balancePaise: Number(req.body?.balancePaise ?? 500000),
-      oldestDays: Number(req.body?.oldestDays ?? 30),
+      customerName: String(req.body?.customerName || "வாடிக்கையாளர்").slice(0, 80),
+      balancePaise: Math.max(0, Number(req.body?.balancePaise ?? 500000)),
+      oldestDays: Math.max(0, Number(req.body?.oldestDays ?? 30)),
       payByDate: req.body?.payByDate || null, tone, voice,
     });
+    return { script, tone, voice };
+  };
+  app.post("/api/collection-calls/preview", wrap(async (req, res) => {
+    requireRole(VIEW);
+    const { script, tone, voice } = await previewScript(req);
     res.json({ script, tone, voice, voiceProfile: VOICE_PROFILES[voice],
+      ttsPreview: providerStatus().ttsPreview,
       provider: providerStatus(), simulation: providerStatus().simulation });
+  }));
+
+  // Real Sarvam Tamil audio preview (male shubh / female priya). Script
+  // is rebuilt server-side — arbitrary text is never synthesized.
+  app.post("/api/collection-calls/preview-audio", wrap(async (req, res) => {
+    requireRole(VIEW);
+    const { script, tone, voice } = await previewScript(req);
+    const out = await synthesizeTamilPreview({ text: script, voice, tone });
+    res.setHeader("Content-Type", out.contentType);
+    res.setHeader("X-Sarvam-Speaker", out.speaker);
+    res.setHeader("X-TTS-Route", out.route);
+    res.setHeader("Cache-Control", "private, max-age=3600");
+    res.send(out.audio);
   }));
 
   // Create DRAFT batch (review list) — no calls yet.
