@@ -67,24 +67,19 @@ export default function ReportsHubPage() {
 
 function ReportsOverview({ tabs, go }: { tabs: any[]; go: (k: string) => void }) {
   const { t } = useLanguage();
-  const { data: sales = [] } = useQuery<any[]>({ queryKey: ["/api/sales"] });
-  const { data: collections = [] } = useQuery<any[]>({ queryKey: ["/api/collections"] });
-  const { data: customers = [] } = useQuery<any[]>({ queryKey: ["/api/customers"] });
-  const istDay = (d: any) => new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const today = istDay(new Date());
-  const month = today.slice(0, 7);
-  const sum = (rows: any[], f: string) => rows.reduce((s, r) => s + (parseFloat(r[f]) || 0), 0);
-  // Sales rows are bill line items: count distinct bills, not items.
-  const billCount = (rows: any[]) => new Set(rows.map((r) => r.billNo || r.id)).size;
+  const { data: summary } = useQuery<any>({
+    queryKey: ["/api/dashboard/summary"],
+    queryFn: async () => {
+      const res = await fetch("/api/dashboard/summary", { credentials: "include" });
+      return res.ok ? res.json() : null;
+    },
+  });
   const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-  const todaySales = sales.filter((s) => istDay(s.saleDate) === today);
-  const monthSales = sales.filter((s) => istDay(s.saleDate).startsWith(month));
-  const monthCollections = collections.filter((c) => istDay(c.collectionDate).startsWith(month));
   const kpis = [
-    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(sum(todaySales, "total")), sub: `${billCount(todaySales)} ${t("bills", "பில்கள்")}`, tab: "sales" },
-    { label: t("Month Sales", "மாத விற்பனை"), value: inr(sum(monthSales, "total")), sub: `${billCount(monthSales)} ${t("bills", "பில்கள்")}`, tab: "sales" },
-    { label: t("Month Collections", "மாத வசூல்"), value: inr(sum(monthCollections, "amount")), sub: `${monthCollections.length} ${t("receipts", "ரசீதுகள்")}`, tab: "collections" },
-    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customers.reduce((s, c) => s + Math.max(0, parseFloat(c.currentBalance) || 0), 0)), sub: `${customers.length} ${t("customers", "வாடிக்கையாளர்")}`, tab: "net-balance" },
+    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(summary?.todaySales ?? 0), sub: `${summary?.todaySalesBills ?? 0} ${t("bills", "பில்கள்")}`, tab: "sales" },
+    { label: t("Month Sales", "மாத விற்பனை"), value: inr(summary?.monthSales ?? 0), sub: `${summary?.monthSalesBills ?? 0} ${t("bills", "பில்கள்")}`, tab: "sales" },
+    { label: t("Month Collections", "மாத வசூல்"), value: inr(summary?.monthCollections ?? 0), sub: `${summary?.monthCollectionCount ?? 0} ${t("receipts", "ரசீதுகள்")}`, tab: "collections" },
+    { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(summary?.customerOutstanding ?? 0), sub: `${summary?.customerCount ?? 0} ${t("customers", "வாடிக்கையாளர்")}`, tab: "net-balance" },
   ];
   const byKey = Object.fromEntries(tabs.map((x) => [x.key, x]));
   const groups: { title: string; items: { key?: string; href?: string; label?: string; desc?: string; icon?: any }[] }[] = [

@@ -6,7 +6,7 @@ import { eq, sql, and, or, gte, lt, inArray, isNull, type SQL } from "drizzle-or
 import {
   shops, users, places, parties, customers, products, purchases, sales, collections,
   purchaseVouchers, supplierPayments, supplierPaymentAllocations, billCounters, cities, customerOpeningBalances,
-  tenants, stockTransfers,
+  tenants, stockTransfers, expenses,
 } from "@shared/schema";
 import type {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
@@ -93,6 +93,29 @@ const isUniqueViolation = (e: any) =>
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** Opt-in list window: limit/offset + IST date range. Absent = legacy
+ *  full list (existing screens unchanged); new/large-data callers pass a
+ *  window so payloads stay bounded as history grows. */
+export interface ListOpts { limit?: number; offset?: number; from?: Date; to?: Date }
+export function parseListOpts(query: any): ListOpts {
+  const out: ListOpts = {};
+  const lim = parseInt(String(query?.limit ?? ""), 10);
+  if (Number.isFinite(lim) && lim > 0) out.limit = Math.min(lim, 5000);
+  const off = parseInt(String(query?.offset ?? ""), 10);
+  if (Number.isFinite(off) && off > 0) out.offset = off;
+  const day = (v: any) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null;
+  const from = day(query?.from), to = day(query?.to);
+  // IST inclusive bounds (stored timestamps are UTC).
+  if (from) out.from = new Date(Date.parse(from + "T00:00:00Z") - 330 * 60000);
+  if (to) out.to = new Date(Date.parse(to + "T00:00:00Z") + 86400000 - 330 * 60000);
+  return out;
+}
+function windowed(q: any, opts?: ListOpts) {
+  if (opts?.limit != null) q = q.limit(opts.limit);
+  if (opts?.offset) q = q.offset(opts.offset);
+  return q;
+}
+
 export class DatabaseStorage {
   public sessionStore: session.Store;
 
@@ -101,7 +124,11 @@ export class DatabaseStorage {
     // restarts, works behind Render/Railway); memory only as a dev fallback.
     this.sessionStore = process.env.DATABASE_URL
       ? new PostgresSessionStore({
-          conString: process.env.DATABASE_URL,
+          // Cap session pool like the app pool (Vercel: 1/instance) so warm
+          // instances cannot multiply Neon connections ~10x via sessions.
+          conObject: { connectionString: process.env.DATABASE_URL,
+            max: process.env.VERCEL ? 1 : 5,
+            ssl: /sslmode=require/.test(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined },
           createTableIfMissing: true,
           tableName: "session",
         })
@@ -497,10 +524,11 @@ export class DatabaseStorage {
       return { ...r, openingBalance: money(openingBalance), currentBalance: ledgerBalance(openingBalance, saleBy.get(r.id) ?? 0, collBy.get(r.id) ?? 0) };
     });
   }
-  async getAllCustomers(shopId?: number): Promise<Customer[]> {
+  async getAllCustomers(shopId?: number, opts?: ListOpts): Promise<Customer[]> {
     const cond = whereAll(shopId ? eq(customers.shopId, shopId) : undefined, scopeCond(customers.shopId));
-    const q = db.select().from(customers);
-    return this.attachBalances(cond ? await q.where(cond) : await q);
+    let q: any = db.select().from(customers).orderBy(customers.id);
+    if (cond) q = q.where(cond);
+    return this.attachBalances(await windowed(q, opts));
   }
   async getCustomer(id: number): Promise<Customer | undefined> {
     if (!Number.isInteger(id) || id <= 0) return undefined;
@@ -631,7 +659,11 @@ export class DatabaseStorage {
     // Never reuse a number already on a bill (imported/migrated data may be
     // ahead of the counter, e.g. SB-0002 with counter still at 0).
     let existingMax = 0;
-    if (billType === "supplier_bill" || billType === "sale_bill") {
+    // Seed scan only when the counter is new/zero (migrated data may be
+    // ahead). Once seeded, trust the counter: the regexp max() over the
+    // shop's whole history ran inside the counter lock on EVERY bill.
+    if ((billType === "supplier_bill" || billType === "sale_bill")
+        && (!existing || existing.currentNumber === 0)) {
       const col = billType === "supplier_bill" ? purchases.billNumber : sales.billNo;
       const tbl = billType === "supplier_bill" ? purchases : sales;
       const [row] = await tx
@@ -690,10 +722,14 @@ export class DatabaseStorage {
   private computePurchase(data: any) {
     return { ...data, ...computePurchaseAmounts(data) };
   }
-  async getAllPurchases(shopId?: number): Promise<Purchase[]> {
-    const cond = whereAll(shopId ? eq(purchases.shopId, shopId) : undefined, scopeCond(purchases.shopId));
-    const q = db.select().from(purchases).orderBy(purchases.purchaseDate);
-    return cond ? q.where(cond) : q;
+  async getAllPurchases(shopId?: number, opts?: ListOpts): Promise<Purchase[]> {
+    const cond = whereAll(shopId ? eq(purchases.shopId, shopId) : undefined,
+      opts?.from ? gte(purchases.purchaseDate, opts.from) : undefined,
+      opts?.to ? lt(purchases.purchaseDate, opts.to) : undefined,
+      scopeCond(purchases.shopId));
+    let q: any = db.select().from(purchases).orderBy(purchases.purchaseDate, purchases.id);
+    if (cond) q = q.where(cond);
+    return windowed(q, opts);
   }
   async getPurchasesByShop(shopId: number): Promise<Purchase[]> {
     return this.getAllPurchases(shopId);
@@ -1037,16 +1073,74 @@ export class DatabaseStorage {
     });
   }
 
+  /** Dashboard / reports-overview KPIs in ONE SQL aggregation. Replaces
+   *  fetching the shop's entire sales+purchases+collections+payments+
+   *  customers history to the browser and summing in JS (tens of MB and
+   *  seconds of JS at 100k rows). Semantics match the old client math:
+   *  IST today/month, customer outstanding = sum of positive ledger
+   *  balances, supplier outstanding = max(net purchases - payments, 0).
+   *  shopId undefined = all accessible branches (scope). */
+  async getDashboardSummary(shopId?: number) {
+    const ids = shopId ? [shopId] : (scopeIds() ?? [-1]);
+    const inIds = sql.join(ids.map((i) => sql`${i}`), sql`, `);
+    const nowIst = new Date(Date.now() + 330 * 60000);
+    const todayKey = nowIst.toISOString().slice(0, 10);
+    const monthKey = todayKey.slice(0, 7) + "-01";
+    const istStart = (key: string) => new Date(Date.parse(key + "T00:00:00Z") - 330 * 60000);
+    const dayStart = istStart(todayKey), dayEnd = new Date(dayStart.getTime() + 86400000);
+    const monthStart = istStart(monthKey);
+    const monthEnd = istStart(new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth() + 1, 1)).toISOString().slice(0, 10));
+    const rows: any = await db.execute(sql`
+      select
+        (select coalesce(sum(total),0) from sales where shop_id in (${inIds}) and sale_date >= ${dayStart} and sale_date < ${dayEnd}) as today_sales,
+        (select count(distinct bill_no) from sales where shop_id in (${inIds}) and sale_date >= ${dayStart} and sale_date < ${dayEnd}) as today_sales_bills,
+        (select coalesce(sum(total),0) from sales where shop_id in (${inIds}) and sale_date >= ${monthStart} and sale_date < ${monthEnd}) as month_sales,
+        (select count(distinct bill_no) from sales where shop_id in (${inIds}) and sale_date >= ${monthStart} and sale_date < ${monthEnd}) as month_sales_bills,
+        (select coalesce(sum(net_amount),0) from purchases where shop_id in (${inIds}) and purchase_date >= ${dayStart} and purchase_date < ${dayEnd}) as today_purchases,
+        (select coalesce(sum(amount),0) from collections where shop_id in (${inIds}) and collection_date >= ${dayStart} and collection_date < ${dayEnd}) as today_collections,
+        (select coalesce(sum(amount),0) from collections where shop_id in (${inIds}) and collection_date >= ${monthStart} and collection_date < ${monthEnd}) as month_collections,
+        (select count(*) from collections where shop_id in (${inIds}) and collection_date >= ${monthStart} and collection_date < ${monthEnd}) as month_collection_count,
+        (select coalesce(sum(amount),0) from supplier_payments where shop_id in (${inIds}) and payment_date >= ${dayStart} and payment_date < ${dayEnd}) as today_supplier_paid,
+        (select coalesce(sum(amount),0) from expenses where shop_id in (${inIds}) and expense_date >= ${dayStart} and expense_date < ${dayEnd} and status <> 'rejected') as today_expenses,
+        (select count(*) from customers where shop_id in (${inIds})) as customer_count,
+        (select coalesce(sum(greatest(bal,0)),0) from (
+           select coalesce(o.opening_balance,0)
+                + coalesce((select sum(s.total) from sales s where s.customer_id = c.id),0)
+                - coalesce((select sum(cl.amount) from collections cl where cl.customer_id = c.id),0) as bal
+           from customers c
+           left join customer_opening_balances o on o.customer_id = c.id and o.shop_id = c.shop_id
+           where c.shop_id in (${inIds})) t) as customer_outstanding,
+        greatest(
+          (select coalesce(sum(net_amount),0) from purchases where shop_id in (${inIds}))
+          - (select coalesce(sum(amount),0) from supplier_payments where shop_id in (${inIds})), 0) as supplier_outstanding
+    `);
+    const r = (rows as any[])[0] ?? {};
+    const num = (v: any) => parseFloat(String(v ?? 0)) || 0;
+    return {
+      todaySales: num(r.today_sales), todaySalesBills: num(r.today_sales_bills),
+      monthSales: num(r.month_sales), monthSalesBills: num(r.month_sales_bills),
+      todayPurchases: num(r.today_purchases), todayCollections: num(r.today_collections),
+      monthCollections: num(r.month_collections), monthCollectionCount: num(r.month_collection_count),
+      todaySupplierPaid: num(r.today_supplier_paid), todayExpenses: num(r.today_expenses),
+      customerCount: num(r.customer_count), customerOutstanding: num(r.customer_outstanding),
+      supplierOutstanding: num(r.supplier_outstanding),
+    };
+  }
+
   // ---- Sales ---------------------------------------------------------------
   private computeSale(data: any) {
     const quantity = numField(data.quantity, "quantity", { exclusiveMin: true, max: 100000 });
     const price = numField(data.price, "price", { exclusiveMin: true, max: 10000000 });
     return { ...data, quantity: String(quantity), price: money(price), total: money(quantity * price) };
   }
-  async getAllSales(shopId?: number): Promise<Sale[]> {
-    const cond = whereAll(shopId ? eq(sales.shopId, shopId) : undefined, scopeCond(sales.shopId));
-    const q = db.select().from(sales).orderBy(sales.saleDate);
-    return cond ? q.where(cond) : q;
+  async getAllSales(shopId?: number, opts?: ListOpts): Promise<Sale[]> {
+    const cond = whereAll(shopId ? eq(sales.shopId, shopId) : undefined,
+      opts?.from ? gte(sales.saleDate, opts.from) : undefined,
+      opts?.to ? lt(sales.saleDate, opts.to) : undefined,
+      scopeCond(sales.shopId));
+    let q: any = db.select().from(sales).orderBy(sales.saleDate, sales.id);
+    if (cond) q = q.where(cond);
+    return windowed(q, opts);
   }
   async getSale(id: number): Promise<Sale | undefined> {
     if (!Number.isInteger(id) || id <= 0) return undefined;
@@ -1151,6 +1245,27 @@ export class DatabaseStorage {
       )
       .orderBy(sales.saleDate);
   }
+  async getSalesByParty(partyId: number): Promise<Sale[]> {
+    return db.select().from(sales)
+      .where(whereAll(eq(sales.partyId, partyId), scopeCond(sales.shopId)))
+      .orderBy(sales.saleDate, sales.id);
+  }
+  async getSalesByIds(ids: number[]): Promise<Sale[]> {
+    if (!ids.length) return [];
+    return db.select().from(sales)
+      .where(whereAll(inArray(sales.id, ids), scopeCond(sales.shopId)));
+  }
+  /** Customer sales on one UTC calendar day (consolidated WhatsApp bill;
+   *  preserves the old toISOString().slice(0,10) === date semantics). */
+  async getSalesByCustomerDay(customerId: number, date: string): Promise<Sale[]> {
+    const start = new Date(date + "T00:00:00.000Z");
+    if (isNaN(start.getTime())) return [];
+    return db.select().from(sales)
+      .where(whereAll(eq(sales.customerId, customerId),
+        gte(sales.saleDate, start), lt(sales.saleDate, new Date(start.getTime() + 86400000)),
+        scopeCond(sales.shopId)))
+      .orderBy(sales.saleDate, sales.id);
+  }
   async getSalesByPartyProduct(partyId: number, productId: number): Promise<Sale[]> {
     return db
       .select()
@@ -1182,10 +1297,14 @@ export class DatabaseStorage {
   }
 
   // ---- Collections -----------------------------------------------------------
-  async getAllCollections(shopId?: number): Promise<Collection[]> {
-    const cond = whereAll(shopId ? eq(collections.shopId, shopId) : undefined, scopeCond(collections.shopId));
-    const q = db.select().from(collections).orderBy(collections.collectionDate);
-    return cond ? q.where(cond) : q;
+  async getAllCollections(shopId?: number, opts?: ListOpts): Promise<Collection[]> {
+    const cond = whereAll(shopId ? eq(collections.shopId, shopId) : undefined,
+      opts?.from ? gte(collections.collectionDate, opts.from) : undefined,
+      opts?.to ? lt(collections.collectionDate, opts.to) : undefined,
+      scopeCond(collections.shopId));
+    let q: any = db.select().from(collections).orderBy(collections.collectionDate, collections.id);
+    if (cond) q = q.where(cond);
+    return windowed(q, opts);
   }
   async getCollection(id: number): Promise<Collection | undefined> {
     if (!Number.isInteger(id) || id <= 0) return undefined;
@@ -1359,10 +1478,11 @@ export class DatabaseStorage {
     const plan = planAllocations({ bills, payments: paymentRows as any, existing: allocRows as any });
     const keyOf = (a: { paymentId: number; billKey: string }) => `${a.paymentId}|${a.billKey}`;
     const desired = new Map(plan.allocations.map((a) => [keyOf(a), a]));
+    const deleteIds: number[] = [];
     for (const row of allocRows) {
       const want = desired.get(keyOf(row));
       if (!want) {
-        await tx.delete(supplierPaymentAllocations).where(eq(supplierPaymentAllocations.id, row.id));
+        deleteIds.push(row.id);
       } else if (toPaise(row.amount) !== toPaise(want.amount)) {
         await tx.update(supplierPaymentAllocations)
           .set({ amount: money(want.amount) })
@@ -1370,12 +1490,19 @@ export class DatabaseStorage {
       }
       desired.delete(keyOf(row));
     }
-    for (const a of Array.from(desired.values())) {
-      await tx.insert(supplierPaymentAllocations).values({
+    // Batched writes: one delete + one multi-row insert instead of a
+    // round-trip per allocation row (reconcile runs on supplier reads).
+    if (deleteIds.length) {
+      await tx.delete(supplierPaymentAllocations)
+        .where(inArray(supplierPaymentAllocations.id, deleteIds));
+    }
+    const inserts = Array.from(desired.values());
+    if (inserts.length) {
+      await tx.insert(supplierPaymentAllocations).values(inserts.map((a) => ({
         shopId: a.shopId, paymentId: a.paymentId, partyId: a.partyId,
         billNumber: a.billNumber, billDate: a.billDate, billKey: a.billKey,
         amount: money(a.amount),
-      }).onConflictDoNothing({
+      }))).onConflictDoNothing({
         target: [supplierPaymentAllocations.paymentId, supplierPaymentAllocations.billKey],
       });
     }

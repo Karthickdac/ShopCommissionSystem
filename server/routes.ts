@@ -3,7 +3,7 @@ import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
 import { setupAuth } from "./auth";
-import { storage } from "./storage";
+import { storage, parseListOpts } from "./storage";
 import { whatsAppManager, type EnqueueResult } from './whatsapp-manager';
 import { whatsAppWebManager } from './whatsapp/web-session';
 import { templateStorage } from "./template-storage";
@@ -1014,14 +1014,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { placeId } = req.query;
       // Super admin sees all customers, regular users see only their shop's customers
       const shopId = effectiveShopId(req) ?? undefined;
+      const lite = req.query.lite === "1";
       const mask = (c: any) => ({ ...c,
         aadhaar: c.aadhaar ? `XXXX-XXXX-${String(c.aadhaar).slice(-4)}` : c.aadhaar,
-        aadhaarFrontPhoto: undefined, aadhaarBackPhoto: undefined });
+        aadhaarFrontPhoto: undefined, aadhaarBackPhoto: undefined,
+        // lite=1: pickers/reports skip base64 profile photos (MBs at scale)
+        ...(lite ? { profilePhoto: undefined, hasPhoto: Boolean(c.profilePhoto) } : {}) });
       if (placeId) {
         const customers = await storage.getCustomersByPlace(parseInt(placeId as string));
         res.json(customers.map(mask));
       } else {
-        const customers = await storage.getAllCustomers(shopId);
+        const customers = await storage.getAllCustomers(shopId, parseListOpts(req.query));
         res.json(customers.map(mask));
       }
     } catch (error) {
@@ -1174,7 +1177,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/purchases", async (req, res) => {
     try {
       const shopId = effectiveShopId(req) ?? undefined;
-      const purchasesList = await storage.getAllPurchases(shopId);
+      const purchasesList = await storage.getAllPurchases(shopId, parseListOpts(req.query));
       res.json(purchasesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch purchases" });
@@ -1367,12 +1370,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Dashboard / reports-overview KPIs: one SQL aggregation instead of
+  // shipping full history to the browser. ?branch=all = all branches.
+  app.get("/api/dashboard/summary", requireAuth, async (req, res) => {
+    try {
+      const shopId = req.query.branch === "all" ? undefined
+        : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
+      res.json(await storage.getDashboardSummary(shopId));
+    } catch (error) {
+      console.error("Error fetching dashboard summary:", error);
+      res.status(500).json({ message: "Failed to fetch dashboard summary" });
+    }
+  });
+
   // Sales routes
   app.get("/api/sales", async (req, res) => {
     try {
       const shopId = (req as any).consolidatedBranches
         ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
-      const salesList = await storage.getAllSales(shopId);
+      const salesList = await storage.getAllSales(shopId, parseListOpts(req.query));
       res.json(salesList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch sales" });
@@ -1557,13 +1573,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Get all sales for this customer on this date
-      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
       const callerShopId = getContext()?.shopId ?? effectiveShopId(req);
-      const customerDaySales = allSales.filter(sale => {
-        const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
-        return sale.customerId === parseInt(customerId) && saleDate === date
-          && (!callerShopId || sale.shopId === callerShopId);
-      });
+      const customerDaySales = (await storage.getSalesByCustomerDay(parseInt(customerId), String(date)))
+        .filter(sale => !callerShopId || sale.shopId === callerShopId);
 
       if (customerDaySales.length === 0) {
         return res.status(404).json({ success: false, error: "No sales found for this customer on this date" });
@@ -1673,7 +1685,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const shopId = (req as any).consolidatedBranches
         ? undefined : (getContext()?.shopId ?? effectiveShopId(req) ?? undefined);
-      const collectionsList = await storage.getAllCollections(shopId);
+      const collectionsList = await storage.getAllCollections(shopId, parseListOpts(req.query));
       res.json(collectionsList);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch collections" });
@@ -2572,8 +2584,7 @@ Please respond with a JSON object in this format:
         return res.status(400).json({ error: "Invalid party ID" });
       }
 
-      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
-      const partySales = allSales.filter(sale => sale.partyId === partyId);
+      const partySales = await storage.getSalesByParty(partyId);
       
       res.json(partySales);
     } catch (error) {
@@ -2611,8 +2622,8 @@ Please respond with a JSON object in this format:
       await storage.markSalesAsBilled(saleIds.map((id: any) => parseInt(id)).filter(Number.isFinite), billDate);
       
       // Step 2: Get the sales that were just billed
-      const allSales = await storage.getAllSales(effectiveShopId(req) ?? undefined);
-      const billedSales = allSales.filter(sale => saleIds.includes(sale.id));
+      const billedSales = await storage.getSalesByIds(
+        saleIds.map((id: any) => parseInt(id)).filter(Number.isFinite));
       
       // Step 3: Close related vouchers for each unique party
       const uniquePartyIds = Array.from(new Set(billedSales.map(sale => sale.partyId)));

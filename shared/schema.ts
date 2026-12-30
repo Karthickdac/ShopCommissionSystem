@@ -106,6 +106,7 @@ export const billingInvoices = pgTable("billing_invoices", {
   periodStart: timestamp("period_start"),
   periodEnd: timestamp("period_end"),
   razorpayOrderId: text("razorpay_order_id").unique(),
+  idempotencyKey: text("idempotency_key").unique(),
   dueAt: timestamp("due_at"),
   paidAt: timestamp("paid_at"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -416,6 +417,8 @@ export const purchases = pgTable("purchases", {
   index("purchases_party_id_idx").on(table.partyId),
   index("purchases_date_idx").on(table.purchaseDate),
   index("purchases_shop_date_idx").on(table.shopId, table.purchaseDate),
+  index("purchases_shop_party_bill_idx").on(table.shopId, table.partyId, table.billNumber, table.purchaseDate),
+  index("purchases_shop_product_date_idx").on(table.shopId, table.productId, table.purchaseDate),
 ]);
 
 export const sales = pgTable("sales", {
@@ -446,6 +449,10 @@ export const sales = pgTable("sales", {
   index("sales_customer_id_idx").on(table.customerId),
   index("sales_party_id_idx").on(table.partyId),
   index("sales_shop_date_idx").on(table.shopId, table.saleDate),
+  index("sales_shop_bill_idx").on(table.shopId, table.billNo),
+  index("sales_shop_party_date_idx").on(table.shopId, table.partyId, table.saleDate),
+  index("sales_shop_customer_date_idx").on(table.shopId, table.customerId, table.saleDate),
+  index("sales_shop_product_date_idx").on(table.shopId, table.productId, table.saleDate),
 ]);
 
 export const collections = pgTable("collections", {
@@ -466,6 +473,7 @@ export const collections = pgTable("collections", {
   index("collections_customer_id_idx").on(table.customerId),
   index("collections_date_idx").on(table.collectionDate),
   index("collections_shop_date_idx").on(table.shopId, table.collectionDate),
+  index("collections_shop_customer_date_idx").on(table.shopId, table.customerId, table.collectionDate),
 ]);
 
 // Supplier Payments
@@ -484,6 +492,7 @@ export const supplierPayments = pgTable("supplier_payments", {
   uniqueIndex("supplier_payments_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
   index("supplier_payments_shop_id_idx").on(table.shopId),
   index("supplier_payments_party_id_idx").on(table.partyId),
+  index("supplier_payments_shop_party_date_idx").on(table.shopId, table.partyId, table.paymentDate),
 ]);
 
 
@@ -1231,6 +1240,8 @@ export const stockMovements = pgTable("stock_movements", {
   uniqueIndex("stock_movements_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
   index("stock_movements_shop_product_idx").on(table.shopId, table.productId),
   index("stock_movements_date_idx").on(table.movementDate),
+  index("stock_movements_shop_date_idx").on(table.shopId, table.movementDate),
+  index("stock_movements_shop_product_date_idx").on(table.shopId, table.productId, table.movementDate),
 ]);
 
 // Unsold-stock transfers to the shop's own-named supplier (migration 0015).

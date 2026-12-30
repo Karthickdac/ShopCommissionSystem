@@ -14,19 +14,14 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const shopId = user?.shopId;
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  const istDay = (d: any) => (d ? new Date(d).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : "");
-  const num = (v: any) => parseFloat(v) || 0;
   const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
-  const { data: sales = [] } = useQuery<any[]>({ queryKey: ["/api/sales"] });
-  const { data: purchases = [] } = useQuery<any[]>({ queryKey: ["/api/purchases"] });
-  const { data: collections = [] } = useQuery<any[]>({ queryKey: ["/api/collections"] });
-  const { data: supplierPayments = [] } = useQuery<any[]>({ queryKey: ["/api/supplier-payments"] });
-  const { data: customers = [] } = useQuery<any[]>({ queryKey: ["/api/customers"] });
-  const { data: expensesData } = useQuery<any>({
-    queryKey: ["/api/expenses", "dashboard", today],
+  // One SQL-aggregated summary (was: full sales/purchases/collections/
+  // payments/customers history fetched and summed in the browser).
+  const { data: summary } = useQuery<any>({
+    queryKey: ["/api/dashboard/summary", today],
     queryFn: async () => {
-      const res = await fetch(`/api/expenses?from=${today}&to=${today}&branch=all`, { credentials: "include" });
+      const res = await fetch("/api/dashboard/summary", { credentials: "include" });
       return res.ok ? res.json() : null;
     },
   });
@@ -39,16 +34,9 @@ export default function DashboardPage() {
     },
   });
 
-  const todaySum = (rows: any[], dateField: string, amt: (r: any) => number) =>
-    rows.filter((r) => istDay(r[dateField]) === today).reduce((s, r) => s + amt(r), 0);
-
-  const customerOutstanding = customers.reduce((s, c) => s + Math.max(0, num(c.currentBalance)), 0);
-  const supplierOutstanding = Math.max(0,
-    purchases.reduce((s, p) => s + num(p.netAmount || p.total), 0) -
-    supplierPayments.reduce((s, p) => s + num(p.amount), 0));
-  const todayExpenses = (expensesData?.expenses ?? [])
-    .filter((e: any) => e.status !== "rejected")
-    .reduce((s: number, e: any) => s + num(e.amount), 0);
+  const customerOutstanding = summary?.customerOutstanding ?? 0;
+  const supplierOutstanding = summary?.supplierOutstanding ?? 0;
+  const todayExpenses = summary?.todayExpenses ?? 0;
   const waConnected = waStatus?.state === "connected";
   const { data: stockData } = useQuery<any>({
     queryKey: ["/api/stock/summary", "dashboard"],
@@ -59,10 +47,10 @@ export default function DashboardPage() {
   });
 
   const stats = [
-    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(todaySum(sales, "saleDate", (r) => num(r.total))), icon: TrendingUp, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=sales" },
-    { label: t("Today's Purchase", "இன்றைய கொள்முதல்"), value: inr(todaySum(purchases, "purchaseDate", (r) => num(r.netAmount || r.total))), icon: ShoppingCart, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=purchases" },
-    { label: t("Today's Collection", "இன்றைய வசூல்"), value: inr(todaySum(collections, "collectionDate", (r) => num(r.amount))), icon: Banknote, cls: "bg-teal-50 text-teal-700", href: "/collection" },
-    { label: t("Supplier Paid Today", "இன்று சப்ளையர் கட்டணம்"), value: inr(todaySum(supplierPayments, "paymentDate", (r) => num(r.amount))), icon: HandCoins, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
+    { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(summary?.todaySales ?? 0), icon: TrendingUp, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=sales" },
+    { label: t("Today's Purchase", "இன்றைய கொள்முதல்"), value: inr(summary?.todayPurchases ?? 0), icon: ShoppingCart, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=purchases" },
+    { label: t("Today's Collection", "இன்றைய வசூல்"), value: inr(summary?.todayCollections ?? 0), icon: Banknote, cls: "bg-teal-50 text-teal-700", href: "/collection" },
+    { label: t("Supplier Paid Today", "இன்று சப்ளையர் கட்டணம்"), value: inr(summary?.todaySupplierPaid ?? 0), icon: HandCoins, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
     { label: t("Today's Expenses", "இன்றைய செலவுகள்"), value: inr(todayExpenses), icon: Receipt, cls: "bg-teal-50 text-teal-700", href: "/expenses" },
     { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customerOutstanding), icon: Users, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=net-balance" },
     { label: t("Supplier Outstanding", "சப்ளையர் நிலுவை"), value: inr(supplierOutstanding), icon: Handshake, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },

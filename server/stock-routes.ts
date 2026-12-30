@@ -38,15 +38,39 @@ export async function getStockSettings(tenantId: number | null) {
     : { enabled: true, allowNegative: true };
 }
 
-async function loadEntries(shopIds: number[]) {
-  if (!shopIds.length) return { entries: [], productRows: [], partyRows: [], branchRows: [] };
+async function loadEntries(shopIds: number[], productId?: number) {
+  if (!shopIds.length) return { entries: [], productRows: [], partyRows: [], branchRows: [], purchaseRows: [] as any[] };
+  // Column-pruned selects (stock derivation needs few fields; SELECT * over
+  // full history was the dashboard/stock bottleneck) + optional single-
+  // product scope for the sale guard / ledger.
+  const prod = (col: any) => productId ? eq(col, productId) : undefined;
+  const where = (...c: any[]) => and(...c.filter(Boolean));
   const [voucherRows, purchaseRows, saleRows, manualRows, productRows, partyRows, branchRows] =
     await Promise.all([
-      db.select().from(purchaseVouchers).where(inArray(purchaseVouchers.shopId, shopIds)),
-      db.select().from(purchases).where(inArray(purchases.shopId, shopIds)),
-      db.select().from(sales).where(inArray(sales.shopId, shopIds)),
-      db.select().from(stockMovements).where(inArray(stockMovements.shopId, shopIds)),
-      db.select().from(products).where(inArray(products.shopId, shopIds)),
+      db.select({ id: purchaseVouchers.id, shopId: purchaseVouchers.shopId, partyId: purchaseVouchers.partyId,
+          productId: purchaseVouchers.productId, estimatedQuantity: purchaseVouchers.estimatedQuantity,
+          estimatedPrice: purchaseVouchers.estimatedPrice, voucherDate: purchaseVouchers.voucherDate,
+          isActive: purchaseVouchers.isActive })
+        .from(purchaseVouchers).where(where(inArray(purchaseVouchers.shopId, shopIds), prod(purchaseVouchers.productId))),
+      db.select({ id: purchases.id, shopId: purchases.shopId, partyId: purchases.partyId,
+          productId: purchases.productId, quantity: purchases.quantity, wastageQuantity: purchases.wastageQuantity,
+          unit: purchases.unit, price: purchases.price, purchaseDate: purchases.purchaseDate,
+          billNumber: purchases.billNumber, lineType: purchases.lineType })
+        .from(purchases).where(where(inArray(purchases.shopId, shopIds), prod(purchases.productId))),
+      db.select({ id: sales.id, shopId: sales.shopId, partyId: sales.partyId,
+          productId: sales.productId, quantity: sales.quantity, wastageQuantity: sales.wastageQuantity,
+          unit: sales.unit, price: sales.price, saleDate: sales.saleDate, billNo: sales.billNo })
+        .from(sales).where(where(inArray(sales.shopId, shopIds), prod(sales.productId))),
+      db.select({ id: stockMovements.id, shopId: stockMovements.shopId, productId: stockMovements.productId,
+          partyId: stockMovements.partyId, stockType: stockMovements.stockType,
+          movementType: stockMovements.movementType, quantity: stockMovements.quantity,
+          unit: stockMovements.unit, rate: stockMovements.rate, movementDate: stockMovements.movementDate,
+          refNo: stockMovements.refNo, notes: stockMovements.notes })
+        .from(stockMovements).where(where(inArray(stockMovements.shopId, shopIds), prod(stockMovements.productId))),
+      db.select({ id: products.id, shopId: products.shopId, tamilName: products.tamilName,
+          englishName: products.englishName, price: products.price, unit: products.unit,
+          reorderLevel: products.reorderLevel })
+        .from(products).where(inArray(products.shopId, shopIds)),
       db.select({ id: parties.id, name: parties.name, shopId: parties.shopId, isOwnSupplier: parties.isOwnSupplier })
         .from(parties).where(inArray(parties.shopId, shopIds)),
       db.select({ id: shops.id, name: shops.name, tamilName: shops.tamilName })
@@ -71,7 +95,7 @@ export async function assertStockForSale(shopId: number, productId: number, quan
       .where(and(eq(sales.shopId, shopId), eq(sales.idempotencyKey, idempotencyKey))).limit(1);
     if (existing) return;
   }
-  const { entries } = await loadEntries([shopId]);
+  const { entries } = await loadEntries([shopId], productId);
   const available = closingQty(entries, shopId, productId);
   if (available + 0.0005 < quantity + wastage) {
     throw new HttpError(409,
@@ -157,7 +181,7 @@ export function registerStockRoutes(app: Express) {
     try {
       const productId = parseInt(req.params.productId, 10);
       const shopIds = scopeShopIds(req);
-      const { entries, partyRows, branchRows } = await loadEntries(shopIds);
+      const { entries, partyRows, branchRows } = await loadEntries(shopIds, productId);
       const partyById = new Map(partyRows.map((p) => [p.id, p.name]));
       const branchById = new Map(branchRows.map((b) => [b.id, b.name]));
       const from = String(req.query.from ?? "");

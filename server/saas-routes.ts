@@ -28,7 +28,8 @@ import {
 } from "./entitlements";
 import {
   billingConfigured, createCheckout, handleWebhookEvent, listInvoices,
-  manualActivate, newInvoiceNumber, razorpayConfig, razorpayWebhookSecret,
+  cleanIdempotencyKey, invoiceByIdempotencyKey, manualActivate, newInvoiceNumber,
+  razorpayConfig, razorpayWebhookSecret,
   serializeInvoice, verifyCheckout, verifyWebhookSignature,
 } from "./billing";
 import { onboardingChecklist, signupTenant } from "./saas-service";
@@ -193,6 +194,7 @@ export function registerSaasRoutes(app: Express) {
       const cycle: BillingCycle = req.body?.cycle === "yearly" ? "yearly" : "monthly";
       const result = await createCheckout({
         tenantId, planCode, cycle, actorUserId: (req.user as any).id, ip: req.ip,
+        idempotencyKey: req.body?.idempotencyKey ?? req.headers["idempotency-key"],
       });
       res.json(result);
     } catch (e) {
@@ -689,6 +691,7 @@ export function registerSaasRoutes(app: Express) {
       cycle: req.body?.cycle === "yearly" ? "yearly" : "monthly",
       amountPaise: req.body?.amountPaise != null ? Number(req.body.amountPaise) : undefined,
       note: String(req.body?.note || ""), recordedByUserId: (req.user as any).id, ip: req.ip,
+      idempotencyKey: req.body?.idempotencyKey ?? req.headers["idempotency-key"],
     });
     await db.update(tenants).set({ status: "active", suspendedReason: null, updatedAt: new Date() })
       .where(eq(tenants.id, id));
@@ -1158,6 +1161,7 @@ export function registerSaasRoutes(app: Express) {
           tenantId: id, planCode: activatePlan, months,
           cycle: body.cycle === "yearly" ? "yearly" : "monthly",
           amountPaise, note, recordedByUserId: (req.user as any).id, ip: req.ip,
+          idempotencyKey: body.idempotencyKey ?? req.headers["idempotency-key"],
         });
         await db.update(tenants)
           .set({ status: "active", suspendedReason: null, updatedAt: new Date() })
@@ -1182,6 +1186,16 @@ export function registerSaasRoutes(app: Express) {
       const [plan] = await db.select().from(plans)
         .where(eq(plans.code, planCode as any)).limit(1);
       if (!plan) return res.status(400).json({ error: "Unknown plan" });
+      const idemKey = cleanIdempotencyKey(body.idempotencyKey ?? req.headers["idempotency-key"]);
+      const existingInv = await invoiceByIdempotencyKey(idemKey, id);
+      if (existingInv) {
+        // Retry/double-tap of the same record-payment: same invoice back,
+        // no second paid invoice or payment row.
+        return res.json({
+          success: true, activated: false, duplicate: true,
+          invoice: { ...serializeInvoice(existingInv), tenantId: id, tenantName: tenant.name },
+        });
+      }
       const now = new Date();
       const periodEnd = addMonths(now, months);
       const { invoice, payment } = await db.transaction(async (tx) => {
@@ -1189,7 +1203,7 @@ export function registerSaasRoutes(app: Express) {
           tenantId: id, invoiceNumber: newInvoiceNumber(), planCode: plan.code,
           billingCycle: body.cycle === "yearly" ? "yearly" : "monthly",
           amountPaise, taxPaise: 0, totalPaise: amountPaise, currency: "INR",
-          status: "paid", periodStart: now, periodEnd, paidAt: now,
+          status: "paid", periodStart: now, periodEnd, paidAt: now, idempotencyKey: idemKey,
         }).returning();
         const [pay] = await tx.insert(billingPayments).values({
           invoiceId: inv.id, tenantId: id, provider: "manual",
@@ -1423,6 +1437,38 @@ export function registerSaasRoutes(app: Express) {
         rows));
     } catch (e) { fail(res, e); }
   });
+  // Void a duplicate / wrongly generated invoice: invoice -> void, its
+  // captured payments -> refunded (so revenue KPIs drop it), audit logged.
+  // Subscription period is NOT auto-changed; fix plan separately if needed.
+  app.post("/api/platform/billing/invoices/:id/void", async (req, res) => {
+    try {
+      if (!requirePlatform(req, res)) return;
+      const invId = parseInt(req.params.id, 10);
+      const [inv] = await db.select().from(billingInvoices)
+        .where(eq(billingInvoices.id, invId)).limit(1);
+      if (!inv) return res.status(404).json({ error: "Invoice not found" });
+      if (inv.status === "void") return res.json({ success: true, alreadyVoid: true, invoice: serializeInvoice(inv) });
+      const reason = String(req.body?.reason || "Duplicate / wrongly generated").slice(0, 300);
+      const now = new Date();
+      const [updated] = await db.transaction(async (tx) => {
+        const [u] = await tx.update(billingInvoices)
+          .set({ status: "void", updatedAt: now })
+          .where(eq(billingInvoices.id, invId)).returning();
+        await tx.update(billingPayments).set({ status: "refunded" })
+          .where(and(eq(billingPayments.invoiceId, invId), eq(billingPayments.status, "captured")));
+        return [u];
+      });
+      await audit({
+        tenantId: inv.tenantId, actorRole: "platform_admin",
+        action: "platform.invoice_voided", entityType: "billing_invoice",
+        entityId: inv.id,
+        metadata: { invoiceNumber: inv.invoiceNumber, amountPaise: inv.totalPaise, reason },
+        ip: req.ip,
+      });
+      res.json({ success: true, invoice: serializeInvoice(updated) });
+    } catch (e) { fail(res, e); }
+  });
+
   app.get("/api/platform/export/billing.csv", async (req, res) => {
     try {
       if (!requirePlatform(req, res)) return;

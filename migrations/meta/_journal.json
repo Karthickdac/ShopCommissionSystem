@@ -127,6 +127,20 @@
       "when": 1798630000000,
       "tag": "0017_voice_agent",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798650000000,
+      "tag": "0018_performance_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798660000000,
+      "tag": "0019_billing_idempotency",
+      "breakpoints": true
     }
   ]
 }

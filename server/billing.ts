@@ -48,6 +48,24 @@ export const verifyWebhookSignature = (rawBody: string | Buffer, signature: stri
 export const newInvoiceNumber = () =>
   `INV-${new Date().toISOString().slice(0, 10).replace(/-/g, "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
+/** Idempotency: a retried / double-tapped manual activation, record-payment
+ *  or checkout carrying the same key returns the SAME invoice instead of
+ *  creating a second paid invoice (and extending the subscription again).
+ *  Keys are client-generated per dialog; unique index in migration 0019. */
+export const cleanIdempotencyKey = (v: unknown): string | null => {
+  const k = typeof v === "string" ? v.trim() : "";
+  return k.length >= 8 && k.length <= 128 ? k : null;
+};
+export async function invoiceByIdempotencyKey(key: string | null, tenantId: number) {
+  if (!key) return null;
+  const [row] = await db.select().from(billingInvoices)
+    .where(eq(billingInvoices.idempotencyKey, key)).limit(1);
+  if (!row) return null;
+  if (row.tenantId !== tenantId)
+    throw new HttpError(409, "Idempotency key already used for another shop");
+  return row;
+}
+
 async function getPlan(code: string) {
   const [plan] = await db.select().from(plans).where(eq(plans.code, code as PlanCode)).limit(1);
   return plan ?? null;
@@ -82,7 +100,18 @@ export interface CheckoutResult {
  *  the platform admin still works). */
 export async function createCheckout(args: {
   tenantId: number; planCode: string; cycle: BillingCycle; actorUserId?: number; ip?: string;
+  idempotencyKey?: string | null;
 }): Promise<CheckoutResult> {
+  const idemKey = cleanIdempotencyKey(args.idempotencyKey);
+  const existing = await invoiceByIdempotencyKey(idemKey, args.tenantId);
+  if (existing) {
+    const cfg0 = razorpayConfig();
+    return {
+      configured: Boolean(cfg0), testMode: cfg0?.testMode ?? false, keyId: cfg0?.keyId,
+      orderId: existing.razorpayOrderId ?? undefined, amount: existing.totalPaise,
+      currency: "INR", invoiceNumber: existing.invoiceNumber, invoiceId: existing.id,
+    };
+  }
   if (args.planCode === "trial") throw new HttpError(400, "Trial plan cannot be purchased");
   const plan = await getPlan(args.planCode);
   if (!plan || !plan.isActive) throw new HttpError(400, "Unknown or inactive plan");
@@ -97,7 +126,7 @@ export async function createCheckout(args: {
   const [invoice] = await db.insert(billingInvoices).values({
     tenantId: args.tenantId, invoiceNumber, planCode: plan.code, billingCycle: args.cycle,
     amountPaise, taxPaise: 0, totalPaise: amountPaise, currency: "INR", status: "pending",
-    periodStart, periodEnd, dueAt: addDays(new Date(), 7),
+    periodStart, periodEnd, dueAt: addDays(new Date(), 7), idempotencyKey: idemKey,
   }).returning();
   await writeAudit({
     tenantId: args.tenantId, actorUserId: args.actorUserId, action: "billing.checkout_created",
@@ -265,7 +294,11 @@ export async function verifyCheckout(args: {
 export async function manualActivate(args: {
   tenantId: number; planCode: string; months?: number; cycle?: BillingCycle;
   amountPaise?: number; note?: string; recordedByUserId: number; ip?: string;
+  idempotencyKey?: string | null;
 }) {
+  const idemKey = cleanIdempotencyKey(args.idempotencyKey);
+  const existing = await invoiceByIdempotencyKey(idemKey, args.tenantId);
+  if (existing) return existing; // retry/double-tap: no second invoice, no re-extension
   const plan = await getPlan(args.planCode);
   if (!plan) throw new HttpError(400, "Unknown plan");
   const cycle: BillingCycle = args.cycle === "yearly" ? "yearly" : "monthly";
@@ -279,8 +312,15 @@ export async function manualActivate(args: {
   const [invoice] = await db.insert(billingInvoices).values({
     tenantId: args.tenantId, invoiceNumber: newInvoiceNumber(), planCode: plan.code,
     billingCycle: cycle, amountPaise, taxPaise: 0, totalPaise: amountPaise,
-    currency: "INR", status: "pending", periodStart, periodEnd,
-  }).returning();
+    currency: "INR", status: "pending", periodStart, periodEnd, idempotencyKey: idemKey,
+  }).returning().catch(async (e: any) => {
+    // Concurrent double-submit raced past the check: unique index wins,
+    // return the invoice the other request created.
+    const raced = await invoiceByIdempotencyKey(idemKey, args.tenantId).catch(() => null);
+    if (raced) return [raced];
+    throw e;
+  });
+  if (invoice.status === "paid") return invoice;
   const result = await activateFromPayment({
     invoice, provider: "manual", amountPaise, method: "manual",
     recordedByUserId: args.recordedByUserId, actorRole: "platform_admin",
@@ -343,5 +383,7 @@ export const serializeInvoice = (i: BillingInvoice) => ({
   totalPaise: i.totalPaise, currency: i.currency, status: i.status,
   periodStart: i.periodStart, periodEnd: i.periodEnd,
   razorpayOrderId: i.razorpayOrderId, dueAt: i.dueAt, paidAt: i.paidAt,
+  // Manual invoices are recorded by platform admin, not gateway-verified.
+  paymentSource: i.razorpayOrderId ? "razorpay" : "manual",
   createdAt: i.createdAt,
 });

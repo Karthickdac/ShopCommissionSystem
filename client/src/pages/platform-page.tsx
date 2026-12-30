@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
@@ -340,6 +340,12 @@ export default function PlatformPage() {
     amountRupees: "", method: "upi", note: "", planCode: "none", months: "1", activate: true,
   });
   const [userAction, setUserAction] = useState<{ kind: "reset" | "toggle"; user: Raw } | null>(null);
+  // One idempotency key per dialog open: double-tap / retry of Activate or
+  // Record payment returns the same invoice, never a duplicate paid one.
+  const actionIdemKey = useRef("");
+  const paymentIdemKey = useRef("");
+  const newIdemKey = () =>
+    (globalThis.crypto?.randomUUID?.() ?? `idem-${Date.now()}-${Math.random().toString(36).slice(2)}`);
 
   useEffect(() => {
     const id = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -420,6 +426,7 @@ export default function PlatformPage() {
         cycle: Number(actionForm.months) >= 12 ? "yearly" : "monthly",
         amountPaise: actionForm.amountRupees ? Math.round(Number(actionForm.amountRupees) * 100) : undefined,
         note: actionForm.note.trim() || undefined,
+        idempotencyKey: actionIdemKey.current || undefined,
       });
     },
     onSuccess: () => {
@@ -505,6 +512,7 @@ export default function PlatformPage() {
         planCode: paymentForm.planCode === "none" ? undefined : paymentForm.planCode,
         months: paymentForm.planCode === "none" ? undefined : Number(paymentForm.months) || 1,
         activate: paymentForm.activate,
+        idempotencyKey: paymentIdemKey.current || undefined,
       }),
     onSuccess: () => {
       toast({
@@ -620,6 +628,7 @@ export default function PlatformPage() {
   const byPlan = breakdownEntries(ov?.byPlan);
 
   const openAction = (kind: ActionKind, tenant: TenantRow) => {
+    actionIdemKey.current = newIdemKey();
     setActionForm((f) => ({ ...f, reason: "", note: "", amountRupees: "", planCode: tenant.subscription?.planCode && tenant.subscription.planCode !== "trial" ? tenant.subscription.planCode : "starter" }));
     setAction({ kind, tenant });
   };
@@ -639,6 +648,7 @@ export default function PlatformPage() {
     setEditOpen(true);
   };
   const openPayment = () => {
+    paymentIdemKey.current = newIdemKey();
     setPaymentForm({
       amountRupees: "", method: "upi", note: "",
       planCode: detailTenant?.subscription?.planCode && detailTenant.subscription.planCode !== "trial"
@@ -1595,6 +1605,18 @@ function FeatureFlagEditor({ tenantId, featureFlags, limitOverrides, planFeature
 
 function BillingTab({ active }: { active: boolean }) {
   const { t } = useLanguage();
+  const { toast } = useToast();
+  const voidMutation = useMutation({
+    mutationFn: (id: number) =>
+      apiJson("POST", `/api/platform/billing/invoices/${id}/void`, { reason: "Duplicate / wrongly generated" }),
+    onSuccess: () => {
+      toast({ title: t("Invoice voided", "இன்வாய்ஸ் ரத்து செய்யப்பட்டது") });
+      queryClient.invalidateQueries({ queryKey: ["/api/platform/billing"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/platform/overview"] });
+    },
+    onError: (err: Error) =>
+      toast({ title: t("Void failed", "ரத்து தோல்வி"), description: err.message, variant: "destructive" }),
+  });
   const { download, busyUrl } = useDownload();
   const [status, setStatus] = useState("all");
   const billing = useQuery({
@@ -1612,7 +1634,7 @@ function BillingTab({ active }: { active: boolean }) {
   });
   const invoices = billing.data?.invoices ?? [];
   const payments = billing.data?.payments ?? [];
-  const invoiceTotal = invoices.reduce((s, i) => s + numOr(i.totalPaise ?? i.amountPaise), 0);
+  const invoiceTotal = invoices.filter((i) => str(i.status) !== "void").reduce((s, i) => s + numOr(i.totalPaise ?? i.amountPaise), 0);
   const paymentTotal = payments.reduce((s, p) => s + numOr(p.amountPaise ?? p.totalPaise), 0);
   const shopName = (r: Raw) => str(r.tenantName ?? r.businessName ?? r.shopName ?? (r.tenantId ? `#${str(r.tenantId)}` : "-"));
 
@@ -1626,7 +1648,7 @@ function BillingTab({ active }: { active: boolean }) {
               <SelectTrigger className="h-11 w-full sm:w-48" aria-label={t("Filter by status", "நிலை வாரியாக வடிகட்டு")}><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t("All statuses", "அனைத்து நிலைகள்")}</SelectItem>
-                {["pending", "paid", "overdue", "failed", "cancelled"].map((s) => (
+                {["pending", "paid", "void", "failed"].map((s) => (
                   <SelectItem key={s} value={s}>{s}</SelectItem>
                 ))}
               </SelectContent>
@@ -1667,7 +1689,9 @@ function BillingTab({ active }: { active: boolean }) {
                         <TableHead>{t("Plan", "திட்டம்")}</TableHead>
                         <TableHead className="text-right">{t("Amount", "தொகை")}</TableHead>
                         <TableHead>{t("Status", "நிலை")}</TableHead>
+                        <TableHead>{t("Source", "மூலம்")}</TableHead>
                         <TableHead>{t("Date / due", "தேதி / கெடு")}</TableHead>
+                        <TableHead className="text-right">{t("Action", "செயல்")}</TableHead>
                       </TableRow></TableHeader>
                       <TableBody>
                         {invoices.map((inv, i) => (
@@ -1677,9 +1701,28 @@ function BillingTab({ active }: { active: boolean }) {
                             <TableCell className="whitespace-nowrap">{str(inv.planCode) || "-"}</TableCell>
                             <TableCell className="whitespace-nowrap text-right tabular-nums">{formatPaise(numOr(inv.totalPaise ?? inv.amountPaise))}</TableCell>
                             <TableCell><span className={statusChip(str(inv.status))}>{str(inv.status).replace(/_/g, " ") || "-"}</span></TableCell>
+                            <TableCell className="whitespace-nowrap text-xs">
+                              {str(inv.paymentSource) === "razorpay"
+                                ? t("Razorpay", "Razorpay")
+                                : t("Manual record", "கைமுறை பதிவு")}
+                            </TableCell>
                             <TableCell className="whitespace-nowrap">
                               {formatDate(str(inv.createdAt))}
                               {inv.dueDate ? <span className="block text-xs text-muted-foreground">{t("due", "கெடு")} {formatDate(str(inv.dueDate))}</span> : null}
+                            </TableCell>
+                            <TableCell className="whitespace-nowrap text-right">
+                              {str(inv.status) !== "void" && inv.id ? (
+                                <Button size="sm" variant="outline" className="h-9"
+                                  disabled={voidMutation.isPending}
+                                  onClick={() => {
+                                    if (window.confirm(t(
+                                      "Void this invoice? Revenue will drop it. Subscription period is not changed.",
+                                      "இந்த இன்வாய்ஸை ரத்து செய்யவா? வருவாயில் இருந்து நீங்கும். சந்தா காலம் மாறாது.",
+                                    ))) voidMutation.mutate(Number(inv.id));
+                                  }}>
+                                  {t("Void", "ரத்து")}
+                                </Button>
+                              ) : null}
                             </TableCell>
                           </TableRow>
                         ))}
