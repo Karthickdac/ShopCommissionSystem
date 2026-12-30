@@ -6,9 +6,14 @@ import { and, desc, eq, gte, ilike, inArray, or, sql } from "drizzle-orm";
 import * as XLSX from "xlsx";
 import { db } from "./db";
 import {
-  auditLog, billingInvoices, billingPayments, collections, customers, parties,
-  plans, platformAnnouncements, products, purchases, sales, shopPrintHeaders,
-  shops, subscriptions, supplierPayments, tenantFeatureFlags, tenants, users,
+  auditLog, bankStatementTransactions, billCounters, billingInvoices,
+  billingPayments, collections, customers, expenses, fuelLogs,
+  labourAdvances, labourMuster, labourPayments, loadTrips, maintenanceLogs,
+  parties, paymentLinkPayments, paymentLinks, plans, platformAnnouncements,
+  products, purchaseVouchers, purchases, recurringExpenses, sales,
+  shopPrintHeaders, shops, staffAdvances, staffAttendance, staffPayrolls,
+  stockMovements, stockTransfers, subscriptions, supplierPaymentAllocations,
+  supplierPayments, tenantFeatureFlags, tenants, usageCounters, users,
   whatsappMessageLog, whatsappSettings, whatsappSocketLeases,
 } from "@shared/schema";
 import {
@@ -746,6 +751,87 @@ export function registerSaasRoutes(app: Express) {
         metadata: { fields: Object.keys(updates) }, ip: req.ip,
       });
       res.json({ plan: serPlan(updated) });
+    } catch (e) { fail(res, e); }
+  });
+
+  // Platform: reset a shop's transactions (trial/test data cleanup).
+  // Deletes every transactional record for the tenant's branches and resets
+  // bill counters + usage, in ONE transaction. Masters and opening balances
+  // are kept: customers (+ opening), suppliers (+ opening), products,
+  // places, users/staff/labourers/vehicles, expense categories, settings,
+  // WhatsApp pairing/templates, subscription. WhatsApp message log and the
+  // audit log are kept as the record of what happened. Requires the exact
+  // shop/business name as confirmation; platform admin only.
+  app.post("/api/platform/tenants/:id/reset-transactions", async (req, res) => {
+    try {
+      if (!requirePlatform(req, res)) return;
+      const id = parseInt(req.params.id, 10);
+      const [tenant] = await db.select().from(tenants).where(eq(tenants.id, id)).limit(1);
+      if (!tenant) return res.status(404).json({ error: "Tenant not found" });
+      const confirm = String(req.body?.confirm || "").trim().toLowerCase();
+      if (confirm !== tenant.name.trim().toLowerCase()) {
+        return res.status(400).json({
+          error: `Type the exact shop name "${tenant.name}" to confirm transaction reset`,
+        });
+      }
+      const tenantShops = await storage.getTenantShops(id);
+      const shopIds = tenantShops.map((s) => s.id);
+      if (!shopIds.length) return res.status(400).json({ error: "Shop has no branches" });
+      const deleted: Record<string, number> = {};
+      await db.transaction(async (tx) => {
+        // FK-safe order: children referencing collections/purchases first.
+        const tables: Array<[string, any]> = [
+          ["paymentLinkPayments", paymentLinkPayments],
+          ["paymentLinks", paymentLinks],
+          ["bankStatementTransactions", bankStatementTransactions],
+          ["supplierPaymentAllocations", supplierPaymentAllocations],
+          ["stockTransfers", stockTransfers],
+          ["stockMovements", stockMovements],
+          ["sales", sales],
+          ["collections", collections],
+          ["purchases", purchases],
+          ["purchaseVouchers", purchaseVouchers],
+          ["supplierPayments", supplierPayments],
+          ["expenses", expenses],
+          ["recurringExpenses", recurringExpenses],
+          ["staffAttendance", staffAttendance],
+          ["staffAdvances", staffAdvances],
+          ["staffPayrolls", staffPayrolls],
+          ["labourMuster", labourMuster],
+          ["labourAdvances", labourAdvances],
+          ["labourPayments", labourPayments],
+          ["loadTrips", loadTrips],
+          ["fuelLogs", fuelLogs],
+          ["maintenanceLogs", maintenanceLogs],
+        ];
+        for (const [key, table] of tables) {
+          const rows = await tx.delete(table)
+            .where(inArray(table.shopId, shopIds))
+            .returning({ id: table.id });
+          deleted[key] = rows.length;
+        }
+        const counters = await tx.update(billCounters)
+          .set({ currentNumber: 0, nextNumber: 1, updatedAt: new Date() })
+          .where(inArray(billCounters.shopId, shopIds))
+          .returning({ id: billCounters.id });
+        deleted.billCountersReset = counters.length;
+        const usage = await tx.delete(usageCounters)
+          .where(eq(usageCounters.tenantId, id))
+          .returning({ tenantId: usageCounters.tenantId });
+        deleted.usageCounters = usage.length;
+      });
+      invalidate(id);
+      await audit({
+        tenantId: id, actorRole: "platform_admin",
+        action: "platform.transactions_reset", entityType: "tenant", entityId: id,
+        metadata: {
+          shopIds, deleted,
+          reason: String(req.body?.reason || "").slice(0, 300) || undefined,
+          kept: "customers+opening, suppliers+opening, products, places, users, settings, whatsapp pairing/log",
+        },
+        ip: req.ip,
+      });
+      res.json({ success: true, tenantId: id, shopIds, deleted });
     } catch (e) { fail(res, e); }
   });
 
