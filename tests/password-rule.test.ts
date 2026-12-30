@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validatePassword, validateSignup, PASSWORD_MIN_LENGTH } from "../shared/saas";
+import { validatePassword, validateSignup, isOwnPasswordChangeRequest, PASSWORD_MIN_LENGTH } from "../shared/saas";
 
 // Regression: an 11-character password was rejected on password change with
 // "must be 8 digit". The rule is AT LEAST 8 characters on every path
@@ -24,4 +24,23 @@ test("signup accepts 8 / 11 / 20-char passwords, rejects 7", () => {
   assert.equal(signup("pass-123456"), true); // 11
   assert.equal(signup("pass-123456789012345"), true); // 20
   assert.equal(signup("pass-12"), false); // 7
+});
+
+// Regression: Sujitha (Manager) changing her own temporary password was
+// blocked by the global /users admin guard ("Admin access required")
+// before the self-password handler ran. Own-password-only PATCH is
+// exempt for every role; anything wider stays admin-only.
+test("own password change exempt for manager/viewer, wider changes not", () => {
+  const body = { password: "new-pass-123" };
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users/9", 9, body), true);
+  // Another user's password: not exempt.
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users/8", 9, body), false);
+  // Role escalation smuggled with password: not exempt.
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users/9", 9, { ...body, role: "admin" }), false);
+  // Other methods / list / empty body: not exempt.
+  assert.equal(isOwnPasswordChangeRequest("GET", "/users/9", 9, body), false);
+  assert.equal(isOwnPasswordChangeRequest("DELETE", "/users/9", 9, body), false);
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users", 9, body), false);
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users/9", 9, {}), false);
+  assert.equal(isOwnPasswordChangeRequest("PATCH", "/users/9", 9, { password: "" }), false);
 });

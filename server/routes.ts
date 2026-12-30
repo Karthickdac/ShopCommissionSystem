@@ -35,7 +35,7 @@ import {
   incrementUsage, invalidateEntitlements, writeAudit,
 } from "./entitlements";
 import { registerSaasRoutes } from "./saas-routes";
-import { validatePassword } from "@shared/saas";
+import { validatePassword, isOwnPasswordChangeRequest } from "@shared/saas";
 import { registerFinanceRoutes } from "./finance-routes";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
@@ -329,6 +329,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const platform = isPlatformAdmin(user);
       const role: string = user.role;
       const denyUnless = (roles: string[]) => !platform && !roles.includes(role);
+      const ownPasswordChange = isOwnPasswordChangeRequest(req.method, path, user.id, req.body);
       if (path.startsWith("/platform/") && !platform)
         return res.status(403).json({ error: "Platform admin access required" });
       if (req.method === "DELETE" && denyUnless(MANAGER_ROLES))
@@ -337,7 +338,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: "Manager, purchase or shop admin access required for vehicles" });
       if ((path.startsWith("/staff") || path.startsWith("/labour")) && path !== "/staff/check-in" && denyUnless(MANAGER_ROLES))
         return res.status(403).json({ error: "Manager or shop admin access required for staff management" });
-      if (path.startsWith("/users") && denyUnless(ADMIN_ROLES))
+      if (path.startsWith("/users") && !ownPasswordChange && denyUnless(ADMIN_ROLES))
         return res.status(403).json({ error: "Admin access required" });
       if (path.startsWith("/reports") && denyUnless(FINANCE_ROLES))
         return res.status(403).json({ error: "Finance access required for reports" });
@@ -348,7 +349,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Role-based mutation guard: viewer is read-only; money writes need
       // the matching operational role (admin/manager always allowed).
       const mutating = !["GET", "HEAD"].includes(req.method);
-      if (mutating && !platform && role === "viewer" && path !== "/logout" && path !== "/select-shop")
+      if (mutating && !platform && role === "viewer" && !ownPasswordChange && path !== "/logout" && path !== "/select-shop")
         return res.status(403).json({ error: "Viewer role is read-only" });
       if (mutating && denyUnless([...MANAGER_ROLES, "cashier", "salesman", "collection", "accountant"]) &&
           (path.startsWith("/sales") || path.startsWith("/collections")))
@@ -436,9 +437,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (ent?.isReadOnly && !path.startsWith("/platform/") &&
           !READ_ONLY_ALLOWED(req.method, path)) {
         // Password change stays allowed so nobody is locked out.
-        const isOwnPasswordChange = req.method === "PATCH" &&
-          path === `/users/${user.id}` && req.body?.password &&
-          Object.keys(req.body).every((k) => k === "password");
+        const isOwnPasswordChange = ownPasswordChange;
         if (!isOwnPasswordChange) {
           return requestContext.run(ctx, async () => {
             try {

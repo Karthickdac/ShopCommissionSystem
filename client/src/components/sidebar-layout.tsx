@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { BrandLogo } from "@/components/brand-logo";
 import { validatePassword } from "@shared/saas";
+import { shopDisplayNames } from "@shared/shop-display";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
@@ -84,6 +85,13 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const { t, language } = useLanguage();
   const { shop } = useShop();
   const { tradeName } = useTrade();
+  // Business (tenant) name biggest, branch/market secondary — same
+  // hierarchy as the letterhead, in sidebar, header and mobile drawer.
+  const shopNames = shopDisplayNames(
+    { businessName: shop?.businessName, tenantName: tenant?.name, branchName: shop?.branchName, name: shop?.name, tamilName: shop?.tamilName },
+    language === "ta" ? "ta" : "en",
+    isPlatformAdmin ? "Platform" : "SandhaiBook",
+  );
   const [location, setLocation] = useLocation();
   const [openMenus, setOpenMenus] = useState<string[]>(() => {
     const p = typeof window !== 'undefined' ? window.location.pathname : "/";
@@ -282,11 +290,16 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <div className="flex items-center gap-3 flex-1 min-w-0">
             {(shop?.logoUrl || tenant?.logoUrl) ? <img src={(shop?.logoUrl || tenant?.logoUrl) as string} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : <BrandLogo className="h-11 w-11 shrink-0" />}
             <div className="min-w-0">
-            <div className="text-lg font-bold truncate">
-              {language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "SandhaiBook") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "SandhaiBook"))}
+            <div className="text-lg font-bold leading-tight truncate" title={shopNames.primary}>
+              {shopNames.primary}
             </div>
+            {shopNames.branch && (
+              <div className="text-[13px] font-medium text-slate-300 truncate" title={shopNames.branch}>
+                {shopNames.branch}
+              </div>
+            )}
             <div className="text-xs font-medium uppercase tracking-wider text-teal-300 mt-0.5">
-              {isPlatformAdmin ? "SandhaiBook" : tradeName}
+              {isPlatformAdmin && !shop ? "SandhaiBook" : tradeName}
             </div>
             </div>
           </div>
@@ -349,7 +362,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
             <div className="truncate text-sm font-semibold text-white">{user?.username}</div>
             <div className="truncate text-xs text-slate-400">
               {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
-              {" · "}{language === 'ta' ? (shop?.tamilName || shop?.name || tenant?.name || "SandhaiBook") : (shop?.name || tenant?.name || (isPlatformAdmin ? "Platform" : "SandhaiBook"))}
+              {" · "}{shopNames.primary}{shopNames.branch ? ` / ${shopNames.branch}` : ""}
             </div>
           </div>
         </div>
@@ -480,8 +493,9 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 <h1 className="text-base md:text-xl font-bold tracking-tight truncate" style={{ color: "#0B1F3A" }}>
                   {pageTitle}
                 </h1>
-                <div className="text-xs text-gray-500 lg:hidden">
-                  {new Date().toLocaleDateString(language === "ta" ? "ta-IN" : "en-US")}
+                <div className="truncate text-xs text-gray-500 lg:hidden">
+                  <span className="font-semibold text-slate-700">{shopNames.primary}</span>
+                  {shopNames.branch ? <span> · {shopNames.branch}</span> : null}
                 </div>
               </div>
             </div>

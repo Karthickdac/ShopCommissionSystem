@@ -1,9 +1,11 @@
 import { useLanguage } from "@/lib/language-context";
 import { useShop } from "@/hooks/use-shop";
+import { shopDisplayNames } from "@shared/shop-display";
 
 export function AppFooter() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { shop } = useShop();
+  const shopNames = shopDisplayNames(shop, language === "ta" ? "ta" : "en");
 
   const getFirstPhone = () => {
     if (!shop?.phone) return "Contact";
@@ -19,7 +21,7 @@ export function AppFooter() {
         <div className="flex flex-col sm:flex-row justify-between items-center text-sm text-gray-600 space-y-2 sm:space-y-0">
           <div className="flex items-center space-x-4">
             <span className="font-medium text-blue-600">
-              {shop?.name || "SandhaiBook"}
+              {shopNames.primary}{shopNames.branch ? ` · ${shopNames.branch}` : ""}
             </span>
             <span className="hidden sm:inline">|</span>
             <span className="text-xs">
@@ -33,7 +35,7 @@ export function AppFooter() {
             </span>
             <span className="hidden sm:inline">|</span>
             <span>
-              © 2025 {shop?.name || "SandhaiBook"}
+              © 2025 {shopNames.primary}
             </span>
           </div>
         </div>

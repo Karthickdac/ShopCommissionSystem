@@ -220,6 +220,25 @@ export function validatePassword(password: unknown): string | null {
     : PASSWORD_RULE_MESSAGE;
 }
 
+/**
+ * Own-password change: PATCH /users/<own id> with ONLY { password }.
+ * Every role (manager, cashier, viewer, ...) may change their own
+ * password — the global /users admin guard and viewer read-only guard
+ * must exempt exactly this request, nothing wider (Sujitha, Manager,
+ * was blocked with "Admin access required" on first-login change).
+ */
+export function isOwnPasswordChangeRequest(
+  method: string, path: string, userId: unknown, body: unknown,
+): boolean {
+  if (method !== "PATCH" || userId == null) return false;
+  if (path !== `/users/${userId}`) return false;
+  if (!body || typeof body !== "object" || Array.isArray(body)) return false;
+  const keys = Object.keys(body as Record<string, unknown>);
+  return keys.length === 1 && keys[0] === "password"
+    && typeof (body as Record<string, unknown>).password === "string"
+    && ((body as Record<string, unknown>).password as string).length > 0;
+}
+
 export interface SignupInput {
   businessName?: unknown; ownerName?: unknown; mobile?: unknown;
   email?: unknown; password?: unknown; city?: unknown;
