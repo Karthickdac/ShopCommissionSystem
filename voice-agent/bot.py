@@ -178,20 +178,43 @@ async def tts_preview(request: Request):
 
 
 def plivo_stream_signature_valid(ws: WebSocket, call_id: str, token: str) -> bool:
-    """Validate X-Plivo-Signature-V3 over the public stream URL + nonce.
-    Falls back to the per-call token (HMAC issued by SandhaiBook) when
-    PUBLIC_WS_URL is unset — token is always required either way."""
+    """Validate Plivo V3 signature over the stream URL + nonce.
+    Tries BOTH headers (V3 = (sub)account token, Ma-V3 = main-account
+    token in env — checking only V3 rejected live callbacks 2026-12-30)
+    and candidate URL forms (configured public URL normalized, the
+    actual request URL with query sorted, pre-2026-11 http form).
+    Per-call token is always required and re-verified against
+    SandhaiBook in agent-context, so this is defence in depth."""
     if not token or not call_id:
         return False
-    sig = ws.headers.get("x-plivo-signature-v3") or ws.headers.get("x-plivo-signature-ma-v3")
+    sigs = ",".join(s for s in (ws.headers.get("x-plivo-signature-v3"),
+                                ws.headers.get("x-plivo-signature-ma-v3")) if s)
     nonce = ws.headers.get("x-plivo-signature-v3-nonce")
-    if PUBLIC_WS_URL and PLIVO_AUTH_TOKEN and sig and nonce:
-        url = f"{PUBLIC_WS_URL}?callId={call_id}&token={token}"
+    auth = PLIVO_AUTH_TOKEN.strip()
+    if not (auth and sigs and nonce):
+        return True  # token checked against SandhaiBook in agent-context fetch
+    query = f"callId={call_id}&token={token}"  # already name-sorted
+    candidates = set()
+    if PUBLIC_WS_URL:
+        pub = PUBLIC_WS_URL.rstrip("/")
+        if not pub.endswith("/voice-agent/stream"):
+            pub = f"{pub}/voice-agent/stream"
+        candidates.add(f"{pub}?{query}")
+        candidates.add(f"http://{urlparse(pub).netloc}{urlparse(pub).path}")
+    req = urlparse(str(ws.url))
+    candidates.add(f"{req.scheme}://{req.netloc}{req.path}?{query}")
+    candidates.add(f"wss://{req.netloc}{req.path}?{query}")
+    for url in candidates:
         expected = base64.b64encode(
-            hmac.new(PLIVO_AUTH_TOKEN.encode(), f"{url}.{nonce}".encode(),
+            hmac.new(auth.encode(), f"{url}.{nonce}".encode(),
                      hashlib.sha256).digest()).decode()
-        return any(hmac.compare_digest(expected, s.strip()) for s in sig.split(","))
-    return True  # token checked against SandhaiBook in agent-context fetch
+        if any(hmac.compare_digest(expected, s.strip())
+               for s in sigs.split(",") if s.strip()):
+            return True
+    logger.warning(f"stream signature rejected call={call_id} "
+                   f"sigV3={bool(ws.headers.get('x-plivo-signature-v3'))} "
+                   f"sigMaV3={bool(ws.headers.get('x-plivo-signature-ma-v3'))}")
+    return False
 
 
 async def fetch_context(call_id: str, token: str) -> dict:
@@ -350,6 +373,7 @@ async def stream(websocket: WebSocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
+    logger.info(f"stream connected call={call_id}")
     try:
         ctx = await fetch_context(call_id, token)
     except Exception as e:
@@ -374,6 +398,7 @@ async def stream(websocket: WebSocket):
     from pipecat.pipeline.runner import PipelineRunner
     from pipecat.pipeline.task import PipelineParams, PipelineTask
 
+    logger.info(f"pipeline starting call={call_id} stream={bool(stream_id)} tts={tts_provider()}")
     pipeline, conv, state = build_pipeline(websocket, ctx, stream_id, call_uuid)
     task = PipelineTask(pipeline, params=PipelineParams(
         audio_in_sample_rate=8000, audio_out_sample_rate=8000),

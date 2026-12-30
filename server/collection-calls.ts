@@ -539,18 +539,30 @@ export function registerCollectionCallRoutes(app: Express) {
     method: req.method, url: `${publicBaseUrl(req)}${req.originalUrl}`,
     params: (req.body ?? {}) as Record<string, unknown>,
     nonce: req.get("x-plivo-signature-v3-nonce"),
-    signature: req.get("x-plivo-signature-v3") || req.get("x-plivo-signature-ma-v3"),
+    // Try BOTH headers: V3 = (sub)account token, Ma-V3 = main-account
+    // token (the one in env). Checking only V3 403'd live callbacks.
+    signature: [req.get("x-plivo-signature-v3"), req.get("x-plivo-signature-ma-v3")]
+      .filter(Boolean).join(","),
     authToken: process.env.PLIVO_AUTH_TOKEN,
   });
+  // Diagnostic only (no secret/signature values): which check failed.
+  const callbackReject = (req: Request, callId: number, reason: string) =>
+    console.warn(`[collection-calls] callback rejected call=${callId} path=${req.path} reason=${reason} ` +
+      `sigV3=${Boolean(req.get("x-plivo-signature-v3"))} sigMaV3=${Boolean(req.get("x-plivo-signature-ma-v3"))} ` +
+      `nonce=${Boolean(req.get("x-plivo-signature-v3-nonce"))} bodyKeys=${Object.keys(req.body ?? {}).length}`);
   const voiceXml = async (req: Request, res: Response) => {
     const callId = Number(req.params.id);
-    if (!validToken(callId, String(req.query.token ?? req.body?.token ?? "")))
+    if (!validToken(callId, String(req.query.token ?? req.body?.token ?? ""))) {
+      callbackReject(req, callId, "token");
       return res.status(403).type("text/xml").send("<Response><Speak>Forbidden</Speak></Response>");
+    }
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) return res.status(404).type("text/xml").send("<Response><Speak>Not found</Speak></Response>");
     const provider = call.provider as TelephonyProvider;
-    if (provider === "plivo" && !plivoSigned(req))
+    if (provider === "plivo" && !plivoSigned(req)) {
+      callbackReject(req, callId, "signature");
       return res.status(403).type("text/xml").send("<Response><Speak>Forbidden</Speak></Response>");
+    }
     const voiceId = voiceIdFor(provider, call.voice as CallVoice, process.env as any);
     const action = `${publicBaseUrl(req)}/api/collection-calls/dtmf/${call.id}?token=${tokenFor(call.id)}`;
     if (provider === "plivo" && voiceAgentStatus().configured) {
@@ -580,7 +592,10 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!validToken(callId, String(req.query.token ?? ""))) throw new HttpError(403, "Forbidden");
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) throw new HttpError(404, "Call not found");
-    if (call.provider === "plivo" && !plivoSigned(req)) throw new HttpError(403, "Forbidden");
+    if (call.provider === "plivo" && !plivoSigned(req)) {
+      callbackReject(req, callId, "signature");
+      throw new HttpError(403, "Forbidden");
+    }
     const digit = String(req.body?.Digits ?? req.body?.digits ?? req.body?.DTMF ?? "");
     // Idempotent under provider callback retries: first outcome wins.
     if (!(call.status === "completed" && call.outcome)) await recordOutcome(call, digit);
@@ -596,7 +611,10 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!validToken(callId, String(req.query.token ?? ""))) throw new HttpError(403, "Forbidden");
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) throw new HttpError(404, "Call not found");
-    if (call.provider === "plivo" && !plivoSigned(req)) throw new HttpError(403, "Forbidden");
+    if (call.provider === "plivo" && !plivoSigned(req)) {
+      callbackReject(req, callId, "signature");
+      throw new HttpError(403, "Forbidden");
+    }
     const params = (req.body ?? {}) as Record<string, unknown>;
     const mapped = plivoStatusMapping(params);
     const alreadyTerminal = ["completed", "no_answer", "failed", "cancelled"].includes(call.status);

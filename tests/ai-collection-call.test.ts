@@ -116,6 +116,21 @@ test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, stat
   const sig = createHmac("sha256", "tok").update(base).digest("base64");
   assert.equal(plivoSignatureValid({ method: "POST", url, params, nonce: "nonce1", signature: sig, authToken: "tok" }), true);
   assert.equal(plivoSignatureValid({ method: "POST", url, params, nonce: "nonce1", signature: "bad", authToken: "tok" }), false);
+  // Live 2026-12-30: V3 header signed with subaccount token, Ma-V3 with
+  // main token — joining both headers must accept via Ma-V3.
+  const subSig = createHmac("sha256", "sub-tok").update(base).digest("base64");
+  assert.equal(plivoSignatureValid({ method: "POST", url, params, nonce: "nonce1",
+    signature: `${subSig},${sig}`, authToken: "tok" }), true);
+  // SDK form: no query string -> no dot before sorted POST params.
+  const noQueryBase = "https://x/status/1CallStatuscompleted.nonce2";
+  const noQuerySig = createHmac("sha256", "tok").update(noQueryBase).digest("base64");
+  assert.equal(plivoSignatureValid({ method: "POST", url: "https://x/status/1",
+    params: { CallStatus: "completed" }, nonce: "nonce2", signature: noQuerySig, authToken: "tok" }), true);
+  // Query params are sorted by name before signing.
+  const sortedBase = "https://x/voice/1?a=1&token=abc.CallUUIDu.nonce3";
+  const sortedSig = createHmac("sha256", "tok").update(sortedBase).digest("base64");
+  assert.equal(plivoSignatureValid({ method: "POST", url: "https://x/voice/1?token=abc&a=1",
+    params: { CallUUID: "u" }, nonce: "nonce3", signature: sortedSig, authToken: "tok" }), true);
   assert.equal(plivoStatusMapping({ CallStatus: "busy" }).outcome, "busy");
   assert.equal(plivoStatusMapping({ CallStatus: "no-answer" }).status, "no_answer");
 });

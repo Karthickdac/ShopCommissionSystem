@@ -59,24 +59,39 @@ export function plivoThanksXml(voice: CallVoice): string {
     `<Speak voice="${v}" language="ta-IN">நன்றி. உங்கள் பதில் பதிவு செய்யப்பட்டது.</Speak><Hangup/></Response>`;
 }
 
-/** Plivo X-Plivo-Signature-V3 validation:
- *  base = fullUrl + "." + sorted POST params (name+value) + "." + nonce
- *  (no params: fullUrl + "." + nonce), HMAC-SHA256 with Auth Token, base64.
- *  Header may hold a comma-separated list (multiple active tokens). */
+/** Plivo X-Plivo-Signature-V3 validation, SDK-exact (plivo-python
+ *  signature_v3): URL path decoded, query params sorted by name (first
+ *  value only); POST appends sorted params (name+value concatenated),
+ *  preceded by "." only when the URL carries a query string; then
+ *  "." + nonce. HMAC-SHA256 with Auth Token, base64.
+ *  `signature` may join BOTH headers (X-Plivo-Signature-V3 is signed with
+ *  the (sub)account token, X-Plivo-Signature-Ma-V3 with the main-account
+ *  token) plus comma-separated rotation lists — any match accepts.
+ *  Live bug 2026-12-30: only the V3 header was checked against the main
+ *  token, so answer/status callbacks 403'd and the call disconnected
+ *  on answer. */
 export function plivoSignatureValid(args: {
   method: string; url: string; params?: Record<string, unknown>;
   nonce?: string | null; signature?: string | null; authToken?: string | null;
 }): boolean {
-  if (!args.nonce || !args.signature || !args.authToken) return false;
-  let base = args.url;
-  if (args.method.toUpperCase() === "POST" && args.params && Object.keys(args.params).length) {
-    const sorted = Object.keys(args.params).sort()
-      .map((k) => `${k}${String(args.params![k] ?? "")}`).join("");
-    base = `${base}.${sorted}`;
-  }
+  const authToken = (args.authToken ?? "").trim();
+  if (!args.nonce || !args.signature || !authToken) return false;
+  let base: string;
+  try {
+    const u = new URL(args.url);
+    const seen = new Map<string, string>();
+    u.searchParams.forEach((v, k) => { if (!seen.has(k)) seen.set(k, v); });
+    const query = Array.from(seen.keys()).sort().map((k) => `${k}=${seen.get(k)}`).join("&");
+    base = `${u.protocol}//${u.host}${decodeURIComponent(u.pathname)}${query ? `?${query}` : ""}`;
+    if (args.method.toUpperCase() === "POST" && args.params && Object.keys(args.params).length) {
+      const sorted = Object.keys(args.params).sort()
+        .map((k) => `${k}${String(args.params![k] ?? "")}`).join("");
+      base = `${base}${query ? "." : ""}${sorted}`;
+    }
+  } catch { return false; }
   base = `${base}.${args.nonce}`;
-  const expected = createHmac("sha256", args.authToken).update(base).digest("base64");
-  return args.signature.split(",").map((s) => s.trim()).some((sig) => {
+  const expected = createHmac("sha256", authToken).update(base).digest("base64");
+  return args.signature.split(",").map((s) => s.trim()).filter(Boolean).some((sig) => {
     const a = Buffer.from(expected), b = Buffer.from(sig);
     return a.length === b.length && timingSafeEqual(a, b);
   });
