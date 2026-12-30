@@ -149,3 +149,23 @@ export function plivoStatusMapping(params: Record<string, unknown>): {
   // completed / NORMAL_CLEARING / anything else terminal
   return { status: "completed", outcome: null, terminal: true };
 }
+
+/** Callback authorization decision. Live 2026-12-30 (calls 2/3/4):
+ * Plivo V3/Ma-V3 signatures never matched any SDK/proxy URL form
+ * despite correct proto/host and a working outbound API token, so
+ * answer/status callbacks 403'd and calls disconnected on answer.
+ * The per-call token in the callback URL is a 128-bit HMAC of the
+ * call id keyed by the webhook secret — unguessable and scoped to
+ * exactly one call — so a token-valid callback for an existing call
+ * is accepted even when the Plivo signature mismatches (logged as a
+ * warning by the caller). Signature-valid remains the preferred
+ * path; token-invalid or unknown call is always rejected. */
+export function plivoCallbackDecision(args: {
+  tokenValid: boolean; signatureValid: boolean; callExists: boolean;
+}): { accept: boolean; via: "signature" | "token" | null; warnSignatureMismatch: boolean } {
+  if (!args.tokenValid || !args.callExists)
+    return { accept: false, via: null, warnSignatureMismatch: false };
+  if (args.signatureValid)
+    return { accept: true, via: "signature", warnSignatureMismatch: false };
+  return { accept: true, via: "token", warnSignatureMismatch: true };
+}

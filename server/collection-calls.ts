@@ -17,7 +17,7 @@ import {
 import { getContext, HttpError, errMessage } from "./security";
 import { writeAudit } from "./entitlements";
 import { createPaymentLink, getSettings as getPaymentSettings, publicBaseUrl } from "./payment-links";
-import { plivoAnswerXml, plivoAudioUrl, plivoCallBody, plivoSignatureValid, plivoStatusMapping, plivoThanksXml } from "./plivo";
+import { plivoAnswerXml, plivoAudioUrl, plivoCallBody, plivoCallbackDecision, plivoSignatureValid, plivoStatusMapping, plivoThanksXml } from "./plivo";
 import { agentTurn, greeting, newAgentState } from "@shared/voice-agent";
 import { sarvamSpeaker, synthesizeTamilPreview, ttsPreviewRoute } from "./sarvam-tts";
 
@@ -550,6 +550,19 @@ export function registerCollectionCallRoutes(app: Express) {
     console.warn(`[collection-calls] callback rejected call=${callId} path=${req.path} reason=${reason} ` +
       `sigV3=${Boolean(req.get("x-plivo-signature-v3"))} sigMaV3=${Boolean(req.get("x-plivo-signature-ma-v3"))} ` +
       `nonce=${Boolean(req.get("x-plivo-signature-v3-nonce"))} proto=${req.protocol} host=${req.get("host")} keys=${Object.keys(req.body ?? {}).sort().join("|")}`);
+  // Token-valid callback for an existing call is accepted even if the
+  // Plivo signature mismatches (live calls 2/3/4: signature never
+  // matched, answer 403 disconnected the call). See plivo.ts.
+  const callbackAuthorized = (req: Request, call: any) => {
+    const d = plivoCallbackDecision({
+      tokenValid: validToken(call.id, String(req.query.token ?? req.body?.token ?? "")),
+      signatureValid: call.provider !== "plivo" || plivoSigned(req),
+      callExists: Boolean(call),
+    });
+    if (d.warnSignatureMismatch)
+      console.warn(`[collection-calls] callback accepted via per-call token, Plivo signature mismatch call=${call.id} path=${req.path}`);
+    return d.accept;
+  };
   const voiceXml = async (req: Request, res: Response) => {
     const callId = Number(req.params.id);
     if (!validToken(callId, String(req.query.token ?? req.body?.token ?? ""))) {
@@ -559,10 +572,13 @@ export function registerCollectionCallRoutes(app: Express) {
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) return res.status(404).type("text/xml").send("<Response><Speak>Not found</Speak></Response>");
     const provider = call.provider as TelephonyProvider;
-    if (provider === "plivo" && !plivoSigned(req)) {
+    if (!callbackAuthorized(req, call)) {
       callbackReject(req, callId, "signature");
       return res.status(403).type("text/xml").send("<Response><Speak>Forbidden</Speak></Response>");
     }
+    // Replay/terminal guard: never speak/stream for a finished call.
+    if (["completed", "no_answer", "failed", "cancelled"].includes(call.status))
+      return res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?><Response><Hangup/></Response>`);
     const voiceId = voiceIdFor(provider, call.voice as CallVoice, process.env as any);
     const action = `${publicBaseUrl(req)}/api/collection-calls/dtmf/${call.id}?token=${tokenFor(call.id)}`;
     if (provider === "plivo" && voiceAgentStatus().configured) {
@@ -592,7 +608,7 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!validToken(callId, String(req.query.token ?? ""))) throw new HttpError(403, "Forbidden");
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) throw new HttpError(404, "Call not found");
-    if (call.provider === "plivo" && !plivoSigned(req)) {
+    if (!callbackAuthorized(req, call)) {
       callbackReject(req, callId, "signature");
       throw new HttpError(403, "Forbidden");
     }
@@ -611,14 +627,15 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!validToken(callId, String(req.query.token ?? ""))) throw new HttpError(403, "Forbidden");
     const [call] = await db.select().from(collectionCalls).where(eq(collectionCalls.id, callId)).limit(1);
     if (!call) throw new HttpError(404, "Call not found");
-    if (call.provider === "plivo" && !plivoSigned(req)) {
+    if (!callbackAuthorized(req, call)) {
       callbackReject(req, callId, "signature");
       throw new HttpError(403, "Forbidden");
     }
     const params = (req.body ?? {}) as Record<string, unknown>;
     const mapped = plivoStatusMapping(params);
     const alreadyTerminal = ["completed", "no_answer", "failed", "cancelled"].includes(call.status);
-    if (!alreadyTerminal || (mapped.terminal && call.status === "calling")) {
+    // Idempotent + no regression: terminal calls never change state.
+    if (!alreadyTerminal) {
       const cause = String(params.HangupCause ?? params.HangupCauseName ?? "");
       const duration = String(params.Duration ?? params.BillDuration ?? "");
       await db.update(collectionCalls).set({

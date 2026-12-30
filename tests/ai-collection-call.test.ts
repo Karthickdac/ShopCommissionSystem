@@ -71,7 +71,7 @@ test("provider abstraction: no env = simulation, incomplete env = simulation", (
 });
 
 import { agentTurn, greeting, newAgentState, parseDate, sanitizeAgentText } from "../shared/voice-agent";
-import { plivoAnswerXml, plivoCallBody, plivoSignatureValid, plivoStatusMapping } from "../server/plivo";
+import { plivoAnswerXml, plivoCallBody, plivoCallbackDecision, plivoSignatureValid, plivoStatusMapping } from "../server/plivo";
 import { createHmac } from "crypto";
 
 const actx = { shopName: "RA Fisheries", customerName: "மு.ராஜ்", balancePaise: 12658200,
@@ -138,6 +138,13 @@ test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, stat
   const vSig = createHmac("sha256", "tok").update(vBase).digest("base64");
   assert.equal(plivoSignatureValid({ method: "POST", url: "http://x/voice/3?token=abc",
     params: { CallUUID: "u", From: " 918065584191" }, nonce: "nonce4", signature: vSig, authToken: "tok" }), true);
+  // Live calls 2/3/4: signature never matched -> token-valid callback
+  // for an existing call accepted with warning; token/call gates hold.
+  assert.deepEqual(plivoCallbackDecision({ tokenValid: true, signatureValid: false, callExists: true }),
+    { accept: true, via: "token", warnSignatureMismatch: true });
+  assert.equal(plivoCallbackDecision({ tokenValid: true, signatureValid: true, callExists: true }).via, "signature");
+  assert.equal(plivoCallbackDecision({ tokenValid: false, signatureValid: true, callExists: true }).accept, false);
+  assert.equal(plivoCallbackDecision({ tokenValid: true, signatureValid: false, callExists: false }).accept, false);
   assert.equal(plivoStatusMapping({ CallStatus: "busy" }).outcome, "busy");
   assert.equal(plivoStatusMapping({ CallStatus: "no-answer" }).status, "no_answer");
 });
