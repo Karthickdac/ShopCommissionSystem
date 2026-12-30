@@ -9,7 +9,7 @@ import { useShop } from "@/hooks/use-shop";
 import { useTrade } from "@/hooks/use-trade";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
-import { PrintLanguageSelector } from "@/components/print-language-selector";
+import { PrintLanguageSelector, usePrintLang } from "@/components/print-language-selector";
 import { ThemeSelector } from "@/components/theme-selector";
 import { 
   Home,
@@ -43,7 +43,7 @@ import {
   LineChart,
   Scale,
   MapPin,
-  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History, Boxes, PhoneCall
+  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History, Boxes, PhoneCall, Globe
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -106,6 +106,8 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     return [];
   });
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
+  const printLang = usePrintLang();
   const navRef = useRef<HTMLElement | null>(null);
   const [navCanScrollDown, setNavCanScrollDown] = useState(false);
   const updateNavScrollHint = useCallback(() => {
@@ -285,21 +287,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
   const renderSidebarContent = (showCloseButton: boolean = false) => (
     <>
       {/* Sidebar Header */}
-      <div className="p-4 border-b border-white/10 text-white flex-shrink-0" style={{ background: "#0B1F3A" }}>
+      <div className="px-3 py-2.5 border-b border-white/10 text-white flex-shrink-0" style={{ background: "#0B1F3A" }}>
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3 flex-1 min-w-0">
-            {(shop?.logoUrl || tenant?.logoUrl) ? <img src={(shop?.logoUrl || tenant?.logoUrl) as string} alt="" className="h-11 w-11 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : <BrandLogo className="h-11 w-11 shrink-0" />}
+          <div className="flex items-center gap-2.5 flex-1 min-w-0">
+            {(shop?.logoUrl || tenant?.logoUrl) ? <img src={(shop?.logoUrl || tenant?.logoUrl) as string} alt="" className="h-9 w-9 shrink-0 rounded-lg bg-white object-contain p-0.5" /> : <BrandLogo className="h-9 w-9 shrink-0" />}
             <div className="min-w-0">
-            <div className="text-lg font-bold leading-tight truncate" title={shopNames.primary}>
+            <div className="text-[15px] font-bold leading-tight truncate" title={shopNames.primary}>
               {shopNames.primary}
             </div>
-            {shopNames.branch && (
-              <div className="text-[13px] font-medium text-slate-300 truncate" title={shopNames.branch}>
-                {shopNames.branch}
-              </div>
-            )}
-            <div className="text-xs font-medium uppercase tracking-wider text-teal-300 mt-0.5">
-              {isPlatformAdmin && !shop ? "SandhaiBook" : tradeName}
+            <div className="truncate text-xs font-medium text-slate-300" title={shopNames.branch || undefined}>
+              {shopNames.branch ? <>{shopNames.branch} <span className="text-slate-500">·</span> </> : null}
+              <span className="uppercase tracking-wide text-teal-300">{isPlatformAdmin && !shop ? "SandhaiBook" : tradeName}</span>
             </div>
             </div>
           </div>
@@ -340,7 +338,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <nav ref={navRef} aria-label="Main" onScroll={updateNavScrollHint}
           className="sidebar-nav-scroll min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
           style={{ WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', touchAction: 'pan-y' }}>
-          <div className="px-3 py-3 pb-6">
+          <div className="px-3 py-2 pb-4">
             {menuStructure.map((item) => renderMenuItem(item))}
           </div>
         </nav>
@@ -351,43 +349,50 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         )}
       </div>
 
-      {/* Sidebar footer — one compact account card: shop switcher,
-          user + logout, then clearly labelled App / Print language rows
-          (same segmented style, so the two choices never look like a
-          duplicate control). */}
-      <div className="shrink-0 border-t border-white/10 p-3">
-        <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
-          <ShopContextSelector dark />
-          <div className="flex items-center gap-2.5 px-0.5">
-            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-500/20 text-[13px] font-bold uppercase text-teal-200">
-              {(user?.username ?? "?").slice(0, 2)}
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold leading-tight text-white">{user?.username}</div>
-              <div className="truncate text-xs leading-tight text-slate-400">
-                {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
-              </div>
-            </div>
-            <button type="button" onClick={() => logoutMutation.mutate()}
-              aria-label={t("Logout", "வெளியேறு")} title={t("Logout", "வெளியேறு")}
-              className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-xs font-semibold text-slate-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-200">
-              <LogOut className="h-4 w-4" />
-              {t("Logout", "வெளியேறு")}
-            </button>
-          </div>
-          <div className="space-y-1.5 border-t border-white/[0.08] pt-2.5">
+      {/* Sidebar footer — compact single card (~104px): shop switcher +
+          one user row. Language choices live in a popover above the
+          footer so they never steal menu height. */}
+      <div className="relative shrink-0 border-t border-white/10 p-2">
+        {langOpen && (
+          <div className="absolute inset-x-2 bottom-[calc(100%+6px)] z-50 space-y-2 rounded-xl border border-white/15 bg-[#10294D] p-2.5 shadow-2xl shadow-black/50">
             <div className="flex items-center gap-2">
-              <span className="flex w-[86px] shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <span className="flex w-20 shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                 <Smartphone className="h-3.5 w-3.5 shrink-0" />{t("App", "ஆப்")}
               </span>
               <LanguageToggle dark />
             </div>
             <div className="flex items-center gap-2">
-              <span className="flex w-[86px] shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+              <span className="flex w-20 shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
                 <Printer className="h-3.5 w-3.5 shrink-0" />{t("Print / PDF", "அச்சு / PDF")}
               </span>
               <PrintLanguageSelector dark compact />
             </div>
+          </div>
+        )}
+        <div className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.04] p-2">
+          <div className="[&>div]:py-0 [&_button]:h-8"><ShopContextSelector dark /></div>
+          <div className="flex items-center gap-2 px-0.5">
+            <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-500/20 text-xs font-bold uppercase text-teal-200">
+              {(user?.username ?? "?").slice(0, 2)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold leading-tight text-white">{user?.username}</div>
+              <div className="truncate text-[11px] leading-tight text-slate-400">
+                {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
+              </div>
+            </div>
+            <button type="button" onClick={() => setLangOpen(v => !v)} aria-expanded={langOpen}
+              aria-label={t("Language", "மொழி")} title={`${t("App", "ஆப்")}: ${language === "ta" ? "தமிழ்" : "EN"} · ${t("Print / PDF", "அச்சு / PDF")}: ${printLang === "ta" ? "தமிழ்" : "EN"}`}
+              className={`flex h-8 shrink-0 items-center gap-1 rounded-lg border px-2 text-xs font-semibold transition-colors ${langOpen ? "border-teal-400/50 bg-teal-500/20 text-teal-100" : "border-white/10 text-slate-300 hover:bg-white/10 hover:text-white"}`}>
+              <Globe className="h-3.5 w-3.5" />
+              {language === "ta" ? "தமிழ்" : "EN"}
+              <ChevronDown className={`h-3 w-3 transition-transform ${langOpen ? "rotate-180" : ""}`} />
+            </button>
+            <button type="button" onClick={() => logoutMutation.mutate()}
+              aria-label={t("Logout", "வெளியேறு")} title={t("Logout", "வெளியேறு")}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-200">
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </div>
@@ -409,10 +414,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         <Link key={item.key} href={`/${item.key}`}
           onClick={(e) => { e.preventDefault(); setSidebarOpen(false); requestAnimationFrame(() => setLocation(`/${item.key}`)); }}
           aria-current={isActive ? "page" : undefined}
-          className={`mobile-nav-item mb-1 flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition-colors ${
+          className={`mobile-nav-item mb-0.5 flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors ${
             isActive ? 'border-teal-400/40 bg-teal-500/20 text-white' : 'border-white/10 bg-white/[0.04] text-slate-100 hover:bg-white/10'}`}
           style={{ touchAction: 'manipulation' }}>
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-400/20 text-teal-300"><Icon className="h-[18px] w-[18px]" /></span>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-teal-400/20 text-teal-300"><Icon className="h-[18px] w-[18px]" /></span>
           <span className="truncate text-[15px] font-bold">{item.label}</span>
           {isActive && <span className="ml-auto h-2 w-2 shrink-0 rounded-full bg-teal-300" />}
         </Link>
@@ -420,10 +425,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     }
 
     return (
-      <div key={item.key} className="mt-4 border-t border-white/[0.08] pt-3 first:mt-2">
+      <div key={item.key} className="mt-2 border-t border-white/[0.08] pt-2 first:mt-1">
         {/* Group header — clearly a heading, not a page */}
         <button onClick={() => toggleMenu(item.key)} aria-expanded={isOpen}
-          className={`group flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.06] ${isOpen || childActive ? '' : 'opacity-90'}`}
+          className={`group flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors hover:bg-white/[0.06] ${isOpen || childActive ? '' : 'opacity-90'}`}
           style={{ touchAction: 'manipulation' }}>
           <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${accent}`}><Icon className="h-4 w-4" /></span>
           <span className={`min-w-0 flex-1 truncate text-[12.5px] font-extrabold uppercase tracking-[0.12em] ${isOpen || childActive ? 'text-white' : 'text-slate-300 group-hover:text-white'}`}>{item.label}</span>
@@ -435,7 +440,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         {/* Sub-items — indented, guide line, quieter than header */}
         <div className={`grid transition-[grid-template-rows] duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
           <div className="overflow-hidden">
-            <div className="ml-[25px] mt-1.5 space-y-0.5 border-l border-white/[0.14] pl-3 pb-1">
+            <div className="ml-[25px] mt-1 space-y-0.5 border-l border-white/[0.14] pl-3 pb-0.5">
               {item.children?.map((child) => {
                 const active = current === `/${child.key}` || currentPage === child.key;
                 return (
