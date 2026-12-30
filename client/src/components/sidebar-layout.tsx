@@ -351,28 +351,44 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
         )}
       </div>
 
-      {/* Sidebar footer: shop context, user/role, language, logout */}
-      <div className="border-t border-white/10 p-3 flex-shrink-0 space-y-2">
-        <div className="[&>div]:w-full [&_button]:w-full">
-          <ShopContextSelector />
-        </div>
-        <div className="flex items-center gap-2 px-1 text-slate-200">
-          <User className="h-4 w-4 shrink-0 text-teal-300" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold text-white">{user?.username}</div>
-            <div className="truncate text-xs text-slate-400">
-              {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
-              {" · "}{shopNames.primary}{shopNames.branch ? ` / ${shopNames.branch}` : ""}
+      {/* Sidebar footer — one compact account card: shop switcher,
+          user + logout, then clearly labelled App / Print language rows
+          (same segmented style, so the two choices never look like a
+          duplicate control). */}
+      <div className="shrink-0 border-t border-white/10 p-3">
+        <div className="space-y-2.5 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
+          <ShopContextSelector dark />
+          <div className="flex items-center gap-2.5 px-0.5">
+            <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-500/20 text-[13px] font-bold uppercase text-teal-200">
+              {(user?.username ?? "?").slice(0, 2)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-semibold leading-tight text-white">{user?.username}</div>
+              <div className="truncate text-xs leading-tight text-slate-400">
+                {roleInfo ? t(roleInfo.label, roleInfo.labelTamil) : user?.role}
+              </div>
+            </div>
+            <button type="button" onClick={() => logoutMutation.mutate()}
+              aria-label={t("Logout", "வெளியேறு")} title={t("Logout", "வெளியேறு")}
+              className="flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-xs font-semibold text-slate-300 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-200">
+              <LogOut className="h-4 w-4" />
+              {t("Logout", "வெளியேறு")}
+            </button>
+          </div>
+          <div className="space-y-1.5 border-t border-white/[0.08] pt-2.5">
+            <div className="flex items-center gap-2">
+              <span className="flex w-[86px] shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <Smartphone className="h-3.5 w-3.5 shrink-0" />{t("App", "ஆப்")}
+              </span>
+              <LanguageToggle dark />
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="flex w-[86px] shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                <Printer className="h-3.5 w-3.5 shrink-0" />{t("Print / PDF", "அச்சு / PDF")}
+              </span>
+              <PrintLanguageSelector dark compact />
             </div>
           </div>
-        </div>
-        <PrintLanguageSelector dark />
-        <div className="flex items-center gap-2">
-          <LanguageToggle />
-          <Button variant="ghost" size="sm" onClick={() => logoutMutation.mutate()}
-            className="touch-48 flex-1 justify-center text-red-300 hover:bg-white/10 hover:text-red-200">
-            <LogOut className="h-4 w-4 mr-2" />{t("Logout", "வெளியேறு")}
-          </Button>
         </div>
       </div>
     </>

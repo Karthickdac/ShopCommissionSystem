@@ -24,11 +24,11 @@ export function PrintLanguageSelector({ compact = false, dark = false }: { compa
     };
   }, []);
   const choose = (next: PrintChoiceLang) => { setPrintLang(next); setLang(next); };
-  const base = "min-h-[40px] px-3 text-sm font-semibold transition-colors";
-  const active = "bg-teal-600 text-white";
-  const idle = dark ? "bg-white/10 text-slate-200 hover:bg-white/20" : "bg-white text-slate-700 hover:bg-slate-100";
+  const base = dark ? "min-h-[36px] flex-1 px-3 text-[13px] font-semibold transition-colors" : "min-h-[40px] px-3 text-sm font-semibold transition-colors";
+  const active = dark ? "rounded-md bg-teal-600 text-white" : "bg-teal-600 text-white";
+  const idle = dark ? "rounded-md text-slate-300 hover:bg-white/10 hover:text-white" : "bg-white text-slate-700 hover:bg-slate-100";
   return (
-    <div className="flex items-center gap-2" role="group"
+    <div className={`flex items-center gap-2 ${dark ? "flex-1" : ""}`} role="group"
       aria-label={t("Print / PDF language", "அச்சு / PDF மொழி")}>
       {!compact && (
         <span className={`flex items-center gap-1 text-xs font-semibold ${dark ? "text-slate-300" : "text-slate-600"}`}>
@@ -36,9 +36,9 @@ export function PrintLanguageSelector({ compact = false, dark = false }: { compa
           {t("Print / PDF", "அச்சு / PDF")}
         </span>
       )}
-      <div className={`flex overflow-hidden rounded-lg border ${dark ? "border-white/20" : "border-slate-300"}`}>
+      <div className={`flex overflow-hidden rounded-lg border ${dark ? "flex-1 border-white/10 bg-white/[0.06] p-0.5" : "border-slate-300"}`}>
         <button type="button" aria-pressed={lang === "en"} onClick={() => choose("en")}
-          className={`${base} ${lang === "en" ? active : idle}`}>English</button>
+          className={`${base} ${lang === "en" ? active : idle}`}>{dark ? "EN" : "English"}</button>
         <button type="button" aria-pressed={lang === "ta"} onClick={() => choose("ta")}
           className={`${base} ${lang === "ta" ? active : idle}`}>தமிழ்</button>
       </div>

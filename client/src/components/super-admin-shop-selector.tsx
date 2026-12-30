@@ -15,7 +15,7 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
  * - Multi-shop tenant user: switch between their accessible shops.
  * Filename/import kept stable from the legacy super-admin selector.
  */
-export function ShopContextSelector() {
+export function ShopContextSelector({ dark = false }: { dark?: boolean } = {}) {
   const { user, isPlatformAdmin, tenant } = useAuth();
   const { t, language } = useLanguage();
   const { shops } = useShops();
@@ -59,14 +59,16 @@ export function ShopContextSelector() {
 
   return (
     <div
-      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2 py-1 ${
-        isPlatformAdmin ? "border-purple-200 bg-purple-50" : "border-slate-200 bg-slate-50"
+      className={`flex min-w-0 items-center gap-2 rounded-xl border px-2.5 py-1 ${
+        dark
+          ? "w-full border-white/10 bg-white/[0.06] text-white"
+          : isPlatformAdmin ? "border-purple-200 bg-purple-50" : "border-slate-200 bg-slate-50"
       }`}
     >
       {isPlatformAdmin ? (
-        <ShieldCheck className="h-4 w-4 shrink-0 text-purple-600" />
+        <ShieldCheck className={`h-4 w-4 shrink-0 ${dark ? "text-violet-300" : "text-purple-600"}`} />
       ) : (
-        <Building2 className="h-4 w-4 shrink-0 text-teal-700" />
+        <Building2 className={`h-4 w-4 shrink-0 ${dark ? "text-teal-300" : "text-teal-700"}`} />
       )}
       <Select
         value={currentValue}
@@ -74,7 +76,7 @@ export function ShopContextSelector() {
         disabled={selectShopMutation.isPending}
       >
         <SelectTrigger
-          className="h-9 w-44 min-w-0 border-0 bg-transparent text-sm sm:w-56"
+          className={`h-9 min-w-0 border-0 bg-transparent text-sm shadow-none focus:ring-0 ${dark ? "w-full flex-1 font-medium text-white [&>span]:truncate" : "w-44 sm:w-56"}`}
           aria-label={label}
         >
           <SelectValue placeholder={label} />
