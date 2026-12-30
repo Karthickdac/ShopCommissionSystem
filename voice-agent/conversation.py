@@ -30,6 +30,20 @@ def greeting(ctx):
             "சொல்லுங்கண்ணே, எப்ப கட்டுறீங்க? முழுசா முடியலைன்னா, முடிஞ்ச அளவு கொஞ்சமாவது கட்டலாம்.")
 
 
+def short_greeting(ctx):
+    """Pipeline greeting after the instant opening: core facts + question
+    only (~8s). The full greeting() monologue (~25s) queued replies
+    behind it -- live call 7 (2026-12-30): 5 transcripts/replies, caller
+    heard none before hanging up at 18s."""
+    firm = ("சரக்கு எடுக்கும்போது மட்டும் அவசரம், பணம் குடுக்கும்போது ஏன் இவ்ளோ லேட்டு?"
+            if ctx.get("tone") == "scolding" else
+            "இன்னும் தள்ளிப்போடாதீங்கண்ணே." if ctx.get("tone") == "firm"
+            else "முடிஞ்ச அளவு கொஞ்சமாவது கட்டுங்க.")
+    return (f"{ctx['shopName']} கடையில இருந்து பேசுறேன். {ctx['customerName']} அண்ணே, "
+            f"உங்க நிலுவை {inr(ctx['balancePaise'])}. {ctx['oldestDays']} நாளா நிக்குது. {firm} "
+            "சொல்லுங்கண்ணே, எப்ப கட்டுறீங்க?")
+
+
 def spoken_date(iso_date):
     m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", iso_date or "")
     return f"{int(m.group(3))}ஆம் தேதி" if m else (iso_date or "")

@@ -25,7 +25,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, Response
 from loguru import logger
 
-from conversation import Conversation, greeting, sanitize
+from conversation import Conversation, greeting, short_greeting, sanitize
 
 APP_URL = os.getenv("SANDHAIBOOK_APP_URL", "").rstrip("/")
 AGENT_SECRET = os.getenv("VOICE_AGENT_SHARED_SECRET", "")
@@ -47,7 +47,7 @@ def _diag_call(call_id):
                          "inAudioBytes": 0, "inMaxRms": 0, "vadStarted": 0,
                          "vadStopped": 0, "interimTranscripts": 0,
                          "finalTranscripts": 0, "lastTranscript": "",
-                         "agentReplies": 0}
+                         "agentReplies": 0, "interruptions": 0, "botSpeaking": False}
     return _diag["lastCall"]
 
 def _diag_stage(name):
@@ -517,43 +517,86 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
 
     conv = Conversation(ctx)
     conv.transcript.append({"role": "agent", "text": greeting(ctx)})
-    state = {"done": False, "send_link": False, "started": time.time()}
+    state = {"done": False, "send_link": False, "started": time.time(),
+             "bot_speaking": False, "interrupted_segment": False,
+             "pending_text": [], "pending_task": None, "reply_at": 0}
 
     class GuardrailProcessor(FrameProcessor):
         """STT transcript / DTMF -> deterministic conversation -> TTS text.
-        Barge-in: VAD InterruptionFrame upstream clears Plivo playback
-        (serializer clearAudio) via the transport."""
+
+        Barge-in (live call 7, 2026-12-30): Mayna heard the caller fine
+        (5 transcripts) and replies were generated, but they queued
+        behind the ~25s greeting TTS -- caller heard no response and
+        hung up. Now: VAD speech-start (or an interim transcript) while
+        the bot is speaking broadcasts an interruption, which cancels
+        TTS synthesis and makes the Plivo serializer send clearAudio.
+        Final transcript fragments are coalesced (0.7s debounce) into
+        one turn instead of stacking one reply per fragment."""
+
+        async def _barge_in(self):
+            if state["bot_speaking"] and not state["interrupted_segment"]:
+                state["interrupted_segment"] = True
+                state["bot_speaking"] = False
+                lc = _diag.get("lastCall")
+                if lc is not None:
+                    lc["interruptions"] += 1
+                _diag_stage("bargeIn")
+                asyncio.create_task(self.broadcast_interruption())
+
+        async def _reply(self, text, direction):
+            if state["done"]:
+                return
+            reply, done, link = conv.turn(text)
+            lc = _diag.get("lastCall")
+            if lc is not None:
+                lc["agentReplies"] += 1
+            _diag_stage("agentReply")
+            state["reply_at"] = time.time()
+            reply = await llm_rephrase(ctx, reply)
+            state["done"], state["send_link"] = done, link
+            await self.push_frame(TTSSpeakFrame(reply), direction)
+            if done:
+                await asyncio.sleep(0.5)
+                await self.push_frame(EndFrame(), direction)
+
+        async def _flush_pending(self, direction):
+            await asyncio.sleep(0.7)
+            text = " ".join(state["pending_text"]).strip()
+            state["pending_text"] = []
+            state["pending_task"] = None
+            if text:
+                await self._reply(text, direction)
 
         async def process_frame(self, frame, direction):
             await super().process_frame(frame, direction)
-            text = None
             lc = _diag.get("lastCall")
-            if type(frame).__name__ == "InterimTranscriptionFrame":
+            name = type(frame).__name__
+            if name == "VADUserStartedSpeakingFrame":
+                await self._barge_in()
+            if name == "InterimTranscriptionFrame":
                 if lc is not None:
                     lc["interimTranscripts"] += 1
                     lc["lastTranscript"] = str(getattr(frame, "text", ""))[:120]
+                if str(getattr(frame, "text", "")).strip():
+                    await self._barge_in()
             if isinstance(frame, TranscriptionFrame) and frame.text.strip():
                 text = frame.text.strip()
                 if lc is not None:
                     lc["finalTranscripts"] += 1
                     lc["lastTranscript"] = text[:120]
                 _diag_stage("finalTranscript")
-            elif isinstance(frame, InputDTMFFrame):
+                state["pending_text"].append(text)
+                if state["pending_task"] is None:
+                    state["pending_task"] = asyncio.create_task(
+                        self._flush_pending(direction))
+                return
+            if isinstance(frame, InputDTMFFrame):
                 digit = str(getattr(frame.button, "value", frame.button))
                 text = {"1": "whatsapp link அனுப்புங்கள்", "2": "நாளை செலுத்துகிறேன்",
                         "3": "ஏற்கனவே செலுத்திவிட்டேன்", "4": "கணக்கில் சந்தேகம்",
                         "9": "அழைக்க வேண்டாம்"}.get(digit, digit)
-            if text and not state["done"]:
-                reply, done, link = conv.turn(text)
-                if lc is not None:
-                    lc["agentReplies"] += 1
-                _diag_stage("agentReply")
-                reply = await llm_rephrase(ctx, reply)
-                state["done"], state["send_link"] = done, link
-                await self.push_frame(TTSSpeakFrame(reply), direction)
-                if done:
-                    await asyncio.sleep(0.5)
-                    await self.push_frame(EndFrame(), direction)
+                await self._barge_in()
+                await self._reply(text, direction)
                 return
             await self.push_frame(frame, direction)
 
@@ -621,7 +664,10 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                         text = str(alt.get("transcript") or "").strip()
                         if not text or set(text) <= set(".।!? "):
                             continue
-                        if msg.get("is_final"):
+                        # Deepgram-shaped: is_final = stable segment,
+                        # speech_final = end of utterance. Replying on
+                        # every segment stacked replies (call 7: 5).
+                        if msg.get("is_final") and msg.get("speech_final", True):
                             await self.push_frame(TranscriptionFrame(
                                 text, "", time_now_iso(), language="ta"))
                         else:
@@ -707,7 +753,21 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
         async def process_frame(self, frame, direction):
             await super().process_frame(frame, direction)
             name = type(frame).__name__
+            if name == "TTSStartedFrame":
+                state["bot_speaking"] = True
+                state["interrupted_segment"] = False
+                lc = _diag.get("lastCall")
+                if lc is not None:
+                    lc["botSpeaking"] = True
+            elif name == "TTSStoppedFrame":
+                state["bot_speaking"] = False
+                lc = _diag.get("lastCall")
+                if lc is not None:
+                    lc["botSpeaking"] = False
             if name in ("TTSAudioRawFrame", "OutputAudioRawFrame"):
+                if state["reply_at"] and "replyAudio" not in (
+                        (_diag.get("lastCall") or {}).get("stages") or {}):
+                    _diag_stage("replyAudio")
                 lc = _diag.get("lastCall")
                 if lc is not None:
                     if lc["audioFrames"] == 0:
@@ -827,12 +887,9 @@ async def stream(websocket: WebSocket):
     @task.event_handler("on_pipeline_started")
     async def _greet(task, frame):
         _diag_stage("pipelineStarted")
-        text = greeting(ctx)
-        if opening_played:
-            # Opening already heard; don't repeat the salutation.
-            for prefix in ("அண்ணே, வணக்கம். ", "அண்ணே, வணக்கம்."):
-                if text.startswith(prefix):
-                    text = text[len(prefix):]; break
+        text = short_greeting(ctx)
+        if not opening_played:
+            text = "அண்ணே, வணக்கம். " + text
         await task.queue_frames([TTSSpeakFrame(text)])
         _diag_stage("greetingQueued")
 
