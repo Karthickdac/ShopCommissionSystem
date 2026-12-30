@@ -43,6 +43,14 @@ const n = (v: unknown): number => {
   return Number.isFinite(x) ? x : 0;
 };
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** IST calendar day key for Date objects (DB rows) and ISO strings alike.
+ *  String(Date).slice(0,10) is "Wed Dec 30" — comparing that breaks the
+ *  unsold-pool FIFO in production while ISO-string tests still pass. */
+export const istDayKey = (d: unknown): string => {
+  const date = d instanceof Date ? d : new Date(String(d ?? ""));
+  if (isNaN(date.getTime())) return String(d ?? "").slice(0, 10);
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+};
 const r2 = (v: number) => Math.round(v * 100) / 100;
 
 export interface StockSourceRows {
@@ -62,32 +70,37 @@ export interface StockSourceRows {
  */
 export function unsoldRemaining(purchases: any[], transfers: any[] = []): Map<number, number> {
   const sorted = [...(purchases ?? [])].sort((a, b) =>
-    String(a.purchaseDate).localeCompare(String(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
-  const lots: Array<{ id: number; key: string; remaining: number; date: string }> = [];
-  const byId = new Map<number, { remaining: number }>();
+    istDayKey(a.purchaseDate).localeCompare(istDayKey(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
+  const billId = (p: any) => `${p.shopId}|${p.partyId}|${p.billNumber ?? ""}|${istDayKey(p.purchaseDate)}`;
+  type Lot = { id: number; key: string; bill: string; remaining: number };
+  const lots: Lot[] = [];
+  const byId = new Map<number, Lot>();
   for (const p of sorted) {
-    const key = `${p.shopId}|${p.partyId}|${p.productId}`;
-    if (p.lineType === "stock") {
-      const lot = { id: p.id, key, remaining: n(p.quantity), date: String(p.purchaseDate).slice(0, 10) };
-      lots.push(lot); byId.set(p.id, lot);
-    } else if (!p.lineType || p.lineType === "sold") {
-      // A later sold bill first consumes the unsold pool: those goods were
-      // already counted in when the stock line was added.
-      let qty = n(p.quantity);
-      for (const lot of lots) {
-        if (qty <= 0) break;
-        // Same-bill stock lines are the unsold remainder of THIS bill —
-        // only stock carried from an earlier bill can be consumed.
-        if (lot.key !== key || lot.remaining <= 0 || lot.date >= String(p.purchaseDate).slice(0, 10)) continue;
-        const take = Math.min(lot.remaining, qty);
-        lot.remaining = r3(lot.remaining - take); qty = r3(qty - take);
-      }
-    }
+    if (p.lineType !== "stock") continue;
+    const lot: Lot = { id: p.id, key: `${p.shopId}|${p.partyId}|${p.productId}`,
+      bill: billId(p), remaining: n(p.quantity) };
+    lots.push(lot); byId.set(p.id, lot);
   }
+  // Transfers first, against their specific lot — then sold bills consume
+  // what is actually left (chronology-safe FIFO).
   for (const t of transfers ?? []) {
     if (t.status && t.status !== "active") continue;
     const lot = byId.get(t.stockPurchaseId);
-    if (lot) lot.remaining = r3(lot.remaining - n(t.quantity));
+    if (lot) lot.remaining = r3(Math.max(0, lot.remaining - n(t.quantity)));
+  }
+  for (const p of sorted) {
+    if (p.lineType && p.lineType !== "sold") continue;
+    const key = `${p.shopId}|${p.partyId}|${p.productId}`;
+    let qty = n(p.quantity);
+    for (const lot of lots) {
+      if (qty <= 0) break;
+      // Same-bill stock is this bill's unsold remainder — never consumed by
+      // it. A later bill the same day (different bill number) does consume.
+      if (lot.key !== key || lot.remaining <= 0 || lot.bill === billId(p)) continue;
+      if (lot.id > (p.id ?? 0) && istDayKey(p.purchaseDate) <= istDayKey(sorted.find((x) => x.id === lot.id)?.purchaseDate)) continue;
+      const take = Math.min(lot.remaining, qty);
+      lot.remaining = r3(lot.remaining - take); qty = r3(qty - take);
+    }
   }
   return new Map(Array.from(byId.entries()).map(([id, lot]) => [id, Math.max(0, lot.remaining)]));
 }
@@ -113,23 +126,35 @@ export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
   // counted in twice. Transferred-stock and own-supplier bill lines have
   // no stock-in effect: the goods are already physical stock.
   const sortedPurchases = [...(rows.purchases ?? [])].sort((a, b) =>
-    String(a.purchaseDate).localeCompare(String(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
-  const poolLots: Array<{ key: string; date: string; remaining: number }> = [];
+    istDayKey(a.purchaseDate).localeCompare(istDayKey(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
+  const poolLots: Array<{ key: string; bill: string; remaining: number }> = [];
+  const billIdOf = (p: any) => `${p.shopId}|${p.partyId}|${p.billNumber ?? ""}|${istDayKey(p.purchaseDate)}`;
   for (const p of sortedPurchases) {
     const poolKey = `${p.shopId}|${p.partyId}|${p.productId}`;
     const qty = n(p.quantity);
     let stockInQty = 0;
     if (p.lineType === "stock") {
       stockInQty = qty;
-      poolLots.push({ key: poolKey, date: String(p.purchaseDate).slice(0, 10), remaining: qty });
-    } else if (p.lineType === "transferred_stock" || ownPartyIds.has(p.partyId)) {
+      poolLots.push({ key: poolKey, bill: billIdOf(p), remaining: qty });
+    } else if (p.lineType === "transferred_stock") {
+      stockInQty = 0;
+      // Transferred qty leaves the unsold pool (manual movements move it to
+      // own stock) — otherwise a later sold bill absorbs it again.
+      let left = qty;
+      for (const lot of poolLots) {
+        if (left <= 0) break;
+        if (lot.key !== poolKey || lot.remaining <= 0) continue;
+        const take = Math.min(lot.remaining, left);
+        lot.remaining = r3(lot.remaining - take); left = r3(left - take);
+      }
+    } else if (ownPartyIds.has(p.partyId)) {
       stockInQty = 0;
     } else {
       let remaining = qty;
       for (const lot of poolLots) {
         if (remaining <= 0) break;
         if (lot.key !== poolKey || lot.remaining <= 0
-          || lot.date >= String(p.purchaseDate).slice(0, 10)) continue;
+          || lot.bill === billIdOf(p)) continue;
         const take = Math.min(lot.remaining, remaining);
         lot.remaining = r3(lot.remaining - take);
         remaining = r3(remaining - take);

@@ -1,0 +1,109 @@
+// Supplier-bill math shared by client preview, server save and tests.
+// Bill-level charges are split across sold lines weighted by line total,
+// in paise, so the split always sums back to the bill charge exactly.
+const n = (v: unknown) => { const x = parseFloat(String(v ?? "")); return Number.isFinite(x) ? x : 0; };
+const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+
+export interface BillChargesInput { marketFee: unknown; transport: unknown; iceCharges: unknown; boxCharges: unknown }
+export const CHARGE_KEYS = ["marketFee", "transport", "iceCharges", "boxCharges"] as const;
+
+export function splitChargePaise(totalCharge: unknown, lineTotals: number[]): string[] {
+  if (!lineTotals.length) return [];
+  const totalPaise = Math.round(n(totalCharge) * 100);
+  const weights = lineTotals.map((t) => Math.max(n(t), 0));
+  const wsum = weights.reduce((a, b) => a + b, 0);
+  let used = 0;
+  return lineTotals.map((_, idx) => {
+    const paise = idx === lineTotals.length - 1 ? totalPaise - used
+      : Math.round(totalPaise * (wsum > 0 ? weights[idx] / wsum : 1 / lineTotals.length));
+    used += paise;
+    return (paise / 100).toFixed(2);
+  });
+}
+
+export function splitBillCharges(charges: BillChargesInput, lineTotals: number[]) {
+  const splits = CHARGE_KEYS.map((k) => splitChargePaise(charges[k], lineTotals));
+  return lineTotals.map((_, i) => ({
+    marketFee: splits[0][i], transport: splits[1][i],
+    iceCharges: splits[2][i], boxCharges: splits[3][i],
+  }));
+}
+
+/** Reconstruct bill-level charges from stored lines (charges are split
+ *  per line in DB, so edit must SUM lines — reading only the first line
+ *  shrinks charges on every edit). Stock lines carry zero. */
+export function chargesFromBillLines(lines: any[]) {
+  const sold = (lines ?? []).filter((l) => l.lineType !== "stock");
+  const sum = (k: string) => r2(sold.reduce((s, l) => s + n(l[k]), 0)).toFixed(2);
+  const pctLine = sold.find((l) => n(l.commissionPercent) > 0) ?? sold[0];
+  return {
+    commissionPercent: pctLine ? String(n(pctLine.commissionPercent)) : null,
+    marketFee: sum("marketFee"), transport: sum("transport"),
+    iceCharges: sum("iceCharges"), boxCharges: sum("boxCharges"),
+  };
+}
+
+/** Aggregate bill lines by product, summing qty/amount (never overwriting). */
+export function aggregateBillLines(lines: any[]) {
+  const map = new Map<number, { productId: number; quantity: number; amount: number }>();
+  for (const l of lines ?? []) {
+    const cur = map.get(l.productId) ?? { productId: l.productId, quantity: 0, amount: 0 };
+    cur.quantity = Math.round((cur.quantity + n(l.quantity)) * 1000) / 1000;
+    cur.amount = r2(cur.amount + n(l.total));
+    map.set(l.productId, cur);
+  }
+  return Array.from(map.values());
+}
+
+export function validateBillCharges(input: {
+  gross: number; commissionPercent: unknown; charges: BillChargesInput; hasSoldLines: boolean;
+}): string | null {
+  const pct = n(input.commissionPercent);
+  if (!Number.isFinite(parseFloat(String(input.commissionPercent ?? ""))) && String(input.commissionPercent ?? "") !== "")
+    return "Commission % is invalid";
+  if (pct < 0 || pct > 100) return "Commission % must be 0-100";
+  for (const k of CHARGE_KEYS) {
+    const raw = String(input.charges[k] ?? "");
+    if (raw !== "" && !Number.isFinite(parseFloat(raw))) return "Charges must be numbers";
+    if (n(input.charges[k]) < 0) return "Charges cannot be negative";
+  }
+  if (!input.hasSoldLines) {
+    if (CHARGE_KEYS.some((k) => n(input.charges[k]) > 0))
+      return "Charges need a sold item — a stock-only bill has no payable";
+    return null;
+  }
+  const commission = r2(input.gross * pct / 100);
+  const chargesTotal = r2(CHARGE_KEYS.reduce((s, k) => s + n(input.charges[k]), 0));
+  if (commission + chargesTotal > r2(input.gross) + 0.005)
+    return "Commission plus charges cannot exceed the bill total";
+  return null;
+}
+
+/** Sales fully covered by the bill's sold qty per product (FIFO).
+ *  Only these may be marked billed; a reduced/stock-only bill must not
+ *  swallow unbilled sales. */
+export function coveredSaleIds(
+  sales: Array<{ id: number; productId: number; quantity: unknown }>,
+  soldLines: Array<{ productId: number; quantity: unknown }>,
+): number[] {
+  const avail = new Map<number, number>();
+  for (const l of soldLines) avail.set(l.productId, (avail.get(l.productId) ?? 0) + n(l.quantity));
+  const ids: number[] = [];
+  for (const s of sales ?? []) {
+    const left = avail.get(s.productId) ?? 0;
+    if (left + 0.0005 >= n(s.quantity)) {
+      ids.push(s.id);
+      avail.set(s.productId, Math.round((left - n(s.quantity)) * 1000) / 1000);
+    }
+  }
+  return ids;
+}
+
+export function billTotals(lines: any[]) {
+  const sold = (lines ?? []).filter((l) => l.lineType !== "stock");
+  const gross = r2(sold.reduce((s, l) => s + n(l.total), 0));
+  const commission = r2(sold.reduce((s, l) => s + n(l.commission), 0));
+  const charges = r2(sold.reduce((s, l) => s + CHARGE_KEYS.reduce((a, k) => a + n(l[k]), 0), 0));
+  const net = r2(sold.reduce((s, l) => s + n(l.netAmount), 0));
+  return { gross, commission, charges, net, foots: Math.abs(gross - commission - charges - net) < 0.02 };
+}

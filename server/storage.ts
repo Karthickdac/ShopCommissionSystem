@@ -21,7 +21,8 @@ import {
 } from "./security";
 import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
 import { computePurchaseAmounts, ledgerBalance } from "./money";
-import { unsoldRemaining } from "@shared/stock";
+import { unsoldRemaining, istDayKey } from "@shared/stock";
+import { splitBillCharges, validateBillCharges, coveredSaleIds } from "@shared/supplier-bill";
 import {
   allocatePaymentAmount, fromPaise, groupPurchaseBills, planAllocations,
   summarizePurchaseBills, toPaise, type ExplicitAllocationRequest,
@@ -780,30 +781,198 @@ export class DatabaseStorage {
     return updated || undefined;
   }
   async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
-    const rows = await this.getPurchasesByPartyAndDate(partyId, date);
-    if (rows.length) {
-      const [active] = await db.select({ id: stockTransfers.id }).from(stockTransfers)
-        .where(and(inArray(stockTransfers.stockPurchaseId, rows.map((r) => r.id)),
+    const shopId = getContext()?.shopId;
+    if (!shopId) throw new HttpError(400, "Select a shop first");
+    return db.transaction(async (tx) => {
+      await this.lockSupplierParty(tx, shopId, partyId);
+      const rows = await tx.select().from(purchases).where(and(
+        eq(purchases.shopId, shopId), eq(purchases.partyId, partyId)));
+      const scoped = rows.filter((r: any) => istDayKey(r.purchaseDate) === date);
+      if (!scoped.length) return false;
+      const [active] = await tx.select({ id: stockTransfers.id }).from(stockTransfers)
+        .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
           eq(stockTransfers.status, "active"))).limit(1);
-      if (active) {
-        throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing/deleting the bill.");
+      if (active) throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing/deleting the bill.");
+      // Reversed transfer history references the stock line (FK) — remove
+      // it with the bill or the bill can never be deleted.
+      await tx.delete(stockTransfers).where(and(
+        inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
+        eq(stockTransfers.status, "reversed")));
+      const numbers = Array.from(new Set(scoped.map((r: any) => r.billNumber).filter(Boolean)));
+      for (const billNumber of numbers) {
+        await tx.delete(supplierPaymentAllocations).where(and(
+          eq(supplierPaymentAllocations.shopId, shopId),
+          eq(supplierPaymentAllocations.partyId, partyId),
+          eq(supplierPaymentAllocations.billNumber, billNumber as string),
+          eq(supplierPaymentAllocations.billDate, date)));
       }
-    }
-    const target = new Date(date);
-    const start = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-    const end = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 1);
-    const deleted = await db
-      .delete(purchases)
-      .where(
-        whereAll(
-          eq(purchases.partyId, partyId),
-          gte(purchases.purchaseDate, start),
-          lt(purchases.purchaseDate, end),
-          scopeCond(purchases.shopId),
-        ),
-      )
-      .returning({ id: purchases.id });
-    return deleted.length > 0;
+      await tx.delete(purchases).where(inArray(purchases.id, scoped.map((r: any) => r.id)));
+      // Sales billed on this date for this supplier become unbilled again,
+      // so they can be re-billed instead of silently vanishing.
+      const billed = await tx.select().from(sales).where(and(
+        eq(sales.shopId, shopId), eq(sales.partyId, partyId),
+        eq(sales.isIncludedInSupplierBill, true)));
+      const toUnmark = billed.filter((r: any) => r.supplierBillDate && istDayKey(r.supplierBillDate) === date);
+      if (toUnmark.length) {
+        await tx.update(sales).set({ isIncludedInSupplierBill: false, supplierBillDate: null })
+          .where(inArray(sales.id, toUnmark.map((r: any) => r.id)));
+      }
+      await this.reconcileSupplierPartyTx(tx, shopId, partyId);
+      return true;
+    });
+  }
+
+  /**
+   * Atomic supplier-bill save (create or edit). One transaction:
+   * validate -> (edit: delete only that bill's lines, reuse its number)
+   * -> insert sold+stock lines with server-split charges -> mark only
+   * fully-covered sales billed -> close only matching vouchers ->
+   * reconcile payment allocations. A failure anywhere rolls back, so an
+   * edit can never delete the old bill and leave a partial replacement.
+   */
+  async saveSupplierBill(input: {
+    shopId: number; partyId: number; billDate: string;
+    editingBillNumber?: string | null; editingBillDate?: string | null;
+    commissionPercent: unknown;
+    charges: { marketFee: unknown; transport: unknown; iceCharges: unknown; boxCharges: unknown };
+    soldLines: Array<{ productId: number; quantity: unknown; price: unknown; unit?: string | null }>;
+    stockLines: Array<{ productId: number; quantity: unknown; unit?: string | null }>;
+    saleIds?: number[]; idempotencyKey?: string | null;
+  }) {
+    const { shopId, partyId } = input;
+    if (!input.soldLines.length && !input.stockLines.length)
+      throw new HttpError(400, "Add at least one sold or stock item");
+    const purchaseDate = new Date(`${input.billDate}T00:00:00+05:30`);
+    if (isNaN(purchaseDate.getTime())) throw new HttpError(400, "Invalid bill date");
+    if (purchaseDate.getTime() > Date.now() + 86400000)
+      throw new HttpError(400, "Bill date cannot be in the future");
+    // Validate + price every line before touching the DB.
+    const priced = input.soldLines.map((l) => {
+      const quantity = numField(l.quantity, "quantity", { exclusiveMin: true, max: 100000 });
+      const price = numField(l.price, "price", { exclusiveMin: true, max: 10000000 });
+      return { ...l, quantity, price, total: round2(quantity * price) };
+    });
+    const gross = round2(priced.reduce((s, l) => s + l.total, 0));
+    const invalid = validateBillCharges({
+      gross, commissionPercent: input.commissionPercent,
+      charges: input.charges, hasSoldLines: priced.length > 0,
+    });
+    if (invalid) throw new HttpError(400, invalid);
+    const splits = splitBillCharges(input.charges, priced.map((l) => l.total));
+    const lineAmounts = priced.map((l, i) => computePurchaseAmounts({
+      quantity: l.quantity, price: l.price,
+      commissionPercent: input.commissionPercent, ...splits[i],
+    }));
+    for (const l of input.stockLines)
+      numField(l.quantity, "stock quantity", { exclusiveMin: true, max: 100000 });
+
+    return db.transaction(async (tx) => {
+      await this.lockSupplierParty(tx, shopId, partyId);
+      const [party] = await tx.select().from(parties)
+        .where(and(eq(parties.id, partyId), eq(parties.shopId, shopId))).limit(1);
+      if (!party) throw new HttpError(400, "Invalid supplier for this shop");
+      const productIds = Array.from(new Set([
+        ...input.soldLines.map((l) => l.productId),
+        ...input.stockLines.map((l) => l.productId),
+      ]));
+      const productRows = await tx.select().from(products)
+        .where(and(eq(products.shopId, shopId), inArray(products.id, productIds)));
+      if (productRows.length !== productIds.length)
+        throw new HttpError(400, "Invalid product for this shop");
+      const unitOf = new Map(productRows.map((r: any) => [r.id, r.unit]));
+
+      // Idempotent retry of a new bill: return the already-saved lines.
+      if (input.idempotencyKey && !input.editingBillNumber) {
+        const existing = await tx.select().from(purchases).where(and(
+          eq(purchases.shopId, shopId),
+          eq(purchases.idempotencyKey, `${input.idempotencyKey}-0`))).limit(1);
+        if (existing.length) {
+          const lines = await tx.select().from(purchases).where(and(
+            eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
+            eq(purchases.billNumber, existing[0].billNumber as string)));
+          return { billNumber: existing[0].billNumber, billDate: input.billDate, lines, duplicate: true };
+        }
+      }
+
+      let billNumber = input.editingBillNumber || null;
+      if (billNumber) {
+        const old = await tx.select().from(purchases).where(and(
+          eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
+          eq(purchases.billNumber, billNumber)));
+        const scoped = input.editingBillDate
+          ? old.filter((r: any) => istDayKey(r.purchaseDate) === input.editingBillDate) : old;
+        if (!scoped.length) throw new HttpError(404, "Supplier bill to edit was not found");
+        const [active] = await tx.select({ id: stockTransfers.id }).from(stockTransfers)
+          .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
+            eq(stockTransfers.status, "active"))).limit(1);
+        if (active) throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing the bill.");
+        await tx.delete(stockTransfers).where(and(
+          inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
+          eq(stockTransfers.status, "reversed")));
+        await tx.delete(purchases).where(inArray(purchases.id, scoped.map((r: any) => r.id)));
+        // Keep explicit allocations pointing at the same bill number; the
+        // reconcile below caps/reapplies them against the new net.
+        if (input.editingBillDate && input.editingBillDate !== input.billDate) {
+          await tx.update(supplierPaymentAllocations).set({ billDate: input.billDate })
+            .where(and(eq(supplierPaymentAllocations.shopId, shopId),
+              eq(supplierPaymentAllocations.partyId, partyId),
+              eq(supplierPaymentAllocations.billNumber, billNumber),
+              eq(supplierPaymentAllocations.billDate, input.editingBillDate)));
+        }
+      } else {
+        billNumber = await this.nextBillNumberTx(tx, shopId, "supplier_bill", "SB-", 4);
+      }
+
+      const inserted: any[] = [];
+      for (let i = 0; i < priced.length; i++) {
+        const [row] = await tx.insert(purchases).values({
+          shopId, partyId, productId: priced[i].productId,
+          unit: priced[i].unit || unitOf.get(priced[i].productId) || "kg",
+          ...lineAmounts[i], wastageQuantity: "0", purchaseDate, billNumber,
+          lineType: "sold" as const,
+          idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}-${i}` : null,
+          createdBy: getContext()?.userId ?? null,
+        } as any).returning();
+        inserted.push(row);
+      }
+      for (let i = 0; i < input.stockLines.length; i++) {
+        const l = input.stockLines[i];
+        const [row] = await tx.insert(purchases).values({
+          shopId, partyId, productId: l.productId,
+          unit: l.unit || unitOf.get(l.productId) || "kg",
+          ...computePurchaseAmounts({ quantity: l.quantity, lineType: "stock" }),
+          wastageQuantity: "0", purchaseDate, billNumber,
+          lineType: "stock" as const,
+          idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}-s${i}` : null,
+          createdBy: getContext()?.userId ?? null,
+        } as any).returning();
+        inserted.push(row);
+      }
+
+      // Mark only sales fully covered by this bill's sold qty.
+      let markedSaleIds: number[] = [];
+      if (input.saleIds?.length && priced.length) {
+        const saleRows = await tx.select().from(sales).where(and(
+          eq(sales.shopId, shopId), eq(sales.partyId, partyId),
+          inArray(sales.id, input.saleIds)));
+        markedSaleIds = coveredSaleIds(saleRows as any, priced as any);
+        if (markedSaleIds.length) {
+          await tx.update(sales)
+            .set({ isIncludedInSupplierBill: true, supplierBillDate: purchaseDate })
+            .where(inArray(sales.id, markedSaleIds));
+          // Close only vouchers for the billed products — never every
+          // active lot of this supplier (that wiped stock-in for other lots).
+          const billedProducts = Array.from(new Set(
+            saleRows.filter((r: any) => markedSaleIds.includes(r.id)).map((r: any) => r.productId)));
+          await tx.update(purchaseVouchers).set({ isActive: false }).where(and(
+            eq(purchaseVouchers.shopId, shopId), eq(purchaseVouchers.partyId, partyId),
+            eq(purchaseVouchers.isActive, true),
+            inArray(purchaseVouchers.productId, billedProducts)));
+        }
+      }
+      await this.reconcileSupplierPartyTx(tx, shopId, partyId);
+      return { billNumber, billDate: input.billDate, lines: inserted, markedSaleIds, duplicate: false };
+    });
   }
 
   /** Delete one numbered supplier bill (all its lines) in one shop and
@@ -817,7 +986,7 @@ export class DatabaseStorage {
         eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
         eq(purchases.billNumber, billNumber)));
       const scoped = billDate
-        ? rows.filter((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10) === billDate)
+        ? rows.filter((r: any) => istDayKey(r.purchaseDate) === billDate)
         : rows;
       if (!scoped.length) return null;
       const [activeTransfer] = await tx.select({ id: stockTransfers.id }).from(stockTransfers)
@@ -826,7 +995,10 @@ export class DatabaseStorage {
       if (activeTransfer) {
         throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before deleting the bill.");
       }
-      const dates = Array.from(new Set(scoped.map((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10))));
+      await tx.delete(stockTransfers).where(and(
+        inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
+        eq(stockTransfers.status, "reversed")));
+      const dates = Array.from(new Set(scoped.map((r: any) => istDayKey(r.purchaseDate))));
       for (const date of dates) {
         await tx.delete(supplierPaymentAllocations).where(and(
           eq(supplierPaymentAllocations.shopId, shopId),
@@ -838,6 +1010,21 @@ export class DatabaseStorage {
         eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
         eq(purchases.billNumber, billNumber),
         inArray(purchases.id, scoped.map((r: any) => r.id)))).returning();
+      // Sales billed on the deleted bill's date(s) become unbilled again
+      // (only when no other bill for this supplier remains that day).
+      const remaining = await tx.select().from(purchases).where(and(
+        eq(purchases.shopId, shopId), eq(purchases.partyId, partyId)));
+      const remainingDates = new Set(remaining.map((r: any) => istDayKey(r.purchaseDate)));
+      const billed = await tx.select().from(sales).where(and(
+        eq(sales.shopId, shopId), eq(sales.partyId, partyId),
+        eq(sales.isIncludedInSupplierBill, true)));
+      const toUnmark = billed.filter((r: any) => r.supplierBillDate
+        && dates.includes(istDayKey(r.supplierBillDate))
+        && !remainingDates.has(istDayKey(r.supplierBillDate)));
+      if (toUnmark.length) {
+        await tx.update(sales).set({ isIncludedInSupplierBill: false, supplierBillDate: null })
+          .where(inArray(sales.id, toUnmark.map((r: any) => r.id)));
+      }
       // Re-apply payments (e.g. an amount allocated to the deleted duplicate)
       // FIFO to remaining bills; any excess stays as supplier advance.
       await this.reconcileSupplierPartyTx(tx, shopId, partyId);

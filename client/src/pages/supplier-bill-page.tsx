@@ -16,6 +16,7 @@ import { Receipt, Save, Calculator, FileText, Plus, Trash2, CreditCard } from "l
 import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges } from "@shared/supplier-bill";
 
 interface SupplierBillItem {
   id: string;
@@ -140,12 +141,19 @@ export default function SupplierBillPage() {
     enabled: !!selectedPartyId,
   });
 
+  const checkSeqRef = useRef(0);
+  const productsRef = useRef<Product[]>([]);
+  productsRef.current = products;
+  const salesRef = useRef<Sale[]>([]);
+  salesRef.current = salesData;
   // Check for existing bill when party or date changes
   const checkExistingBill = async (partyId: number, date: string) => {
+    const seq = ++checkSeqRef.current;
     try {
       const response = await fetch(`/api/purchases/check-bill/${partyId}/${date}`);
       if (response.ok) {
         const data = await response.json();
+        if (seq !== checkSeqRef.current) return; // stale party/date response
         if (data.exists && data.bill) {
           setExistingBill(data.bill);
           setIsEditingBill(true);
@@ -157,26 +165,28 @@ export default function SupplierBillPage() {
           
           // Set charges from first item (they should be the same for all items)
           setHasTransferredStock(data.bill.some((b: any) => b.lineType === "transferred_stock"));
-          if (data.bill.length > 0) {
-            const firstItem = data.bill.find((b: any) => b.lineType !== "stock") ?? data.bill[0];
-            setCharges({
-              commissionPercent: firstItem.commissionPercent || "0",
-              commission: parseFloat(firstItem.commission || "0"),
-              marketFee: firstItem.marketFee || "0",
-              transport: firstItem.transport || "0",
-              iceCharges: firstItem.iceCharges || "0",
-              boxCharges: firstItem.boxCharges || "0"
-            });
-          }
+          // Charges are split per line in DB — SUM them, never first line only.
+          const loaded = chargesFromBillLines(data.bill);
+          setCharges((prev) => ({
+            commissionPercent: loaded.commissionPercent ?? prev.commissionPercent,
+            commission: 0,
+            marketFee: loaded.marketFee, transport: loaded.transport,
+            iceCharges: loaded.iceCharges, boxCharges: loaded.boxCharges,
+          }));
           
           toast({
             title: t("Existing Bill Found", "இருக்கும் பில் கண்டறியப்பட்டது"),
             description: t("Opening existing bill for editing. New sales have been added.", "இருக்கும் பில் திருத்தப்படுகிறது. புதிய விற்பனைகள் சேர்க்கப்பட்டுள்ளன."),
           });
         } else {
+          // No bill for this party/date: clear previous supplier's items so
+          // they can never be saved against the newly selected supplier.
           setExistingBill(null);
           setIsEditingBill(false);
           setHasTransferredStock(false);
+          setBillItems([]);
+          setStockItems([]);
+          setCharges((prev) => ({ ...prev, commission: 0, marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0" }));
         }
       }
     } catch (error) {
@@ -185,42 +195,15 @@ export default function SupplierBillPage() {
   };
 
   useEffect(() => {
-    if (selectedPartyId && billDate) {
+    if (selectedPartyId && billDate && productsRef.current.length) {
       checkExistingBill(selectedPartyId, billDate);
     }
-  }, [selectedPartyId, billDate, products]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPartyId, billDate, products.length > 0]);
 
-  // Get available parties/suppliers that have CLOSED vouchers only (for billing)
-  const getAvailablePartiesForBilling = () => {
-    // Only show parties that have at least one closed voucher
-    const closedVouchers = purchaseVouchers.filter((v: any) => v.isActive === false);
-    const partiesWithClosedVouchers = Array.from(new Set(closedVouchers.map((v: any) => v.partyId)));
-    
-    console.log("Closed vouchers:", closedVouchers);
-    console.log("Parties with closed vouchers:", partiesWithClosedVouchers);
-    console.log("All parties:", parties);
-    
-    const availableParties = parties.filter(party => partiesWithClosedVouchers.includes(party.id));
-    console.log("Available parties for billing:", availableParties);
-    
-    return availableParties;
-  };
-
-  // Reset selected party if it's no longer available (has no closed vouchers)
-  useEffect(() => {
-    if (selectedPartyId && purchaseVouchers.length > 0 && parties.length > 0) {
-      const availableParties = getAvailablePartiesForBilling();
-      const isSelectedPartyAvailable = availableParties.some(p => p.id === selectedPartyId);
-      
-      if (!isSelectedPartyAvailable) {
-        console.log("Resetting selected party because no closed vouchers found for billing");
-        setSelectedPartyId(undefined);
-        setBillItems([]);
-        setIsEditingBill(false);
-        setExistingBill(null);
-      }
-    }
-  }, [purchaseVouchers, selectedPartyId, parties]);
+  // Every supplier can be billed — direct/stock-only bills must not require
+  // a closed voucher first (that blocked new suppliers entirely).
+  const getAvailablePartiesForBilling = () => parties;
 
   // Auto-populate bill items when party changes (only if no existing bill)
   useEffect(() => {
@@ -281,27 +264,21 @@ export default function SupplierBillPage() {
     const productSalesMap = new Map<number, { totalQuantity: number; totalAmount: number; sales: Sale[] }>();
     
     setStockItems(existingBill.filter((b: any) => b.lineType === "stock").map((b: any) => {
-      const product = products.find(p => p.id === b.productId);
+      const product = productsRef.current.find(p => p.id === b.productId);
       return product ? {
         id: `stock-${b.id}`, productId: b.productId, product,
         quantity: String(b.quantity), unit: b.unit || product.unit || "kg",
       } : null;
     }).filter(Boolean) as StockBillItem[]);
     // First, add existing bill items (sold + transferred; stock is separate)
-    existingBill.filter((b: any) => b.lineType !== "stock").forEach(billItem => {
-      const productId = billItem.productId;
-      const quantity = parseFloat(billItem.quantity);
-      const amount = parseFloat(billItem.total);
-      
-      productSalesMap.set(productId, {
-        totalQuantity: quantity,
-        totalAmount: amount,
-        sales: []
+    for (const agg of aggregateBillLines(existingBill.filter((b: any) => b.lineType !== "stock"))) {
+      productSalesMap.set(agg.productId, {
+        totalQuantity: agg.quantity, totalAmount: agg.amount, sales: [],
       });
-    });
+    }
     
     // Then, add only new unbilled sales
-    salesData.forEach(sale => {
+    salesRef.current.forEach(sale => {
       const productId = sale.productId;
       const quantity = parseFloat(sale.quantity);
       const amount = parseFloat(sale.total);
@@ -411,255 +388,103 @@ export default function SupplierBillPage() {
     calculateCharges(billItems);
   }, [billItems]);
 
-  // Stable draft identity: retrying the same bill reuses its number and
-  // idempotency keys instead of creating a duplicate bill (SB-0001/SB-0002).
-  const draftRef = useRef<{ signature: string; billNumber?: string; keyBase: string } | null>(null);
+  // Atomic save: one server transaction creates/edits the whole bill.
+  // Draft key makes a retry idempotent without duplicating lines.
+  const draftRef = useRef<{ signature: string; keyBase: string } | null>(null);
   const savePurchaseBillMutation = useMutation({
-    mutationFn: async (billData: any[]) => {
-      console.log("Sending bill data:", billData);
-      
-      const signature = JSON.stringify(billData.map((b: any) => [b.partyId, b.productId, b.quantity, b.price, b.purchaseDate, b.lineType || 'sold']));
+    mutationFn: async (payload: any) => {
+      const signature = JSON.stringify(payload);
       if (!draftRef.current || draftRef.current.signature !== signature) {
         draftRef.current = { signature, keyBase: `sb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` };
       }
-      if (!draftRef.current.billNumber) {
-        const billNumberResponse = await fetch(`/api/bill-number/supplier_bill`, {
-          method: "GET", credentials: "include",
-        });
-        if (!billNumberResponse.ok) {
-          throw new Error("Failed to generate bill number");
-        }
-        draftRef.current.billNumber = (await billNumberResponse.json()).billNumber;
-      }
-      const billNumber = draftRef.current.billNumber;
-      console.log("Generated bill number:", billNumber);
-      
-      if (isEditingBill && existingBill) {
-        // Delete existing bill first, then create new one
-        const deleteResponse = await fetch(`/api/purchases/bill/${selectedPartyId}/${billDate}`, {
-          method: "DELETE",
-        });
-        
-        if (!deleteResponse.ok) {
-          throw new Error("Failed to delete existing bill");
-        }
-      }
-      
-      const results = await Promise.all(
-        billData.map(async purchase => {
-          console.log("Processing purchase:", purchase);
-          const response = await fetch("/api/purchases", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...purchase,
-              billNumber: billNumber,
-              idempotencyKey: `${draftRef.current!.keyBase}-${purchase.productId}-${purchase.lineType || 'sold'}`,
-            }),
-          });
-          
-          if (!response.ok) {
-            const errorData = await response.json();
-            console.error("API Error:", errorData);
-            throw new Error(errorData.error || errorData.details || "Failed to save purchase bill");
-          }
-          
-          return response.json();
-        })
-      );
-
-      // Mark sales as billed to prevent duplication
-      if (salesData.length > 0) {
-        const saleIds = salesData.map(sale => sale.id);
-        await fetch("/api/sales/mark-billed", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ saleIds, billDate }),
-        });
-      }
-
-      return results;
+      const response = await fetch("/api/purchase-bills/save", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, idempotencyKey: draftRef.current.keyBase }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || data.message || "Failed to save supplier bill");
+      return data;
     },
-    onSuccess: (results) => {
+    onSuccess: (result: any) => {
       draftRef.current = null;
       toast({
-        title: t("Sale Completed Successfully", "விற்பனை வெற்றிகரமாக முடிவடைந்தது"),
-        description: isEditingBill 
-          ? t("Supplier bill updated and sales workflow completed", "விநியோகஸ்தர் பில் புதுப்பிக்கப்பட்டு விற்பனை வர்க்ஃபுளோ முடிவடைந்தது")
-          : t("Supplier bill saved, sales marked as billed, and vouchers closed", "விநியோகஸ்தர் பில் சேமிக்கப்பட்டு விற்பனைகள் பில்லிங் செய்யப்பட்டு வௌச்சர்கள் மூடப்பட்டன"),
+        title: t("Supplier Bill Saved", "சப்ளையர் பில் சேமிக்கப்பட்டது"),
+        description: `${result.billNumber} · ${t("sales marked billed, stock and payments updated", "விற்பனை, இருப்பு, பணம் புதுப்பிக்கப்பட்டது")}`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stock/summary"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stock/unsold"] });
-      
-      // Enrich saved purchases with product data for bill preview
+      for (const key of [["/api/purchases"], ["/api/purchase-bills"], ["/api/supplier-payments"],
+        ["/api/stock/summary"], ["/api/stock/unsold"], ["/api/purchase-vouchers"],
+        ["/api/sales/party/unbilled", selectedPartyId]]) {
+        queryClient.invalidateQueries({ queryKey: key as any });
+      }
       const selectedParty = parties.find(p => p.id === selectedPartyId);
-      const enrichedPurchases = results.map(purchase => ({
+      const enriched = (result.lines || []).map((purchase: any) => ({
         ...purchase,
         product: products.find(p => p.id === purchase.productId),
-        party: selectedParty
+        party: selectedParty,
       }));
-      
-      setSavedPurchases(enrichedPurchases);
-      setShowBillPreview(true);
+      setSavedPurchases(enriched);
+      // Now editing the saved bill — a second tap updates it, never duplicates.
+      setExistingBill(result.lines);
+      setIsEditingBill(true);
+      setShowCompactBill(true);
     },
     onError: (error: Error) => {
-      toast({
-        title: t("Error", "பிழை"),
-        description: error.message,
-        variant: "destructive",
-      });
+      toast({ title: t("Error", "பிழை"), description: error.message, variant: "destructive" });
     },
   });
 
   const generateBill = () => {
     if (!selectedPartyId || (billItems.length === 0 && stockItems.length === 0)) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Please select a supplier and ensure items are available", "தயவுசெய்து ஒரு விநியோகஸ்தரைத் தேர்ந்தெடுத்து பொருட்கள் கிடைக்கக் கூடியதா என்பதை உறுதிப்படுத்தவும்"),
-        variant: "destructive",
-      });
+      toast({ title: t("Error", "பிழை"),
+        description: t("Please select a supplier and ensure items are available", "தயவுசெய்து ஒரு விநியோகஸ்தரைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive" });
       return;
     }
     if (stockItems.some((i) => !(parseFloat(i.quantity) > 0))) {
-      toast({
-        title: t("Validation Error", "சரிபார்ப்பு பிழை"),
+      toast({ title: t("Validation Error", "சரிபார்ப்பு பிழை"),
         description: t("Stock item quantity must be > 0", "இருப்பு பொருள் அளவு > 0 இருக்க வேண்டும்"),
-        variant: "destructive",
-      });
+        variant: "destructive" });
       return;
     }
-
-    // Validate all bill items for positive quantities and prices
-    const invalidItems = billItems.filter(item => {
-      const quantity = parseFloat(item.editedQuantity) || 0;
-      const price = parseFloat(item.editedPrice) || 0;
-      return quantity <= 0 || price <= 0;
-    });
-
+    const invalidItems = billItems.filter(item =>
+      !((parseFloat(item.editedQuantity) || 0) > 0) || !((parseFloat(item.editedPrice) || 0) > 0));
     if (invalidItems.length > 0) {
-      toast({
-        title: t("Validation Error", "சரிபார்ப்பு பிழை"),
+      toast({ title: t("Validation Error", "சரிபார்ப்பு பிழை"),
         description: t("All items must have quantity > 0 and price > ₹0", "அனைத்து பொருட்களும் அளவு > 0 மற்றும் விலை > ₹0 இருக்க வேண்டும்"),
-        variant: "destructive",
-      });
+        variant: "destructive" });
       return;
     }
-
-    try {
-      // Force ensure commissionPercent is always the percentage string
-      const pct = parseFloat(charges.commissionPercent);
-      const safeCommissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? String(pct) : "0";
-      
-      const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
-      const totalChargesPerItem = totalCharges / billItems.length;
-      
-      // Bill-level charges are split across lines in paise (sum = bill charge,
-      // never deducted once per line).
-      const splitCharge = (v: string) => {
-        const totalPaise = Math.round((parseFloat(v) || 0) * 100);
-        const weights = billItems.map((i) => Math.max(i.total, 0));
-        const wsum = weights.reduce((a, b) => a + b, 0) || billItems.length;
-        let used = 0;
-        return billItems.map((_, idx) => {
-          const paise = idx === billItems.length - 1 ? totalPaise - used
-            : Math.round(totalPaise * ((weights[idx] || 1) / wsum));
-          used += paise; return (paise / 100).toFixed(2);
-        });
-      };
-      const mf = splitCharge(charges.marketFee), tr = splitCharge(charges.transport),
-        ic = splitCharge(charges.iceCharges), bx = splitCharge(charges.boxCharges);
-      const soldData = billItems.map((item, idx) => ({
-        partyId: selectedPartyId,
-        productId: item.productId,
-        quantity: item.editedQuantity,
-        price: item.editedPrice,
-        total: item.total.toFixed(2),
-        commissionPercent: safeCommissionPercent,
-        marketFee: mf[idx], transport: tr[idx], iceCharges: ic[idx], boxCharges: bx[idx],
-        netAmount: (item.total - totalChargesPerItem).toFixed(2),
-        purchaseDate: billDate,
-        billNumber: `PB-${Date.now()}`,
-        lineType: "sold",
-      }));
-      // Unsold stock lines: quantity only, zero value, payment not due now.
-      const stockData = stockItems.map((item) => ({
-        partyId: selectedPartyId,
-        productId: item.productId,
-        quantity: item.quantity,
-        price: "0",
-        total: "0.00",
-        commissionPercent: "0",
-        marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
-        netAmount: "0.00",
-        purchaseDate: billDate,
-        billNumber: `PB-${Date.now()}`,
-        unit: item.unit,
-        lineType: "stock",
-      }));
-      const billData = [...soldData, ...stockData];
-
-      console.log("Generated bill data:", billData);
-      savePurchaseBillMutation.mutate(billData);
-    } catch (error) {
-      console.error("Error generating bill:", error);
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Error generating bill data", "பில் தரவு உருவாக்குவதில் பிழை"),
-        variant: "destructive",
-      });
+    const gross = billItems.reduce((sum, i) => sum + i.total, 0);
+    const invalid = validateBillCharges({
+      gross, commissionPercent: charges.commissionPercent,
+      charges, hasSoldLines: billItems.length > 0,
+    });
+    if (invalid) {
+      toast({ title: t("Validation Error", "சரிபார்ப்பு பிழை"), description: invalid, variant: "destructive" });
+      return;
     }
-  };
-
-  const previewBill = () => {
-    if (!selectedPartyId || (billItems.length === 0 && stockItems.length === 0)) return;
-
-    const selectedParty = parties.find(p => p.id === selectedPartyId);
-    if (!selectedParty) return;
-
-    console.log("Debug - charges object:", charges);
-    console.log("Debug - commissionPercent TYPE:", typeof charges.commissionPercent, "VALUE:", charges.commissionPercent);
-    console.log("Debug - calculated commission:", charges.commission);
-    
-    // Force ensure commissionPercent is always the percentage string
-    const pct = parseFloat(charges.commissionPercent);
-    const safeCommissionPercent = Number.isFinite(pct) && pct >= 0 && pct <= 100 ? String(pct) : "0";
-    
-    const mockPurchases = billItems.map((item, index) => ({
-      shopId: shop?.id ?? 0,
-      id: index + 1,
+    const editingLine = isEditingBill && existingBill?.length ? existingBill[0] : null;
+    savePurchaseBillMutation.mutate({
       partyId: selectedPartyId,
-      productId: item.productId,
-      quantity: item.editedQuantity,
-      price: item.editedPrice,
-      total: item.total.toFixed(2),
-      commissionPercent: safeCommissionPercent,
-      commission: (item.total * (parseFloat(safeCommissionPercent) / 100)).toFixed(2),
-      netAmount: item.total.toFixed(2),
-      marketFee: charges.marketFee,
-      transport: charges.transport,
-      iceCharges: charges.iceCharges,
-      boxCharges: charges.boxCharges,
-      purchaseDate: new Date(billDate),
-      createdAt: new Date(),
-      product: item.product,
-      party: selectedParty
-    }));
-
-    const mockStock = stockItems.map((item, index) => ({
-      shopId: shop?.id ?? 0, id: 10000 + index, partyId: selectedPartyId,
-      productId: item.productId, quantity: item.quantity, price: "0",
-      total: "0", commissionPercent: "0", commission: "0", netAmount: "0",
-      marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
-      purchaseDate: new Date(billDate), createdAt: new Date(),
-      unit: item.unit, lineType: "stock",
-      product: item.product, party: selectedParty,
-    }));
-    setSavedPurchases([...mockPurchases, ...mockStock] as any);
-    setShowBillPreview(true);
+      billDate,
+      editingBillNumber: editingLine?.billNumber || null,
+      editingBillDate: editingLine ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(editingLine.purchaseDate)) : null,
+      commissionPercent: charges.commissionPercent,
+      charges: {
+        marketFee: charges.marketFee || "0", transport: charges.transport || "0",
+        iceCharges: charges.iceCharges || "0", boxCharges: charges.boxCharges || "0",
+      },
+      soldLines: billItems.map((item) => ({
+        productId: item.productId, quantity: item.editedQuantity,
+        price: item.editedPrice, unit: (item.product as any)?.unit || "kg",
+      })),
+      stockLines: stockItems.map((item) => ({
+        productId: item.productId, quantity: item.quantity, unit: item.unit,
+      })),
+      saleIds: salesData.map((sale) => sale.id),
+    });
   };
+
 
   const clearAll = () => {
     setBillItems([]);
@@ -812,14 +637,16 @@ export default function SupplierBillPage() {
 
   // Calculate totals
   const subtotal = billItems.reduce((sum, item) => sum + item.total, 0);
-  const totalCharges = charges.commission + parseFloat(charges.marketFee) + parseFloat(charges.transport) + parseFloat(charges.iceCharges) + parseFloat(charges.boxCharges);
+  const num = (v: string) => parseFloat(v) || 0;
+  const totalCharges = charges.commission + num(charges.marketFee) + num(charges.transport) + num(charges.iceCharges) + num(charges.boxCharges);
   const supplierPayment = subtotal - totalCharges; // Amount to pay supplier = Sales Total - (Commission + Charges)
   
   // Payment tracking for THIS bill: money already allocated to the saved
   // bill for this party+date, or (bill not saved yet) the party's advance
   // that will settle it. Never all payments the party ever received.
+  const editingNumber = isEditingBill ? existingBill?.[0]?.billNumber : null;
   const currentSavedBill = (partyPurchaseBills?.bills ?? []).find(
-    (b: any) => b.billDate === billDate,
+    (b: any) => editingNumber ? b.billNumber === editingNumber : b.billDate === billDate,
   );
   const totalPaymentsMade = Math.min(
     currentSavedBill ? currentSavedBill.paidAmount : (partyPurchaseBills?.totals.advanceAmount ?? 0),
@@ -1069,7 +896,7 @@ export default function SupplierBillPage() {
                             ₹{item.total.toFixed(2)}
                           </TableCell>
                           <TableCell>
-                            {item.id.startsWith('manual-') && (
+                            {true && (
                               <Button
                                 variant="outline"
                                 size="sm"
@@ -1468,58 +1295,50 @@ export default function SupplierBillPage() {
       </Dialog>
 
       {/* Compact Bill Template */}
-      {showCompactBill && (billItems.length > 0 || stockItems.length > 0) && selectedPartyId && (
+      {showCompactBill && (billItems.length > 0 || stockItems.length > 0) && selectedPartyId && (() => {
+        const splits = splitBillCharges(charges, billItems.map((i) => i.total));
+        const pct = parseFloat(charges.commissionPercent) || 0;
+        const realBillNumber = (isEditingBill && existingBill?.[0]?.billNumber) || savedPurchases[0]?.billNumber || null;
+        const previewPurchases = [...billItems.map((item, idx) => {
+          const commission = item.total * pct / 100;
+          const lineCharges = Object.values(splits[idx]).reduce((a, v) => a + parseFloat(v), 0);
+          return {
+            shopId: shop?.id ?? 0, id: idx + 1, partyId: selectedPartyId,
+            productId: item.productId, quantity: item.editedQuantity,
+            price: item.editedPrice, total: item.total.toFixed(2),
+            billNumber: realBillNumber || "DRAFT",
+            commissionPercent: charges.commissionPercent,
+            commission: commission.toFixed(2),
+            netAmount: (item.total - commission - lineCharges).toFixed(2),
+            purchaseDate: new Date(billDate), voucherId: null,
+            idempotencyKey: null, createdBy: null,
+            ...splits[idx], otherCharges: "0", createdAt: new Date(),
+            unit: item.product.unit || "kg", lineType: "sold" as const,
+            product: item.product, party: parties.find(p => p.id === selectedPartyId)!,
+          };
+        }), ...stockItems.map((item, index) => ({
+          shopId: shop?.id ?? 0, id: 20000 + index, partyId: selectedPartyId,
+          productId: item.productId, quantity: item.quantity, price: "0",
+          total: "0", billNumber: realBillNumber || "DRAFT",
+          commissionPercent: "0", commission: "0", netAmount: "0",
+          purchaseDate: new Date(billDate), voucherId: null,
+          idempotencyKey: null, createdBy: null,
+          marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
+          otherCharges: "0", createdAt: new Date(), unit: item.unit,
+          lineType: "stock" as const, remainingQuantity: parseFloat(item.quantity) || 0,
+          product: item.product, party: parties.find(p => p.id === selectedPartyId)!,
+        }))];
+        return (
         <CompactPurchaseBill
           isOpen={showCompactBill}
           onClose={() => setShowCompactBill(false)}
-          purchases={[...billItems.map(item => ({
-            shopId: shop?.id ?? 0,
-            id: parseInt(item.id.replace('manual-', '') || '0'),
-            partyId: selectedPartyId,
-            productId: item.productId,
-            quantity: item.editedQuantity,
-            price: item.editedPrice,
-            total: item.total.toString(),
-            billNumber: `SB-${selectedPartyId}-${billDate}`,
-            commissionPercent: charges.commissionPercent,
-            commission: (item.total * (parseFloat(charges.commissionPercent) || 0) / 100).toFixed(2),
-            netAmount: item.total.toFixed(2),
-            purchaseDate: new Date(billDate),
-            voucherId: null,
-            idempotencyKey: null,
-            createdBy: null,
-            marketFee: charges.marketFee,
-            transport: charges.transport,
-            iceCharges: charges.iceCharges,
-            boxCharges: charges.boxCharges,
-            otherCharges: "0",
-            createdAt: new Date(),
-            unit: item.product.unit || "kg",
-            lineType: "sold" as const,
-            product: item.product,
-            party: parties.find(p => p.id === selectedPartyId)!
-          })), ...stockItems.map((item, index) => ({
-            shopId: shop?.id ?? 0, id: 20000 + index, partyId: selectedPartyId,
-            productId: item.productId, quantity: item.quantity, price: "0",
-            total: "0", billNumber: `SB-${selectedPartyId}-${billDate}`,
-            commissionPercent: "0", commission: "0", netAmount: "0",
-            purchaseDate: new Date(billDate), voucherId: null,
-            idempotencyKey: null, createdBy: null,
-            marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
-            otherCharges: "0", createdAt: new Date(), unit: item.unit,
-            lineType: "stock" as const,
-            product: item.product,
-            party: parties.find(p => p.id === selectedPartyId)!
-          }))]}
+          purchases={previewPurchases as any}
           party={parties.find(p => p.id === selectedPartyId)!}
-          billNumber={`SB-${selectedPartyId}-${billDate}`}
+          billNumber={realBillNumber || "DRAFT"}
           totalAmount={subtotal}
-          paymentInfo={{
-            totalPaymentsMade,
-            outstandingBalance
-          }}
-        />
-      )}
+          paymentInfo={{ totalPaymentsMade, outstandingBalance }}
+        />);
+      })()}
     </div>
   );
 }

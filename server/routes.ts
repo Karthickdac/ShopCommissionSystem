@@ -1216,7 +1216,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         partyId,
         productId,
         quantity: String(req.body.quantity),
-        wastageQuantity: String(req.body.wastageQuantity ?? 0),
+        wastageQuantity: String(Math.min(Math.max(parseFloat(req.body.wastageQuantity ?? 0) || 0, 0), parseFloat(req.body.quantity) || 0)),
         unit: req.body.unit ? String(req.body.unit) : null,
         price: String(req.body.price),
         total: "0", // recomputed server-side
@@ -1245,6 +1245,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Atomic supplier-bill save (create/edit in one transaction).
+  app.post("/api/purchase-bills/save", requireAuth, async (req, res) => {
+    try {
+      const shopId = requireShopId(req);
+      const partyId = parseInt(req.body.partyId);
+      if (!partyId) return res.status(400).json({ error: "Select a supplier" });
+      const result = await storage.saveSupplierBill({
+        shopId, partyId,
+        billDate: String(req.body.billDate || ""),
+        editingBillNumber: req.body.editingBillNumber || null,
+        editingBillDate: req.body.editingBillDate || null,
+        commissionPercent: req.body.commissionPercent ?? 0,
+        charges: req.body.charges || {},
+        soldLines: Array.isArray(req.body.soldLines) ? req.body.soldLines : [],
+        stockLines: Array.isArray(req.body.stockLines) ? req.body.stockLines : [],
+        saleIds: Array.isArray(req.body.saleIds) ? req.body.saleIds.map((x: any) => parseInt(x)).filter(Number.isFinite) : [],
+        idempotencyKey: idempotencyKeyFrom(req) || (req.body.idempotencyKey ? String(req.body.idempotencyKey) : null),
+      });
+      res.status(201).json(result);
+    } catch (error) {
+      console.error("Supplier bill save error:", errMessage(error));
+      res.status(error instanceof HttpError ? error.status : 400).json({
+        error: errMessage(error), message: errMessage(error),
+      });
+    }
+  });
+
   // Check if bill exists for supplier on specific date
   app.get("/api/purchases/check-bill/:partyId/:date", requireAuth, async (req, res) => {
     try {
@@ -1267,7 +1294,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put("/api/purchases/:id", requireAuth, async (req, res) => {
     try {
       const id = parseInt(req.params.id);
-      const { shopId: _s, idempotencyKey: _k, total: _t, commission: _c, netAmount: _n, ...updates } = req.body || {};
+      // Whitelist only — lineType/party/billNumber transitions via PUT
+      // created/erased payable and resurrected unsold stock.
+      const allowed = ["quantity", "price", "commissionPercent", "marketFee", "transport",
+        "iceCharges", "boxCharges", "wastageQuantity", "unit", "purchaseDate"];
+      const updates: any = {};
+      for (const k of allowed) if (req.body?.[k] != null) updates[k] = req.body[k];
       if (updates.purchaseDate) updates.purchaseDate = new Date(updates.purchaseDate);
       const updated = await storage.updatePurchase(id, updates);
       if (!updated) {
@@ -1277,7 +1309,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updated);
     } catch (error) {
       console.error("Error updating purchase:", error);
-      res.status(500).json({ message: "Failed to update purchase" });
+      res.status(error instanceof HttpError ? error.status : 400)
+        .json({ message: errMessage(error) });
     }
   });
 
@@ -1383,7 +1416,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         productId,
         voucherId: req.body.voucherId ? parseInt(req.body.voucherId) : null,
         quantity: String(req.body.quantity),
-        wastageQuantity: String(req.body.wastageQuantity ?? 0),
+        wastageQuantity: String(Math.min(Math.max(parseFloat(req.body.wastageQuantity ?? 0) || 0, 0), parseFloat(req.body.quantity) || 0)),
         unit: req.body.unit ? String(req.body.unit) : null,
         price: String(req.body.price),
         total: "0",
@@ -2585,13 +2618,15 @@ Please respond with a JSON object in this format:
       const uniquePartyIds = Array.from(new Set(billedSales.map(sale => sale.partyId)));
       
       for (const partyId of uniquePartyIds) {
-        // Get all active vouchers for this party
+        // Close only vouchers for products actually billed — closing every
+        // active lot wiped stock-in for unbilled lots of this supplier.
+        const billedProducts = new Set(
+          billedSales.filter((sale: any) => sale.partyId === partyId).map((sale: any) => sale.productId));
         const activeVouchers = await storage.getActivePurchaseVouchersByParty(partyId);
-        
-        // Close all vouchers for this party since we've generated a bill
         for (const voucher of activeVouchers) {
-          await storage.closePurchaseVoucher(voucher.id);
-          
+          if (billedProducts.has(voucher.productId)) {
+            await storage.closePurchaseVoucher(voucher.id);
+          }
         }
       }
       

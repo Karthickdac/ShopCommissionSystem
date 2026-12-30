@@ -9,7 +9,7 @@ import { useLanguage } from "@/lib/language-context";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { type Purchase } from "@shared/schema";
-import { Receipt, Edit, Eye, Printer, Search, FileText, MessageSquare, Calendar, RefreshCw, ArrowLeft } from "lucide-react";
+import { Receipt, Edit, Eye, Printer, Search, FileText, MessageSquare, Calendar, RefreshCw, ArrowLeft, Trash2 } from "lucide-react";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { SupplierBillWhatsAppButton } from "@/components/supplier-bill-whatsapp-button";
 import { Link } from "wouter";
@@ -101,7 +101,7 @@ export default function SupplierBillsManagementPage() {
     const matchesParty = selectedPartyFilter === "all" || bill.partyId.toString() === selectedPartyFilter;
     
     const matchesDate = !dateFilter || 
-      new Date(bill.purchaseDate).toISOString().split('T')[0] === dateFilter;
+      bill.billDate === dateFilter;
     
     return matchesSearch && matchesParty && matchesDate;
   });
@@ -136,12 +136,32 @@ export default function SupplierBillsManagementPage() {
     },
   });
 
+  const deleteBillMutation = useMutation({
+    mutationFn: async (bill: GroupedBill) => {
+      const response = await fetch(
+        `/api/purchases/bill-number/${bill.partyId}/${encodeURIComponent(bill.billNumber)}?billDate=${bill.billDate}`,
+        { method: "DELETE" });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.error || "Failed to delete bill");
+      return data;
+    },
+    onSuccess: () => {
+      toast({ title: t("Bill Deleted", "பில் நீக்கப்பட்டது"),
+        description: t("Payments reallocated, sales can be re-billed", "பணம் மறு ஒதுக்கீடு செய்யப்பட்டது") });
+      refetchPurchases();
+    },
+    onError: (error: Error) => toast({ title: t("Delete Failed", "நீக்க முடியவில்லை"), description: error.message, variant: "destructive" }),
+  });
+
   const handlePreview = (bill: GroupedBill) => {
     setSelectedBill(bill);
     setShowDetail(true);
   };
 
   const statusBadge = (bill: GroupedBill) => {
+    if (bill.netAmount === 0 && bill.items?.length && bill.items.every((i: any) => i.lineType === "stock")) {
+      return <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap bg-amber-100 text-amber-800">{t("Stock / Not Due", "இருப்பு / செலுத்த வேண்டாம்")}</span>;
+    }
     const styles = {
       unpaid: "bg-red-100 text-red-700",
       partial: "bg-amber-100 text-amber-700",
@@ -160,7 +180,7 @@ export default function SupplierBillsManagementPage() {
   };
 
   const handleEdit = (bill: GroupedBill) => {
-    const date = new Date(bill.purchaseDate).toISOString().split('T')[0];
+    const date = bill.billDate;
     window.location.href = `/supplier-bill?partyId=${bill.partyId}&date=${date}`;
   };
 
@@ -357,6 +377,15 @@ export default function SupplierBillsManagementPage() {
                             >
                               <MessageSquare className="h-4 w-4" />
                             </Button>
+                            <Button
+                              variant="ghost" size="sm"
+                              onClick={() => { if (window.confirm(t(`Delete bill ${bill.billNumber}? Payments will be reallocated.`, `பில் ${bill.billNumber} நீக்கவா?`))) deleteBillMutation.mutate(bill); }}
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              title={t("Delete", "நீக்கு")}
+                              disabled={deleteBillMutation.isPending}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>
@@ -444,7 +473,7 @@ export default function SupplierBillsManagementPage() {
                     {selectedBill.items.filter((i: any) => i.lineType === "stock").map((i: any) => {
                       const product = products.find(p => p.id === i.productId);
                       return <div key={i.id}>
-                        {(product?.tamilName || product?.englishName || i.productId)} — {parseFloat(i.quantity)} {i.unit || product?.unit || "kg"}
+                        {(product?.tamilName || product?.englishName || i.productId)} — {i.remainingQuantity ?? parseFloat(i.quantity)} {i.unit || product?.unit || "kg"}
                       </div>;
                     })}
                   </div>

@@ -1,5 +1,5 @@
 import type { Express, Request, Response } from "express";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
 import {
   parties, products, purchases, purchaseVouchers, sales, shops,
@@ -372,6 +372,8 @@ export function registerStockRoutes(app: Express) {
       }
       const idempotencyKey = idempotencyKeyFrom(req) || (req.body?.idempotencyKey ? String(req.body.idempotencyKey) : null);
       const result = await db.transaction(async (tx) => {
+        // Serialize transfers against this stock line (no over-transfer race).
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stock-transfer:${stockPurchaseId}`}))`);
         const [stockLine] = await tx.select().from(purchases)
           .where(eq(purchases.id, stockPurchaseId)).limit(1);
         if (!stockLine || !shopIds.includes(stockLine.shopId) || (stockLine as any).lineType !== "stock") {
@@ -400,6 +402,10 @@ export function registerStockRoutes(app: Express) {
             .where(and(eq(parties.id, toPartyId), eq(parties.shopId, stockLine.shopId))).limit(1);
           if (!toParty) throw new HttpError(400, "Own supplier not found in this branch");
           if (!toParty.isOwnSupplier) {
+            const history = allPurchases.some((p: any) => p.partyId === toParty.id);
+            if (history || parseFloat(String(toParty.openingBalance ?? 0)) !== 0) {
+              throw new HttpError(409, "This supplier has bill history — flagging it as own would erase its payable/P&L. Create a new own-named supplier instead.");
+            }
             [toParty] = await tx.update(parties).set({ isOwnSupplier: true })
               .where(eq(parties.id, toParty.id)).returning();
           }
@@ -411,6 +417,10 @@ export function registerStockRoutes(app: Express) {
           toParty = existingParties.find((p: any) =>
             p.name.trim().toLowerCase() === name.toLowerCase());
           if (toParty && !toParty.isOwnSupplier) {
+            const history = allPurchases.some((p: any) => p.partyId === toParty.id);
+            if (history || parseFloat(String(toParty.openingBalance ?? 0)) !== 0) {
+              throw new HttpError(409, "A supplier with this name has bill history — use a different own-supplier name.");
+            }
             [toParty] = await tx.update(parties).set({ isOwnSupplier: true })
               .where(eq(parties.id, toParty.id)).returning();
           }
