@@ -582,7 +582,7 @@ export function registerCollectionCallRoutes(app: Express) {
     const voiceId = voiceIdFor(provider, call.voice as CallVoice, process.env as any);
     const action = `${publicBaseUrl(req)}/api/collection-calls/dtmf/${call.id}?token=${tokenFor(call.id)}`;
     if (provider === "plivo" && voiceAgentStatus().configured) {
-      const ws = `${process.env.VOICE_AGENT_WS_URL!.replace(/\/$/, "")}/voice-agent/stream?callId=${call.id}&token=${tokenFor(call.id)}`;
+      const ws = `${process.env.VOICE_AGENT_WS_URL!.replace(/\/$/, "")}/voice-agent/stream?callId=${call.id}&token=${tokenFor(call.id)}&voice=${call.voice}&tone=${call.tone}`;
       const statusCb = `${publicBaseUrl(req)}/api/collection-calls/status/${call.id}?token=${tokenFor(call.id)}`;
       return res.type("text/xml").send(`<?xml version="1.0" encoding="UTF-8"?><Response>` +
         `<Stream bidirectional="true" keepCallAlive="true" contentType="audio/x-mulaw;rate=8000" streamTimeout="600" ` +

@@ -10,6 +10,8 @@ Secrets env-only. No provider keys = this server refuses live calls;
 the SandhaiBook page text-chat simulator covers simulation mode.
 """
 import asyncio
+import json
+import struct
 import hashlib
 import hmac
 import base64
@@ -41,7 +43,11 @@ _silero = None
 
 def _diag_call(call_id):
     _diag["lastCall"] = {"callId": str(call_id), "stages": {}, "audioFrames": 0,
-                         "audioBytes": 0, "errors": []}
+                         "audioBytes": 0, "errors": [], "inAudioFrames": 0,
+                         "inAudioBytes": 0, "inMaxRms": 0, "vadStarted": 0,
+                         "vadStopped": 0, "interimTranscripts": 0,
+                         "finalTranscripts": 0, "lastTranscript": "",
+                         "agentReplies": 0}
     return _diag["lastCall"]
 
 def _diag_stage(name):
@@ -108,7 +114,7 @@ CARTESIA_VOICES = {"male": "19f28c21-ae34-499f-b64a-f7b09cd9b516",    # Karthik,
 
 def tts_provider():
     v = os.getenv("VOICE_TTS_PROVIDER", "").strip().lower()
-    if v in ("elevenlabs", "cartesia", "sarvam"):
+    if v in ("elevenlabs", "cartesia", "sarvam", "koyal"):
         return v
     if os.getenv("ELEVENLABS_API_KEY"):
         return "elevenlabs"
@@ -116,7 +122,40 @@ def tts_provider():
         return "cartesia"
     return "sarvam"
 
+_koyal_voices: dict = {}
+
+def _discover_koyal_voices():
+    """Tamil Koyal voices (1 male, 1 female) via List voices API;
+    env KOYAL_VOICE_MALE/FEMALE overrides. Cached for process life."""
+    for g in ("male", "female"):
+        env = os.getenv(f"KOYAL_VOICE_{g.upper()}", "")
+        if env:
+            _koyal_voices[g] = env
+    if len(_koyal_voices) == 2:
+        return
+    auth_id = os.getenv("PLIVO_AUTH_ID", "")
+    if not auth_id or not PLIVO_AUTH_TOKEN:
+        return
+    try:
+        r = httpx.get(f"https://api.plivo.com/v1/Account/{auth_id}/TTS/Voices/",
+                      params={"language": "ta"},
+                      auth=(auth_id, PLIVO_AUTH_TOKEN), timeout=15)
+        r.raise_for_status()
+        data = r.json()
+        voices = data.get("voices") or data.get("data") or data.get("objects") or []
+        for v in voices:
+            g = str(v.get("gender", "")).lower()
+            if g in ("male", "female") and v.get("voice_id"):
+                _koyal_voices.setdefault(g, v["voice_id"])
+        logger.info(f"koyal tamil voices discovered: {sorted(_koyal_voices)}")
+    except Exception as e:
+        logger.warning(f"koyal voice discovery failed: {e}")
+
 def tts_voice_id(provider, voice):
+    if provider == "koyal":
+        if voice not in _koyal_voices:
+            _discover_koyal_voices()
+        return _koyal_voices.get(voice, "")
     if provider == "elevenlabs":
         return os.getenv(f"ELEVENLABS_VOICE_{voice.upper()}", "") or ELEVEN_VOICES[voice]
     if provider == "cartesia":
@@ -134,6 +173,10 @@ def cartesia_generation(tone):
             "firm": {"speed": 1.0, "emotion": "neutral", "volume": 1.05},
             "scolding": {"speed": 1.02, "emotion": "angry", "volume": 1.1}}[tone]
 
+def stt_provider():
+    v = os.getenv("VOICE_STT_PROVIDER", "").strip().lower()
+    return v if v in ("mayna", "sarvam") else "sarvam"
+
 def sarvam_speaker(voice):
     """Tamil-recommended Bulbul v3 speakers. Legacy env defaults
     shubh/priya are Hindi picks (IVR-sounding in Tamil) and map over;
@@ -145,18 +188,120 @@ def sarvam_speaker(voice):
     return "ishita" if v in ("", "priya") else v
 
 
+
+# --- Instant greeting -------------------------------------------------
+# Customers won't wait 5s of silence (Karthick 2026-12-30). The opening
+# line is pre-synthesized per provider/voice/tone at boot (mulaw 8k,
+# Plivo-ready) and streamed the moment the Plivo handshake lands --
+# before the agent-context fetch and pipeline start finish. The rest
+# of the personalized greeting follows through the pipeline TTS.
+OPENING_TEXT = "அண்ணே, வணக்கம். கொஞ்சம் கேளுங்கண்ணே."
+_opening_cache: dict = {}
+_opening_lock = asyncio.Lock()
+
+def _pcm16_to_mulaw(pcm: bytes) -> bytes:
+    out = bytearray(len(pcm) // 2)
+    for i, (sample,) in enumerate(struct.iter_unpack("<h", pcm[:len(pcm) // 2 * 2])):
+        sign = 0x80 if sample < 0 else 0
+        mag = min(abs(sample), 32635) + 132
+        exp = 7
+        mask = 0x4000
+        while exp > 0 and not (mag & mask):
+            exp -= 1; mask >>= 1
+        mant = (mag >> (exp + 3)) & 0x0F
+        out[i] = ~(sign | (exp << 4) | mant) & 0xFF
+    return bytes(out)
+
+def _wav_pcm(data: bytes) -> bytes:
+    idx = data.find(b"data")
+    return data[idx + 8:] if idx >= 0 else data
+
+async def _synth_opening_mulaw(voice: str, tone: str) -> bytes:
+    provider = tts_provider(); speaker = tts_voice_id(provider, voice)
+    async with httpx.AsyncClient(timeout=30) as client:
+        if provider == "koyal":
+            auth_id = os.getenv("PLIVO_AUTH_ID", "")
+            r = await client.post(f"https://api.plivo.com/v1/Account/{auth_id}/TTS",
+                auth=(auth_id, PLIVO_AUTH_TOKEN),
+                json={"text": OPENING_TEXT, "voice_id": speaker, "language": "ta",
+                      "model_id": "koyal-v1",
+                      "pace": {"soft": 0.96, "firm": 1.0, "scolding": 1.02}[tone],
+                      "volume": {"soft": 1.0, "firm": 1.05, "scolding": 1.1}[tone],
+                      "output_format": {"container": "raw", "encoding": "pcm_mulaw",
+                                        "sample_rate": 8000}})
+            r.raise_for_status(); return r.content
+        if provider == "cartesia":
+            r = await client.post("https://api.cartesia.ai/tts/bytes",
+                headers={"X-API-Key": os.getenv("CARTESIA_API_KEY", ""),
+                         "Cartesia-Version": os.getenv("CARTESIA_VERSION", "2026-08-14")},
+                json={"model_id": os.getenv("CARTESIA_TTS_MODEL", "sonic-3.6"),
+                      "transcript": OPENING_TEXT, "language": "ta",
+                      "voice": {"mode": "id", "id": speaker},
+                      "generation_config": cartesia_generation(tone),
+                      "output_format": {"container": "raw", "encoding": "pcm_s16le",
+                                        "sample_rate": 8000}})
+            r.raise_for_status(); return _pcm16_to_mulaw(r.content)
+        if provider == "elevenlabs":
+            r = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{speaker}",
+                params={"output_format": "ulaw_8000"},
+                headers={"xi-api-key": os.getenv("ELEVENLABS_API_KEY", "")},
+                json={"text": OPENING_TEXT,
+                      "model_id": os.getenv("ELEVENLABS_TTS_MODEL", "eleven_flash_v2_5"),
+                      "language_code": "ta", "apply_text_normalization": "on",
+                      "voice_settings": {**eleven_settings(tone),
+                                         "similarity_boost": 0.8, "use_speaker_boost": True}})
+            r.raise_for_status(); return r.content
+        r = await client.post("https://api.sarvam.ai/text-to-speech",
+            headers={"api-subscription-key": os.getenv("SARVAM_API_KEY", "")},
+            json={"text": OPENING_TEXT, "target_language_code": "ta-IN",
+                  "language_code": "ta-IN", "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
+                  "speaker": speaker, "pace": {"soft": 0.94, "firm": 0.98, "scolding": 1.0}[tone],
+                  "pitch": -0.05 if voice == "male" else 0.0, "loudness": 1.05,
+                  "temperature": 0.72, "speech_sample_rate": 8000,
+                  "output_audio_codec": "wav", "enable_preprocessing": True})
+        r.raise_for_status()
+        audios = r.json().get("audios") or []
+        return _pcm16_to_mulaw(_wav_pcm(base64.b64decode("".join(audios))))
+
+async def _fill_opening_cache():
+    for voice in ("male", "female"):
+        for tone in ("soft", "firm", "scolding"):
+            key = f"{tts_provider()}|{voice}|{tone}"
+            if key in _opening_cache:
+                continue
+            try:
+                audio = await _synth_opening_mulaw(voice, tone)
+                if len(audio) > 800:
+                    _opening_cache[key] = audio
+                    logger.info(f"opening cached {key} {len(audio)}B "
+                                f"~{len(audio)/8000:.1f}s")
+            except Exception as e:
+                logger.warning(f"opening cache fill failed {key}: {e}")
+
+def _fill_opening_cache_bg():
+    try:
+        asyncio.run(_fill_opening_cache())
+    except Exception as e:
+        logger.warning(f"opening cache bg failed: {e}")
+
 @app.get("/health")
 async def health():
     missing = configured()
     if not _diag["warmed"] and not _diag["warming"]:
         threading.Thread(target=_warmup, daemon=True).start()
+    if len(_opening_cache) < 6:
+        threading.Thread(target=_fill_opening_cache_bg, daemon=True).start()
     return {"ok": not missing, "service": "sandhaibook-voice-agent",
             "stack": "pipecat+plivo-websocket", "missingEnv": missing,
             "ttsProvider": tts_provider(), "warmed": _diag["warmed"],
+            "openingCache": sorted(_opening_cache.keys()),
+            "sttProvider": stt_provider(), "koyalVoices": sorted(_koyal_voices.keys()),
             "lastCall": _diag["lastCall"]}
 
 
 _tts_cache: dict = {}
+threading.Thread(target=_fill_opening_cache_bg, daemon=True).start()
 
 
 @app.post("/tts-preview")
@@ -182,7 +327,20 @@ async def tts_preview(request: Request):
         return Response(_tts_cache[key], media_type="audio/mpeg",
                         headers={**hdrs, "X-TTS-Cache": "hit"})
     async with httpx.AsyncClient(timeout=45) as client:
-        if provider == "elevenlabs":
+        if provider == "koyal":
+            auth_id = os.getenv("PLIVO_AUTH_ID", "")
+            if not auth_id or not speaker:
+                return JSONResponse({"error": "koyal tamil voice not discovered"}, status_code=503)
+            r = await client.post(f"https://api.plivo.com/v1/Account/{auth_id}/TTS",
+                auth=(auth_id, PLIVO_AUTH_TOKEN),
+                json={"text": text, "voice_id": speaker, "language": "ta",
+                      "model_id": "koyal-v1",
+                      "pace": {"soft": 0.96, "firm": 1.0, "scolding": 1.02}[tone],
+                      "volume": {"soft": 1.0, "firm": 1.05, "scolding": 1.1}[tone],
+                      "output_format": {"container": "mp3", "encoding": "mp3",
+                                        "sample_rate": 44100, "bitrate": 128000}})
+            audio = r.content if r.status_code == 200 else b""
+        elif provider == "elevenlabs":
             if not os.getenv("ELEVENLABS_API_KEY"):
                 return JSONResponse({"error": "ELEVENLABS_API_KEY not configured"}, status_code=503)
             r = await client.post(
@@ -369,8 +527,17 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
         async def process_frame(self, frame, direction):
             await super().process_frame(frame, direction)
             text = None
+            lc = _diag.get("lastCall")
+            if type(frame).__name__ == "InterimTranscriptionFrame":
+                if lc is not None:
+                    lc["interimTranscripts"] += 1
+                    lc["lastTranscript"] = str(getattr(frame, "text", ""))[:120]
             if isinstance(frame, TranscriptionFrame) and frame.text.strip():
                 text = frame.text.strip()
+                if lc is not None:
+                    lc["finalTranscripts"] += 1
+                    lc["lastTranscript"] = text[:120]
+                _diag_stage("finalTranscript")
             elif isinstance(frame, InputDTMFFrame):
                 digit = str(getattr(frame.button, "value", frame.button))
                 text = {"1": "whatsapp link அனுப்புங்கள்", "2": "நாளை செலுத்துகிறேன்",
@@ -378,6 +545,9 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                         "9": "அழைக்க வேண்டாம்"}.get(digit, digit)
             if text and not state["done"]:
                 reply, done, link = conv.turn(text)
+                if lc is not None:
+                    lc["agentReplies"] += 1
+                _diag_stage("agentReply")
                 reply = await llm_rephrase(ctx, reply)
                 state["done"], state["send_link"] = done, link
                 await self.push_frame(TTSSpeakFrame(reply), direction)
@@ -394,13 +564,110 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
         websocket=websocket,
         params=FastAPIWebsocketParams(audio_in_enabled=True, audio_out_enabled=True,
                                       add_wav_header=False, serializer=serializer))
-    stt = SarvamSTTService(api_key=os.getenv("SARVAM_API_KEY"),
-                           settings=SarvamSTTService.Settings(language="ta-IN"))
+    # sample_rate=16000: pipecat resamples Plivo 8k up to Sarvam's
+    # preferred rate. vad_signals: Sarvam server-side endpointing emits
+    # final transcripts even if local VAD never declares stop (live
+    # 2026-12-30 call 6: caller spoke, no response -- final transcript
+    # depended solely on local VAD stop -> flush).
+    sarvam_stt = SarvamSTTService(api_key=os.getenv("SARVAM_API_KEY"), sample_rate=16000,
+                           settings=SarvamSTTService.Settings(
+                               language="ta-IN", vad_signals=True,
+                               high_vad_sensitivity=True))
+
+    class MaynaSTTProcessor(FrameProcessor):
+        """Plivo Mayna streaming STT (Deepgram-shaped messages).
+        Tamil+English code-switch, 8k linear16 straight from Plivo,
+        server endpointing 192ms -> speech_final finals. Rs9/hr,
+        Tamil WER 13.9 vs Saaras 18.0 (Plivo Vistaar table)."""
+        def __init__(self):
+            super().__init__()
+            self._ws = None; self._recv = None; self._queue = asyncio.Queue()
+
+        async def _connect(self):
+            import websockets
+            auth_id = os.getenv("PLIVO_AUTH_ID", "")
+            cred = base64.b64encode(f"{auth_id}:{PLIVO_AUTH_TOKEN}".encode()).decode()
+            url = (f"wss://api.plivo.com/v1/Account/{auth_id}/STT/Realtime/"
+                   "?model=mayna-v1&language=multi&mayna_languages=ta,en"
+                   "&encoding=linear16&sample_rate=8000&interim_results=true"
+                   "&vad_events=true&endpointing=192")
+            self._ws = await websockets.connect(
+                url, additional_headers={"Authorization": f"Basic {cred}"})
+            _diag_stage("maynaConnected")
+            self._recv = asyncio.create_task(self._receive())
+            asyncio.create_task(self._sender())
+
+        async def _sender(self):
+            try:
+                while True:
+                    audio = await self._queue.get()
+                    if audio is None:
+                        await self._ws.send(json.dumps({"type": "CloseStream"}))
+                        return
+                    await self._ws.send(audio)
+            except Exception as e:
+                _diag_error(f"mayna send: {e}")
+
+        async def _receive(self):
+            from pipecat.frames.frames import InterimTranscriptionFrame
+            try:
+                async for raw in self._ws:
+                    try:
+                        msg = json.loads(raw)
+                    except Exception:
+                        continue
+                    if msg.get("type") == "Results":
+                        alt = ((msg.get("channel") or {}).get("alternatives") or [{}])[0]
+                        text = str(alt.get("transcript") or "").strip()
+                        if not text or set(text) <= set(".।!? "):
+                            continue
+                        if msg.get("is_final"):
+                            await self.push_frame(TranscriptionFrame(
+                                text, "", time_now_iso(), language="ta"))
+                        else:
+                            await self.push_frame(InterimTranscriptionFrame(
+                                text, "", time_now_iso(), language="ta"))
+                    elif msg.get("type") == "error":
+                        _diag_error(f"mayna: {str(msg)[:160]}")
+            except Exception as e:
+                _diag_error(f"mayna recv: {e}")
+
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            name = type(frame).__name__
+            if name == "StartFrame" and self._ws is None:
+                try:
+                    await self._connect()
+                except Exception as e:
+                    _diag_error(f"mayna connect: {e}")
+            elif name == "InputAudioRawFrame":
+                if self._ws is not None:
+                    await self._queue.put(getattr(frame, "audio", b"") or b"")
+                return  # consumed by STT, like Sarvam service
+            elif name in ("EndFrame", "CancelFrame"):
+                await self._queue.put(None)
+            await self.push_frame(frame, direction)
+
+    def time_now_iso():
+        from datetime import datetime, timezone
+        return datetime.now(timezone.utc).isoformat()
+
+    stt = MaynaSTTProcessor() if stt_provider() == "mayna" else sarvam_stt
     voice = "male" if ctx.get("voice") == "male" else "female"
     tone = ctx.get("tone") if ctx.get("tone") in ("soft", "firm", "scolding") else "firm"
     provider = tts_provider()
     voice_id = tts_voice_id(provider, voice)
-    if provider == "elevenlabs":
+    if provider == "koyal" and voice_id:
+        import aiohttp
+        from pipecat.services.plivo.tts import PlivoHttpTTSService
+        tts = PlivoHttpTTSService(
+            auth_id=os.getenv("PLIVO_AUTH_ID"), auth_token=PLIVO_AUTH_TOKEN,
+            aiohttp_session=aiohttp.ClientSession(), sample_rate=8000,
+            settings=PlivoHttpTTSService.Settings(
+                voice=voice_id, language="ta", model="koyal-v1",
+                speed={"soft": 0.96, "firm": 1.0, "scolding": 1.02}[tone],
+                volume={"soft": 1.0, "firm": 1.05, "scolding": 1.1}[tone]))
+    elif provider == "elevenlabs":
         from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
         es = eleven_settings(tone)
         tts = ElevenLabsTTSService(
@@ -425,6 +692,8 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                 model=os.getenv("CARTESIA_TTS_MODEL", "sonic-3.6"),
                 generation_config=GenerationConfig(**cg)))
     else:
+        if provider == "koyal":  # voice discovery failed: Sarvam fallback voice
+            voice_id = sarvam_speaker(voice)
         from pipecat.services.sarvam.tts import SarvamTTSService
         pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}[tone]
         tts = SarvamTTSService(api_key=os.getenv("SARVAM_API_KEY"),
@@ -449,8 +718,31 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                 _diag_error(getattr(frame, "error", "error frame"))
             await self.push_frame(frame, direction)
 
-    pipeline = Pipeline([transport.input(),
-                         VADProcessor(vad_analyzer=_silero or SileroVADAnalyzer()),
+    class InboundDiagProcessor(FrameProcessor):
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            lc = _diag.get("lastCall")
+            name = type(frame).__name__
+            if lc is not None:
+                if name == "InputAudioRawFrame":
+                    audio = getattr(frame, "audio", b"") or b""
+                    lc["inAudioFrames"] += 1
+                    lc["inAudioBytes"] += len(audio)
+                    if len(audio) >= 2:
+                        vals = struct.unpack(f"<{len(audio)//2}h", audio[:len(audio)//2*2])
+                        rms = int((sum(v*v for v in vals) / len(vals)) ** 0.5)
+                        lc["inMaxRms"] = max(lc["inMaxRms"], rms)
+                elif name == "VADUserStartedSpeakingFrame":
+                    lc["vadStarted"] += 1; _diag_stage("vadStarted")
+                elif name == "VADUserStoppedSpeakingFrame":
+                    lc["vadStopped"] += 1; _diag_stage("vadStopped")
+            await self.push_frame(frame, direction)
+
+    from pipecat.audio.vad.vad_analyzer import VADParams
+    vad = SileroVADAnalyzer(sample_rate=8000, params=VADParams(
+        confidence=0.5, start_secs=0.15, stop_secs=0.5, min_volume=0.3))
+    pipeline = Pipeline([transport.input(), InboundDiagProcessor(),
+                         VADProcessor(vad_analyzer=vad),
                          stt, GuardrailProcessor(), tts, AudioDiagProcessor(), transport.output()])
     return pipeline, conv, state, transport
 
@@ -464,10 +756,54 @@ async def stream(websocket: WebSocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
+    t_connected = time.time()
     _diag_call(call_id); _diag_stage("streamConnected")
     logger.info(f"stream connected call={call_id}")
+    # Instant greeting: voice/tone ride the stream URL (collection-calls.ts)
+    # so the pre-cached opening can play before context/pipeline are ready.
+    q_voice = "female" if (params.get("voice") or [""])[0] == "female" else "male"
+    q_tone = (params.get("tone") or ["firm"])[0]
+    q_tone = q_tone if q_tone in ("soft", "firm", "scolding") else "firm"
+    ctx_task = asyncio.create_task(fetch_context(call_id, token))
+
+    # Plivo handshake: first messages carry streamId/callId.
+    from pipecat.runner.utils import parse_telephony_websocket
     try:
-        ctx = await fetch_context(call_id, token)
+        _transport_type, call_data = await parse_telephony_websocket(websocket)
+        stream_id = getattr(call_data, "stream_id", "") or ""
+        call_uuid = getattr(call_data, "call_id", "") or ""
+    except Exception:
+        stream_id, call_uuid = "", ""
+    _diag_stage("handshakeParsed")
+
+    opening_played = False
+    opening = _opening_cache.get(f"{tts_provider()}|{q_voice}|{q_tone}")
+    if opening and stream_id:
+        try:
+            _diag_stage("firstAudio")
+            lc0 = _diag.get("lastCall")
+            if lc0 is not None:
+                lc0["firstAudioLatencyMs"] = round((time.time() - t_connected) * 1000)
+            for i in range(0, len(opening), 320):  # 40ms mulaw chunks
+                await websocket.send_text(json.dumps({
+                    "event": "playAudio",
+                    "media": {"contentType": "audio/x-mulaw", "sampleRate": 8000,
+                              "payload": base64.b64encode(opening[i:i+320]).decode()},
+                    "streamId": stream_id}))
+            opening_played = True
+            lc = _diag.get("lastCall")
+            if lc is not None:
+                lc["audioFrames"] += (len(opening) + 319) // 320
+                lc["audioBytes"] += len(opening)
+            logger.info(f"opening streamed call={call_id} "
+                        f"latency={round((time.time()-t_connected)*1000)}ms")
+        except Exception as e:
+            logger.warning(f"opening stream failed call={call_id}: {e}")
+    elif not opening:
+        threading.Thread(target=_fill_opening_cache_bg, daemon=True).start()
+
+    try:
+        ctx = await ctx_task
         _diag_stage("contextFetched")
     except Exception as e:
         logger.error(f"agent-context failed: {e}")
@@ -478,20 +814,10 @@ async def stream(websocket: WebSocket):
         await websocket.close(code=1008)
         return
 
-    # Plivo handshake: first messages carry streamId/callId.
-    from pipecat.runner.utils import parse_telephony_websocket
-    try:
-        _transport_type, call_data = await parse_telephony_websocket(websocket)
-        stream_id = getattr(call_data, "stream_id", "") or ""
-        call_uuid = getattr(call_data, "call_id", "") or ""
-    except Exception:
-        stream_id, call_uuid = "", ""
-
     from pipecat.frames.frames import TTSSpeakFrame
     from pipecat.pipeline.runner import PipelineRunner
     from pipecat.pipeline.task import PipelineParams, PipelineTask
 
-    _diag_stage("handshakeParsed")
     logger.info(f"pipeline starting call={call_id} stream={bool(stream_id)} tts={tts_provider()}")
     pipeline, conv, state, transport = build_pipeline(websocket, ctx, stream_id, call_uuid)
     task = PipelineTask(pipeline, params=PipelineParams(
@@ -501,7 +827,13 @@ async def stream(websocket: WebSocket):
     @task.event_handler("on_pipeline_started")
     async def _greet(task, frame):
         _diag_stage("pipelineStarted")
-        await task.queue_frames([TTSSpeakFrame(greeting(ctx))])
+        text = greeting(ctx)
+        if opening_played:
+            # Opening already heard; don't repeat the salutation.
+            for prefix in ("அண்ணே, வணக்கம். ", "அண்ணே, வணக்கம்."):
+                if text.startswith(prefix):
+                    text = text[len(prefix):]; break
+        await task.queue_frames([TTSSpeakFrame(text)])
         _diag_stage("greetingQueued")
 
     @task.event_handler("on_pipeline_error")
