@@ -18,7 +18,7 @@ import {
 } from "@shared/schema";
 import {
   isValidEmail, monthlyEquivalentPaise, normalizeEmail, normalizeIndianMobile,
-  PRICES_ARE_PLACEHOLDERS, addDays, addMonths, istPeriodStart, type BillingCycle,
+  PRICES_ARE_PLACEHOLDERS, addDays, addMonths, istPeriodStart, validatePassword, type BillingCycle,
 } from "@shared/saas";
 import {
   enforcementMode, getEntitlements as loadEntitlements, invalidateEntitlements as invalidate,
@@ -860,6 +860,10 @@ export function registerSaasRoutes(app: Express) {
         if (!plan) return res.status(400).json({ error: "Unknown plan" });
       }
       const supplied = body.password != null && String(body.password).length > 0;
+      if (supplied) {
+        const passwordError = validatePassword(body.password);
+        if (passwordError) return res.status(400).json({ error: passwordError });
+      }
       const temporaryPassword = supplied ? String(body.password) : generateTempPassword();
       const businessName = body.businessName ?? body.name ?? body.shopName;
       const { tenant, shop, owner } = await signupTenant({

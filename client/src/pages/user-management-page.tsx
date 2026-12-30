@@ -28,6 +28,7 @@ import { ApiError, apiJson } from "@/lib/queryClient";
 import { isPlatformRole, normalizeList } from "@/types/api";
 import type { Permission, TenantRole } from "@shared/rbac";
 import { ROLE_INFO, ROLE_PERMISSIONS, TENANT_ROLES } from "@shared/rbac";
+import { validatePassword } from "@shared/saas";
 
 interface ManagedUser {
   id: number;
@@ -177,6 +178,14 @@ export default function UserManagementPage() {
       });
       return;
     }
+    if (validatePassword(createForm.password)) {
+      toast({
+        variant: "destructive",
+        title: t("Error", "பிழை"),
+        description: t("Password must be at least 8 characters.", "கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்."),
+      });
+      return;
+    }
     if (atUserLimit) {
       toast({
         variant: "destructive",
@@ -251,7 +260,7 @@ export default function UserManagementPage() {
               type="password"
               value={form.password}
               onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={t("Enter password", "கடவுச்சொல்லை உள்ளிடவும்")}
+              minLength={8} autoComplete="new-password" placeholder={t("At least 8 characters", "குறைந்தது 8 எழுத்துகள்")}
               required
             />
           </div>

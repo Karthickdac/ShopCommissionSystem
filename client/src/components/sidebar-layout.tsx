@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { BrandLogo } from "@/components/brand-logo";
+import { validatePassword } from "@shared/saas";
 import { useAuth } from "@/hooks/use-auth";
 import { useRBAC } from "@/hooks/use-rbac";
 import { useLanguage } from "@/lib/language-context";
@@ -539,11 +540,17 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
           <div className="flex flex-wrap items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900">
             <span>{t("Please change your temporary password.", "தற்காலிக கடவுச்சொல்லை மாற்றவும்.")}</span>
             <Button size="sm" onClick={async () => {
-              const pw = prompt(t("New password (min 8 characters)", "புதிய கடவுச்சொல்"));
+              const pw = prompt(t("New password (at least 8 characters)", "புதிய கடவுச்சொல் (குறைந்தது 8 எழுத்துகள்)"));
               if (!pw) return;
+              const passwordError = validatePassword(pw);
+              if (passwordError) { alert(t(passwordError, "கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்.")); return; }
               const res = await fetch(`/api/users/${(user as any).id}`, { method: "PATCH", credentials: "include",
                 headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
-              if (res.ok) window.location.reload(); else alert("Password must be at least 8 characters");
+              if (res.ok) window.location.reload();
+              else {
+                const body = await res.json().catch(() => null);
+                alert(body?.message || body?.error || t("Could not change password. Please try again.", "கடவுச்சொல்லை மாற்ற முடியவில்லை. மீண்டும் முயற்சிக்கவும்."));
+              }
             }}>{t("Change Password", "கடவுச்சொல் மாற்று")}</Button>
           </div>
         )}

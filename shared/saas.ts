@@ -208,6 +208,18 @@ export function normalizeIndianMobile(raw: unknown): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
+/** Password rule everywhere (signup, change, reset, staff/user create):
+ *  AT LEAST 8 characters — 8, 11, 20+ all accepted; never exactly 8. */
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 200;
+export const PASSWORD_RULE_MESSAGE = "Password must be at least 8 characters";
+export function validatePassword(password: unknown): string | null {
+  const pw = String(password ?? "");
+  return pw.length >= PASSWORD_MIN_LENGTH && pw.length <= PASSWORD_MAX_LENGTH
+    ? null
+    : PASSWORD_RULE_MESSAGE;
+}
+
 export interface SignupInput {
   businessName?: unknown; ownerName?: unknown; mobile?: unknown;
   email?: unknown; password?: unknown; city?: unknown;
@@ -236,8 +248,8 @@ export function validateSignup(input: SignupInput):
   const mobile = normalizeIndianMobile(input.mobile);
   if (!mobile) return { ok: false, error: "Enter a valid Indian mobile number" };
   if (!isValidEmail(email)) return { ok: false, error: "Enter a valid email address" };
-  if (password.length < 8 || password.length > 200)
-    return { ok: false, error: "Password must be at least 8 characters" };
+  const passwordError = validatePassword(password);
+  if (passwordError) return { ok: false, error: passwordError };
   if (password === mobile || password === `91${mobile}`)
     return { ok: false, error: "Password cannot be your mobile number" };
   if (cityRaw.length > 80) return { ok: false, error: "City is too long" };

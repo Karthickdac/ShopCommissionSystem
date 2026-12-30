@@ -13,7 +13,7 @@ import { assertLiveLimit, getEntitlements, invalidateEntitlements, writeAudit } 
 import { encryptionService } from "./encryption";
 import { seedExpenseCategories } from "./finance-routes";
 import { whatsAppManager } from "./whatsapp-manager";
-import { normalizeIndianMobile } from "@shared/saas";
+import { normalizeIndianMobile, validatePassword } from "@shared/saas";
 
 const num = (v: any) => { const n = parseFloat(String(v ?? 0)); return Number.isFinite(n) ? n : 0; };
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -135,7 +135,8 @@ export function registerStaffRoutes(app: Express) {
       await assertLiveLimit("users", ctx.tenantId!);
       const branchIds = await validBranchIds(ctx.tenantId!, b.branchIds, !!b.allBranches || role === "admin");
       const password = b.password ? String(b.password) : tempPassword();
-      if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+      const passwordError = validatePassword(password);
+      if (passwordError) return res.status(400).json({ error: passwordError });
       const [user] = await db.insert(users).values({
         tenantId: ctx.tenantId!, username: mobile, mobile,
         email: b.email ? String(b.email).trim().toLowerCase() : null,
@@ -200,7 +201,8 @@ export function registerStaffRoutes(app: Express) {
       const target = await targetStaff(ctx.tenantId!, id);
       if (!target) return res.status(404).json({ error: "Staff not found" });
       const password = req.body?.password ? String(req.body.password) : tempPassword();
-      if (password.length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+      const passwordError = validatePassword(password);
+      if (passwordError) return res.status(400).json({ error: passwordError });
       await db.update(users).set({ password: await hashPassword(password), mustChangePassword: true, failedLoginAttempts: 0, lockedUntil: null } as any).where(eq(users.id, id));
       await writeAudit({ action: "staff.password_reset", entityType: "user", entityId: id });
       res.json({ temporaryPassword: password });

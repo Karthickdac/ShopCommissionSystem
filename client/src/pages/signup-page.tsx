@@ -3,6 +3,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { Link, useLocation } from "wouter";
 import { CheckCircle2, Loader2, Store } from "lucide-react";
 import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
+import { validatePassword } from "@shared/saas";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +46,7 @@ export default function SignupPage() {
       setLocalError(t("Enter a valid email address.", "சரியான மின்னஞ்சல் முகவரியை உள்ளிடவும்."));
       return;
     }
-    if (form.password.length < 8) {
+    if (validatePassword(form.password)) {
       setLocalError(t("Password must be at least 8 characters.", "கடவுச்சொல் குறைந்தது 8 எழுத்துகள் இருக்க வேண்டும்."));
       return;
     }
@@ -155,7 +156,7 @@ export default function SignupPage() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="password">{t("Password", "கடவுச்சொல்")} *</Label>
-                  <Input id="password" className="h-12" type="password" value={form.password} onChange={set("password")} required autoComplete="new-password" placeholder={t("At least 8 characters", "குறைந்தது 8 எழுத்துகள்")} />
+                  <Input id="password" className="h-12" type="password" value={form.password} onChange={set("password")} required minLength={8} autoComplete="new-password" placeholder={t("At least 8 characters", "குறைந்தது 8 எழுத்துகள்")} />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="shopName">{t("First shop name (optional)", "முதல் கடை பெயர் (விருப்பம்)")}</Label>

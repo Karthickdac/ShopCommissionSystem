@@ -7,7 +7,7 @@ import {
   subscriptions, tenants, users, whatsappMessageLog, whatsappSettings,
 } from "@shared/schema";
 import {
-  addDays, GRACE_DAYS, PLAN_SEEDS, slugify, TRIAL_DAYS, validateSignup,
+  addDays, GRACE_DAYS, PLAN_SEEDS, slugify, TRIAL_DAYS, validatePassword, validateSignup,
 } from "@shared/saas";
 import { seedCitiesForShopTx, seedPlacesForShopTx } from "./cities-seed";
 import { tradeInfo } from "@shared/trade-types";
@@ -49,7 +49,7 @@ export async function seedPlatformAdmin(): Promise<void> {
   if (platform && password) {
     // Env is the operator's source of truth for the platform admin password:
     // rotating PLATFORM_ADMIN_PASSWORD + redeploy must actually change login.
-    if (password.length < 8) throw new Error("PLATFORM_ADMIN_PASSWORD/ADMIN_PASSWORD must be at least 8 characters");
+    if (validatePassword(password)) throw new Error("PLATFORM_ADMIN_PASSWORD/ADMIN_PASSWORD must be at least 8 characters");
     if (!(await comparePasswords(password, platform.password))) {
       await db.update(users).set({
         password: await hashPassword(password),
@@ -78,7 +78,7 @@ export async function seedPlatformAdmin(): Promise<void> {
       });
       console.warn(`[saas] Promoted existing user "${username}" to platform admin.`);
     } else if (password) {
-      if (password.length < 8) throw new Error("PLATFORM_ADMIN_PASSWORD/ADMIN_PASSWORD must be at least 8 characters");
+      if (validatePassword(password)) throw new Error("PLATFORM_ADMIN_PASSWORD/ADMIN_PASSWORD must be at least 8 characters");
       const [created] = await db.insert(users).values({
         username, password: await hashPassword(password), role: "admin",
         tenantId: null, shopId: null, isPlatformAdmin: true,

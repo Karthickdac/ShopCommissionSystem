@@ -35,6 +35,7 @@ import {
   incrementUsage, invalidateEntitlements, writeAudit,
 } from "./entitlements";
 import { registerSaasRoutes } from "./saas-routes";
+import { validatePassword } from "@shared/saas";
 import { registerFinanceRoutes } from "./finance-routes";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
@@ -667,9 +668,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Legacy super-admin roles cannot be created; use admin" });
       }
       if (!TENANT_ROLES.includes(role)) return res.status(400).json({ message: "Invalid role" });
-      if (String(password).length < 8) {
-        return res.status(400).json({ message: "Password must be at least 8 characters" });
-      }
+      const passwordError = validatePassword(password);
+      if (passwordError) return res.status(400).json({ message: passwordError });
       await assertLiveLimit("users", ctx.tenantId);
       const assignedShopId = shopId ? parseInt(String(shopId), 10) : ctx.shopId;
       if (!assignedShopId) return res.status(400).json({ message: "A shop is required for the new user" });
@@ -752,9 +752,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         updates.permissions = permissions;
       }
       if (password !== undefined) {
-        if (String(password).length < 8) {
-          return res.status(400).json({ message: "Password must be at least 8 characters" });
-        }
+        const passwordError = validatePassword(password);
+        if (passwordError) return res.status(400).json({ message: passwordError });
         updates.password = String(password);
         if (selfPasswordOnly) updates.mustChangePassword = false;
       }
