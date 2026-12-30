@@ -315,14 +315,14 @@ export function registerCollectionCallRoutes(app: Express) {
       provider: providerStatus(), simulation: providerStatus().simulation });
   }));
 
-  // Real Sarvam Tamil audio preview (male ratan / female ishita). Script
+  // Real human Tamil audio preview (provider switch on voice agent). Script
   // is rebuilt server-side — arbitrary text is never synthesized.
   app.post("/api/collection-calls/preview-audio", wrap(async (req, res) => {
     requireRole(VIEW);
     const { script, tone, voice } = await previewScript(req);
     const out = await synthesizeTamilPreview({ text: script, voice, tone });
     res.setHeader("Content-Type", out.contentType);
-    res.setHeader("X-Sarvam-Speaker", out.speaker);
+    res.setHeader("X-TTS-Voice", out.speaker);
     res.setHeader("X-TTS-Route", out.route);
     res.setHeader("Cache-Control", "private, max-age=3600");
     res.send(out.audio);

@@ -19,3 +19,20 @@ def test_intents():
     assert run(["அழைக்க வேண்டாம்"])[0].outcome == "opted_out"
     assert "மன்னிக்கவும்" in run(["தொந்தரவு, கோபம்"])[1][0]
     assert "999999" not in sanitize("999999 ரூபாய் தரணும்", [12658200])
+
+
+def test_tts_provider_switch(monkeypatch):
+    import bot
+    for k in ("VOICE_TTS_PROVIDER", "ELEVENLABS_API_KEY", "CARTESIA_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert bot.tts_provider() == "sarvam"
+    monkeypatch.setenv("CARTESIA_API_KEY", "x")
+    assert bot.tts_provider() == "cartesia"
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "x")
+    assert bot.tts_provider() == "elevenlabs"
+    monkeypatch.setenv("VOICE_TTS_PROVIDER", "cartesia")
+    assert bot.tts_provider() == "cartesia"
+    assert bot.tts_voice_id("elevenlabs", "female") == "gCr8TeSJgJaeaIoV4RWH"
+    assert bot.tts_voice_id("cartesia", "male") == "19f28c21-ae34-499f-b64a-f7b09cd9b516"
+    assert bot.eleven_settings("scolding")["stability"] < bot.eleven_settings("soft")["stability"]
+    assert bot.cartesia_generation("scolding")["emotion"] == "angry"

@@ -3,7 +3,8 @@
 Stack: Plivo bidirectional WebSocket audio streaming -> Pipecat pipeline
 (FastAPIWebsocketTransport + PlivoFrameSerializer) -> Silero VAD (barge-in)
 -> Sarvam Tamil STT -> deterministic guardrail processor (optional LLM
-rephrase, sanitized) -> Sarvam Tamil TTS (male/female) -> Plivo.
+rephrase, sanitized) -> human Tamil TTS (ElevenLabs/Cartesia, Sarvam
+fallback) -> Plivo.
 
 Secrets env-only. No provider keys = this server refuses live calls;
 the SandhaiBook page text-chat simulator covers simulation mode.
@@ -39,6 +40,42 @@ def configured():
     return missing
 
 
+# Human-voice TTS providers (Karthick 2026-12-30: Sarvam still IVR).
+# VOICE_TTS_PROVIDER=elevenlabs|cartesia|sarvam; unset = first key present
+# (ElevenLabs > Cartesia > Sarvam). Sarvam STT + guardrails unchanged.
+ELEVEN_VOICES = {"male": "ZofX6WAg9ztroizmikb1",   # Macha, Chennai Tamil male
+                 "female": "gCr8TeSJgJaeaIoV4RWH"}  # Meera, conversational Tamil female
+CARTESIA_VOICES = {"male": "19f28c21-ae34-499f-b64a-f7b09cd9b516",    # Karthik, Central Tamil
+                   "female": "dec57575-274e-4544-b4c5-9058bb26b152"}  # Kanmani, Central Tamil
+
+def tts_provider():
+    v = os.getenv("VOICE_TTS_PROVIDER", "").strip().lower()
+    if v in ("elevenlabs", "cartesia", "sarvam"):
+        return v
+    if os.getenv("ELEVENLABS_API_KEY"):
+        return "elevenlabs"
+    if os.getenv("CARTESIA_API_KEY"):
+        return "cartesia"
+    return "sarvam"
+
+def tts_voice_id(provider, voice):
+    if provider == "elevenlabs":
+        return os.getenv(f"ELEVENLABS_VOICE_{voice.upper()}", "") or ELEVEN_VOICES[voice]
+    if provider == "cartesia":
+        return os.getenv(f"CARTESIA_VOICE_{voice.upper()}", "") or CARTESIA_VOICES[voice]
+    return sarvam_speaker(voice)
+
+def eleven_settings(tone):
+    # Lower stability + higher style = expressive human delivery, not IVR.
+    return {"soft": {"stability": 0.55, "style": 0.20, "speed": 0.96},
+            "firm": {"stability": 0.45, "style": 0.35, "speed": 1.0},
+            "scolding": {"stability": 0.35, "style": 0.55, "speed": 1.02}}[tone]
+
+def cartesia_generation(tone):
+    return {"soft": {"speed": 0.96, "emotion": "content", "volume": 1.0},
+            "firm": {"speed": 1.0, "emotion": "neutral", "volume": 1.05},
+            "scolding": {"speed": 1.02, "emotion": "angry", "volume": 1.1}}[tone]
+
 def sarvam_speaker(voice):
     """Tamil-recommended Bulbul v3 speakers. Legacy env defaults
     shubh/priya are Hindi picks (IVR-sounding in Tamil) and map over;
@@ -54,7 +91,8 @@ def sarvam_speaker(voice):
 async def health():
     missing = configured()
     return {"ok": not missing, "service": "sandhaibook-voice-agent",
-            "stack": "pipecat+plivo-websocket", "missingEnv": missing}
+            "stack": "pipecat+plivo-websocket", "missingEnv": missing,
+            "ttsProvider": tts_provider()}
 
 
 _tts_cache: dict = {}
@@ -62,51 +100,81 @@ _tts_cache: dict = {}
 
 @app.post("/tts-preview")
 async def tts_preview(request: Request):
-    """Real Sarvam Tamil TTS preview (Tamil picks ratan / ishita) for the
-    SandhaiBook page. Server-to-server only: shared-secret header, the
-    Sarvam key never leaves this service. Returns MP3 audio."""
+    """Human Tamil TTS preview (ElevenLabs/Cartesia, Sarvam fallback).
+    Server-to-server only: shared-secret header, provider keys never
+    leave this service. Returns MP3 audio."""
     given = request.headers.get("x-voice-agent-secret", "")
     if len(AGENT_SECRET) < 16 or not hmac.compare_digest(given, AGENT_SECRET):
         return JSONResponse({"error": "forbidden"}, status_code=403)
-    if not os.getenv("SARVAM_API_KEY"):
-        return JSONResponse({"error": "SARVAM_API_KEY not configured"}, status_code=503)
     body = await request.json()
     text = str(body.get("text") or "")[:2500].strip()
     if not text:
         return JSONResponse({"error": "text required"}, status_code=400)
     voice = "female" if body.get("voice") == "female" else "male"
     tone = body.get("tone") if body.get("tone") in ("soft", "firm", "scolding") else "firm"
-    speaker = sarvam_speaker(voice)
+    provider = tts_provider()
+    speaker = tts_voice_id(provider, voice)
     pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}[tone]
-    key = hashlib.sha256(f"{speaker}|{tone}|{text}".encode()).hexdigest()
+    key = hashlib.sha256(f"{provider}|{speaker}|{tone}|{text}".encode()).hexdigest()
+    hdrs = {"X-TTS-Provider": provider, "X-TTS-Voice": speaker}
     if key in _tts_cache:
         return Response(_tts_cache[key], media_type="audio/mpeg",
-                        headers={"X-Sarvam-Speaker": speaker, "X-TTS-Cache": "hit"})
+                        headers={**hdrs, "X-TTS-Cache": "hit"})
     async with httpx.AsyncClient(timeout=45) as client:
-        r = await client.post(
-            "https://api.sarvam.ai/text-to-speech",
-            headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
-            json={"text": text, "target_language_code": "ta-IN",
-                  "language_code": "ta-IN",
-                  "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
-                  "speaker": speaker, "pace": pace,
-                  "pitch": -0.05 if voice == "male" else 0.0,
-                  "loudness": 1.05, "temperature": 0.72,
-                  "speech_sample_rate": 24000, "output_audio_codec": "mp3",
-                  "enable_preprocessing": True})
-    if r.status_code != 200:
-        logger.warning(f"sarvam tts preview failed {r.status_code}")
-        return JSONResponse({"error": f"sarvam tts failed ({r.status_code})"},
+        if provider == "elevenlabs":
+            if not os.getenv("ELEVENLABS_API_KEY"):
+                return JSONResponse({"error": "ELEVENLABS_API_KEY not configured"}, status_code=503)
+            r = await client.post(
+                f"https://api.elevenlabs.io/v1/text-to-speech/{speaker}",
+                params={"output_format": "mp3_44100_128"},
+                headers={"xi-api-key": os.getenv("ELEVENLABS_API_KEY")},
+                json={"text": text,
+                      "model_id": os.getenv("ELEVENLABS_TTS_MODEL", "eleven_flash_v2_5"),
+                      "language_code": "ta",
+                      "apply_text_normalization": "on",
+                      "voice_settings": {**eleven_settings(tone),
+                                         "similarity_boost": 0.8,
+                                         "use_speaker_boost": True}})
+            audio = r.content if r.status_code == 200 else b""
+        elif provider == "cartesia":
+            if not os.getenv("CARTESIA_API_KEY"):
+                return JSONResponse({"error": "CARTESIA_API_KEY not configured"}, status_code=503)
+            r = await client.post(
+                "https://api.cartesia.ai/tts/bytes",
+                headers={"X-API-Key": os.getenv("CARTESIA_API_KEY"),
+                         "Cartesia-Version": os.getenv("CARTESIA_VERSION", "2026-08-14")},
+                json={"model_id": os.getenv("CARTESIA_TTS_MODEL", "sonic-3.6"),
+                      "transcript": text, "language": "ta",
+                      "voice": {"mode": "id", "id": speaker},
+                      "generation_config": cartesia_generation(tone),
+                      "output_format": {"container": "mp3", "sample_rate": 44100,
+                                        "bit_rate": 128000}})
+            audio = r.content if r.status_code == 200 else b""
+        else:
+            if not os.getenv("SARVAM_API_KEY"):
+                return JSONResponse({"error": "SARVAM_API_KEY not configured"}, status_code=503)
+            r = await client.post(
+                "https://api.sarvam.ai/text-to-speech",
+                headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
+                json={"text": text, "target_language_code": "ta-IN",
+                      "language_code": "ta-IN",
+                      "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
+                      "speaker": speaker, "pace": pace,
+                      "pitch": -0.05 if voice == "male" else 0.0,
+                      "loudness": 1.05, "temperature": 0.72,
+                      "speech_sample_rate": 24000, "output_audio_codec": "mp3",
+                      "enable_preprocessing": True})
+            audios = (r.json().get("audios") or []) if r.status_code == 200 else []
+            audio = base64.b64decode("".join(audios)) if audios else b""
+    if r.status_code != 200 or len(audio) < 1000:
+        logger.warning(f"{provider} tts preview failed {r.status_code}")
+        return JSONResponse({"error": f"{provider} tts failed ({r.status_code})"},
                             status_code=502)
-    audios = r.json().get("audios") or []
-    if not audios:
-        return JSONResponse({"error": "sarvam returned no audio"}, status_code=502)
-    audio = base64.b64decode("".join(audios))
     if len(_tts_cache) >= 40:
         _tts_cache.pop(next(iter(_tts_cache)))
     _tts_cache[key] = audio
     return Response(audio, media_type="audio/mpeg",
-                    headers={"X-Sarvam-Speaker": speaker, "X-TTS-Cache": "miss"})
+                    headers={**hdrs, "X-TTS-Cache": "miss"})
 
 
 def plivo_stream_signature_valid(ws: WebSocket, call_id: str, token: str) -> bool:
@@ -192,7 +260,6 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
     from pipecat.processors.frame_processor import FrameDirection, FrameProcessor
     from pipecat.serializers.plivo import PlivoFrameSerializer
     from pipecat.services.sarvam.stt import SarvamSTTService
-    from pipecat.services.sarvam.tts import SarvamTTSService
     from pipecat.transports.websocket.fastapi import (FastAPIWebsocketParams,
                                                       FastAPIWebsocketTransport)
 
@@ -235,14 +302,39 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                                       add_wav_header=False, serializer=serializer))
     stt = SarvamSTTService(api_key=os.getenv("SARVAM_API_KEY"),
                            settings=SarvamSTTService.Settings(language="ta-IN"))
-    voice_id = sarvam_speaker("male" if ctx.get("voice") == "male" else "female")
-    pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}.get(ctx.get("tone"), 0.98)
-    tts = SarvamTTSService(api_key=os.getenv("SARVAM_API_KEY"),
-                           settings=SarvamTTSService.Settings(
-                               voice=voice_id, language="ta-IN", pace=pace,
-                               pitch=-0.05 if ctx.get("voice") == "male" else 0.0,
-                               loudness=1.05, temperature=0.72,
-                               model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")))
+    voice = "male" if ctx.get("voice") == "male" else "female"
+    tone = ctx.get("tone") if ctx.get("tone") in ("soft", "firm", "scolding") else "firm"
+    provider = tts_provider()
+    voice_id = tts_voice_id(provider, voice)
+    if provider == "elevenlabs":
+        from pipecat.services.elevenlabs.tts import ElevenLabsTTSService
+        es = eleven_settings(tone)
+        tts = ElevenLabsTTSService(
+            api_key=os.getenv("ELEVENLABS_API_KEY"),
+            settings=ElevenLabsTTSService.Settings(
+                voice=voice_id, language="ta",
+                model=os.getenv("ELEVENLABS_TTS_MODEL", "eleven_flash_v2_5"),
+                stability=es["stability"], style=es["style"], speed=es["speed"],
+                similarity_boost=0.8, use_speaker_boost=True,
+                apply_text_normalization="on"))
+    elif provider == "cartesia":
+        from pipecat.services.cartesia.tts import CartesiaTTSService, GenerationConfig
+        cg = cartesia_generation(tone)
+        tts = CartesiaTTSService(
+            api_key=os.getenv("CARTESIA_API_KEY"),
+            settings=CartesiaTTSService.Settings(
+                voice=voice_id, language="ta",
+                model=os.getenv("CARTESIA_TTS_MODEL", "sonic-3.6"),
+                generation_config=GenerationConfig(**cg)))
+    else:
+        from pipecat.services.sarvam.tts import SarvamTTSService
+        pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}[tone]
+        tts = SarvamTTSService(api_key=os.getenv("SARVAM_API_KEY"),
+                               settings=SarvamTTSService.Settings(
+                                   voice=voice_id, language="ta-IN", pace=pace,
+                                   pitch=-0.05 if voice == "male" else 0.0,
+                                   loudness=1.05, temperature=0.72,
+                                   model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")))
     pipeline = Pipeline([transport.input(),
                          VADProcessor(vad_analyzer=SileroVADAnalyzer()),
                          stt, GuardrailProcessor(), tts, transport.output()])

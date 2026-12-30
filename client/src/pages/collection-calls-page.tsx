@@ -73,7 +73,7 @@ export default function CollectionCallsPage() {
     enabled: Boolean(data),
   });
 
-  // Real Sarvam Tamil TTS audio from the server (male ratan / female ishita) — never browser speechSynthesis, which reads Tamil in a
+  // Real human Tamil TTS audio from the server (ElevenLabs/Cartesia, Sarvam fallback) — never browser speechSynthesis, which reads Tamil in a
   // robotic English voice on phones without a Tamil voice.
   const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -222,8 +222,8 @@ export default function CollectionCallsPage() {
               <Button key={v} variant={voice === v ? "default" : "outline"} onClick={() => setVoice(v)}>
                 <Volume2 className="mr-1 h-4 w-4" />{t(en, ta)}</Button>))}</div>
             <p className="mt-1 text-xs text-muted-foreground">{t(
-              "Real Sarvam Tamil voice — male Ratan / female Ishita. Preview and live call use the same voice.",
-              "உண்மையான Sarvam தமிழ் குரல் — ஆண் Ratan / பெண் Ishita. முன்னோட்டமும் நேரடி அழைப்பும் அதே குரல்.")}</p>
+              "Human Tamil voice (ElevenLabs/Cartesia) — male / female. Preview and live call use the same voice.",
+              "மனித தமிழ் குரல் — ஆண் / பெண். முன்னோட்டமும் நேரடி அழைப்பும் அதே குரல்.")}</p>
           </div>
           <label className="block text-sm">{t("Pay by date", "செலுத்த வேண்டிய தேதி")}
             <Input type="date" className="w-48" value={payBy} onChange={(e) => setPayBy(e.target.value)} /></label>
