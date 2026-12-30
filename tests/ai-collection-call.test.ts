@@ -131,6 +131,13 @@ test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, stat
   const sortedSig = createHmac("sha256", "tok").update(sortedBase).digest("base64");
   assert.equal(plivoSignatureValid({ method: "POST", url: "https://x/voice/1?token=abc&a=1",
     params: { CallUUID: "u" }, nonce: "nonce3", signature: sortedSig, authToken: "tok" }), true);
+  // Live 2026-12-30 round 2: SDK form still rejected with both headers.
+  // Tolerate Plivo/proxy normalization: https-signed while app sees http,
+  // no dot before params, "+" phone decoded as leading space.
+  const vBase = "https://x/voice/3?token=abcCallUUIDuFrom+918065584191.nonce4";
+  const vSig = createHmac("sha256", "tok").update(vBase).digest("base64");
+  assert.equal(plivoSignatureValid({ method: "POST", url: "http://x/voice/3?token=abc",
+    params: { CallUUID: "u", From: " 918065584191" }, nonce: "nonce4", signature: vSig, authToken: "tok" }), true);
   assert.equal(plivoStatusMapping({ CallStatus: "busy" }).outcome, "busy");
   assert.equal(plivoStatusMapping({ CallStatus: "no-answer" }).status, "no_answer");
 });

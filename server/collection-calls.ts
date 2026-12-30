@@ -549,7 +549,7 @@ export function registerCollectionCallRoutes(app: Express) {
   const callbackReject = (req: Request, callId: number, reason: string) =>
     console.warn(`[collection-calls] callback rejected call=${callId} path=${req.path} reason=${reason} ` +
       `sigV3=${Boolean(req.get("x-plivo-signature-v3"))} sigMaV3=${Boolean(req.get("x-plivo-signature-ma-v3"))} ` +
-      `nonce=${Boolean(req.get("x-plivo-signature-v3-nonce"))} bodyKeys=${Object.keys(req.body ?? {}).length}`);
+      `nonce=${Boolean(req.get("x-plivo-signature-v3-nonce"))} proto=${req.protocol} host=${req.get("host")} keys=${Object.keys(req.body ?? {}).sort().join("|")}`);
   const voiceXml = async (req: Request, res: Response) => {
     const callId = Number(req.params.id);
     if (!validToken(callId, String(req.query.token ?? req.body?.token ?? ""))) {

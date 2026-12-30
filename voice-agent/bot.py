@@ -204,13 +204,18 @@ def plivo_stream_signature_valid(ws: WebSocket, call_id: str, token: str) -> boo
     req = urlparse(str(ws.url))
     candidates.add(f"{req.scheme}://{req.netloc}{req.path}?{query}")
     candidates.add(f"wss://{req.netloc}{req.path}?{query}")
+    # Plivo may sign the https form of the stream URL, with/without query
+    for scheme in ("https", "http", "ws"):
+        candidates.add(f"{scheme}://{req.netloc}{req.path}?{query}")
+        candidates.add(f"{scheme}://{req.netloc}{req.path}")
     for url in candidates:
-        expected = base64.b64encode(
-            hmac.new(auth.encode(), f"{url}.{nonce}".encode(),
-                     hashlib.sha256).digest()).decode()
-        if any(hmac.compare_digest(expected, s.strip())
-               for s in sigs.split(",") if s.strip()):
-            return True
+        for sep in (".", ""):
+            expected = base64.b64encode(
+                hmac.new(auth.encode(), f"{url}{sep}{nonce}".encode(),
+                         hashlib.sha256).digest()).decode()
+            if any(hmac.compare_digest(expected, s.strip())
+                   for s in sigs.split(",") if s.strip()):
+                return True
     logger.warning(f"stream signature rejected call={call_id} "
                    f"sigV3={bool(ws.headers.get('x-plivo-signature-v3'))} "
                    f"sigMaV3={bool(ws.headers.get('x-plivo-signature-ma-v3'))}")

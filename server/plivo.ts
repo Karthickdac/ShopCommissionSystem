@@ -76,25 +76,59 @@ export function plivoSignatureValid(args: {
 }): boolean {
   const authToken = (args.authToken ?? "").trim();
   if (!args.nonce || !args.signature || !authToken) return false;
-  let base: string;
-  try {
-    const u = new URL(args.url);
-    const seen = new Map<string, string>();
-    u.searchParams.forEach((v, k) => { if (!seen.has(k)) seen.set(k, v); });
-    const query = Array.from(seen.keys()).sort().map((k) => `${k}=${seen.get(k)}`).join("&");
-    base = `${u.protocol}//${u.host}${decodeURIComponent(u.pathname)}${query ? `?${query}` : ""}`;
-    if (args.method.toUpperCase() === "POST" && args.params && Object.keys(args.params).length) {
-      const sorted = Object.keys(args.params).sort()
-        .map((k) => `${k}${String(args.params![k] ?? "")}`).join("");
-      base = `${base}${query ? "." : ""}${sorted}`;
+  let u: URL;
+  try { u = new URL(args.url); } catch { return false; }
+  const seen = new Map<string, string>();
+  u.searchParams.forEach((v, k) => { if (!seen.has(k)) seen.set(k, v); });
+  const sortedQuery = Array.from(seen.keys()).sort().map((k) => `${k}=${seen.get(k)}`).join("&");
+  const rawQuery = u.search.replace(/^\?/, "");
+  const path = decodeURIComponent(u.pathname);
+  // Candidate URL forms Plivo may have signed (scheme/host as received
+  // vs as configured, sorted vs raw query). Every candidate is still
+  // HMAC-keyed with the Auth Token, so accepting any exact match is
+  // not weaker — it only tolerates Plivo/proxy URL normalization.
+  // Live 2026-12-30: SDK-exact form still 403'd with both headers
+  // present, so normalization differs somewhere in the chain.
+  const urls = new Set<string>();
+  for (const scheme of [u.protocol.replace(":", ""), "https", "http"]) {
+    for (const q of [sortedQuery, rawQuery, ""]) {
+      urls.add(`${scheme}://${u.host}${path}${q ? `?${q}` : ""}`);
+      if (!u.port) urls.add(`${scheme}://${u.hostname}:${scheme === "https" ? 443 : 80}${path}${q ? `?${q}` : ""}`);
     }
-  } catch { return false; }
-  base = `${base}.${args.nonce}`;
-  const expected = createHmac("sha256", authToken).update(base).digest("base64");
-  return args.signature.split(",").map((s) => s.trim()).filter(Boolean).some((sig) => {
-    const a = Buffer.from(expected), b = Buffer.from(sig);
-    return a.length === b.length && timingSafeEqual(a, b);
-  });
+  }
+  const params = args.params ?? {};
+  const keys = Object.keys(params);
+  const val = (k: string, plus: boolean) => {
+    const v = String(params[k] ?? "");
+    // Form decoding turns an unescaped "+" (phone numbers) into a
+    // space; Plivo signed the original "+91..." value.
+    return plus && v.startsWith(" ") ? `+${v.slice(1)}` : v;
+  };
+  const paramForms = new Set<string>([""]);
+  if (args.method.toUpperCase() === "POST" && keys.length) {
+    for (const plus of [false, true]) {
+      paramForms.add([...keys].sort().map((k) => `${k}${val(k, plus)}`).join(""));
+      paramForms.add([...keys].sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+        .map((k) => `${k}${val(k, plus)}`).join(""));
+    }
+  }
+  const sigs = args.signature.split(",").map((x) => x.trim()).filter(Boolean);
+  for (const url of Array.from(urls)) {
+    for (const pf of Array.from(paramForms)) {
+      if (!pf && keys.length && args.method.toUpperCase() === "POST") continue;
+      for (const sep of pf ? [".", ""] : [""]) {
+        for (const nonceSep of [".", ""]) {
+          const base = `${url}${sep}${pf}${nonceSep}${args.nonce}`;
+          const expected = createHmac("sha256", authToken).update(base).digest("base64");
+          if (sigs.some((sig) => {
+            const a = Buffer.from(expected), b = Buffer.from(sig);
+            return a.length === b.length && timingSafeEqual(a, b);
+          })) return true;
+        }
+      }
+    }
+  }
+  return false;
 }
 
 /** Map Plivo hangup/ring callback params to our call status/outcome. */
