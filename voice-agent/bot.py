@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import base64
 import os
+import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
@@ -31,6 +32,63 @@ PUBLIC_WS_URL = os.getenv("VOICE_AGENT_PUBLIC_WS_URL", "")  # wss://host/voice-a
 RECORDING_DIR = os.getenv("VOICE_RECORDING_DIR", "")
 
 app = FastAPI(title="SandhaiBook Voice Agent")
+
+# Live-call diagnostics, surfaced on /health (no Render log access needed
+# to see where a silent call stalled). No secrets/PII: stage timestamps,
+# frame counts, truncated error strings only.
+_diag = {"warmed": False, "warming": False, "lastCall": None}
+_silero = None
+
+def _diag_call(call_id):
+    _diag["lastCall"] = {"callId": str(call_id), "stages": {}, "audioFrames": 0,
+                         "audioBytes": 0, "errors": []}
+    return _diag["lastCall"]
+
+def _diag_stage(name):
+    lc = _diag.get("lastCall")
+    if lc is not None:
+        lc["stages"][name] = round(time.time(), 3)
+    logger.info(f"diag stage={name}")
+
+def _diag_error(msg):
+    lc = _diag.get("lastCall")
+    if lc is not None and len(lc["errors"]) < 8:
+        lc["errors"].append(str(msg)[:240])
+    logger.error(f"diag error: {str(msg)[:240]}")
+
+def _warmup():
+    """Import Pipecat + load Silero at boot, not on the first answered
+    call. Live 2026-12-30 call 5: imports were lazy inside the stream
+    handler, so on Render Free (0.1 CPU) the caller heard silence while
+    pipecat/services imported and connected."""
+    global _silero
+    if _diag["warmed"] or _diag["warming"]:
+        return
+    _diag["warming"] = True
+    t0 = time.time()
+    try:
+        import pipecat.frames.frames  # noqa
+        import pipecat.pipeline.pipeline  # noqa
+        import pipecat.pipeline.runner  # noqa
+        import pipecat.pipeline.task  # noqa
+        import pipecat.processors.audio.vad_processor  # noqa
+        import pipecat.runner.utils  # noqa
+        import pipecat.serializers.plivo  # noqa
+        import pipecat.services.cartesia.tts  # noqa
+        import pipecat.services.elevenlabs.tts  # noqa
+        import pipecat.services.sarvam.stt  # noqa
+        import pipecat.services.sarvam.tts  # noqa
+        import pipecat.transports.websocket.fastapi  # noqa
+        from pipecat.audio.vad.silero import SileroVADAnalyzer
+        _silero = SileroVADAnalyzer()
+        _diag["warmed"] = True
+        logger.info(f"warmup done in {time.time()-t0:.1f}s")
+    except Exception as e:
+        logger.error(f"warmup failed: {e}")
+    finally:
+        _diag["warming"] = False
+
+threading.Thread(target=_warmup, daemon=True).start()
 
 
 def configured():
@@ -90,9 +148,12 @@ def sarvam_speaker(voice):
 @app.get("/health")
 async def health():
     missing = configured()
+    if not _diag["warmed"] and not _diag["warming"]:
+        threading.Thread(target=_warmup, daemon=True).start()
     return {"ok": not missing, "service": "sandhaibook-voice-agent",
             "stack": "pipecat+plivo-websocket", "missingEnv": missing,
-            "ttsProvider": tts_provider()}
+            "ttsProvider": tts_provider(), "warmed": _diag["warmed"],
+            "lastCall": _diag["lastCall"]}
 
 
 _tts_cache: dict = {}
@@ -351,11 +412,15 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                 similarity_boost=0.8, use_speaker_boost=True,
                 apply_text_normalization="on"))
     elif provider == "cartesia":
-        from pipecat.services.cartesia.tts import CartesiaTTSService, GenerationConfig
+        # HTTP TTS, not the Cartesia WebSocket: the WS connect happens in
+        # service setup and blocks StartFrame/greeting (local sim: ~6.5s
+        # of connect retries before pipeline start). The REST path is the
+        # same one the working preview uses.
+        from pipecat.services.cartesia.tts import CartesiaHttpTTSService, GenerationConfig
         cg = cartesia_generation(tone)
-        tts = CartesiaTTSService(
-            api_key=os.getenv("CARTESIA_API_KEY"),
-            settings=CartesiaTTSService.Settings(
+        tts = CartesiaHttpTTSService(
+            api_key=os.getenv("CARTESIA_API_KEY"), sample_rate=8000,
+            settings=CartesiaHttpTTSService.Settings(
                 voice=voice_id, language="ta",
                 model=os.getenv("CARTESIA_TTS_MODEL", "sonic-3.6"),
                 generation_config=GenerationConfig(**cg)))
@@ -368,10 +433,26 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                                    pitch=-0.05 if voice == "male" else 0.0,
                                    loudness=1.05, temperature=0.72,
                                    model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")))
+    class AudioDiagProcessor(FrameProcessor):
+        """Count TTS audio + capture ErrorFrames for /health diag."""
+        async def process_frame(self, frame, direction):
+            await super().process_frame(frame, direction)
+            name = type(frame).__name__
+            if name in ("TTSAudioRawFrame", "OutputAudioRawFrame"):
+                lc = _diag.get("lastCall")
+                if lc is not None:
+                    if lc["audioFrames"] == 0:
+                        _diag_stage("firstAudio")
+                    lc["audioFrames"] += 1
+                    lc["audioBytes"] += len(getattr(frame, "audio", b"") or b"")
+            elif name == "ErrorFrame":
+                _diag_error(getattr(frame, "error", "error frame"))
+            await self.push_frame(frame, direction)
+
     pipeline = Pipeline([transport.input(),
-                         VADProcessor(vad_analyzer=SileroVADAnalyzer()),
-                         stt, GuardrailProcessor(), tts, transport.output()])
-    return pipeline, conv, state
+                         VADProcessor(vad_analyzer=_silero or SileroVADAnalyzer()),
+                         stt, GuardrailProcessor(), tts, AudioDiagProcessor(), transport.output()])
+    return pipeline, conv, state, transport
 
 
 @app.websocket("/voice-agent/stream")
@@ -383,9 +464,11 @@ async def stream(websocket: WebSocket):
         await websocket.close(code=1008)
         return
     await websocket.accept()
+    _diag_call(call_id); _diag_stage("streamConnected")
     logger.info(f"stream connected call={call_id}")
     try:
         ctx = await fetch_context(call_id, token)
+        _diag_stage("contextFetched")
     except Exception as e:
         logger.error(f"agent-context failed: {e}")
         await websocket.close(code=1011)
@@ -408,15 +491,27 @@ async def stream(websocket: WebSocket):
     from pipecat.pipeline.runner import PipelineRunner
     from pipecat.pipeline.task import PipelineParams, PipelineTask
 
+    _diag_stage("handshakeParsed")
     logger.info(f"pipeline starting call={call_id} stream={bool(stream_id)} tts={tts_provider()}")
-    pipeline, conv, state = build_pipeline(websocket, ctx, stream_id, call_uuid)
+    pipeline, conv, state, transport = build_pipeline(websocket, ctx, stream_id, call_uuid)
     task = PipelineTask(pipeline, params=PipelineParams(
         audio_in_sample_rate=8000, audio_out_sample_rate=8000),
         idle_timeout_secs=int(os.getenv("VOICE_IDLE_TIMEOUT_SECS", "45")))
 
     @task.event_handler("on_pipeline_started")
     async def _greet(task, frame):
+        _diag_stage("pipelineStarted")
         await task.queue_frames([TTSSpeakFrame(greeting(ctx))])
+        _diag_stage("greetingQueued")
+
+    @task.event_handler("on_pipeline_error")
+    async def _pipe_error(task, frame):
+        _diag_error(getattr(frame, "error", frame))
+
+    @transport.event_handler("on_client_disconnected")
+    async def _disconnected(transport, client):
+        _diag_stage("clientDisconnected")
+        await task.cancel()
 
     recording_ref = None
     if RECORDING_DIR:
@@ -437,6 +532,7 @@ async def stream(websocket: WebSocket):
                        "recordingRef": recording_ref})
         try:
             await post_result(call_id, token, result)
+            _diag_stage("resultPosted")
         except Exception as e:
             logger.error(f"agent-result failed call {call_id}: {e}")
 
