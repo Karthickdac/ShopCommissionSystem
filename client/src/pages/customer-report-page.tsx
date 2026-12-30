@@ -237,20 +237,20 @@ export default function CustomerReportPage() {
   const activeCustomers = data.filter(customer => customer.salesCount > 0).length;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
+        <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <Link href="/reports">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="min-h-[44px] whitespace-normal">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
               </Button>
             </Link>
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Users className="h-6 w-6 text-pink-600" />
-              <h1 className="text-2xl font-bold text-gray-800">
+              <h1 className="min-w-0 break-words text-xl font-bold leading-snug text-gray-800 sm:text-2xl">
                 {t("Customer Report", "வாடிக்கையாளர் அறிக்கை")}
               </h1>
             </div>
@@ -258,17 +258,17 @@ export default function CustomerReportPage() {
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
               <Filter className="h-5 w-5" />
               <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Start Date", "தொடக்க தேதி")}
                 </Label>
                 <Input
@@ -277,8 +277,8 @@ export default function CustomerReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("End Date", "முடிவு தேதி")}
                 </Label>
                 <Input
@@ -287,8 +287,8 @@ export default function CustomerReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div className="flex items-end space-x-2">
-                <Button variant="outline" onClick={clearFilters} className="flex-1">
+              <div className="flex min-w-0 items-end">
+                <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full flex-1 whitespace-normal">
                   {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
                 </Button>
               </div>
@@ -297,29 +297,29 @@ export default function CustomerReportPage() {
         </Card>
 
         {/* Summary */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-6">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-4">
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</div>
-              <div className="text-2xl font-bold text-pink-600">{data.length}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-pink-600">{data.length}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Active Customers", "செயலில் உள்ள வாடிக்கையாளர்கள்")}</div>
-              <div className="text-2xl font-bold text-green-600">{activeCustomers}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Active Customers", "செயலில் உள்ள வாடிக்கையாளர்கள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-green-600">{activeCustomers}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Sales Value", "மொத்த விற்பனை மதிப்பு")}</div>
-              <div className="text-2xl font-bold text-blue-600">₹{totalSalesValue.toFixed(2)}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Sales Value", "மொத்த விற்பனை மதிப்பு")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-blue-600">₹{totalSalesValue.toFixed(2)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Outstanding", "மொத்த நிலுவை")}</div>
-              <div className={`text-2xl font-bold ${totalOutstanding >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Outstanding", "மொத்த நிலுவை")}</div>
+              <div className={`min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${totalOutstanding >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
                 ₹{totalOutstanding.toFixed(2)}
               </div>
             </CardContent>
@@ -331,13 +331,13 @@ export default function CustomerReportPage() {
           rows={data.map((d:any)=>({...d,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`,totalCollections:`₹${Number(d.totalCollections||0).toFixed(2)}`,currentBalance:`₹${Number(d.currentBalance||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex justify-center space-x-4">
-              <Button onClick={handlePreview} variant="outline" size="lg">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-4">
+              <Button onClick={handlePreview} variant="outline" size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none">
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generateCustomerReport} size="lg" className="bg-teal-600 hover:bg-teal-700">
+              <Button onClick={generateCustomerReport} size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none bg-teal-600 hover:bg-teal-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>

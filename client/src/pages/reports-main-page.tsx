@@ -46,11 +46,11 @@ export default function ReportsHubPage() {
   const ActivePage = active.page;
 
   return (
-    <div className="space-y-4">
-      <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label={t("Reports", "அறிக்கைகள்")}>
+    <div className="w-full min-w-0 max-w-full space-y-4 overflow-x-clip pb-[calc(88px+env(safe-area-inset-bottom))] lg:pb-6">
+      <div className="-mx-1 flex max-w-[calc(100%+0.5rem)] gap-1.5 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" role="tablist" aria-label={t("Reports", "அறிக்கைகள்")}>
         {tabs.map((x) => (
           <button key={x.key} type="button" role="tab" aria-selected={active.key === x.key} onClick={() => go(x.key)}
-            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-semibold transition-colors ${
               active.key === x.key ? "bg-teal-600 text-white shadow-sm" : "bg-white text-slate-600 border hover:border-teal-300"}`}>
             <x.icon className="h-4 w-4" />{x.label}
           </button>
@@ -105,14 +105,14 @@ function ReportsOverview({ tabs, go }: { tabs: any[]; go: (k: string) => void })
     ]},
   ];
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         {kpis.map((k) => (
-          <button key={k.label} type="button" onClick={() => go(k.tab)} className="text-left">
-            <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="p-4">
-              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{k.label}</p>
-              <p className="mt-1 text-xl font-extrabold tabular-nums md:text-2xl" style={{ color: "#0B1F3A" }}>{k.value}</p>
-              <p className="mt-0.5 text-xs tabular-nums text-slate-500">{k.sub}</p>
+          <button key={k.label} type="button" onClick={() => go(k.tab)} className="min-h-[44px] min-w-0 text-left">
+            <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="min-w-0 p-3 sm:p-4">
+              <p className="break-words text-xs font-medium uppercase leading-snug tracking-wide text-slate-500">{k.label}</p>
+              <p className="mt-1 min-w-0 text-lg font-extrabold tabular-nums [overflow-wrap:anywhere] sm:text-xl md:text-2xl" style={{ color: "#0B1F3A" }}>{k.value}</p>
+              <p className="mt-0.5 break-words text-xs leading-snug tabular-nums text-slate-500">{k.sub}</p>
             </CardContent></Card>
           </button>
         ))}
@@ -120,25 +120,25 @@ function ReportsOverview({ tabs, go }: { tabs: any[]; go: (k: string) => void })
       {groups.map((g) => (
         <section key={g.title}>
           <h2 className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">{g.title}</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
             {g.items.map((item) => {
               const tab = item.key ? byKey[item.key] : null;
               const Icon = item.icon || tab?.icon || BarChart3;
               const label = item.label || tab?.label;
               const desc = item.desc || tab?.desc;
               const card = (
-                <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="flex items-center gap-3 p-4">
+                <Card className="h-full border-slate-200 bg-white shadow-none transition-shadow hover:shadow-md"><CardContent className="flex min-w-0 items-center gap-3 p-3 sm:p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700"><Icon className="h-5 w-5" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-bold" style={{ color: "#0B1F3A" }}>{label}</span>
-                    <span className="block truncate text-xs text-slate-500">{desc}</span>
+                    <span className="block break-words font-bold leading-snug [overflow-wrap:anywhere]" style={{ color: "#0B1F3A" }}>{label}</span>
+                    <span className="block break-words text-xs leading-snug text-slate-500">{desc}</span>
                   </span>
                   <ArrowRight className="h-4 w-4 shrink-0 text-slate-400" />
                 </CardContent></Card>
               );
               return item.href
-                ? <Link key={item.href} href={item.href}>{card}</Link>
-                : <button key={g.title + item.key + label} type="button" onClick={() => go(item.key!)} className="text-left">{card}</button>;
+                ? <Link key={item.href} href={item.href} className="block min-h-[44px] min-w-0">{card}</Link>
+                : <button key={g.title + item.key + label} type="button" onClick={() => go(item.key!)} className="min-h-[44px] min-w-0 text-left">{card}</button>;
             })}
           </div>
         </section>

@@ -228,28 +228,28 @@ export default function PartyWiseReportPage() {
   const totalProfit = totalSalesValue - totalPurchaseValue;
 
   return (
-    <div className="container mx-auto p-4 space-y-6 max-w-7xl">
-      <div className="space-y-6">
+    <div className="mx-auto w-full min-w-0 max-w-full overflow-x-clip px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6 xl:max-w-7xl">
+      <div className="min-w-0 space-y-4 sm:space-y-6">
         {/* Header */}
         <Card>
           <CardHeader className="pb-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <Link to="/reports">
-                <Button variant="ghost" size="sm" className="mb-2">
+                <Button variant="ghost" size="sm" className="mb-2 min-h-[44px] whitespace-normal">
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   {t("Back to Reports", "அறிக்கைகளுக்குத் திரும்பு")}
                 </Button>
               </Link>
             </div>
-            <div className="flex items-center space-x-3">
-              <div className="p-2 bg-teal-100 rounded-lg">
+            <div className="flex min-w-0 items-start gap-3">
+              <div className="shrink-0 p-2 bg-teal-100 rounded-lg">
                 <Handshake className="h-6 w-6 text-teal-600" />
               </div>
               <div>
-                <CardTitle className="text-xl font-bold text-teal-700">
+                <CardTitle className="break-words text-lg font-bold leading-snug text-teal-700 sm:text-xl">
                   {t("Party-wise Report", "கட்சி வாரியான அறிக்கை")}
                 </CardTitle>
-                <p className="text-sm text-gray-600">
+                <p className="break-words text-sm leading-snug text-gray-600">
                   {t("Detailed analysis of all party transactions, sales, and profitability", "அனைத்து கட்சி பரிவர்த்தனைகள், விற்பனை மற்றும் லாபத்தின் விரிவான பகுப்பாய்வு")}
                 </p>
               </div>
@@ -260,15 +260,15 @@ export default function PartyWiseReportPage() {
         {/* Filters */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="flex items-center space-x-2 text-lg">
+            <CardTitle className="flex min-w-0 items-center gap-2 text-lg">
               <Filter className="h-5 w-5" />
               <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Start Date", "தொடக்க தேதி")}
                 </Label>
                 <Input
@@ -277,8 +277,8 @@ export default function PartyWiseReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("End Date", "முடிவு தேதி")}
                 </Label>
                 <Input
@@ -287,8 +287,8 @@ export default function PartyWiseReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Party Name", "கட்சி பெயர்")}
                 </Label>
                 <Popover open={partyDropdownOpen} onOpenChange={setPartyDropdownOpen}>
@@ -297,13 +297,13 @@ export default function PartyWiseReportPage() {
                       variant="outline"
                       role="combobox"
                       aria-expanded={partyDropdownOpen}
-                      className="w-full justify-between"
+                      className="min-h-[44px] w-full min-w-0 justify-between whitespace-normal text-left [&>span]:min-w-0 [&>span]:break-words"
                     >
                       {partyNameFilter ? partyNameFilter : t("Select party...", "கட்சியைத் தேர்ந்தெடுக்கவும்...")}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-full p-0">
+                  <PopoverContent className="w-[min(92vw,360px)] max-w-[calc(100vw-1rem)] p-0" align="start">
                     <Command>
                       <CommandInput 
                         placeholder={t("Search parties...", "கட்சிகளைத் தேடுங்கள்...")}
@@ -328,8 +328,8 @@ export default function PartyWiseReportPage() {
                                   partyNameFilter === party.name ? "opacity-100" : "opacity-0"
                                 )}
                               />
-                              <div className="flex flex-col">
-                                <span className="font-medium">{party.name}</span>
+                              <div className="min-w-0">
+                                <span className="block break-words font-medium">{party.name}</span>
                                 <span className="text-sm text-gray-500">{party.mobile}</span>
                               </div>
                             </CommandItem>
@@ -340,8 +340,8 @@ export default function PartyWiseReportPage() {
                   </PopoverContent>
                 </Popover>
               </div>
-              <div className="flex items-end space-x-2">
-                <Button variant="outline" onClick={clearFilters} className="flex-1">
+              <div className="flex min-w-0 items-end">
+                <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full flex-1 whitespace-normal">
                   {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
                 </Button>
               </div>
@@ -350,29 +350,29 @@ export default function PartyWiseReportPage() {
         </Card>
 
         {/* Summary */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-6">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-4">
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Parties", "மொத்த கட்சிகள்")}</div>
-              <div className="text-2xl font-bold text-teal-600">{data.length}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Parties", "மொத்த கட்சிகள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-teal-600">{data.length}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Transactions", "மொத்த பரிவர்த்தனைகள்")}</div>
-              <div className="text-2xl font-bold text-blue-600">{totalTransactions}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Transactions", "மொத்த பரிவர்த்தனைகள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-blue-600">{totalTransactions}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Business Value", "மொத்த வணிக மதிப்பு")}</div>
-              <div className="text-2xl font-bold text-purple-600">₹{(totalSalesValue + totalPurchaseValue).toFixed(2)}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Business Value", "மொத்த வணிக மதிப்பு")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-purple-600">₹{(totalSalesValue + totalPurchaseValue).toFixed(2)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Net Profit/Loss", "நிகர லாபம்/நஷ்டம்")}</div>
-              <div className={`text-2xl font-bold ${totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Net Profit/Loss", "நிகர லாபம்/நஷ்டம்")}</div>
+              <div className={`min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 ₹{totalProfit.toFixed(2)}
               </div>
             </CardContent>
@@ -384,13 +384,13 @@ export default function PartyWiseReportPage() {
           rows={data.map((d:any)=>({...d,totalPurchaseValue:`₹${Number(d.totalPurchaseValue||0).toFixed(2)}`,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex justify-center space-x-4">
-              <Button onClick={handlePreview} variant="outline" size="lg">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-4">
+              <Button onClick={handlePreview} variant="outline" size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none">
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generatePartyReport} size="lg" className="bg-teal-600 hover:bg-teal-700">
+              <Button onClick={generatePartyReport} size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none bg-teal-600 hover:bg-teal-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>

@@ -211,26 +211,26 @@ export default function CollectionReportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
+        <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <Link href="/reports">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="min-h-[44px] whitespace-normal">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
               </Button>
             </Link>
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 items-center gap-2">
               <FileText className="h-6 w-6 text-green-600" />
-              <h1 className="text-2xl font-bold text-gray-800">
+              <h1 className="min-w-0 break-words text-xl font-bold leading-snug text-gray-800 sm:text-2xl">
                 {t("Collection Report", "வசூல் அறிக்கை")}
               </h1>
             </div>
           </div>
           <Link href="/finance/collection">
-            <Button className="bg-green-600 hover:bg-green-700">
+            <Button className="min-h-[44px] whitespace-normal bg-green-600 hover:bg-green-700">
               <Plus className="h-4 w-4 mr-2" />
               {t("Add Collection", "வசூல் சேர்")}
             </Button>
@@ -238,17 +238,17 @@ export default function CollectionReportPage() {
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
               <Filter className="h-5 w-5" />
               <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Start Date", "தொடக்க தேதி")}
                 </Label>
                 <Input
@@ -257,8 +257,8 @@ export default function CollectionReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("End Date", "முடிவு தேதி")}
                 </Label>
                 <Input
@@ -267,8 +267,8 @@ export default function CollectionReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Customer Search", "வாடிக்கையாளர் தேடல்")}
                 </Label>
                 <div className="relative">
@@ -281,8 +281,8 @@ export default function CollectionReportPage() {
                   />
                 </div>
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Customer", "வாடிக்கையாளர்")}
                 </Label>
                 <Select value={selectedCustomerId} onValueChange={setSelectedCustomerId}>
@@ -295,7 +295,7 @@ export default function CollectionReportPage() {
                       const place = places.find(p => p.id === customer.placeId);
                       return (
                         <SelectItem key={customer.id} value={customer.id.toString()}>
-                          {customer.name} {place && `- ${place.tamilName} (${place.englishName})`}
+                          {customer.name} {place && `- ${language === "ta" ? place.tamilName : place.englishName}`}
                         </SelectItem>
                       );
                     })}
@@ -303,8 +303,8 @@ export default function CollectionReportPage() {
                 </Select>
               </div>
             </div>
-            <div className="flex justify-end mt-4">
-              <Button variant="outline" onClick={clearFilters}>
+            <div className="mt-4 flex">
+              <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full whitespace-normal sm:w-auto">
                 {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
               </Button>
             </div>
@@ -315,14 +315,14 @@ export default function CollectionReportPage() {
           columns={[{key:'date',label:'Date',labelTamil:'தேதி'},{key:'customer',label:'Customer',labelTamil:'வாடிக்கையாளர்'},{key:'place',label:'Place',labelTamil:'இடம்'},{key:'mode',label:'Mode',labelTamil:'முறை'},{key:'amount',label:'Amount',labelTamil:'தொகை',numeric:true}]}
           rows={filteredCollections.map(c=>({date:new Date(c.collectionDate).toLocaleDateString('en-GB'),customer:customers.find(x=>x.id===c.customerId)?.name||'-',place:places.find(x=>x.id===(c as any).placeId)?.tamilName||'-',mode:(c as any).paymentType||'-',amount:`₹${parseFloat(c.amount).toFixed(2)}`}))} />
         {/* Actions */}
-        <Card className="mb-6">
-          <CardContent className="p-6">
-            <div className="flex justify-center space-x-4">
-              <Button onClick={handlePreview} variant="outline" size="lg">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-4">
+              <Button onClick={handlePreview} variant="outline" size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none">
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generateCollectionReport} size="lg" className="bg-green-600 hover:bg-green-700">
+              <Button onClick={generateCollectionReport} size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none bg-green-600 hover:bg-green-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>
@@ -331,23 +331,23 @@ export default function CollectionReportPage() {
         </Card>
 
         {/* Summary Statistics */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-3 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Collections", "மொத்த வசூல்")}</div>
-              <div className="text-2xl font-bold text-green-600">₹{totalCollections.toFixed(2)}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Collections", "மொத்த வசூல்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-green-600">₹{totalCollections.toFixed(2)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Entries", "மொத்த பதிவுகள்")}</div>
-              <div className="text-2xl font-bold text-blue-600">{totalEntries}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Entries", "மொத்த பதிவுகள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-blue-600">{totalEntries}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Unique Customers", "தனித்துவ வாடிக்கையாளர்கள்")}</div>
-              <div className="text-2xl font-bold text-purple-600">{uniqueCustomers}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Unique Customers", "தனித்துவ வாடிக்கையாளர்கள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-purple-600">{uniqueCustomers}</div>
             </CardContent>
           </Card>
         </div>
@@ -363,26 +363,26 @@ export default function CollectionReportPage() {
                 {t("No collections found for the selected criteria", "தேர்ந்தெடுக்கப்பட்ட நிபந்தனைகளுக்கு வசூல் பதிவுகள் இல்லை")}
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-gray-300">
+              <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-gray-300 [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[640px] border-collapse text-sm">
                   <thead>
                     <tr className="bg-gray-100">
-                      <th className="border border-gray-300 p-3 text-left text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left text-sm font-medium leading-snug">
                         {t("Date", "தேதி")}
                       </th>
-                      <th className="border border-gray-300 p-3 text-left text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left text-sm font-medium leading-snug">
                         {t("Customer", "வாடிக்கையாளர்")}
                       </th>
-                      <th className="border border-gray-300 p-3 text-left text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left text-sm font-medium leading-snug">
                         {t("Place", "இடம்")}
                       </th>
-                      <th className="border border-gray-300 p-3 text-right text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-right text-sm font-medium leading-snug">
                         {t("Amount", "தொகை")}
                       </th>
-                      <th className="border border-gray-300 p-3 text-left text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left text-sm font-medium leading-snug">
                         {t("Payment Mode", "பணம் செலுத்தும் முறை")}
                       </th>
-                      <th className="border border-gray-300 p-3 text-center text-sm font-medium">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-center text-sm font-medium leading-snug">
                         {t("Actions", "செயல்கள்")}
                       </th>
                     </tr>
@@ -394,30 +394,30 @@ export default function CollectionReportPage() {
                       
                       return (
                         <tr key={collection.id} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                          <td className="border border-gray-300 p-3 text-sm">
+                          <td className="border-b border-gray-300 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
                             {formatCollectionDate(collection.collectionDate)}
                           </td>
-                          <td className="border border-gray-300 p-3 text-sm">
+                          <td className="border-b border-gray-300 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
                             {customer ? customer.name : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}
                           </td>
-                          <td className="border border-gray-300 p-3 text-sm">
-                            {place ? `${place.tamilName} (${place.englishName})` : t("Not specified", "குறிப்பிடப்படவில்லை")}
+                          <td className="border-b border-gray-300 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
+                            {place ? (language === "ta" ? place.tamilName : place.englishName) : t("Not specified", "குறிப்பிடப்படவில்லை")}
                           </td>
-                          <td className="border border-gray-300 p-3 text-right text-sm font-semibold">
+                          <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 text-right text-sm font-semibold tabular-nums">
                             ₹{parseFloat(collection.amount).toFixed(2)}
                           </td>
-                          <td className="border border-gray-300 p-3 text-sm">
+                          <td className="border-b border-gray-300 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
                             <Badge variant="default">
                               {(collection as any).paymentType || t("Cash", "பணம்")}
                             </Badge>
                           </td>
-                          <td className="border border-gray-300 p-3 text-center">
-                            <div className="flex items-center justify-center space-x-2">
+                          <td className="border-b border-gray-300 px-3 py-2.5 text-center">
+                            <div className="flex items-center justify-center gap-2">
                               <Button
                                 variant="outline"
                                 size="sm"
                                 onClick={() => handleEditCollection(collection.id)}
-                                className="text-blue-600 hover:text-blue-800"
+                                className="min-h-[44px] min-w-[44px] text-blue-600 hover:text-blue-800"
                               >
                                 <Edit className="h-4 w-4" />
                               </Button>
@@ -426,6 +426,7 @@ export default function CollectionReportPage() {
                                   <Button
                                     variant="destructive"
                                     size="sm"
+                                    className="min-h-[44px] min-w-[44px]"
                                     disabled={deleteCollectionMutation.isPending}
                                   >
                                     <Trash2 className="h-4 w-4" />
@@ -441,12 +442,12 @@ export default function CollectionReportPage() {
                                   </AlertDialogDescription>
                                 </AlertDialogHeader>
                                 <AlertDialogFooter>
-                                  <AlertDialogCancel>
+                                  <AlertDialogCancel className="min-h-[44px]">
                                     {t("Cancel", "ரத்து")}
                                   </AlertDialogCancel>
                                   <AlertDialogAction
                                     onClick={() => handleDeleteCollection(collection.id)}
-                                    className="bg-red-600 hover:bg-red-700"
+                                    className="min-h-[44px] bg-red-600 hover:bg-red-700"
                                   >
                                     {t("Delete", "நீக்கு")}
                                   </AlertDialogAction>

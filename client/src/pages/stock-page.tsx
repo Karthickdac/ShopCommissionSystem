@@ -202,33 +202,33 @@ export default function StockPage() {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="w-full min-w-0 max-w-full space-y-3 overflow-x-clip pb-[calc(88px+env(safe-area-inset-bottom))] sm:space-y-4 lg:pb-6">
       <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-extrabold md:text-2xl" style={{ color: "#0B1F3A" }}>
+        <h1 className="min-w-0 break-words text-xl font-extrabold leading-snug md:text-2xl" style={{ color: "#0B1F3A" }}>
           {t("Stock / Inventory", "இருப்பு / சரக்கு")}
         </h1>
         {!settings.enabled && <Badge variant="secondary">{t("Disabled", "முடக்கப்பட்டது")}</Badge>}
-        <div className="ml-auto flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={printReport}><Printer className="mr-1 h-4 w-4" />{t("Print", "அச்சிடு")}</Button>
-          <Button variant="outline" size="sm" onClick={pdfReport}><FileDown className="mr-1 h-4 w-4" />PDF</Button>
-          <Button variant="outline" size="sm" onClick={excelReport}><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button>
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto">
+          <Button variant="outline" size="sm" onClick={printReport} className="min-h-[44px] min-w-[104px] flex-1 whitespace-normal sm:flex-none"><Printer className="mr-1 h-4 w-4" />{t("Print", "அச்சிடு")}</Button>
+          <Button variant="outline" size="sm" onClick={pdfReport} className="min-h-[44px] min-w-[104px] flex-1 whitespace-normal sm:flex-none"><FileDown className="mr-1 h-4 w-4" />PDF</Button>
+          <Button variant="outline" size="sm" onClick={excelReport} className="min-h-[44px] min-w-[104px] flex-1 whitespace-normal sm:flex-none"><FileSpreadsheet className="mr-1 h-4 w-4" />Excel</Button>
           {canManage && shops.length > 1 && (
-            <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)}>
+            <Button variant="outline" size="sm" onClick={() => setTransferOpen(true)} className="min-h-[44px] min-w-[104px] flex-1 whitespace-normal sm:flex-none">
               <ArrowLeftRight className="mr-1 h-4 w-4" />{t("Transfer", "மாற்றம்")}</Button>
           )}
           {canManage && (
-            <Button size="sm" onClick={() => setEntryOpen(true)}>
+            <Button size="sm" onClick={() => setEntryOpen(true)} className="min-h-[44px] min-w-[104px] flex-1 whitespace-normal sm:flex-none">
               <Plus className="mr-1 h-4 w-4" />{t("Stock Entry", "இருப்பு பதிவு")}</Button>
           )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
         {kpis.map((k) => (
-          <Card key={k.label}><CardContent className="flex items-center justify-between p-3.5 md:p-5">
+          <Card key={k.label} className="min-w-0 overflow-hidden"><CardContent className="flex min-w-0 items-center justify-between gap-2 p-3 md:p-5">
             <div className="min-w-0">
-              <p className="truncate text-xs font-medium text-slate-500">{k.label}</p>
-              <p className="mt-1 truncate text-lg font-extrabold tabular-nums md:text-2xl" style={{ color: "#0B1F3A" }}>{k.value}</p>
+              <p className="break-words text-xs font-medium leading-snug text-slate-500">{k.label}</p>
+              <p className="mt-1 min-w-0 break-words text-base font-extrabold tabular-nums [overflow-wrap:anywhere] sm:text-lg md:text-2xl" style={{ color: "#0B1F3A" }}>{k.value}</p>
             </div>
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-teal-50 text-teal-700">
               <k.icon className="h-5 w-5" /></span>
@@ -236,8 +236,8 @@ export default function StockPage() {
         ))}
       </div>
 
-      <Card><CardContent className="flex flex-wrap items-end gap-3 p-3.5">
-        <div className="min-w-[150px] flex-1">
+      <Card className="min-w-0 overflow-hidden"><CardContent className="grid grid-cols-1 items-end gap-3 p-3 sm:grid-cols-2 sm:p-3.5 lg:flex lg:flex-wrap">
+        <div className="min-w-0 lg:min-w-[150px] lg:flex-1">
           <Label>{t("Branch", "கிளை")}</Label>
           <Select value={branch} onValueChange={setBranch}>
             <SelectTrigger><SelectValue /></SelectTrigger>
@@ -251,27 +251,27 @@ export default function StockPage() {
             </SelectContent>
           </Select>
         </div>
-        <div><Label>{t("From", "முதல்")}</Label>
+        <div className="min-w-0"><Label className="mb-1 block">{t("From", "முதல்")}</Label>
           <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
-        <div><Label>{t("To (closing)", "வரை (முடிவு)")}</Label>
+        <div className="min-w-0"><Label className="mb-1 block">{t("To (closing)", "வரை (முடிவு)")}</Label>
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
-        <div className="min-w-[160px] flex-1"><Label>{t("Search product", "பொருள் தேடு")}</Label>
+        <div className="min-w-0 lg:min-w-[160px] lg:flex-1"><Label className="mb-1 block">{t("Search product", "பொருள் தேடு")}</Label>
           <Input value={search} onChange={(e) => setSearch(e.target.value)} /></div>
-        <label className="flex items-center gap-2 pb-2 text-sm font-medium">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium">
           <Switch checked={onlyLow} onCheckedChange={setOnlyLow} />
           {t("Low stock only", "குறைந்த இருப்பு மட்டும்")}
         </label>
       </CardContent></Card>
 
       {canManage && (
-        <Card><CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 p-3.5 text-sm">
+        <Card className="min-w-0 overflow-hidden"><CardContent className="flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-sm sm:p-3.5">
           <span className="flex items-center gap-2 font-bold">
             <Settings2 className="h-4 w-4" />{t("Stock Settings", "இருப்பு அமைப்புகள்")}</span>
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-[44px] min-w-0 items-center gap-2">
             <Switch checked={settings.enabled}
               onCheckedChange={(v) => saveSettings.mutate({ ...settings, enabled: v })} />
             {t("Stock enabled", "இருப்பு இயக்கம்")}</label>
-          <label className="flex items-center gap-2">
+          <label className="flex min-h-[44px] min-w-0 items-center gap-2">
             <Switch checked={settings.allowNegative}
               onCheckedChange={(v) => saveSettings.mutate({ ...settings, allowNegative: v })} />
             {t("Allow negative stock (off = block sale)", "எதிர்மறை இருப்பு அனுமதி (அணை = விற்பனை தடை)")}</label>
@@ -280,9 +280,9 @@ export default function StockPage() {
 
 
       {/* Unsold stock per supplier + transfer to own supplier */}
-      <Card><CardContent className="p-3.5">
+      <Card className="min-w-0 overflow-hidden"><CardContent className="min-w-0 p-3 sm:p-3.5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h2 className="font-extrabold" style={{ color: "#0B1F3A" }}>
+          <h2 className="min-w-0 break-words font-extrabold leading-snug" style={{ color: "#0B1F3A" }}>
             {t("Unsold Stock (Supplier Bills)", "விற்பனையாகாத இருப்பு (சப்ளையர் பில்கள்)")}
           </h2>
           {(unsoldData?.ownSuppliers ?? []).map((o: any) => (
@@ -291,11 +291,11 @@ export default function StockPage() {
             </Badge>
           ))}
         </div>
-        <p className="mb-3 text-xs text-slate-500">
+        <p className="mb-3 break-words text-xs leading-snug text-slate-500">
           {t("Stock items on supplier bills are not payable now. Transfer to your own-named supplier at a price: the actual supplier bill then includes it as sold, and the goods remain stock under your own supplier.",
              "சப்ளையர் பில்லில் உள்ள இருப்பு பொருட்களுக்கு இப்போது பணம் இல்லை. விலை வைத்து உங்கள் சொந்த சப்ளையருக்கு மாற்றினால், உண்மையான சப்ளையர் பில்லில் விற்றதாக சேரும்; பொருள் உங்கள் சொந்த இருப்பாகவே இருக்கும்.")}
         </p>
-        <div className="overflow-x-auto">
+        <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border [-webkit-overflow-scrolling:touch]">
           <table className="w-full min-w-[760px] text-sm">
             <thead><tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
               {[t("Supplier", "சப்ளையர்"), t("Product", "பொருள்"), t("Bill", "பில்"),
@@ -312,7 +312,7 @@ export default function StockPage() {
                   <td className="px-3 py-2.5 font-extrabold tabular-nums">{qtyFmt(u.remaining)} {u.unit}</td>
                   <td className="px-3 py-2.5 text-right">
                     {canManage && (
-                      <Button size="sm" variant="outline" onClick={() => {
+                      <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal" onClick={() => {
                         setOwnTransfer({
                           stockPurchaseId: u.id, quantity: String(u.remaining), price: "",
                           commissionPercent: "", toPartyId: unsoldData?.ownSuppliers?.[0]?.id ? String(unsoldData.ownSuppliers[0].id) : "new",
@@ -338,7 +338,7 @@ export default function StockPage() {
         </div>
 
         {(unsoldData?.transfers ?? []).length > 0 && (
-          <div className="mt-4 overflow-x-auto">
+          <div className="mt-4 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border [-webkit-overflow-scrolling:touch]">
             <h3 className="mb-2 text-sm font-bold">{t("Own-Supplier Transfer History", "சொந்த சப்ளையர் மாற்ற வரலாறு")}</h3>
             <table className="w-full min-w-[760px] text-sm">
               <thead><tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -361,8 +361,8 @@ export default function StockPage() {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       {canManage && tr.status === "active" && (
-                        <span className="inline-flex gap-1">
-                          <Button size="sm" variant="outline" onClick={() => {
+                        <span className="inline-flex flex-wrap justify-end gap-1">
+                          <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal" onClick={() => {
                             setOwnTransfer({
                               transferId: tr.id, quantity: String(tr.quantity), price: String(tr.price),
                               commissionPercent: String(tr.commissionPercent),
@@ -370,7 +370,7 @@ export default function StockPage() {
                             });
                             setOwnTransferOpen(true);
                           }}>{t("Edit", "திருத்து")}</Button>
-                          <Button size="sm" variant="outline" className="text-red-600"
+                          <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal text-red-600"
                             disabled={reverseOwnTransfer.isPending}
                             onClick={() => reverseOwnTransfer.mutate(tr.id)}>
                             {t("Reverse", "திரும்பப் பெறு")}
@@ -386,7 +386,7 @@ export default function StockPage() {
         )}
       </CardContent></Card>
 
-      <Card><CardContent className="overflow-x-auto p-0">
+      <Card className="min-w-0 overflow-hidden"><CardContent className="max-w-full overflow-x-auto overscroll-x-contain p-0 [-webkit-overflow-scrolling:touch]">
         <table className="w-full min-w-[980px] text-sm">
           <thead><tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
             {[t("Product", "பொருள்"), t("Branch", "கிளை"), t("Opening", "தொடக்கம்"),
@@ -420,7 +420,7 @@ export default function StockPage() {
                 <td className="px-3 py-2.5 font-semibold tabular-nums">{inr(r.value)}</td>
                 <td className="px-3 py-2.5">
                   {canManage ? (
-                    <Input className="h-8 w-20" type="number" min="0" defaultValue={r.reorderLevel || ""}
+                    <Input className="min-h-[44px] w-20 min-w-0" type="number" min="0" defaultValue={r.reorderLevel || ""}
                       placeholder="0"
                       onBlur={(e) => {
                         const level = parseFloat(e.target.value) || 0;
@@ -429,7 +429,7 @@ export default function StockPage() {
                   ) : qtyFmt(r.reorderLevel)}
                 </td>
                 <td className="px-3 py-2.5">
-                  <Button variant="ghost" size="sm" onClick={() => setLedgerProduct(r)}>
+                  <Button variant="ghost" size="sm" className="min-h-[44px] whitespace-normal" onClick={() => setLedgerProduct(r)}>
                     <History className="mr-1 h-4 w-4" />{t("Ledger", "பேரேடு")}</Button>
                 </td>
               </tr>
@@ -438,14 +438,14 @@ export default function StockPage() {
         </table>
       </CardContent></Card>
 
-      <p className="text-xs text-slate-500">
+      <p className="break-words text-xs leading-snug text-slate-500">
         {t("Active purchase voucher = supplier lot in. Supplier bill = stock in. Sale (POS/Bulk/Individual) = stock out. Closing = opening + in − out − wastage.",
            "செயலில் உள்ள கொள்முதல் வௌச்சர் = சப்ளையர் லாட் உள்ளே. சப்ளையர் பில் = இருப்பு உள்ளே. விற்பனை = இருப்பு வெளியே. முடிவு = தொடக்கம் + உள்ளே − வெளியே − வீணாதல்.")}
       </p>
 
 
       <Dialog open={ownTransferOpen} onOpenChange={setOwnTransferOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] overflow-x-clip overflow-y-auto p-3 sm:p-6">
           <DialogHeader><DialogTitle>
             {ownTransfer?.transferId
               ? t("Edit Own-Supplier Transfer", "சொந்த சப்ளையர் மாற்றம் திருத்து")
@@ -505,7 +505,7 @@ export default function StockPage() {
       </Dialog>
 
       <Dialog open={entryOpen} onOpenChange={setEntryOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] overflow-x-clip overflow-y-auto p-3 sm:p-6">
           <DialogHeader><DialogTitle>{t("Stock Entry", "இருப்பு பதிவு")}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div><Label>{t("Type", "வகை")}</Label>
@@ -556,7 +556,7 @@ export default function StockPage() {
       </Dialog>
 
       <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] overflow-x-clip overflow-y-auto p-3 sm:p-6">
           <DialogHeader><DialogTitle>{t("Branch Transfer", "கிளை மாற்றம்")}</DialogTitle></DialogHeader>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {([["fromShopId", t("From Branch", "எந்த கிளையிலிருந்து")],
@@ -589,11 +589,11 @@ export default function StockPage() {
       </Dialog>
 
       <Dialog open={!!ledgerProduct} onOpenChange={(o) => !o && setLedgerProduct(null)}>
-        <DialogContent className="max-h-[90dvh] max-w-3xl overflow-y-auto">
+        <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-3xl overflow-x-clip overflow-y-auto p-3 sm:p-6">
           <DialogHeader><DialogTitle>
             {ledgerProduct ? `${nameOf(ledgerProduct)} — ${t("Stock Ledger", "இருப்பு பேரேடு")}` : ""}
           </DialogTitle></DialogHeader>
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border [-webkit-overflow-scrolling:touch]">
             <table className="w-full min-w-[640px] text-sm">
               <thead><tr className="border-b text-left text-xs uppercase text-slate-500">
                 {[t("Date", "தேதி"), t("Type", "வகை"), t("Ref", "குறிப்பு எண்"),
@@ -613,7 +613,7 @@ export default function StockPage() {
                       {e.quantity > 0 ? "+" : ""}{qtyFmt(e.quantity)}</td>
                     <td className="px-2 py-2 font-bold tabular-nums">{qtyFmt(e.balance)}</td>
                     <td className="px-2 py-2">{canManage && e.manualId && (
-                      <Button variant="ghost" size="sm" aria-label="Delete"
+                      <Button variant="ghost" size="sm" aria-label="Delete" className="min-h-[44px] min-w-[44px]"
                         onClick={() => deleteMovement.mutate(e.manualId)}>
                         <Trash2 className="h-4 w-4 text-red-500" /></Button>)}
                     </td>

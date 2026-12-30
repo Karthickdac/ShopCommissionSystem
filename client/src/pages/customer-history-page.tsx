@@ -352,20 +352,20 @@ export default function CustomerHistoryPage() {
   const finalBalance = transactions[transactions.length - 1]?.balance || 0;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
+        <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <Link href="/reports">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="min-h-[44px] whitespace-normal">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
               </Button>
             </Link>
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 items-center gap-2">
               <FileText className="h-6 w-6 text-blue-600" />
-              <h1 className="text-2xl font-bold text-gray-800">
+              <h1 className="min-w-0 break-words text-xl font-bold leading-snug text-gray-800 sm:text-2xl">
                 {t("Customer History", "வாடிக்கையாளர் வரலாறு")}
               </h1>
             </div>
@@ -373,17 +373,17 @@ export default function CustomerHistoryPage() {
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
               <Filter className="h-5 w-5" />
               <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-5">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Place Search", "இட தேடல்")}
                 </Label>
                 <div className="relative">
@@ -392,7 +392,7 @@ export default function CustomerHistoryPage() {
                     placeholder={t("Search places...", "இடங்களைத் தேடு...")}
                     value={placeSearchText}
                     onChange={(e) => setPlaceSearchText(e.target.value)}
-                    className="pl-10"
+                    className="min-h-[44px] w-full min-w-0 pl-10"
                   />
                 </div>
                 {placeSearchText && (
@@ -400,7 +400,7 @@ export default function CustomerHistoryPage() {
                     {filteredPlaces.map((place) => (
                       <div
                         key={place.id}
-                        className={`p-2 cursor-pointer hover:bg-gray-100 ${
+                        className={`flex min-h-[44px] cursor-pointer items-center p-2 hover:bg-gray-100 ${
                           selectedPlaceId === place.id.toString() ? 'bg-blue-50 border-l-4 border-blue-500' : ''
                         }`}
                         onClick={() => {
@@ -408,15 +408,14 @@ export default function CustomerHistoryPage() {
                           setPlaceSearchText(place.tamilName);
                         }}
                       >
-                        <div className="text-sm font-medium">{place.tamilName}</div>
-                        <div className="text-xs text-gray-500">({place.englishName})</div>
+                        <div className="min-w-0 break-words text-sm font-medium [overflow-wrap:anywhere]">{language === "ta" ? place.tamilName : place.englishName}</div>
                       </div>
                     ))}
                   </div>
                 )}
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Customer Search", "வாடிக்கையாளர் தேடல்")}
                 </Label>
                 <div className="relative">
@@ -425,7 +424,7 @@ export default function CustomerHistoryPage() {
                     placeholder={t("Search customers...", "வாடிக்கையாளர்களைத் தேடு...")}
                     value={customerSearchText}
                     onChange={(e) => setCustomerSearchText(e.target.value)}
-                    className="pl-10"
+                    className="min-h-[44px] w-full min-w-0 pl-10"
                   />
                 </div>
                 {customerSearchText && (
@@ -435,7 +434,7 @@ export default function CustomerHistoryPage() {
                       return (
                         <div
                           key={customer.id}
-                          className={`p-3 cursor-pointer hover:bg-gray-100 border-b last:border-b-0 ${
+                          className={`min-h-[44px] cursor-pointer p-3 hover:bg-gray-100 border-b last:border-b-0 ${
                             selectedCustomerId === customer.id.toString() ? 'bg-blue-50 border-l-4 border-blue-500' : ''
                           }`}
                           onClick={() => {
@@ -443,13 +442,10 @@ export default function CustomerHistoryPage() {
                             setCustomerSearchText(customer.name);
                           }}
                         >
-                          <div className="font-medium text-gray-900">{customer.name}</div>
-                          {customer.englishName && (
-                            <div className="text-sm text-gray-600">({customer.englishName})</div>
-                          )}
+                          <div className="break-words font-medium text-gray-900 [overflow-wrap:anywhere]">{language === "ta" ? customer.name : (customer.englishName || customer.name)}</div>
                           {place && (
-                            <div className="text-xs text-blue-600 mt-1">
-                              {place.tamilName} ({place.englishName})
+                            <div className="mt-1 break-words text-xs text-blue-600">
+                              {language === "ta" ? place.tamilName : place.englishName}
                             </div>
                           )}
                         </div>
@@ -458,8 +454,8 @@ export default function CustomerHistoryPage() {
                   </div>
                 )}
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Start Date", "தொடக்க தேதி")}
                 </Label>
                 <Input
@@ -468,8 +464,8 @@ export default function CustomerHistoryPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("End Date", "முடிவு தேதி")}
                 </Label>
                 <Input
@@ -478,8 +474,8 @@ export default function CustomerHistoryPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div className="flex items-end space-x-2">
-                <Button variant="outline" onClick={clearFilters} className="flex-1">
+              <div className="flex min-w-0 items-end">
+                <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full flex-1 whitespace-normal">
                   {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
                 </Button>
               </div>
@@ -489,40 +485,39 @@ export default function CustomerHistoryPage() {
 
         {/* Summary */}
         {selectedCustomer && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-6">
+          <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-4">
             <Card>
-              <CardContent className="p-4">
-                <div className="text-sm text-gray-600">{t("Customer", "வாடிக்கையாளர்")}</div>
-                <div className="text-lg font-bold text-blue-600">
-                  {selectedCustomer.name}
-                  {selectedCustomer.englishName && ` (${selectedCustomer.englishName})`}
+              <CardContent className="min-w-0 p-3 sm:p-4">
+                <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Customer", "வாடிக்கையாளர்")}</div>
+                <div className="break-words text-base font-bold leading-snug text-blue-600 [overflow-wrap:anywhere] sm:text-lg">
+                  {language === "ta" ? selectedCustomer.name : (selectedCustomer.englishName || selectedCustomer.name)}
                 </div>
                 {(() => {
                   const place = places.find(p => p.id === selectedCustomer.placeId);
                   return place && (
-                    <div className="text-sm text-gray-500 mt-1">
-                      {place.tamilName} ({place.englishName})
+                    <div className="mt-1 break-words text-sm text-gray-500">
+                      {language === "ta" ? place.tamilName : place.englishName}
                     </div>
                   );
                 })()}
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-4">
-                <div className="text-sm text-gray-600">{t("Total Sales", "மொத்த விற்பனை")}</div>
-                <div className="text-2xl font-bold text-green-600">₹{totalSales.toFixed(2)}</div>
+              <CardContent className="min-w-0 p-3 sm:p-4">
+                <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Sales", "மொத்த விற்பனை")}</div>
+                <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-green-600">₹{totalSales.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-4">
-                <div className="text-sm text-gray-600">{t("Total Collections", "மொத்த வசூல்")}</div>
-                <div className="text-2xl font-bold text-blue-600">₹{totalCollections.toFixed(2)}</div>
+              <CardContent className="min-w-0 p-3 sm:p-4">
+                <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Collections", "மொத்த வசூல்")}</div>
+                <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-blue-600">₹{totalCollections.toFixed(2)}</div>
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-4">
-                <div className="text-sm text-gray-600">{t("Final Balance", "இறுதி பாக்கி")}</div>
-                <div className={`text-2xl font-bold ${finalBalance >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
+              <CardContent className="min-w-0 p-3 sm:p-4">
+                <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Final Balance", "இறுதி பாக்கி")}</div>
+                <div className={`min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${finalBalance >= 0 ? 'text-orange-600' : 'text-green-600'}`}>
                   ₹{finalBalance.toFixed(2)}
                 </div>
               </CardContent>
@@ -532,39 +527,39 @@ export default function CustomerHistoryPage() {
 
         {/* Transaction History Preview */}
         {selectedCustomer && transactions.length > 0 && (
-          <Card className="mb-6">
+          <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
             <CardHeader>
               <CardTitle>{t("Transaction History", "பரிவர்த்தனை வரலாறு")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full border-collapse border border-gray-300">
+              <div className="max-h-[60dvh] max-w-full overflow-auto overscroll-contain rounded-lg border border-gray-300 [-webkit-overflow-scrolling:touch]">
+                <table className="w-full min-w-[600px] border-collapse text-sm">
                   <thead>
-                    <tr className="bg-gray-100">
-                      <th className="border border-gray-300 p-2 text-left">{t("Date", "தேதி")}</th>
-                      <th className="border border-gray-300 p-2 text-left">{t("Description", "விபரம்")}</th>
-                      <th className="border border-gray-300 p-2 text-right">{t("Debit", "பற்று")}</th>
-                      <th className="border border-gray-300 p-2 text-right">{t("Credit", "வரவு")}</th>
-                      <th className="border border-gray-300 p-2 text-right">{t("Balance", "பாக்கி")}</th>
+                    <tr className="sticky top-0 bg-gray-100">
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug">{t("Date", "தேதி")}</th>
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug">{t("Description", "விபரம்")}</th>
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">{t("Debit", "பற்று")}</th>
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">{t("Credit", "வரவு")}</th>
+                      <th className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">{t("Balance", "பாக்கி")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {transactions.map((transaction, index) => (
                       <tr key={index} className={index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                        <td className="border border-gray-300 p-2">
+                        <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 tabular-nums">
                           {formatDate(transaction.date)}
                         </td>
-                        <td className="border border-gray-300 p-2 text-sm">
+                        <td className="border-b border-gray-300 px-3 py-2.5 text-sm [overflow-wrap:anywhere]">
                           {transaction.billNo && `B/f ${transaction.billNo} - `}
                           {transaction.description}
                         </td>
-                        <td className="border border-gray-300 p-2 text-right">
+                        <td className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">
                           {transaction.type === 'sale' ? `₹${transaction.amount.toFixed(2)}` : ''}
                         </td>
-                        <td className="border border-gray-300 p-2 text-right">
+                        <td className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">
                           {transaction.type === 'collection' ? `₹${Math.abs(transaction.amount).toFixed(2)}` : ''}
                         </td>
-                        <td className="border border-gray-300 p-2 text-right font-bold">
+                        <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 text-right font-bold tabular-nums">
                           ₹{transaction.balance.toFixed(2)}
                         </td>
                       </tr>
@@ -578,12 +573,13 @@ export default function CustomerHistoryPage() {
 
         {/* Actions */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex justify-center space-x-4">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-4">
               <Button 
                 onClick={handlePreview} 
                 variant="outline" 
                 size="lg"
+                className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none"
                 disabled={!selectedCustomerId}
               >
                 <Eye className="h-5 w-5 mr-2" />
@@ -592,7 +588,7 @@ export default function CustomerHistoryPage() {
               <Button 
                 onClick={generateCustomerHistoryPDF} 
                 size="lg" 
-                className="bg-blue-600 hover:bg-blue-700"
+                className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal bg-blue-600 hover:bg-blue-700 sm:flex-none"
                 disabled={!selectedCustomerId}
               >
                 <Download className="h-5 w-5 mr-2" />
@@ -604,16 +600,16 @@ export default function CustomerHistoryPage() {
 
         {/* Preview Modal */}
         <Dialog open={showPreview} onOpenChange={setShowPreview}>
-          <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden">
+          <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-6xl overflow-x-clip overflow-y-auto p-3 sm:p-6">
             <DialogHeader>
-              <DialogTitle className="flex items-center justify-between">
-                <span>{t("Customer History Preview", "வாடிக்கையாளர் வரலாறு முன்னோட்டம்")}</span>
-                <div className="flex items-center space-x-2">
+              <DialogTitle className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 flex-1 break-words leading-snug">{t("Customer History Preview", "வாடிக்கையாளர் வரலாறு முன்னோட்டம்")}</span>
+                <div className="flex min-w-0 items-center gap-2">
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={handlePrint}
-                    className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
+                    className="min-h-[44px] whitespace-normal border-blue-600 bg-blue-600 text-white hover:bg-blue-700"
                   >
                     <Printer className="h-4 w-4 mr-1" />
                     {t("Print", "அச்சு")}
@@ -621,6 +617,8 @@ export default function CustomerHistoryPage() {
                   <Button
                     variant="ghost"
                     size="sm"
+                    className="min-h-[44px] min-w-[44px]"
+                    aria-label={t("Close", "மூடு")}
                     onClick={() => setShowPreview(false)}
                   >
                     <X className="h-4 w-4" />
@@ -628,9 +626,9 @@ export default function CustomerHistoryPage() {
                 </div>
               </DialogTitle>
             </DialogHeader>
-            <div className="overflow-y-auto max-h-[calc(90vh-120px)]" id="preview-content">
+            <div className="max-h-[calc(92dvh-140px)] max-w-full overflow-auto overscroll-contain [-webkit-overflow-scrolling:touch]" id="preview-content">
               {showPreview && selectedCustomer && (
-                <div className="bg-white p-6 rounded-lg" style={{ fontFamily: 'Arial, sans-serif', fontSize: '12px', lineHeight: '1.4' }}>
+                <div className="min-w-[560px] rounded-lg bg-white p-4 sm:p-6" style={{ fontFamily: 'Arial, sans-serif', fontSize: '12px', lineHeight: '1.4' }}>
                   <div style={{ textAlign: 'center', marginBottom: '20px' }}>
                     <h2 style={{ color: '#1e40af', fontSize: '18px', fontWeight: 'bold', margin: '0 0 5px 0' }}>
                       {shop?.name || t("Commission Traders", "கமிஷன் வர்த்தகம்")}

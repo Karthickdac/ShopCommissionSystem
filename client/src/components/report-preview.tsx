@@ -111,41 +111,41 @@ export function ReportPreview({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-6xl overflow-x-clip overflow-y-auto p-3 sm:p-6">
         <DialogHeader>
-          <div className="flex justify-between items-center">
-            <DialogTitle className="text-xl font-bold">
+          <div className="flex flex-wrap items-start gap-3">
+            <DialogTitle className="min-w-0 flex-1 break-words text-base font-bold leading-snug [overflow-wrap:anywhere] sm:text-xl">
               {t("Report Preview", "அறிக்கை முன்னோட்டம்")}: {title}
             </DialogTitle>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
               <PrintLanguageSelector compact />
-              <Button onClick={handlePrint} variant="outline" size="sm">
+              <Button onClick={handlePrint} variant="outline" size="sm" className="min-h-[44px] min-w-[120px] flex-1 whitespace-normal sm:flex-none">
                 <Printer className="h-4 w-4 mr-2" />
                 {t("Print", "அச்சிடுக")}
               </Button>
-              <Button onClick={handleDownload} size="sm">
+              <Button onClick={handleDownload} size="sm" className="min-h-[44px] min-w-[120px] flex-1 whitespace-normal sm:flex-none">
                 <Download className="h-4 w-4 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்குக")}
               </Button>
-              <Button variant="ghost" size="sm" onClick={onClose}>
+              <Button variant="ghost" size="sm" onClick={onClose} aria-label={t("Close", "மூடு")} className="min-h-[44px] min-w-[44px] shrink-0">
                 <X className="h-4 w-4" />
               </Button>
             </div>
           </div>
         </DialogHeader>
 
-        <div className="mt-4">
+        <div className="mt-2 min-w-0 sm:mt-4">
           <div className="mb-4 text-sm text-gray-600">
             {t("Total Records", "மொத்த பதிவுகள்")}: {data.length}
           </div>
 
           {data.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse border border-gray-300">
+            <div className="max-h-[60dvh] max-w-full overflow-auto overscroll-contain rounded-lg border border-gray-300 [-webkit-overflow-scrolling:touch]">
+              <table className="w-full min-w-[560px] border-collapse text-sm">
                 <thead>
-                  <tr className="bg-gray-100">
+                  <tr className="sticky top-0 bg-gray-100">
                     {columns.map((col) => (
-                      <th key={col.key} className="border border-gray-300 px-4 py-2 text-left">
+                      <th key={col.key} className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug [overflow-wrap:anywhere]">
                         {language === 'ta' ? col.labelTamil : col.label}
                       </th>
                     ))}
@@ -155,7 +155,7 @@ export function ReportPreview({
                   {data.map((row, index) => (
                     <tr key={index} className="hover:bg-gray-50">
                       {columns.map((col) => (
-                        <td key={col.key} className="border border-gray-300 px-4 py-2">
+                        <td key={col.key} className="border-b border-gray-300 px-3 py-2.5 tabular-nums [overflow-wrap:anywhere]">
                           {formatValue(row[col.key], col.key)}
                         </td>
                       ))}

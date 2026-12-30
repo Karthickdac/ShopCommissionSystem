@@ -232,36 +232,38 @@ export default function NetBalanceReportPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 sm:p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="min-h-screen min-w-0 overflow-x-clip bg-gray-50 px-3 pt-3 pb-[calc(88px+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="mb-4 flex min-w-0 flex-col gap-3 sm:mb-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
             <Link href="/reports">
-              <Button variant="outline" size="sm">
-                <ArrowLeft className="h-4 w-4 mr-2" />
+              <Button variant="outline" size="sm" className="min-h-[44px] max-w-full whitespace-normal">
+                <ArrowLeft className="h-4 w-4 mr-2 shrink-0" />
                 {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
               </Button>
             </Link>
-            <div className="flex items-center space-x-2">
-              <FileText className="h-6 w-6 text-blue-600" />
-              <h1 className="text-2xl font-bold text-gray-800">
+            <div className="flex min-w-0 items-center gap-2">
+              <FileText className="h-6 w-6 shrink-0 text-blue-600" />
+              <h1 className="min-w-0 break-words text-xl font-bold leading-tight text-gray-800 sm:text-2xl">
                 {t("Net Balance Report", "நிகர இருப்பு அறிக்கை")}
               </h1>
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <PrintLanguageSelector />
-            <Button onClick={handleTamilPreview} className="bg-green-600 hover:bg-green-700">
-              <FileText className="h-4 w-4 mr-2" />
+          <div className="grid min-w-0 grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+            <div className="col-span-2 min-w-0 [&_button]:min-h-[44px] sm:col-span-1">
+              <PrintLanguageSelector />
+            </div>
+            <Button onClick={handleTamilPreview} className="min-h-[44px] w-full min-w-0 whitespace-normal bg-green-600 hover:bg-green-700 sm:w-auto">
+              <FileText className="h-4 w-4 mr-2 shrink-0" />
               {t("Preview & Print", "முன்னோட்டம் & அச்சிடு")}
             </Button>
-            <Button onClick={exportToPDF} className="bg-blue-600 hover:bg-blue-700">
-              <Download className="h-4 w-4 mr-2" />
+            <Button onClick={exportToPDF} className="min-h-[44px] w-full min-w-0 whitespace-normal bg-blue-600 hover:bg-blue-700 sm:w-auto">
+              <Download className="h-4 w-4 mr-2 shrink-0" />
               {t("Export PDF", "PDF ஏற்றுமதி")}
             </Button>
-            <Button onClick={exportToCSV} variant="outline">
-              <Download className="h-4 w-4 mr-2" />
+            <Button onClick={exportToCSV} variant="outline" className="col-span-2 min-h-[44px] w-full min-w-0 whitespace-normal sm:col-span-1 sm:w-auto">
+              <Download className="h-4 w-4 mr-2 shrink-0" />
               CSV
             </Button>
 
@@ -269,49 +271,49 @@ export default function NetBalanceReportPage() {
         </div>
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4 mb-6">
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</div>
-              <div className="text-2xl font-bold text-blue-600">{summary.totalCustomers}</div>
+        <div className="mb-4 grid min-w-0 grid-cols-2 gap-2 sm:mb-6 sm:gap-4 lg:grid-cols-4">
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</div>
+              <div className="break-words text-xl font-bold tabular-nums [overflow-wrap:anywhere] text-blue-600 sm:text-2xl">{summary.totalCustomers}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Net Balance", "நிகர இருப்பு")}</div>
-              <div className={`text-2xl font-bold ${getBalanceStatusColor(summary.totalBalance)}`}>
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Net Balance", "நிகர இருப்பு")}</div>
+              <div className={`break-words text-base font-bold leading-tight tabular-nums [overflow-wrap:anywhere] min-[430px]:text-lg sm:text-2xl ${getBalanceStatusColor(summary.totalBalance)}`}>
                 ₹{summary.totalBalance.toFixed(2)}
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Positive Balances", "நேர்மறை இருப்புகள்")}</div>
-              <div className="text-2xl font-bold text-green-600">{summary.positiveCount}</div>
-              <div className="text-sm text-gray-500">₹{summary.positiveAmount.toFixed(2)}</div>
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Positive Balances", "நேர்மறை இருப்புகள்")}</div>
+              <div className="break-words text-xl font-bold tabular-nums [overflow-wrap:anywhere] text-green-600 sm:text-2xl">{summary.positiveCount}</div>
+              <div className="break-words text-xs tabular-nums [overflow-wrap:anywhere] text-gray-500 sm:text-sm">₹{summary.positiveAmount.toFixed(2)}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Negative Balances", "எதிர்மறை இருப்புகள்")}</div>
-              <div className="text-2xl font-bold text-red-600">{summary.negativeCount}</div>
-              <div className="text-sm text-gray-500">₹{summary.negativeAmount.toFixed(2)}</div>
+          <Card className="min-w-0">
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Negative Balances", "எதிர்மறை இருப்புகள்")}</div>
+              <div className="break-words text-xl font-bold tabular-nums [overflow-wrap:anywhere] text-red-600 sm:text-2xl">{summary.negativeCount}</div>
+              <div className="break-words text-xs tabular-nums [overflow-wrap:anywhere] text-gray-500 sm:text-sm">₹{summary.negativeAmount.toFixed(2)}</div>
             </CardContent>
           </Card>
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Filter className="h-5 w-5" />
+        <Card className="mb-4 min-w-0 sm:mb-6">
+          <CardHeader className="px-3 py-3 sm:px-6 sm:py-4">
+            <CardTitle className="flex min-w-0 items-center gap-2">
+              <Filter className="h-5 w-5 shrink-0" />
               <span>{t("Filters", "வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+          <CardContent className="px-3 pb-3 sm:px-6 sm:pb-6">
+            <div className="grid min-w-0 grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+              <div className="min-w-0 min-[480px]:col-span-2 lg:col-span-1">
+                <Label className="mb-1.5 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Search", "தேடல்")}
                 </Label>
                 <div className="relative">
@@ -320,39 +322,39 @@ export default function NetBalanceReportPage() {
                     placeholder={t("Search by name or mobile", "பெயர் அல்லது மொபைல் மூலம் தேடுங்கள்")}
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10"
+                    className="min-h-[44px] w-full min-w-0 pl-10"
                   />
                 </div>
               </div>
 
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1.5 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Place", "இடம்")}
                 </Label>
                 <Select value={selectedPlace} onValueChange={setSelectedPlace}>
-                  <SelectTrigger>
+                  <SelectTrigger className="min-h-[44px] w-full min-w-0 [&>span]:truncate">
                     <SelectValue placeholder={t("Select place", "இடத்தைத் தேர்ந்தெடுக்கவும்")} />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="max-w-[calc(100vw-2rem)]">
                     <SelectItem value="all">{t("All Places", "அனைத்து இடங்களும்")}</SelectItem>
                     {places.map((place) => (
                       <SelectItem key={place.id} value={place.tamilName}>
-                        {place.tamilName} ({place.englishName})
+                        {language === "ta" ? place.tamilName : (place.englishName || place.tamilName)}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
 
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1.5 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Balance Filter", "இருப்பு வடிகட்டி")}
                 </Label>
                 <Select value={balanceFilter} onValueChange={setBalanceFilter}>
-                  <SelectTrigger>
+                  <SelectTrigger className="min-h-[44px] w-full min-w-0 [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="max-w-[calc(100vw-2rem)]">
                     <SelectItem value="all">{t("All Balances", "அனைத்து இருப்புகளும்")}</SelectItem>
                     <SelectItem value="positive">{t("Positive Only", "நேர்மறை மட்டும்")}</SelectItem>
                     <SelectItem value="negative">{t("Negative Only", "எதிர்மறை மட்டும்")}</SelectItem>
@@ -361,15 +363,15 @@ export default function NetBalanceReportPage() {
                 </Select>
               </div>
 
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1.5 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Sort By", "வரிசைப்படுத்து")}
                 </Label>
                 <Select value={sortBy} onValueChange={setSortBy}>
-                  <SelectTrigger>
+                  <SelectTrigger className="min-h-[44px] w-full min-w-0 [&>span]:truncate">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className="max-w-[calc(100vw-2rem)]">
                     <SelectItem value="place-original">{t("Place (Older Report Order)", "இடம் (பழைய அறிக்கை வரிசை)")}</SelectItem>
                     <SelectItem value="balance-desc">{t("Balance (High to Low)", "இருப்பு (அதிக முதல் குறைவு)")}</SelectItem>
                     <SelectItem value="balance-asc">{t("Balance (Low to High)", "இருப்பு (குறைவு முதல் அதிகம்)")}</SelectItem>
@@ -383,20 +385,20 @@ export default function NetBalanceReportPage() {
         </Card>
 
         {/* Balance Report Table — older format: grouped by place */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Net Balance as on - {asOn}</CardTitle>
+        <Card className="min-w-0 overflow-hidden">
+          <CardHeader className="px-3 py-3 sm:px-6 sm:py-4">
+            <CardTitle className="min-w-0 break-words text-base leading-snug sm:text-lg">{t("Net Balance as on", "நிகர இருப்பு")} - {asOn}</CardTitle>
             <div className="text-sm text-gray-500">{t("Records", "பதிவுகள்")}: {grouped.count}</div>
           </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
+          <CardContent className="min-w-0 px-2 pb-3 sm:px-6 sm:pb-6">
+            <div className="max-h-[70dvh] w-full min-w-0 overflow-auto overscroll-contain [-webkit-overflow-scrolling:touch]">
+              <table className="w-full min-w-[340px] border-collapse text-[13px] sm:text-base md:min-w-0">
                 <thead>
                   <tr className="border-b-2 border-gray-800">
-                    <th className="p-3 text-center font-bold w-16">SNo</th>
-                    <th className="p-3 text-left font-bold">விபரம்</th>
-                    <th className="p-3 text-right font-bold">பற்று</th>
-                    <th className="p-3 text-right font-bold">வரவு</th>
+                    <th className="sticky top-0 z-10 w-10 bg-white p-1.5 text-center font-bold sm:w-16 sm:p-3">{t("SNo", "வ.எண்")}</th>
+                    <th className="sticky top-0 z-10 bg-white p-2 text-left font-bold sm:p-3">{t("Details", "விபரம்")}</th>
+                    <th className="sticky top-0 z-10 bg-white p-2 text-right font-bold sm:p-3">{t("Debit", "பற்று")}</th>
+                    <th className="sticky top-0 z-10 bg-white p-2 text-right font-bold sm:p-3">{t("Credit", "வரவு")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,38 +406,38 @@ export default function NetBalanceReportPage() {
                     <Fragment key={g.place}>
                       {g.lines.map((l, i) => l.kind === "group" ? (
                         <tr key={`${g.place}-h`} className="bg-gray-100">
-                          <td className="p-3" />
-                          <td className="p-3 font-extrabold tracking-wide">{l.detail}</td>
-                          <td className="p-3" /><td className="p-3" />
+                          <td className="p-2 sm:p-3" />
+                          <td className="min-w-[110px] break-words p-2 font-extrabold tracking-wide [overflow-wrap:anywhere] sm:p-3">{l.detail}</td>
+                          <td className="p-2 sm:p-3" /><td className="p-2 sm:p-3" />
                         </tr>
                       ) : l.kind === "subtotal" ? (
                         <tr key={`${g.place}-s`} className="border-t border-gray-400 font-bold">
-                          <td className="p-3" /><td className="p-3" />
-                          <td className="p-3 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
-                          <td className="p-3 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                          <td className="p-2 sm:p-3" /><td className="p-2 sm:p-3" />
+                          <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{l.debit ? formatIndian(l.debit) : ""}</td>
+                          <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{l.credit ? formatIndian(l.credit) : ""}</td>
                         </tr>
                       ) : (
                         <tr key={`${g.place}-${l.sno}`} className="border-b hover:bg-gray-50">
-                          <td className="p-3 text-center tabular-nums">{l.sno}</td>
-                          <td className="p-3">{l.detail}</td>
-                          <td className="p-3 text-right tabular-nums">{l.debit ? formatIndian(l.debit) : ""}</td>
-                          <td className="p-3 text-right tabular-nums">{l.credit ? formatIndian(l.credit) : ""}</td>
+                          <td className="p-2 text-center tabular-nums sm:p-3">{l.sno}</td>
+                          <td className="min-w-[110px] break-words p-2 [overflow-wrap:anywhere] sm:p-3">{l.detail}</td>
+                          <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{l.debit ? formatIndian(l.debit) : ""}</td>
+                          <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{l.credit ? formatIndian(l.credit) : ""}</td>
                         </tr>
                       ))}
                     </Fragment>
                   ))}
                   {grouped.count > 0 && (
                     <tr className="border-t-2 border-gray-800 bg-emerald-50 font-extrabold">
-                      <td className="p-3" />
-                      <td className="p-3">Grand Total</td>
-                      <td className="p-3 text-right tabular-nums">{formatIndian(grouped.totalDebit)}</td>
-                      <td className="p-3 text-right tabular-nums">{formatIndian(grouped.totalCredit)}</td>
+                      <td className="p-2 sm:p-3" />
+                      <td className="break-words p-2 [overflow-wrap:anywhere] sm:p-3">{t("Grand Total", "மொத்தம்")}</td>
+                      <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{formatIndian(grouped.totalDebit)}</td>
+                      <td className="whitespace-nowrap p-2 text-right tabular-nums sm:p-3">{formatIndian(grouped.totalCredit)}</td>
                     </tr>
                   )}
                 </tbody>
               </table>
               {grouped.count === 0 && (
-                <div className="text-center py-8 text-gray-500">
+                <div className="break-words px-3 py-8 text-center text-gray-500">
                   {t("No customers found matching the criteria", "நிபந்தனைகளுக்கு பொருந்தும் வாடிக்கையாளர்கள் இல்லை")}
                 </div>
               )}
@@ -446,24 +448,24 @@ export default function NetBalanceReportPage() {
 
       {/* Tamil Preview Modal */}
       {showTamilPreview && (
-        <div className="fixed inset-0 z-50 bg-black bg-opacity-50 flex items-center justify-center p-4 modal-backdrop">
-          <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden modal-content">
-            <div className="flex items-center justify-between p-4 border-b print:hidden">
-              <h2 className="text-xl font-semibold">{t("Net Balance Preview", "நிகர இருப்பு முன்னோட்டம்")}</h2>
-              <div className="flex space-x-2">
-                <Button onClick={handlePrint} className="bg-blue-600 hover:bg-blue-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-x-clip bg-black bg-opacity-50 p-2 modal-backdrop sm:p-4">
+          <div className="modal-content max-h-[92dvh] w-full min-w-0 max-w-4xl overflow-hidden rounded-lg bg-white shadow-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3 print:hidden sm:p-4">
+              <h2 className="min-w-0 break-words text-base font-semibold sm:text-xl">{t("Net Balance Preview", "நிகர இருப்பு முன்னோட்டம்")}</h2>
+              <div className="flex min-w-0 flex-1 gap-2 sm:flex-none">
+                <Button onClick={handlePrint} className="min-h-[44px] flex-1 whitespace-normal bg-blue-600 hover:bg-blue-700 sm:flex-none">
                   <Download className="h-4 w-4 mr-2" />
                   {t("Print", "அச்சிடு")}
                 </Button>
-                <Button onClick={() => setShowTamilPreview(false)} variant="outline">
+                <Button onClick={() => setShowTamilPreview(false)} variant="outline" className="min-h-[44px] flex-1 whitespace-normal sm:flex-none">
                   {t("Close", "மூடு")}
                 </Button>
               </div>
             </div>
             
-            <div className="overflow-auto max-h-[calc(90vh-80px)]">
+            <div className="max-h-[calc(92dvh-96px)] min-w-0 overflow-auto overscroll-contain">
               <iframe title="Net Balance" srcDoc={netBalancePrintHtml({ ...netBalanceDoc(), lang: printLang })}
-                className="h-[70dvh] w-full bg-white" />
+                className="h-[65dvh] w-full min-w-0 bg-white sm:h-[70dvh]" />
             </div>
           </div>
         </div>

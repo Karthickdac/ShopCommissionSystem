@@ -18,7 +18,7 @@ import { Link } from "wouter";
 import { cn } from "@/lib/utils";
 
 export default function ItemWiseReportPage() {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState({
     startDate: istToday().slice(0,8)+'01',
@@ -243,20 +243,20 @@ export default function ItemWiseReportPage() {
   const totalPurchaseValue = data.reduce((sum, item) => sum + item.totalPurchaseValue, 0);
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center space-x-4">
+        <div className="mb-4 flex flex-wrap items-center gap-3 sm:mb-6">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-4">
             <Link href="/reports">
-              <Button variant="outline" size="sm">
+              <Button variant="outline" size="sm" className="min-h-[44px] whitespace-normal">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 {t("Back to Reports", "அறிக்கைகளுக்கு திரும்பு")}
               </Button>
             </Link>
-            <div className="flex items-center space-x-2">
+            <div className="flex min-w-0 items-center gap-2">
               <Store className="h-6 w-6 text-purple-600" />
-              <h1 className="text-2xl font-bold text-gray-800">
+              <h1 className="min-w-0 break-words text-xl font-bold leading-snug text-gray-800 sm:text-2xl">
                 {t("Item-wise Report", "பொருள் வாரியான அறிக்கை")}
               </h1>
             </div>
@@ -264,17 +264,17 @@ export default function ItemWiseReportPage() {
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
               <Filter className="h-5 w-5" />
               <span>{t("Report Filters", "அறிக்கை வடிகட்டிகள்")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Start Date", "தொடக்க தேதி")}
                 </Label>
                 <Input
@@ -283,8 +283,8 @@ export default function ItemWiseReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("End Date", "முடிவு தேதி")}
                 </Label>
                 <Input
@@ -293,8 +293,8 @@ export default function ItemWiseReportPage() {
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label className="text-sm font-medium text-gray-700 mb-1">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Item Name", "பொருள் பெயர்")}
                 </Label>
                 <Popover open={itemDropdownOpen} onOpenChange={setItemDropdownOpen}>
@@ -303,13 +303,13 @@ export default function ItemWiseReportPage() {
                       variant="outline"
                       role="combobox"
                       aria-expanded={itemDropdownOpen}
-                      className="w-full justify-between"
+                      className="min-h-[44px] w-full min-w-0 justify-between whitespace-normal text-left [&>span]:min-w-0 [&>span]:break-words"
                     >
                       {itemNameFilter ? itemNameFilter : t("Select item...", "பொருளைத் தேர்ந்தெடுக்கவும்...")}
                       <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-full p-0">
+                  <PopoverContent className="w-[min(92vw,360px)] max-w-[calc(100vw-1rem)] p-0" align="start">
                     <Command>
                       <CommandInput 
                         placeholder={t("Search items...", "பொருட்களைத் தேடுங்கள்...")}
@@ -321,6 +321,7 @@ export default function ItemWiseReportPage() {
                         <CommandList>
                           {filteredProducts.map(product => (
                             <div key={product.id}>
+                              {language === "ta" && (
                               <CommandItem
                                 value={product.tamilName}
                                 onSelect={(currentValue) => {
@@ -334,11 +335,12 @@ export default function ItemWiseReportPage() {
                                     itemNameFilter === product.tamilName ? "opacity-100" : "opacity-0"
                                   )}
                                 />
-                                <div className="flex flex-col">
-                                  <span className="font-medium">{product.tamilName}</span>
-                                  <span className="text-sm text-gray-500">{product.englishName}</span>
+                                <div className="min-w-0">
+                                  <span className="block break-words font-medium">{product.tamilName}</span>
                                 </div>
                               </CommandItem>
+                              )}
+                              {language !== "ta" && (
                               <CommandItem
                                 value={product.englishName}
                                 onSelect={(currentValue) => {
@@ -352,11 +354,11 @@ export default function ItemWiseReportPage() {
                                     itemNameFilter === product.englishName ? "opacity-100" : "opacity-0"
                                   )}
                                 />
-                                <div className="flex flex-col">
-                                  <span className="font-medium">{product.englishName}</span>
-                                  <span className="text-sm text-gray-500">{product.tamilName}</span>
+                                <div className="min-w-0">
+                                  <span className="block break-words font-medium">{product.englishName}</span>
                                 </div>
                               </CommandItem>
+                              )}
                             </div>
                           ))}
                         </CommandList>
@@ -365,8 +367,8 @@ export default function ItemWiseReportPage() {
                   </PopoverContent>
                 </Popover>
               </div>
-              <div className="flex items-end space-x-2">
-                <Button variant="outline" onClick={clearFilters} className="flex-1">
+              <div className="flex min-w-0 items-end">
+                <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full flex-1 whitespace-normal">
                   {t("Clear Filters", "வடிகட்டிகளை அழிக்கவும்")}
                 </Button>
               </div>
@@ -375,29 +377,29 @@ export default function ItemWiseReportPage() {
         </Card>
 
         {/* Summary */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-4 mb-6">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-4">
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Products", "மொத்த தயாரிப்புகள்")}</div>
-              <div className="text-2xl font-bold text-purple-600">{data.length}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Products", "மொத்த தயாரிப்புகள்")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-purple-600">{data.length}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Sales Value", "மொத்த விற்பனை மதிப்பு")}</div>
-              <div className="text-2xl font-bold text-blue-600">₹{totalSalesValue.toFixed(2)}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Sales Value", "மொத்த விற்பனை மதிப்பு")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-blue-600">₹{totalSalesValue.toFixed(2)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Total Purchase Value", "மொத்த கொள்முதல் மதிப்பு")}</div>
-              <div className="text-2xl font-bold text-orange-600">₹{totalPurchaseValue.toFixed(2)}</div>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Purchase Value", "மொத்த கொள்முதல் மதிப்பு")}</div>
+              <div className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl text-orange-600">₹{totalPurchaseValue.toFixed(2)}</div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4">
-              <div className="text-sm text-gray-600">{t("Net Profit/Loss", "நிகர லாபம்/நஷ்டம்")}</div>
-              <div className={`text-2xl font-bold ${totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+            <CardContent className="min-w-0 p-3 sm:p-4">
+              <div className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Net Profit/Loss", "நிகர லாபம்/நஷ்டம்")}</div>
+              <div className={`min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl ${totalProfit >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                 ₹{totalProfit.toFixed(2)}
               </div>
             </CardContent>
@@ -409,13 +411,13 @@ export default function ItemWiseReportPage() {
           rows={data.map((d:any)=>({...d,totalSalesValue:`₹${Number(d.totalSalesValue||0).toFixed(2)}`,totalPurchaseValue:`₹${Number(d.totalPurchaseValue||0).toFixed(2)}`}))} />
         {/* Actions */}
         <Card>
-          <CardContent className="p-6">
-            <div className="flex justify-center space-x-4">
-              <Button onClick={handlePreview} variant="outline" size="lg">
+          <CardContent className="p-3 sm:p-6">
+            <div className="flex flex-wrap justify-center gap-2 sm:gap-4">
+              <Button onClick={handlePreview} variant="outline" size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none">
                 <Eye className="h-5 w-5 mr-2" />
                 {t("Preview Report", "அறிக்கை முன்னோட்டம்")}
               </Button>
-              <Button onClick={generateItemReport} size="lg" className="bg-teal-600 hover:bg-teal-700">
+              <Button onClick={generateItemReport} size="lg" className="min-h-[44px] min-w-[148px] flex-1 whitespace-normal sm:flex-none bg-teal-600 hover:bg-teal-700">
                 <Download className="h-5 w-5 mr-2" />
                 {t("Download PDF", "PDF பதிவிறக்கம்")}
               </Button>

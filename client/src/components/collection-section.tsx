@@ -147,7 +147,7 @@ export function CollectionSection() {
           // Also set the place search term for display
           const place = places.find(p => p.id === placeToSet);
           if (place) {
-            setPlaceSearchTerm(place.tamilName ? `${place.tamilName} (${place.englishName})` : place.englishName);
+            setPlaceSearchTerm(getPlaceDisplayName(place));
           }
         }
         
@@ -375,10 +375,13 @@ export function CollectionSection() {
     createCollectionMutation.mutate(submissionData);
   };
 
+  const getPlaceDisplayName = (place: Place) =>
+    language === "ta" ? (place.tamilName || place.englishName) : (place.englishName || place.tamilName);
+
   const getCustomerDisplayName = (customer: CustomerWithBalance) => {
     if (customer.placeId) {
       const place = places.find(p => p.id === customer.placeId);
-      const placeName = place ? place.tamilName || place.englishName : '';
+      const placeName = place ? getPlaceDisplayName(place) : '';
       return placeName ? `${placeName} - ${customer.name || customer.englishName}` : customer.name || customer.englishName;
     }
     return customer.name || customer.englishName;
@@ -425,7 +428,7 @@ export function CollectionSection() {
 
   const handlePlaceSelect = (place: Place) => {
     setSelectedPlaceId(place.id);
-    setPlaceSearchTerm(place.tamilName ? `${place.tamilName} (${place.englishName})` : place.englishName);
+    setPlaceSearchTerm(getPlaceDisplayName(place));
     setShowPlaceDropdown(false);
     form.setValue("placeId", place.id, { shouldValidate: true });
   };
@@ -490,6 +493,13 @@ export function CollectionSection() {
     console.log('Available customers:', customers.map(c => ({ id: c.id, name: c.name })));
   }
 
+  const todayCollections = collections.filter((c) => {
+    const d = new Date(c.collectionDate);
+    return !isNaN(d.getTime()) &&
+      d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === istToday();
+  });
+  const todayTotal = todayCollections.reduce((sum, c) => sum + (parseFloat(c.amount) || 0), 0);
+
   const getRecentCollections = () => {
     return collections
       .sort((a, b) => new Date(b.createdAt!).getTime() - new Date(a.createdAt!).getTime())
@@ -497,21 +507,32 @@ export function CollectionSection() {
   };
 
   return (
-    <div className="bg-white rounded-lg shadow-md p-6">
-      <h2 className="text-2xl font-bold text-gray-800 mb-6">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip rounded-lg bg-white p-3 shadow-md sm:p-4 md:p-6">
+      <h2 className="mb-4 break-words text-xl font-bold text-gray-800 sm:text-2xl">
         {t("Union Collection", "சங்க வசூல்")}
       </h2>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="min-w-0 rounded-xl bg-green-50 px-3 py-2.5">
+          <div className="truncate text-xs font-medium text-green-800">{t("Collected Today", "இன்றைய வசூல்")}</div>
+          <div className="mt-0.5 break-all text-base font-bold tabular-nums text-green-700 sm:text-lg">₹{todayTotal.toFixed(2)}</div>
+        </div>
+        <div className="min-w-0 rounded-xl bg-blue-50 px-3 py-2.5">
+          <div className="truncate text-xs font-medium text-blue-800">{t("Collections Today", "இன்றைய வசூல்கள்")}</div>
+          <div className="mt-0.5 break-all text-base font-bold tabular-nums text-blue-700 sm:text-lg">{todayCollections.length}</div>
+        </div>
+      </div>
+
+      <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         {/* Collection Entry */}
-        <Card>
+        <Card className="min-w-0 max-w-full">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <Banknote className="h-5 w-5 text-green-600" />
-              <span>{isEditing ? t("Edit Collection", "வசூல் திருத்து") : t("Record Collection", "வசூல் பதிவு")}</span>
+            <CardTitle className="flex min-w-0 items-center gap-2 text-lg leading-snug sm:text-xl">
+              <Banknote className="h-5 w-5 shrink-0 text-green-600" />
+              <span className="min-w-0 break-words">{isEditing ? t("Edit Collection", "வசூல் திருத்து") : t("Record Collection", "வசூல் பதிவு")}</span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0 px-3 sm:px-6">
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit, (errors) => {
                 console.log("Form validation errors:", errors);
@@ -520,7 +541,7 @@ export function CollectionSection() {
                   description: t("Please check all required fields", "தேவையான அனைத்து புலங்களையும் சரிபார்க்கவும்"),
                   variant: "destructive",
                 });
-              })} className="space-y-4">
+              })} className="min-w-0 space-y-4">
                 <FormField
                   control={form.control}
                   name="placeId"
@@ -535,7 +556,7 @@ export function CollectionSection() {
                               value={placeSearchTerm}
                               onChange={(e) => handlePlaceSearch(e.target.value)}
                               placeholder={t("Search place by name...", "பெயரின் மூலம் இடத்தைத் தேடுங்கள்...")}
-                              className="pl-10 pr-10"
+                              className="h-11 min-h-[44px] w-full min-w-0 pl-10 pr-10 text-base md:text-base"
                               onFocus={() => setShowPlaceDropdown(true)}
                             />
                             <ChevronDown className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
@@ -544,15 +565,15 @@ export function CollectionSection() {
                         
                         {/* Place Dropdown */}
                         {showPlaceDropdown && getFilteredPlaces().length > 0 && (
-                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
+                          <div className="absolute left-0 right-0 z-50 mt-1 max-h-[min(55dvh,15rem)] w-full min-w-0 overflow-y-auto overscroll-contain rounded-md border border-gray-300 bg-white shadow-lg">
                             {getFilteredPlaces().map((place) => (
                               <div
                                 key={place.id}
-                                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
+                                className="flex min-h-[44px] cursor-pointer flex-col justify-center border-b border-gray-100 px-3 py-2 last:border-b-0 hover:bg-gray-100 active:bg-gray-100"
                                 onClick={() => handlePlaceSelect(place)}
                               >
-                                <div className="font-medium text-gray-900">
-                                  {place.tamilName} ({place.englishName})
+                                <div className="min-w-0 break-words font-medium text-gray-900 [overflow-wrap:anywhere]">
+                                  {getPlaceDisplayName(place)}
                                 </div>
                               </div>
                             ))}
@@ -561,7 +582,7 @@ export function CollectionSection() {
                         
                         {/* No results message */}
                         {showPlaceDropdown && placeSearchTerm && getFilteredPlaces().length === 0 && (
-                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-gray-500">
+                          <div className="absolute left-0 right-0 z-50 mt-1 w-full min-w-0 break-words rounded-md border border-gray-300 bg-white p-4 text-center text-gray-500 shadow-lg">
                             {t("No places found", "இடங்கள் கிடைக்கவில்லை")}
                           </div>
                         )}
@@ -585,7 +606,7 @@ export function CollectionSection() {
                               value={customerSearchTerm}
                               onChange={(e) => handleCustomerSearch(e.target.value)}
                               placeholder={selectedPlaceId ? t("Search customer by name...", "பெயரின் மூலம் வாடிக்கையாளரைத் தேடுங்கள்...") : t("Select place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")}
-                              className="pl-10 pr-10"
+                              className="h-11 min-h-[44px] w-full min-w-0 pl-10 pr-10 text-base md:text-base"
                               disabled={!selectedPlaceId}
                               onFocus={() => {
                                 if (selectedPlaceId) {
@@ -599,21 +620,21 @@ export function CollectionSection() {
                         
                         {/* Customer Dropdown */}
                         {showCustomerDropdown && selectedPlaceId && getSortedCustomers().length > 0 && (
-                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg max-h-60 overflow-y-auto">
+                          <div className="absolute left-0 right-0 z-50 mt-1 max-h-[min(55dvh,15rem)] w-full min-w-0 overflow-y-auto overscroll-contain rounded-md border border-gray-300 bg-white shadow-lg">
                             {getSortedCustomers().map((customer) => (
                               <div
                                 key={customer.id}
-                                className="px-4 py-2 hover:bg-gray-100 cursor-pointer border-b border-gray-100 last:border-b-0"
+                                className="flex min-h-[44px] cursor-pointer flex-col justify-center border-b border-gray-100 px-3 py-2 last:border-b-0 hover:bg-gray-100 active:bg-gray-100"
                                 onClick={() => handleCustomerSelect(customer)}
                               >
                                 <div className="font-medium text-gray-900 break-words" style={{ wordWrap: 'break-word', overflowWrap: 'break-word' }}>
                                   {customer.name || customer.englishName}
                                 </div>
                                 {customer.currentBalance && (
-                                  <div className={`text-xs ${
+                                  <div className={`break-all text-xs tabular-nums ${
                                     parseFloat(customer.currentBalance) < 0 ? "text-red-600" : "text-green-600"
                                   }`}>
-                                    Balance: ₹{parseFloat(customer.currentBalance).toFixed(2)}
+                                    {t("Balance", "மீதம்")}: ₹{parseFloat(customer.currentBalance).toFixed(2)}
                                   </div>
                                 )}
                               </div>
@@ -623,14 +644,14 @@ export function CollectionSection() {
                         
                         {/* No results message */}
                         {showCustomerDropdown && selectedPlaceId && customerSearchTerm && getSortedCustomers().length === 0 && (
-                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-gray-500">
+                          <div className="absolute left-0 right-0 z-50 mt-1 w-full min-w-0 break-words rounded-md border border-gray-300 bg-white p-4 text-center text-gray-500 shadow-lg">
                             {t("No customers found in this place", "இந்த இடத்தில் வாடிக்கையாளர்கள் இல்லை")}
                           </div>
                         )}
                         
                         {/* No place selected message */}
                         {!selectedPlaceId && customerSearchTerm && (
-                          <div className="absolute z-50 w-full mt-1 bg-white border border-gray-300 rounded-md shadow-lg p-4 text-center text-orange-500">
+                          <div className="absolute left-0 right-0 z-50 mt-1 w-full min-w-0 break-words rounded-md border border-gray-300 bg-white p-4 text-center text-orange-500 shadow-lg">
                             {t("Please select a place first", "முதலில் இடத்தைத் தேர்ந்தெடுக்கவும்")}
                           </div>
                         )}
@@ -641,11 +662,11 @@ export function CollectionSection() {
                 />
 
                 {selectedCustomer && (
-                  <div className="bg-gray-50 p-3 rounded-lg">
+                  <div className="min-w-0 rounded-lg bg-gray-50 p-3">
                     <div className="text-sm text-gray-600">
                       {t("Outstanding Balance", "மீதமுள்ள தொகை")}
                     </div>
-                    <div className={`text-lg font-semibold ${
+                    <div className={`break-all text-lg font-semibold tabular-nums ${
                       parseFloat(selectedCustomer.currentBalance || "0") < 0 ? "text-red-600" : "text-green-600"
                     }`}>
                       ₹{parseFloat(selectedCustomer.currentBalance || "0").toFixed(2)}
@@ -653,6 +674,7 @@ export function CollectionSection() {
                   </div>
                 )}
 
+                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="amount"
@@ -660,7 +682,7 @@ export function CollectionSection() {
                     <FormItem>
                       <FormLabel>{t("Collection Amount", "வசூல் தொகை")}</FormLabel>
                       <FormControl>
-                        <Input {...field} type="number" step="0.01" min="0.01" placeholder="0.00" />
+                        <Input {...field} type="number" inputMode="decimal" step="0.01" min="0.01" placeholder="0.00" className="h-11 min-h-[44px] w-full min-w-0 text-base tabular-nums md:text-base" />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -675,11 +697,11 @@ export function CollectionSection() {
                       <FormLabel>{t("Payment Type", "பணம் செலுத்தும் முறை")}</FormLabel>
                       <Select value={field.value} onValueChange={field.onChange}>
                         <FormControl>
-                          <SelectTrigger>
+                          <SelectTrigger className="h-11 min-h-[44px] w-full min-w-0 text-base md:text-base">
                             <SelectValue placeholder={t("Select payment type", "பணம் செலுத்தும் முறையைத் தேர்ந்தெடுக்கவும்")} />
                           </SelectTrigger>
                         </FormControl>
-                        <SelectContent>
+                        <SelectContent className="max-h-[min(50dvh,20rem)] w-[calc(100vw-2rem)] max-w-[var(--radix-select-trigger-width)] overflow-y-auto overscroll-contain">
                           <SelectItem value="cash">{t("Cash", "ரொக்கம்")}</SelectItem>
                           <SelectItem value="gpay">{t("GPay", "ஜிபே")}</SelectItem>
                         </SelectContent>
@@ -689,6 +711,9 @@ export function CollectionSection() {
                   )}
                 />
 
+                </div>
+
+                <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="collectionDate"
@@ -701,12 +726,15 @@ export function CollectionSection() {
                           type="date" 
                           value={typeof field.value === 'string' ? field.value : istToday()}
                           onChange={(e) => field.onChange(e.target.value)}
+                          className="h-11 min-h-[44px] w-full min-w-0 text-base md:text-base"
                         />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+
+                </div>
 
                 <FormField
                   control={form.control}
@@ -715,17 +743,17 @@ export function CollectionSection() {
                     <FormItem>
                       <FormLabel>{t("Notes", "குறிப்புகள்")}</FormLabel>
                       <FormControl>
-                        <Textarea {...field} rows={3} placeholder={t("Optional notes", "விருப்பமான குறிப்புகள்")} />
+                        <Textarea {...field} rows={3} className="min-h-[44px] w-full min-w-0 text-base md:text-base" placeholder={t("Optional notes", "விருப்பமான குறிப்புகள்")} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
 
-                <div className="space-y-2">
+                <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 -mx-3 border-t border-gray-100 bg-white/95 px-3 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
                   <Button 
                     type="submit"
-                    className="w-full bg-green-600 hover:bg-green-700"
+                    className="min-h-[48px] w-full min-w-0 whitespace-normal break-words bg-green-600 text-base hover:bg-green-700"
                     disabled={createCollectionMutation.isPending}
                     onClick={(e) => {
                       console.log("Submit button clicked");
@@ -736,8 +764,8 @@ export function CollectionSection() {
                     }}
                   >
                     <Banknote className="h-4 w-4 mr-2" />
-                    {isEditing ? t("Update Collection", "புதுப்பி update புதுப்பி") : t("Record Collection", "வசூல் பதிவு செய்")}
-                    {createCollectionMutation.isPending && " (Saving...)"}
+                    {isEditing ? t("Update Collection", "வசூலைப் புதுப்பி") : t("Record Collection", "வசூல் பதிவு செய்")}
+                    {createCollectionMutation.isPending && ` (${t("Saving...", "சேமிக்கிறது...")})`}
                   </Button>
                   
 
@@ -748,15 +776,15 @@ export function CollectionSection() {
         </Card>
 
         {/* Recent Collections */}
-        <Card>
+        <Card className="min-w-0 max-w-full">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <FileText className="h-5 w-5 text-blue-600" />
-              <span>{t("Recent Collections", "சமீபத்திய வசூல்கள்")}</span>
+            <CardTitle className="flex min-w-0 items-center gap-2 text-lg leading-snug sm:text-xl">
+              <FileText className="h-5 w-5 shrink-0 text-blue-600" />
+              <span className="min-w-0 break-words">{t("Recent Collections", "சமீபத்திய வசூல்கள்")}</span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-3 max-h-96 overflow-y-auto">
+          <CardContent className="min-w-0 px-3 sm:px-6">
+            <div className="max-h-[70dvh] min-w-0 space-y-3 overflow-y-auto overscroll-contain pr-0.5 lg:max-h-96">
               {getRecentCollections().length === 0 ? (
                 <div className="text-center text-gray-500 py-8">
                   <Banknote className="h-12 w-12 mx-auto mb-3 text-gray-300" />
@@ -766,27 +794,27 @@ export function CollectionSection() {
                 getRecentCollections().map((collection) => {
                   const customer = customers.find(c => c.id === collection.customerId);
                   return (
-                    <div key={collection.id} className="bg-white p-3 rounded border border-gray-200 hover:shadow-sm transition-shadow">
-                      <div className="flex justify-between items-start">
-                        <div className="flex-1">
-                          <div className="font-medium text-sm">
+                    <div key={collection.id} className="min-w-0 max-w-full rounded border border-gray-200 bg-white p-3 transition-shadow hover:shadow-sm">
+                      <div className="flex min-w-0 flex-col gap-2 min-[430px]:flex-row min-[430px]:items-start min-[430px]:justify-between">
+                        <div className="min-w-0 flex-1">
+                          <div className="break-words text-sm font-medium [overflow-wrap:anywhere]">
                             {customer ? getCustomerDisplayName(customer) : t("Unknown Customer", "அறியப்படாத வாடிக்கையாளர்")}
                           </div>
                           {collection.notes && (
-                            <div className="text-xs text-gray-500 mt-1">
+                            <div className="mt-1 break-words text-xs text-gray-500 [overflow-wrap:anywhere]">
                               {collection.notes}
                             </div>
                           )}
                         </div>
-                        <div className="text-right ml-3">
-                          <div className="font-medium text-green-600">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 min-[430px]:ml-3 min-[430px]:max-w-[45%] min-[430px]:shrink-0 min-[430px]:flex-col min-[430px]:items-end min-[430px]:text-right">
+                          <div className="break-all font-medium tabular-nums text-green-600">
                             ₹{parseFloat(collection.amount).toFixed(2)}
                           </div>
-                          <div className="text-xs text-gray-600 flex items-center">
+                          <div className="flex items-center whitespace-nowrap text-xs text-gray-600">
                             <Calendar className="h-3 w-3 mr-1" />
                             {formatDate(collection.collectionDate)}
                           </div>
-                          <Button variant="ghost" size="sm" className="h-7 px-2 mt-1"
+                          <Button variant="ghost" size="sm" className="min-h-[44px] shrink-0 px-3 min-[430px]:mt-1"
                             onClick={() => printBillDocument(collectionReceiptDocument({
                               shop: shop ?? {},
                               receiptNo: `COL-${collection.id}`,
@@ -800,7 +828,7 @@ export function CollectionSection() {
                             <Printer className="h-3 w-3 mr-1" />{t("Receipt", "ரசீது")}
                           </Button>
                           {collection.paymentType && (
-                            <div className={`text-xs px-2 py-1 rounded mt-1 ${
+                            <div className={`inline-block shrink-0 whitespace-nowrap rounded px-2 py-1 text-xs min-[430px]:mt-1 ${
                               collection.paymentType === 'gpay' ? 'bg-blue-100 text-blue-800' : 'bg-green-100 text-green-800'
                             }`}>
                               {collection.paymentType === 'gpay' ? t("GPay", "ஜிபே") : t("Cash", "ரொக்கம்")}

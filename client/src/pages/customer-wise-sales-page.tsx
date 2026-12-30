@@ -310,23 +310,23 @@ export default function CustomerWiseSalesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
+      <div className="mx-auto w-full min-w-0 max-w-7xl">
         {/* Header */}
-        <div className="mb-8">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              <User className="h-8 w-8 text-blue-600" />
-              <h1 className="text-3xl font-bold text-gray-800">
+        <div className="mb-4 sm:mb-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex min-w-0 flex-1 basis-56 items-center gap-2 sm:gap-3">
+              <User className="h-7 w-7 shrink-0 text-blue-600 sm:h-8 sm:w-8" />
+              <h1 className="min-w-0 break-words text-xl font-bold leading-snug text-gray-800 sm:text-2xl lg:text-3xl">
                 {t("Customer wise Sales View", "வாடிக்கையாளர் வாரியான விற்பனை பார்வை")}
               </h1>
             </div>
-            <div className="flex space-x-3">
-              <Button onClick={showPreviewModal} variant="outline" className="flex items-center space-x-2">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:gap-3">
+              <Button onClick={showPreviewModal} variant="outline" className="min-h-[44px] min-w-[140px] flex-1 whitespace-normal sm:flex-none">
                 <Eye className="h-4 w-4" />
                 <span>{t("Preview", "முன்னோட்டம்")}</span>
               </Button>
-              <Button onClick={generatePDF} className="flex items-center space-x-2">
+              <Button onClick={generatePDF} className="min-h-[44px] min-w-[140px] flex-1 whitespace-normal sm:flex-none">
                 <Download className="h-4 w-4" />
                 <span>{t("Download PDF", "PDF பதிவிறக்கம்")}</span>
               </Button>
@@ -335,33 +335,33 @@ export default function CustomerWiseSalesPage() {
         </div>
 
         {/* Filters */}
-        <Card className="mb-6">
+        <Card className="mb-4 min-w-0 overflow-hidden sm:mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
+            <CardTitle className="flex min-w-0 items-center gap-2">
               <Filter className="h-5 w-5" />
               <span>{t("Filters", "வடிகட்டி")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
-              <div>
-                <Label>{t("Start Date", "தொடக்க தேதி")}</Label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words leading-snug">{t("Start Date", "தொடக்க தேதி")}</Label>
                 <Input
                   type="date"
                   value={dateRange.startDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label>{t("End Date", "முடிவு தேதி")}</Label>
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words leading-snug">{t("End Date", "முடிவு தேதி")}</Label>
                 <Input
                   type="date"
                   value={dateRange.endDate}
                   onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
                 />
               </div>
-              <div>
-                <Label>{t("Place", "இடம்")}</Label>
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words leading-snug">{t("Place", "இடம்")}</Label>
                 <Select value={selectedPlace} onValueChange={setSelectedPlace}>
                   <SelectTrigger>
                     <SelectValue placeholder={t("All Places", "அனைத்து இடங்கள்")} />
@@ -370,14 +370,14 @@ export default function CustomerWiseSalesPage() {
                     <SelectItem value="all">{t("All Places", "அனைத்து இடங்கள்")}</SelectItem>
                     {places.map(place => (
                       <SelectItem key={place.id} value={place.id.toString()}>
-                        {place.tamilName}
+                        {language === "ta" ? place.tamilName : place.englishName}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-              <div>
-                <Label>{t("Customer", "வாடிக்கையாளர்")}</Label>
+              <div className="min-w-0">
+                <Label className="mb-1 block break-words leading-snug">{t("Customer", "வாடிக்கையாளர்")}</Label>
                 <Select value={selectedCustomer} onValueChange={setSelectedCustomer}>
                   <SelectTrigger>
                     <SelectValue placeholder={t("All Customers", "அனைத்து வாடிக்கையாளர்கள்")} />
@@ -397,95 +397,95 @@ export default function CustomerWiseSalesPage() {
         </Card>
 
         {/* Summary Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 sm:gap-4 md:grid-cols-3 [&>*:last-child]:col-span-2 md:[&>*:last-child]:col-span-1">
           <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</p>
-                  <p className="text-3xl font-bold text-blue-600">{totalCustomers}</p>
+            <CardContent className="min-w-0 p-3 sm:p-6">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Customers", "மொத்த வாடிக்கையாளர்கள்")}</p>
+                  <p className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl text-blue-600">{totalCustomers}</p>
                 </div>
-                <User className="h-12 w-12 text-blue-500 opacity-20" />
+                <User className="h-8 w-8 shrink-0 sm:h-12 sm:w-12 text-blue-500 opacity-20" />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">{t("Total Sales", "மொத்த விற்பனை")}</p>
-                  <p className="text-3xl font-bold text-green-600">{totalSales}</p>
+            <CardContent className="min-w-0 p-3 sm:p-6">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Sales", "மொத்த விற்பனை")}</p>
+                  <p className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl text-green-600">{totalSales}</p>
                 </div>
-                <Package className="h-12 w-12 text-green-500 opacity-20" />
+                <Package className="h-8 w-8 shrink-0 sm:h-12 sm:w-12 text-green-500 opacity-20" />
               </div>
             </CardContent>
           </Card>
 
           <Card>
-            <CardContent className="p-6">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</p>
-                  <p className="text-3xl font-bold text-purple-600">₹{Number(totalAmount).toFixed(2)}</p>
+            <CardContent className="min-w-0 p-3 sm:p-6">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="break-words text-xs leading-snug text-gray-600 sm:text-sm">{t("Total Amount", "மொத்த தொகை")}</p>
+                  <p className="min-w-0 text-lg font-bold tabular-nums [overflow-wrap:anywhere] sm:text-2xl lg:text-3xl text-purple-600">₹{Number(totalAmount).toFixed(2)}</p>
                 </div>
-                <IndianRupee className="h-12 w-12 text-purple-500 opacity-20" />
+                <IndianRupee className="h-8 w-8 shrink-0 sm:h-12 sm:w-12 text-purple-500 opacity-20" />
               </div>
             </CardContent>
           </Card>
         </div>
 
         {/* Customer Sales Groups */}
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-4 sm:space-y-6">
           {customerSalesGroups.map((group, groupIndex) => (
-            <Card key={group.customer.id} className="border-l-4 border-l-blue-500">
+            <Card key={group.customer.id} className="min-w-0 overflow-hidden border-l-4 border-l-blue-500">
               <CardHeader>
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <CardTitle className="text-xl text-blue-800">
-                      {group.customer.name}
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1 basis-48">
+                    <CardTitle className="break-words text-lg leading-snug text-blue-800 [overflow-wrap:anywhere] sm:text-xl">
+                      {language === "ta" ? group.customer.name : (group.customer.englishName || group.customer.name)}
                     </CardTitle>
                     {group.place && (
-                      <p className="text-sm text-gray-600 mt-1">
-                        {t("Place", "இடம்")}: {group.place.tamilName}
+                      <p className="mt-1 break-words text-sm text-gray-600">
+                        {t("Place", "இடம்")}: {language === "ta" ? group.place.tamilName : group.place.englishName}
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <Button
                       onClick={() => handlePrintCustomerBill(group)}
                       variant="outline"
                       size="sm"
-                      className="flex items-center gap-2"
+                      className="min-h-[44px] whitespace-normal"
                       data-testid={`button-print-customer-${group.customer.id}`}
                     >
                       <Printer className="h-4 w-4" />
                       {t("Print", "அச்சிடு")}
                     </Button>
-                    <Badge variant="secondary" className="text-lg px-4 py-2">
+                    <Badge variant="secondary" className="max-w-full whitespace-normal break-words px-3 py-2 text-base tabular-nums [overflow-wrap:anywhere] sm:px-4 sm:text-lg">
                       ₹{Number(group.totalAmount || 0).toFixed(2)}
                     </Badge>
                   </div>
                 </div>
               </CardHeader>
               <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse">
+                <div className="max-w-full overflow-x-auto overscroll-x-contain rounded-lg border border-gray-300 [-webkit-overflow-scrolling:touch]">
+                  <table className="w-full min-w-[620px] border-collapse text-sm">
                     <thead>
                       <tr className="bg-gray-50">
-                        <th className="border border-gray-300 p-3 text-left font-semibold">
+                        <th className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug">
                           {t("Bill No & Date", "பில் எண் & தேதி")}
                         </th>
-                        <th className="border border-gray-300 p-3 text-left font-semibold">
+                        <th className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug">
                           {t("Product", "விளை")}
                         </th>
-                        <th className="border border-gray-300 p-3 text-left font-semibold">
+                        <th className="border-b border-gray-300 px-3 py-2.5 text-left font-semibold leading-snug">
                           {t("Party", "விபரம்")}
                         </th>
-                        <th className="border border-gray-300 p-3 text-right font-semibold">
+                        <th className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">
                           {t("Qty", "அளவு")}
                         </th>
-                        <th className="border border-gray-300 p-3 text-right font-semibold">
+                        <th className="border-b border-gray-300 px-3 py-2.5 text-right font-semibold leading-snug">
                           {t("Amount", "தொகை")}
                         </th>
                       </tr>
@@ -493,36 +493,36 @@ export default function CustomerWiseSalesPage() {
                     <tbody>
                       {group.sales.map((sale, saleIndex) => (
                         <tr key={sale.id} className="hover:bg-gray-50">
-                          <td className="border border-gray-300 p-3">
+                          <td className="border-b border-gray-300 px-3 py-2.5 [overflow-wrap:anywhere]">
                             <div className="font-medium">{sale.billNo}</div>
                             <div className="text-sm text-gray-600">
                               {format(new Date(sale.saleDate), 'dd-MMM-yy')}
                             </div>
                           </td>
-                          <td className="border border-gray-300 p-3">
-                            <div className="font-medium">
-                              {sale.product.tamilName}
+                          <td className="border-b border-gray-300 px-3 py-2.5 [overflow-wrap:anywhere]">
+                            <div className="break-words font-medium [overflow-wrap:anywhere]">
+                              {language === "ta" ? sale.product.tamilName : (sale.product.englishName || sale.product.tamilName)}
                             </div>
                             <div className="text-sm text-gray-600">
                               ₹{Number(sale.price || 0).toFixed(2)}
                             </div>
                           </td>
-                          <td className="border border-gray-300 p-3">
+                          <td className="border-b border-gray-300 px-3 py-2.5 [overflow-wrap:anywhere]">
                             {sale.party.name}
                           </td>
-                          <td className="border border-gray-300 p-3 text-right font-medium">
+                          <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 text-right font-medium tabular-nums">
                             {Number(sale.quantity || 0).toFixed(2)}
                           </td>
-                          <td className="border border-gray-300 p-3 text-right font-bold">
+                          <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 text-right font-bold tabular-nums">
                             ₹{Number(sale.total || 0).toFixed(2)}
                           </td>
                         </tr>
                       ))}
                       <tr className="bg-blue-50 font-bold">
-                        <td colSpan={4} className="border border-gray-300 p-3 text-right">
+                        <td colSpan={4} className="border-b border-gray-300 px-3 py-2.5 text-right">
                           {t("Total Amount", "பில் தொகை")}:
                         </td>
-                        <td className="border border-gray-300 p-3 text-right text-blue-800">
+                        <td className="whitespace-nowrap border-b border-gray-300 px-3 py-2.5 text-right tabular-nums text-blue-800">
                           ₹{Number(group.totalAmount || 0).toFixed(2)}
                         </td>
                       </tr>
@@ -531,7 +531,7 @@ export default function CustomerWiseSalesPage() {
                 </div>
                 
                 {groupIndex < customerSalesGroups.length - 1 && (
-                  <Separator className="mt-6" />
+                  <Separator className="mt-4 sm:mt-6" />
                 )}
               </CardContent>
             </Card>
@@ -540,7 +540,7 @@ export default function CustomerWiseSalesPage() {
 
         {customerSalesGroups.length === 0 && (
           <Card>
-            <CardContent className="p-12 text-center">
+            <CardContent className="p-6 text-center sm:p-12">
               <FileText className="h-16 w-16 text-gray-400 mx-auto mb-4" />
               <h3 className="text-xl font-semibold text-gray-600 mb-2">
                 {t("No Sales Found", "விற்பனை கிடைக்கவில்லை")}
@@ -570,10 +570,10 @@ export default function CustomerWiseSalesPage() {
 
         {/* Preview Modal */}
         <Dialog open={showPreview} onOpenChange={setShowPreview}>
-          <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto print:max-w-full print:max-h-full print:overflow-visible">
+          <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] max-w-4xl overflow-x-clip overflow-y-auto p-3 sm:p-6 print:max-w-full print:max-h-full print:overflow-visible">
             <DialogHeader className="print:hidden">
-              <div className="flex items-center justify-between">
-                <DialogTitle>{t("Customer wise Sales Preview", "வாடிக்கையாளர் வாரியான விற்பனை முன்னோட்டம்")}</DialogTitle>
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="min-w-0 flex-1 break-words leading-snug">{t("Customer wise Sales Preview", "வாடிக்கையாளர் வாரியான விற்பனை முன்னோட்டம்")}</DialogTitle>
                 <Button 
                   onClick={() => printReportDocument({
                     shop: shop ?? {},
@@ -591,7 +591,7 @@ export default function CustomerWiseSalesPage() {
                   })} 
                   variant="outline" 
                   size="sm"
-                  className="ml-2"
+                  className="ml-0 min-h-[44px] whitespace-normal sm:ml-2"
                 >
                   <Printer className="h-4 w-4 mr-2" />
                   {t("Print", "அச்சிடு")}
@@ -600,22 +600,22 @@ export default function CustomerWiseSalesPage() {
             </DialogHeader>
             <div className="space-y-4 print:space-y-2">
               <div className="text-center border-b pb-4 print:border-b-2 print:border-black">
-                <h2 className="text-2xl font-bold print:text-3xl">
+                <h2 className="break-words text-xl font-bold leading-snug sm:text-2xl print:text-3xl">
                   {t("Customer wise Sales View", "வாடிக்கையாளர் வாரியான விற்பனை பார்வை")}
                 </h2>
-                <p className="text-gray-600 print:text-black print:text-lg">
+                <p className="break-words tabular-nums text-gray-600 print:text-black print:text-lg">
                   {t("Date Range", "தேதி வரம்பு")}: {dateRange.startDate} {t("to", "முதல்")} {dateRange.endDate}
                 </p>
               </div>
               
               <div className="space-y-4">
                 {previewData.map((group) => (
-                  <div key={group.customer.id} className="border rounded p-4 print:border-2 print:border-black print:rounded-none print:page-break-inside-avoid">
-                    <div className="flex justify-between items-center mb-2">
-                      <h3 className="font-bold text-lg print:text-xl">
+                  <div key={group.customer.id} className="min-w-0 rounded border p-3 sm:p-4 print:border-2 print:border-black print:rounded-none print:page-break-inside-avoid">
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="min-w-0 flex-1 break-words font-bold leading-snug [overflow-wrap:anywhere] sm:text-lg print:text-xl">
                         {group.customer.name}
                       </h3>
-                      <span className="font-bold print:text-lg">₹{Number(group.totalAmount || 0).toFixed(2)}</span>
+                      <span className="whitespace-nowrap font-bold tabular-nums print:text-lg">₹{Number(group.totalAmount || 0).toFixed(2)}</span>
                     </div>
                     {group.place && (
                       <p className="text-sm text-gray-600 mb-2 print:text-base print:text-black">
@@ -624,12 +624,12 @@ export default function CustomerWiseSalesPage() {
                     )}
                     <div className="text-sm space-y-1 print:text-base print:space-y-2">
                       {group.sales.map((sale) => (
-                        <div key={sale.id} className="flex justify-between print:border-b print:border-gray-300 print:pb-1">
-                          <span>
-                            {sale.billNo} - {sale.product.tamilName} 
+                        <div key={sale.id} className="flex items-start justify-between gap-3 print:border-b print:border-gray-300 print:pb-1">
+                          <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+                            {sale.billNo} - {language === "ta" ? sale.product.tamilName : (sale.product.englishName || sale.product.tamilName)} 
                             ({Number(sale.quantity || 0).toFixed(2)})
                           </span>
-                          <span>₹{Number(sale.total || 0).toFixed(2)}</span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums">₹{Number(sale.total || 0).toFixed(2)}</span>
                         </div>
                       ))}
                     </div>
