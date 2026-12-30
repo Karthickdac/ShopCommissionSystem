@@ -28,6 +28,14 @@ interface SupplierBillItem {
   total: number;
 }
 
+interface StockBillItem {
+  id: string;
+  productId: number;
+  product: Product;
+  quantity: string;
+  unit: string;
+}
+
 interface BillCharges {
   commissionPercent: string;
   commission: number;
@@ -55,6 +63,9 @@ export default function SupplierBillPage() {
     urlDate || istToday()
   );
   const [billItems, setBillItems] = useState<SupplierBillItem[]>([]);
+  const [stockItems, setStockItems] = useState<StockBillItem[]>([]);
+  const [hasTransferredStock, setHasTransferredStock] = useState(false);
+  const [newStockItem, setNewStockItem] = useState({ productId: "", quantity: "", unit: "" });
   const [charges, setCharges] = useState<BillCharges>({
     commissionPercent: "10.0",
     commission: 0,
@@ -145,8 +156,9 @@ export default function SupplierBillPage() {
           populateBillFromSalesWithExisting(data.bill);
           
           // Set charges from first item (they should be the same for all items)
+          setHasTransferredStock(data.bill.some((b: any) => b.lineType === "transferred_stock"));
           if (data.bill.length > 0) {
-            const firstItem = data.bill[0];
+            const firstItem = data.bill.find((b: any) => b.lineType !== "stock") ?? data.bill[0];
             setCharges({
               commissionPercent: firstItem.commissionPercent || "0",
               commission: parseFloat(firstItem.commission || "0"),
@@ -164,6 +176,7 @@ export default function SupplierBillPage() {
         } else {
           setExistingBill(null);
           setIsEditingBill(false);
+          setHasTransferredStock(false);
         }
       }
     } catch (error) {
@@ -267,8 +280,15 @@ export default function SupplierBillPage() {
     // The salesData now only contains unbilled sales, so no duplication
     const productSalesMap = new Map<number, { totalQuantity: number; totalAmount: number; sales: Sale[] }>();
     
-    // First, add existing bill items
-    existingBill.forEach(billItem => {
+    setStockItems(existingBill.filter((b: any) => b.lineType === "stock").map((b: any) => {
+      const product = products.find(p => p.id === b.productId);
+      return product ? {
+        id: `stock-${b.id}`, productId: b.productId, product,
+        quantity: String(b.quantity), unit: b.unit || product.unit || "kg",
+      } : null;
+    }).filter(Boolean) as StockBillItem[]);
+    // First, add existing bill items (sold + transferred; stock is separate)
+    existingBill.filter((b: any) => b.lineType !== "stock").forEach(billItem => {
       const productId = billItem.productId;
       const quantity = parseFloat(billItem.quantity);
       const amount = parseFloat(billItem.total);
@@ -398,7 +418,7 @@ export default function SupplierBillPage() {
     mutationFn: async (billData: any[]) => {
       console.log("Sending bill data:", billData);
       
-      const signature = JSON.stringify(billData.map((b: any) => [b.partyId, b.productId, b.quantity, b.price, b.purchaseDate]));
+      const signature = JSON.stringify(billData.map((b: any) => [b.partyId, b.productId, b.quantity, b.price, b.purchaseDate, b.lineType || 'sold']));
       if (!draftRef.current || draftRef.current.signature !== signature) {
         draftRef.current = { signature, keyBase: `sb-${Date.now()}-${Math.random().toString(36).slice(2, 10)}` };
       }
@@ -434,7 +454,7 @@ export default function SupplierBillPage() {
             body: JSON.stringify({
               ...purchase,
               billNumber: billNumber,
-              idempotencyKey: `${draftRef.current!.keyBase}-${purchase.productId}`,
+              idempotencyKey: `${draftRef.current!.keyBase}-${purchase.productId}-${purchase.lineType || 'sold'}`,
             }),
           });
           
@@ -471,6 +491,8 @@ export default function SupplierBillPage() {
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
       queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
       queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stock/summary"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stock/unsold"] });
       
       // Enrich saved purchases with product data for bill preview
       const selectedParty = parties.find(p => p.id === selectedPartyId);
@@ -493,10 +515,18 @@ export default function SupplierBillPage() {
   });
 
   const generateBill = () => {
-    if (!selectedPartyId || billItems.length === 0) {
+    if (!selectedPartyId || (billItems.length === 0 && stockItems.length === 0)) {
       toast({
         title: t("Error", "பிழை"),
         description: t("Please select a supplier and ensure items are available", "தயவுசெய்து ஒரு விநியோகஸ்தரைத் தேர்ந்தெடுத்து பொருட்கள் கிடைக்கக் கூடியதா என்பதை உறுதிப்படுத்தவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+    if (stockItems.some((i) => !(parseFloat(i.quantity) > 0))) {
+      toast({
+        title: t("Validation Error", "சரிபார்ப்பு பிழை"),
+        description: t("Stock item quantity must be > 0", "இருப்பு பொருள் அளவு > 0 இருக்க வேண்டும்"),
         variant: "destructive",
       });
       return;
@@ -541,7 +571,7 @@ export default function SupplierBillPage() {
       };
       const mf = splitCharge(charges.marketFee), tr = splitCharge(charges.transport),
         ic = splitCharge(charges.iceCharges), bx = splitCharge(charges.boxCharges);
-      const billData = billItems.map((item, idx) => ({
+      const soldData = billItems.map((item, idx) => ({
         partyId: selectedPartyId,
         productId: item.productId,
         quantity: item.editedQuantity,
@@ -552,7 +582,24 @@ export default function SupplierBillPage() {
         netAmount: (item.total - totalChargesPerItem).toFixed(2),
         purchaseDate: billDate,
         billNumber: `PB-${Date.now()}`,
+        lineType: "sold",
       }));
+      // Unsold stock lines: quantity only, zero value, payment not due now.
+      const stockData = stockItems.map((item) => ({
+        partyId: selectedPartyId,
+        productId: item.productId,
+        quantity: item.quantity,
+        price: "0",
+        total: "0.00",
+        commissionPercent: "0",
+        marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
+        netAmount: "0.00",
+        purchaseDate: billDate,
+        billNumber: `PB-${Date.now()}`,
+        unit: item.unit,
+        lineType: "stock",
+      }));
+      const billData = [...soldData, ...stockData];
 
       console.log("Generated bill data:", billData);
       savePurchaseBillMutation.mutate(billData);
@@ -567,7 +614,7 @@ export default function SupplierBillPage() {
   };
 
   const previewBill = () => {
-    if (!selectedPartyId || billItems.length === 0) return;
+    if (!selectedPartyId || (billItems.length === 0 && stockItems.length === 0)) return;
 
     const selectedParty = parties.find(p => p.id === selectedPartyId);
     if (!selectedParty) return;
@@ -601,12 +648,23 @@ export default function SupplierBillPage() {
       party: selectedParty
     }));
 
-    setSavedPurchases(mockPurchases as any);
+    const mockStock = stockItems.map((item, index) => ({
+      shopId: shop?.id ?? 0, id: 10000 + index, partyId: selectedPartyId,
+      productId: item.productId, quantity: item.quantity, price: "0",
+      total: "0", commissionPercent: "0", commission: "0", netAmount: "0",
+      marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
+      purchaseDate: new Date(billDate), createdAt: new Date(),
+      unit: item.unit, lineType: "stock",
+      product: item.product, party: selectedParty,
+    }));
+    setSavedPurchases([...mockPurchases, ...mockStock] as any);
     setShowBillPreview(true);
   };
 
   const clearAll = () => {
     setBillItems([]);
+    setStockItems([]);
+    setHasTransferredStock(false);
     setSelectedPartyId(undefined);
     setBillDate(istToday());
     setCharges({
@@ -663,6 +721,24 @@ export default function SupplierBillPage() {
     setBillItems(prev => prev.filter(item => item.id !== itemId));
   };
 
+  const addStockItem = () => {
+    const product = products.find(p => p.id === parseInt(newStockItem.productId));
+    const quantity = parseFloat(newStockItem.quantity);
+    if (!product || !(quantity > 0)) {
+      toast({
+        title: t("Missing Information", "தகவல் குறைபாடு"),
+        description: t("Select stock product and quantity", "இருப்பு பொருள் மற்றும் அளவைத் தேர்ந்தெடுக்கவும்"),
+        variant: "destructive",
+      });
+      return;
+    }
+    setStockItems(prev => [...prev, {
+      id: `stock-${Date.now()}-${product.id}`, productId: product.id, product,
+      quantity: String(quantity), unit: newStockItem.unit || product.unit || "kg",
+    }]);
+    setNewStockItem({ productId: "", quantity: "", unit: "" });
+  };
+
   const makePaymentMutation = useMutation({
     mutationFn: async (paymentData: any) => {
       const response = await fetch("/api/supplier-payments", {
@@ -689,6 +765,8 @@ export default function SupplierBillPage() {
       setPaymentNotes("");
       refetchPayments(); // Refresh payment data to update balance
       queryClient.invalidateQueries({ queryKey: ["/api/supplier-payments"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stock/summary"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stock/unsold"] });
       queryClient.invalidateQueries({ queryKey: ["/api/purchase-bills"] });
       queryClient.invalidateQueries({ queryKey: ["/api/purchases"] });
       queryClient.invalidateQueries({ queryKey: ["/api/supplier-ledger"] });
@@ -1011,6 +1089,97 @@ export default function SupplierBillPage() {
             </Card>
           )}
 
+          {/* Stock Items (unsold) — payment not due now */}
+          {selectedPartyId && (
+            <Card className="mb-6 border-amber-200">
+              <CardHeader>
+                <CardTitle className="text-lg">
+                  {t("Stock Items (Not Sold)", "இருப்பு பொருட்கள் (விற்பனையாகவில்லை)")}
+                </CardTitle>
+                <p className="text-sm text-amber-700">
+                  {t("Unsold quantity shown on the bill for the supplier. No payment is due now for these items.",
+                     "விற்பனையாகாத அளவு சப்ளையருக்கு பில்லில் காட்டப்படும். இந்த பொருட்களுக்கு இப்போது பணம் செலுத்த வேண்டியதில்லை.")}
+                </p>
+              </CardHeader>
+              <CardContent>
+                {stockItems.length > 0 && (
+                  <div className="mb-4 overflow-x-auto">
+                    <Table>
+                      <TableHeader><TableRow>
+                        <TableHead>{t("Product", "பொருள்")}</TableHead>
+                        <TableHead>{t("Stock Qty", "இருப்பு அளவு")}</TableHead>
+                        <TableHead>{t("Unit", "அலகு")}</TableHead>
+                        <TableHead>{t("Amount", "தொகை")}</TableHead>
+                        <TableHead>{t("Action", "செயல்")}</TableHead>
+                      </TableRow></TableHeader>
+                      <TableBody>
+                        {stockItems.map((item) => (
+                          <TableRow key={item.id}>
+                            <TableCell>
+                              <div className="flex flex-col">
+                                <span className="font-medium">{item.product.tamilName}</span>
+                                <span className="text-xs text-gray-500">{item.product.englishName}</span>
+                              </div>
+                            </TableCell>
+                            <TableCell>
+                              <Input type="number" step="0.001" min="0.001" className="w-28"
+                                value={item.quantity}
+                                onChange={(e) => setStockItems(prev => prev.map(x =>
+                                  x.id === item.id ? { ...x, quantity: e.target.value } : x))} />
+                            </TableCell>
+                            <TableCell>
+                              <Input className="w-20" value={item.unit}
+                                onChange={(e) => setStockItems(prev => prev.map(x =>
+                                  x.id === item.id ? { ...x, unit: e.target.value } : x))} />
+                            </TableCell>
+                            <TableCell className="font-semibold text-amber-700">
+                              {t("Not due now", "இப்போது இல்லை")}
+                            </TableCell>
+                            <TableCell>
+                              <Button variant="outline" size="sm" className="text-red-600"
+                                onClick={() => setStockItems(prev => prev.filter(x => x.id !== item.id))}>
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                  <Select value={newStockItem.productId}
+                    onValueChange={(v) => setNewStockItem(prev => ({ ...prev, productId: v }))}>
+                    <SelectTrigger><SelectValue placeholder={t("Select product", "பொருளைத் தேர்ந்தெடுக்கவும்")} /></SelectTrigger>
+                    <SelectContent>
+                      {products.map((product) => (
+                        <SelectItem key={product.id} value={product.id.toString()}>
+                          {product.tamilName} · {product.englishName}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input type="number" step="0.001" min="0.001" placeholder={t("Stock quantity", "இருப்பு அளவு")}
+                    value={newStockItem.quantity}
+                    onChange={(e) => setNewStockItem(prev => ({ ...prev, quantity: e.target.value }))} />
+                  <Input placeholder={t("Unit (kg/box)", "அலகு (கிலோ/பெட்டி)")}
+                    value={newStockItem.unit}
+                    onChange={(e) => setNewStockItem(prev => ({ ...prev, unit: e.target.value }))} />
+                  <Button variant="outline" onClick={addStockItem}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    {t("Add Stock Item", "இருப்பு பொருள் சேர்")}
+                  </Button>
+                </div>
+                {hasTransferredStock && (
+                  <p className="mt-3 rounded-lg bg-purple-50 p-3 text-sm text-purple-800">
+                    {t("This bill has stock transferred to your own supplier (shown as sold above). Reverse the transfer from Stock before editing this bill.",
+                       "இந்த பில்லில் உங்கள் சொந்த சப்ளையருக்கு மாற்றிய இருப்பு உள்ளது (மேலே விற்றதாக காட்டப்படும்). பில்லைத் திருத்தும் முன் இருப்பு பக்கத்தில் மாற்றத்தை திரும்பப் பெறவும்.")}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Business Charges */}
           {billItems.length > 0 && (
             <Card className="mb-6">
@@ -1197,7 +1366,7 @@ export default function SupplierBillPage() {
               <Button 
                 variant="outline"
                 onClick={() => setShowCompactBill(true)}
-                disabled={billItems.length === 0}
+                disabled={billItems.length === 0 && stockItems.length === 0}
               >
                 <Receipt className="h-4 w-4 mr-2" />
                 {t("Preview Bill", "பில் முன்னோட்டம்")}
@@ -1212,7 +1381,7 @@ export default function SupplierBillPage() {
               </Button>
               <Button 
                 onClick={generateBill}
-                disabled={savePurchaseBillMutation.isPending || billItems.length === 0}
+                disabled={savePurchaseBillMutation.isPending || hasTransferredStock || (billItems.length === 0 && stockItems.length === 0)}
                 className="bg-green-600 hover:bg-green-700 font-semibold px-6"
               >
                 <Save className="h-4 w-4 mr-2" />
@@ -1299,11 +1468,11 @@ export default function SupplierBillPage() {
       </Dialog>
 
       {/* Compact Bill Template */}
-      {showCompactBill && billItems.length > 0 && selectedPartyId && (
+      {showCompactBill && (billItems.length > 0 || stockItems.length > 0) && selectedPartyId && (
         <CompactPurchaseBill
           isOpen={showCompactBill}
           onClose={() => setShowCompactBill(false)}
-          purchases={billItems.map(item => ({
+          purchases={[...billItems.map(item => ({
             shopId: shop?.id ?? 0,
             id: parseInt(item.id.replace('manual-', '') || '0'),
             partyId: selectedPartyId,
@@ -1325,9 +1494,23 @@ export default function SupplierBillPage() {
             boxCharges: charges.boxCharges,
             otherCharges: "0",
             createdAt: new Date(),
+            unit: item.product.unit || "kg",
+            lineType: "sold" as const,
             product: item.product,
             party: parties.find(p => p.id === selectedPartyId)!
-          }))}
+          })), ...stockItems.map((item, index) => ({
+            shopId: shop?.id ?? 0, id: 20000 + index, partyId: selectedPartyId,
+            productId: item.productId, quantity: item.quantity, price: "0",
+            total: "0", billNumber: `SB-${selectedPartyId}-${billDate}`,
+            commissionPercent: "0", commission: "0", netAmount: "0",
+            purchaseDate: new Date(billDate), voucherId: null,
+            idempotencyKey: null, createdBy: null,
+            marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
+            otherCharges: "0", createdAt: new Date(), unit: item.unit,
+            lineType: "stock" as const,
+            product: item.product,
+            party: parties.find(p => p.id === selectedPartyId)!
+          }))]}
           party={parties.find(p => p.id === selectedPartyId)!}
           billNumber={`SB-${selectedPartyId}-${billDate}`}
           totalAmount={subtotal}

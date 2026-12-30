@@ -6,7 +6,7 @@ import { eq, sql, and, or, gte, lt, inArray, isNull, type SQL } from "drizzle-or
 import {
   shops, users, places, parties, customers, products, purchases, sales, collections,
   purchaseVouchers, supplierPayments, supplierPaymentAllocations, billCounters, cities, customerOpeningBalances,
-  tenants,
+  tenants, stockTransfers,
 } from "@shared/schema";
 import type {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
@@ -21,6 +21,7 @@ import {
 } from "./security";
 import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
 import { computePurchaseAmounts, ledgerBalance } from "./money";
+import { unsoldRemaining } from "@shared/stock";
 import {
   allocatePaymentAmount, fromPaise, groupPurchaseBills, planAllocations,
   summarizePurchaseBills, toPaise, type ExplicitAllocationRequest,
@@ -760,6 +761,14 @@ export class DatabaseStorage {
   async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
     const existing = await this.getPurchase(id);
     if (!existing) return undefined;
+    if ((existing as any).lineType === "transferred_stock") {
+      throw new HttpError(409, "This line is transferred stock. Edit or reverse the transfer from Stock instead.");
+    }
+    if ((existing as any).lineType === "stock") {
+      const [active] = await db.select({ id: stockTransfers.id }).from(stockTransfers)
+        .where(and(eq(stockTransfers.stockPurchaseId, id), eq(stockTransfers.status, "active"))).limit(1);
+      if (active) throw new HttpError(409, "Reverse the stock transfer before editing this stock line.");
+    }
     const merged = this.computePurchase({ ...existing, ...stripShopMove(updates), id: undefined, createdAt: undefined });
     delete merged.id;
     delete merged.createdAt;
@@ -771,6 +780,15 @@ export class DatabaseStorage {
     return updated || undefined;
   }
   async deletePurchasesByPartyAndDate(partyId: number, date: string): Promise<boolean> {
+    const rows = await this.getPurchasesByPartyAndDate(partyId, date);
+    if (rows.length) {
+      const [active] = await db.select({ id: stockTransfers.id }).from(stockTransfers)
+        .where(and(inArray(stockTransfers.stockPurchaseId, rows.map((r) => r.id)),
+          eq(stockTransfers.status, "active"))).limit(1);
+      if (active) {
+        throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing/deleting the bill.");
+      }
+    }
     const target = new Date(date);
     const start = new Date(target.getFullYear(), target.getMonth(), target.getDate());
     const end = new Date(target.getFullYear(), target.getMonth(), target.getDate() + 1);
@@ -802,6 +820,12 @@ export class DatabaseStorage {
         ? rows.filter((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10) === billDate)
         : rows;
       if (!scoped.length) return null;
+      const [activeTransfer] = await tx.select({ id: stockTransfers.id }).from(stockTransfers)
+        .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
+          eq(stockTransfers.status, "active"))).limit(1);
+      if (activeTransfer) {
+        throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before deleting the bill.");
+      }
       const dates = Array.from(new Set(scoped.map((r: any) => new Date(r.purchaseDate).toISOString().slice(0, 10))));
       for (const date of dates) {
         await tx.delete(supplierPaymentAllocations).where(and(
@@ -1352,8 +1376,17 @@ export class DatabaseStorage {
       : [];
     const partyRows = await this.getAllParties(shopId);
     const partyById = new Map(partyRows.map((p) => [p.id, p]));
+    // Stock lines print their REMAINING unsold qty (after transfers to the
+    // own supplier / later sold bills), never the original qty twice.
+    const transferRows = purchaseRows.length
+      ? await db.select().from(stockTransfers)
+          .where(inArray(stockTransfers.shopId, Array.from(new Set(purchaseRows.map((r: any) => r.shopId)))))
+      : [];
+    const remainingByStockId = unsoldRemaining(purchaseRows as any, transferRows as any);
+    const enrichedRows = purchaseRows.map((r: any) => r.lineType === "stock"
+      ? { ...r, remainingQuantity: remainingByStockId.get(r.id) ?? 0 } : r);
     const bills = summarizePurchaseBills(
-      groupPurchaseBills(purchaseRows as any), paymentRows as any, allocations as any,
+      groupPurchaseBills(enrichedRows as any), paymentRows as any, allocations as any,
     )
       .map((bill) => ({
         ...bill,

@@ -210,7 +210,7 @@ export function MastersSection({ type }: MastersSectionProps) {
       case "places":
         return { tamilName: "", englishName: "" };
       case "parties":
-        return { name: "", mobile: "", address: "", bankName: "", accountNumber: "", ifscCode: "", openingBalance: "0", openingDirection: "payable" };
+        return { name: "", mobile: "", address: "", bankName: "", accountNumber: "", ifscCode: "", openingBalance: "0", openingDirection: "payable", isOwnSupplier: false };
       case "customers":
         return { 
           name: "", 
@@ -238,7 +238,7 @@ export function MastersSection({ type }: MastersSectionProps) {
   const sanitizePayload = (data: any) => {
     const fields: Record<string, string[]> = {
       places: ["tamilName", "englishName", "cityId"],
-      parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode", "openingBalance"],
+      parties: ["name", "mobile", "address", "bankName", "accountNumber", "ifscCode", "openingBalance", "isOwnSupplier"],
       customers: ["name", "englishName", "placeId", "aadhaar", "mobile", "address", "referredBy",
         "creditLimit", "openingBalance", "profilePhoto", "aadhaarFrontPhoto", "aadhaarBackPhoto",
         "dateOfBirth", "fatherName", "gender"],
@@ -542,6 +542,18 @@ export function MastersSection({ type }: MastersSectionProps) {
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">{t("Balance before using SandhaiBook. Shown in ledger/outstanding; not counted in profit & loss.", "SandhaiBook-க்கு முந்தைய இருப்பு. லெட்ஜர்/நிலுவையில் காட்டும்; லாப-நஷ்டத்தில் சேராது.")}</p>
                 </div>
+                <label className="flex items-start gap-2 rounded-lg bg-purple-50 p-3 text-sm">
+                  <input type="checkbox" className="mt-1 h-4 w-4"
+                    checked={!!formData.isOwnSupplier}
+                    onChange={(e) => setFormData({ ...formData, isOwnSupplier: e.target.checked })} />
+                  <span>
+                    <span className="font-semibold">{t("Own-named supplier (our own stock)", "சொந்த பெயர் சப்ளையர் (நமது சொந்த இருப்பு)")}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {t("Unsold stock transferred here remains our stock. Its internal bill is not counted again in profit & loss.",
+                         "இங்கு மாற்றிய விற்பனையாகாத இருப்பு நமது இருப்பாகவே இருக்கும். அதன் உள் பில் லாப-நஷ்டத்தில் மீண்டும் சேராது.")}
+                    </span>
+                  </span>
+                </label>
                 {/* Bank Details Section */}
                 <div className="border-t pt-4 mt-4">
                   <h3 className="font-semibold text-sm mb-3 text-blue-700">{t("Bank Details", "வங்கி விவரங்கள்")}</h3>

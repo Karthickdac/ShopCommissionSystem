@@ -294,6 +294,10 @@ export const parties = pgTable("parties", {
   // Signed opening balance: positive = payable TO supplier (we owe them),
   // negative = advance already paid to supplier. Excluded from P&L.
   openingBalance: numeric("opening_balance", { precision: 12, scale: 2 }).default("0").notNull(),
+  // Shop's own-named supplier: unsold stock transferred here stays physical
+  // stock; its internal bill is excluded from P&L (cost already booked to
+  // the actual supplier at transfer price).
+  isOwnSupplier: boolean("is_own_supplier").default(false).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("parties_shop_id_idx").on(table.shopId),
@@ -357,6 +361,7 @@ export const products = pgTable("products", {
   englishName: text("english_name").notNull(),
   price: numeric("price", { precision: 10, scale: 2 }).notNull(),
   unit: text("unit").notNull().default("kg"),
+  reorderLevel: numeric("reorder_level", { precision: 10, scale: 3 }).default("0").notNull(),
   category: text("category"),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
@@ -397,6 +402,11 @@ export const purchases = pgTable("purchases", {
   netAmount: numeric("net_amount", { precision: 10, scale: 2 }).default("0").notNull(),
   purchaseDate: timestamp("purchase_date").notNull(),
   billNumber: text("bill_number"),
+  // sold = normal payable line; stock = unsold qty on the bill, zero value,
+  // payment not due now; transferred_stock = unsold qty transferred to the
+  // shop's own supplier at a price — payable to the ACTUAL supplier as sold,
+  // while the goods remain physical stock under the own supplier.
+  lineType: text("line_type", { enum: ["sold", "stock", "transferred_stock"] }).default("sold").notNull(),
   idempotencyKey: text("idempotency_key"),
   createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -1188,6 +1198,70 @@ export const paymentLinkPayments = pgTable("payment_link_payments", {
   index("payment_link_payments_status_idx").on(table.status),
 ]);
 
+// Stock / Inventory (migration 0014). Auto stock is derived on read from
+// vouchers (active supplier lot in) + purchases (supplier bill in) + sales
+// (out) — see shared/stock.ts. Only MANUAL movements are stored here:
+// opening, wastage, shortage, adjustments, branch transfers, returns.
+export const stockSettings = pgTable("stock_settings", {
+  tenantId: integer("tenant_id").references(() => tenants.id).primaryKey(),
+  enabled: boolean("enabled").default(true).notNull(),
+  allowNegative: boolean("allow_negative").default(true).notNull(),
+  updatedBy: integer("updated_by"),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const stockMovements = pgTable("stock_movements", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  partyId: integer("party_id").references(() => parties.id),
+  stockType: text("stock_type", { enum: ["own", "supplier_lot"] }).default("own").notNull(),
+  movementType: text("movement_type", { enum: ["opening", "wastage", "shortage", "adjustment_in", "adjustment_out", "transfer_in", "transfer_out", "return_to_supplier"] }).notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull(), // signed
+  unit: text("unit"),
+  rate: numeric("rate", { precision: 10, scale: 2 }).default("0").notNull(),
+  movementDate: timestamp("movement_date").notNull(),
+  refNo: text("ref_no"),
+  transferGroup: text("transfer_group"),
+  notes: text("notes"),
+  idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("stock_movements_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+  index("stock_movements_shop_product_idx").on(table.shopId, table.productId),
+  index("stock_movements_date_idx").on(table.movementDate),
+]);
+
+// Unsold-stock transfers to the shop's own-named supplier (migration 0015).
+// The money line is a purchases row (lineType transferred_stock, same bill
+// number/date as the original bill, party = actual supplier); physical
+// stock reclassifies via paired stock_movements (transferGroup OWN-TRF-<id>).
+export const stockTransfers = pgTable("stock_transfers", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  stockPurchaseId: integer("stock_purchase_id").references(() => purchases.id).notNull(),
+  transferredPurchaseId: integer("transferred_purchase_id").references(() => purchases.id),
+  fromPartyId: integer("from_party_id").references(() => parties.id).notNull(),
+  toPartyId: integer("to_party_id").references(() => parties.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull(),
+  unit: text("unit"),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull(),
+  commissionPercent: numeric("commission_percent", { precision: 5, scale: 2 }).default("0").notNull(),
+  transferDate: timestamp("transfer_date").notNull(),
+  status: text("status", { enum: ["active", "reversed"] }).default("active").notNull(),
+  idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("stock_transfers_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+  index("stock_transfers_shop_idx").on(table.shopId),
+  index("stock_transfers_stock_purchase_idx").on(table.stockPurchaseId),
+]);
+
+export type StockTransfer = typeof stockTransfers.$inferSelect;
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
 
@@ -1239,3 +1313,5 @@ export type PaymentSettings = typeof paymentSettings.$inferSelect;
 export type PaymentLink = typeof paymentLinks.$inferSelect;
 export type PaymentLinkPayment = typeof paymentLinkPayments.$inferSelect;
 export type RecurringExpense = typeof recurringExpenses.$inferSelect;
+export type StockSetting = typeof stockSettings.$inferSelect;
+export type StockMovement = typeof stockMovements.$inferSelect;

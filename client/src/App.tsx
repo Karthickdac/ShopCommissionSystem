@@ -23,6 +23,7 @@ const ReportsHubPage = lazy(() => import("@/pages/reports-main-page"));
 const ExpensesPage = lazy(() => import("@/pages/expenses-page"));
 const StaffPage = lazy(() => import("@/pages/staff-page"));
 const VehiclesPage = lazy(() => import("@/pages/vehicles-page"));
+const StockPage = lazy(() => import("@/pages/stock-page"));
 const ShopManagementPage = lazy(() => import("@/pages/shop-management-page"));
 const UserManagementPage = lazy(() => import("@/pages/user-management-page"));
 const TemplatesPage = lazy(() => import("@/pages/templates-page"));
@@ -105,6 +106,8 @@ function Router() {
       <ProtectedRoute path="/reports" component={ReportsHubPage} />
       <ProtectedRoute path="/staff" component={StaffPage} />
       <ProtectedRoute path="/vehicles" component={VehiclesPage} />
+      <ProtectedRoute path="/stock" component={StockPage} />
+      {redirect("/inventory", "/stock")}
       <ProtectedRoute path="/masters" component={MastersPage} />
       <ProtectedRoute path="/whatsapp/connection" component={WhatsAppHubPage} />
       <ProtectedRoute path="/whatsapp/templates" component={WhatsAppHubPage} />

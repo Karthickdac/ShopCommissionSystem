@@ -87,6 +87,8 @@ export interface BillDocument {
   partyName?: string;
   partySub?: string;
   items?: BillItemLine[];
+  /** Unsold stock lines: shown for information, payment not due now. */
+  stockItems?: BillItemLine[];
   /** Charges breakup (commission %, market fee, transport, ice, box, …). */
   charges?: BillSummaryLine[];
   summary: BillSummaryLine[];
@@ -523,6 +525,15 @@ export function buildBillHtml(doc: BillDocument, fontCss: string): string {
       ${showQty ? `<td class="num">${item.qty == null ? "" : `${formatQty(item.qty)}${item.unit ? ` ${escapeHtml(item.unit)}` : ""}`}</td>` : ""}
       ${showRate ? `<td class="num">${item.rate == null ? "" : formatINR(item.rate)}</td>` : ""}
       <td class="num"><b>${formatINR(item.amount)}</b></td></tr>`).join("")}</tbody></table>` : "";
+  const stockItems = doc.stockItems ?? [];
+  const stockHtml = stockItems.length ? `<div class="party"><div class="label">${
+    docText(lang, "Stock / Not Sold — payment not due now", "இருப்பு / விற்பனையாகவில்லை — இப்போது பணம் செலுத்த வேண்டியதில்லை")}</div></div>
+    <table><colgroup><col style="width:${paper.startsWith("thermal") ? 40 : 36}%">${showQty ? `<col style="width:18%">` : ""}${showRate ? `<col style="width:19%">` : ""}<col style="width:23%"></colgroup>
+    <tbody>${stockItems.map((item) => `<tr>
+      <td>${escapeHtml(item.name)}${item.nameSub ? `<div class="item-sub">${escapeHtml(item.nameSub)}</div>` : ""}</td>
+      ${showQty ? `<td class="num">${item.qty == null ? "" : `${formatQty(item.qty)}${item.unit ? ` ${escapeHtml(item.unit)}` : ""}`}</td>` : ""}
+      ${showRate ? `<td class="num">—</td>` : ""}
+      <td class="num">${docText(lang, "Not due", "செலுத்த வேண்டியதில்லை")}</td></tr>`).join("")}</tbody></table>` : "";
   const chargesHtml = doc.charges?.length
     ? `<div class="party"><div class="label">${docText(lang, "Charges Breakup", "செலவு விவரம்")}</div></div>${summaryHtml(doc.charges, lang)}`
     : "";
@@ -542,6 +553,7 @@ export function buildBillHtml(doc: BillDocument, fontCss: string): string {
       <div class="name">${escapeHtml(doc.partyName)}</div>
       ${doc.partySub ? `<div class="sub">${escapeHtml(doc.partySub)}</div>` : ""}</div>` : ""}
     ${itemsHtml}
+    ${stockHtml}
     ${chargesHtml}
     ${summaryHtml(doc.summary, lang)}
     ${doc.amountInWordsFor !== undefined

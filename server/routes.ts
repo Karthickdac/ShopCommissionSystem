@@ -39,6 +39,7 @@ import { registerFinanceRoutes } from "./finance-routes";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
 import { registerPaymentLinkRoutes } from "./payment-links";
+import { registerStockRoutes, assertStockForSale } from "./stock-routes";
 import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
 import { resolveShopLogo, resolveShopBranding } from "./shop-logo";
@@ -474,6 +475,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerStaffRoutes(app);
   registerVehicleRoutes(app);
   registerPaymentLinkRoutes(app);
+  registerStockRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 
@@ -1227,6 +1229,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         netAmount: "0", // recomputed server-side
         purchaseDate,
         billNumber: req.body.billNumber || null,
+        // Unsold stock line: zero value, payment not due now. Transferred
+        // lines are created only by the stock transfer endpoint.
+        lineType: req.body.lineType === "stock" ? "stock" : "sold",
         idempotencyKey: idempotencyKeyFrom(req),
       });
       const newPurchase = await storage.createPurchase(purchase);
@@ -1386,6 +1391,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shopId,
         idempotencyKey: idempotencyKeyFrom(req),
       });
+      await assertStockForSale(shopId, productId, parseFloat(sale.quantity), parseFloat(String(sale.wastageQuantity ?? 0)), sale.idempotencyKey);
       const newSale = await storage.createSale(sale);
 
       // Best-effort WhatsApp bill notification: queued in background, never

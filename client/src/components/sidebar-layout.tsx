@@ -41,7 +41,7 @@ import {
   LineChart,
   Scale,
   MapPin,
-  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History
+  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History, Boxes
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -66,6 +66,7 @@ const GROUP_ACCENT: Record<string, string> = {
   "purchase-menu": "bg-amber-400/15 text-amber-300",
   "finance-menu": "bg-emerald-400/15 text-emerald-300",
   "operations-menu": "bg-sky-400/15 text-sky-300",
+  "stock-menu": "bg-orange-400/15 text-orange-300",
   "masters-menu": "bg-violet-400/15 text-violet-300",
   "whatsapp-menu": "bg-green-400/20 text-green-300",
   "settings-menu": "bg-slate-400/15 text-slate-300",
@@ -89,6 +90,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     if (/^\/(purchase|supplier)/.test(p)) return ["purchase-menu"];
     if (/^\/(expenses|reports)/.test(p)) return ["finance-menu"];
     if (/^\/(staff|vehicles)/.test(p)) return ["operations-menu"];
+    if (p.startsWith("/stock")) return ["stock-menu"];
     if (p.startsWith("/masters")) return ["masters-menu"];
     if (/^\/(whatsapp|settings\/whatsapp)/.test(p)) return ["whatsapp-menu"];
     if (/^\/(settings|templates|admin|billing|platform)/.test(p)) return ["settings-menu"];
@@ -137,6 +139,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       : /^\/(purchase|supplier)/.test(p) ? "purchase-menu"
       : /^\/(expenses|reports)/.test(p) ? "finance-menu"
       : /^\/(staff|vehicles)/.test(p) ? "operations-menu"
+      : p.startsWith("/stock") ? "stock-menu"
       : p.startsWith("/masters") ? "masters-menu"
       : /^\/(whatsapp|settings\/whatsapp)/.test(p) ? "whatsapp-menu"
       : /^\/(settings|templates|admin|billing|platform)/.test(p) ? "settings-menu" : null;
@@ -184,6 +187,10 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       can('inventory.purchase') && { key: "supplier-bills-management", icon: FileText, label: t("Purchase Bills", "கொள்முதல் பில்கள்") },
       can('masters.customers') && { key: "masters?tab=parties", icon: Handshake, label: t("Suppliers", "சப்ளையர்") },
       can('finance.supplier_payments') && { key: "supplier-payments", icon: CreditCard, label: t("Supplier Payments", "சப்ளையர் கட்டணம்") },
+    ]);
+
+    add("stock-menu", Package, t("Stock", "இருப்பு"), [
+      can('inventory.stock') && { key: "stock", icon: Boxes, label: t("Stock / Inventory", "இருப்பு / சரக்கு") },
     ]);
 
     add("finance-menu", Banknote, t("Finance", "நிதி"), [
@@ -237,7 +244,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/supplier-payments": ["Supplier Payments", "சப்ளையர் கட்டணம்"], "/masters": ["Masters", "மாஸ்டர் தரவு"],
     "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"], "/payment-links": ["Payment Links", "கட்டண இணைப்புகள்"],
     "/admin/shops": ["Branches", "கிளைகள்"], "/admin/users": ["Users", "பயனர்கள்"],
-    "/staff": ["Staff & Labour", "பணியாளர் & கூலி"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"],
+    "/staff": ["Staff & Labour", "பணியாளர் & கூலி"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"], "/stock": ["Stock / Inventory", "இருப்பு / சரக்கு"],
     "/templates": ["Print Templates", "அச்சு டெம்ப்ளேட்"],
     "/sales-bills-management": ["Sale Bills", "விற்பனை பில்கள்"],
     "/print-bills": ["Print Bills", "பில் அச்சிடு"],

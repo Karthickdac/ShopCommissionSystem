@@ -7,6 +7,16 @@ import { HttpError, money, numField, round2 } from "./security";
  */
 export function computePurchaseAmounts(data: Record<string, unknown>) {
   const quantity = numField(data.quantity, "quantity", { exclusiveMin: true, max: 100000 });
+  // Unsold stock line on a supplier bill: quantity only, zero value —
+  // excluded from gross/commission/charges/net payable (not due now).
+  if (data.lineType === "stock") {
+    return {
+      quantity: String(quantity), price: money(0), total: money(0),
+      commissionPercent: "0", commission: money(0),
+      marketFee: money(0), transport: money(0), iceCharges: money(0),
+      boxCharges: money(0), netAmount: money(0),
+    };
+  }
   const price = numField(data.price, "price", { exclusiveMin: true, max: 10000000 });
   const commissionPercent = numField(data.commissionPercent ?? 0, "commissionPercent", { max: 100 });
   const charges = {

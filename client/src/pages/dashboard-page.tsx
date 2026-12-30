@@ -5,7 +5,7 @@ import { useLanguage } from "@/lib/language-context";
 import { useAuth } from "@/hooks/use-auth";
 import {
   TrendingUp, ShoppingCart, Banknote, HandCoins, Receipt,
-  Users, Handshake, MessageCircle, ScanBarcode, FilePlus2, BarChart3,
+  Users, Handshake, MessageCircle, ScanBarcode, FilePlus2, BarChart3, Boxes,
 } from "lucide-react";
 
 /** Simplified dashboard: today's money, outstanding, WhatsApp status, quick actions. */
@@ -50,6 +50,13 @@ export default function DashboardPage() {
     .filter((e: any) => e.status !== "rejected")
     .reduce((s: number, e: any) => s + num(e.amount), 0);
   const waConnected = waStatus?.state === "connected";
+  const { data: stockData } = useQuery<any>({
+    queryKey: ["/api/stock/summary", "dashboard"],
+    queryFn: async () => {
+      const res = await fetch(`/api/stock/summary?branch=all`, { credentials: "include" });
+      return res.ok ? res.json() : null;
+    },
+  });
 
   const stats = [
     { label: t("Today's Sales", "இன்றைய விற்பனை"), value: inr(todaySum(sales, "saleDate", (r) => num(r.total))), icon: TrendingUp, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=sales" },
@@ -59,6 +66,14 @@ export default function DashboardPage() {
     { label: t("Today's Expenses", "இன்றைய செலவுகள்"), value: inr(todayExpenses), icon: Receipt, cls: "bg-teal-50 text-teal-700", href: "/expenses" },
     { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customerOutstanding), icon: Users, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=net-balance" },
     { label: t("Supplier Outstanding", "சப்ளையர் நிலுவை"), value: inr(supplierOutstanding), icon: Handshake, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
+    {
+      label: t("Stock Value", "இருப்பு மதிப்பு") +
+        (stockData?.totals?.lowStock ? ` · ${stockData.totals.lowStock} ${t("low", "குறைவு")}` : ""),
+      value: inr(stockData?.totals?.value ?? 0),
+      icon: Boxes,
+      cls: stockData?.totals?.lowStock ? "bg-amber-50 text-amber-700" : "bg-teal-50 text-teal-700",
+      href: "/stock",
+    },
     {
       label: "WhatsApp",
       value: waConnected ? t("Connected", "இணைக்கப்பட்டது") : t("Not connected", "இணைக்கப்படவில்லை"),

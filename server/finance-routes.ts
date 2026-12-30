@@ -94,13 +94,15 @@ async function profitLossFor(shopIds: number[], start: Date, end: Date) {
       db.select().from(supplierPayments).where(and(inArray(supplierPayments.shopId, shopIds), gte(supplierPayments.paymentDate, start), lt(supplierPayments.paymentDate, end))),
       db.select({ id: customers.id, name: customers.name, englishName: customers.englishName }).from(customers).where(inArray(customers.shopId, shopIds)),
       db.select({ id: products.id, name: products.tamilName, englishName: products.englishName }).from(products).where(inArray(products.shopId, shopIds)),
-      db.select({ id: parties.id, name: parties.name, englishName: parties.name }).from(parties).where(inArray(parties.shopId, shopIds)),
+      db.select({ id: parties.id, name: parties.name, englishName: parties.name, isOwnSupplier: parties.isOwnSupplier }).from(parties).where(inArray(parties.shopId, shopIds)),
       db.select({ id: shops.id, name: shops.tamilName, englishName: shops.name }).from(shops).where(inArray(shops.id, shopIds)),
     ]);
   const nameMap = (rows: Array<{ id: number; name: string; englishName?: string | null }>) =>
     Object.fromEntries(rows.map((r) => [r.id, r.englishName ? `${r.name} / ${r.englishName}` : r.name]));
+  const ownPartyIds = new Set(partyRows.filter((r: any) => r.isOwnSupplier).map((r: any) => r.id));
   return computeProfitLoss({
-    sales: saleRows, purchases: purchaseRows, expenses: expenseRows,
+    sales: saleRows,
+    purchases: purchaseRows.map((r: any) => ({ ...r, isOwnSupplier: ownPartyIds.has(r.partyId) })), expenses: expenseRows,
     collections: collectionRows, supplierPayments: paymentRows,
     names: {
       customers: nameMap(customerRows), products: nameMap(productRows),

@@ -24,9 +24,11 @@ export function SupplierBillDialog(props: SupplierBillProps) {
   const { t, language } = useLanguage();
   const { shop } = useShop();
   const { purchases, party, billNumber, totalAmount, paymentInfo } = props;
-  const first = purchases[0];
+  const soldPurchases = purchases.filter((p: any) => p.lineType !== "stock");
+  const stockPurchases = purchases.filter((p: any) => p.lineType === "stock" && parseFloat(p.remainingQuantity ?? p.quantity) > 0);
+  const first = soldPurchases[0] ?? purchases[0];
   const commissionPercent = parseFloat(first?.commissionPercent || "0");
-  const storedCommission = purchases.reduce((sum, p) => sum + (parseFloat(p.commission || "0") || 0), 0);
+  const storedCommission = soldPurchases.reduce((sum, p) => sum + (parseFloat(p.commission || "0") || 0), 0);
   const doc = supplierBillDocument({
     shop: (shop as any) ?? {},
     billNo: billNumber,
@@ -35,20 +37,31 @@ export function SupplierBillDialog(props: SupplierBillProps) {
     partyName: party.name,
     partySub: [party.address, party.mobile, party.gstNumber ? `GST: ${party.gstNumber}` : ""]
       .filter(Boolean).join(" • ") || undefined,
-    items: purchases.map((purchase) => ({
+    items: soldPurchases.map((purchase) => ({
+      name: language === "ta"
+        ? (purchase.product?.tamilName || purchase.product?.englishName || "பொருள்")
+        : (purchase.product?.englishName || purchase.product?.tamilName || "Item"),
+      nameSub: (purchase as any).lineType === "transferred_stock"
+        ? (language === "ta" ? "சொந்த இருப்புக்கு மாற்றப்பட்டது" : "Transferred to own stock")
+        : (language === "ta" ? purchase.product?.englishName : purchase.product?.tamilName),
+      qty: parseFloat(purchase.quantity), unit: purchase.unit || purchase.product?.unit || "kg",
+      rate: parseFloat(purchase.price), amount: parseFloat(purchase.total),
+    })),
+    stockItems: stockPurchases.map((purchase) => ({
       name: language === "ta"
         ? (purchase.product?.tamilName || purchase.product?.englishName || "பொருள்")
         : (purchase.product?.englishName || purchase.product?.tamilName || "Item"),
       nameSub: language === "ta" ? purchase.product?.englishName : purchase.product?.tamilName,
-      qty: parseFloat(purchase.quantity), unit: "kg",
-      rate: parseFloat(purchase.price), amount: parseFloat(purchase.total),
+      qty: parseFloat((purchase as any).remainingQuantity ?? purchase.quantity),
+      unit: purchase.unit || purchase.product?.unit || "kg",
+      amount: 0,
     })),
     gross: totalAmount, commissionPercent,
     commission: storedCommission > 0 ? storedCommission : totalAmount * (commissionPercent / 100),
-    marketFee: parseFloat(first?.marketFee || "0"),
-    transport: parseFloat(first?.transport || "0"),
-    iceCharges: parseFloat(first?.iceCharges || "0"),
-    boxCharges: parseFloat(first?.boxCharges || "0"),
+    marketFee: soldPurchases.reduce((sum, p) => sum + (parseFloat(p.marketFee || "0") || 0), 0),
+    transport: soldPurchases.reduce((sum, p) => sum + (parseFloat(p.transport || "0") || 0), 0),
+    iceCharges: soldPurchases.reduce((sum, p) => sum + (parseFloat(p.iceCharges || "0") || 0), 0),
+    boxCharges: soldPurchases.reduce((sum, p) => sum + (parseFloat(p.boxCharges || "0") || 0), 0),
     otherCharges: parseFloat(String(first?.otherCharges ?? "0")) || 0,
     paid: paymentInfo?.totalPaymentsMade,
     outstanding: paymentInfo?.outstandingBalance,

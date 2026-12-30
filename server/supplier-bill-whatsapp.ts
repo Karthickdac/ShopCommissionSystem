@@ -166,17 +166,32 @@ export function buildSupplierBillDocument(args: {
     partyLabelTa: "சப்ளையர்",
     partyName: party.name,
     partySub: [party.address, party.mobile].filter(Boolean).join(" • ") || undefined,
-    items: bill.items.map((item) => {
+    items: bill.items.filter((item) => item.lineType !== "stock").map((item) => {
       const product = productById.get(Number(item.productId));
       const name = lang === "ta"
         ? product?.tamilName || product?.englishName || item.tamilName || item.englishName || "பொருள்"
         : product?.englishName || product?.tamilName || item.englishName || item.tamilName || "Item";
       return {
         name,
+        nameSub: item.lineType === "transferred_stock"
+          ? (lang === "ta" ? "சொந்த இருப்புக்கு மாற்றப்பட்டது" : "Transferred to own stock")
+          : undefined,
         qty: num(item.quantity),
         unit: item.unit || product?.unit || "kg",
         rate: num(item.price),
         amount: num(item.total),
+      };
+    }),
+    stockItems: bill.items.filter((item) => item.lineType === "stock"
+      && num(item.remainingQuantity ?? item.quantity) > 0).map((item) => {
+      const product = productById.get(Number(item.productId));
+      return {
+        name: lang === "ta"
+          ? product?.tamilName || product?.englishName || "பொருள்"
+          : product?.englishName || product?.tamilName || "Item",
+        qty: num(item.remainingQuantity ?? item.quantity),
+        unit: item.unit || product?.unit || "kg",
+        amount: 0,
       };
     }),
     charges,
@@ -210,6 +225,13 @@ export function buildSupplierBillCaption(args: {
   const money = (v: number) => `₹${Math.abs(v).toLocaleString("en-IN", {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
   })}`;
+  const stockLines = bill.items.filter((i) => i.lineType === "stock"
+    && num(i.remainingQuantity ?? i.quantity) > 0);
+  const stockText = stockLines.length
+    ? (lang === "ta"
+      ? `இருப்பு / விற்பனையாகவில்லை (இப்போது பணம் இல்லை): ${stockLines.map((i) => `${num(i.remainingQuantity ?? i.quantity)} ${i.unit || "kg"}`).join(", ")}`
+      : `Stock / Not Sold (payment not due now): ${stockLines.map((i) => `${num(i.remainingQuantity ?? i.quantity)} ${i.unit || "kg"}`).join(", ")}`)
+    : null;
   if (lang === "ta") {
     return [
       `*${args.shopName}*`,
@@ -221,6 +243,7 @@ export function buildSupplierBillCaption(args: {
       `நிகர செலுத்த வேண்டிய தொகை: ${money(a.net)}`,
       `செலுத்தியது: ${money(a.paid)}`,
       a.balance < 0 ? `அதிகம் / முன்பணம்: ${money(a.balance)}` : `நிலுவை: ${money(a.balance)}`,
+      ...(stockText ? [stockText] : []),
       "பில் PDF இணைக்கப்பட்டுள்ளது.",
     ].join("\n");
   }
@@ -234,6 +257,7 @@ export function buildSupplierBillCaption(args: {
     `Net Payable: ${money(a.net)}`,
     `Paid: ${money(a.paid)}`,
     a.balance < 0 ? `Excess / Advance: ${money(a.balance)}` : `Balance: ${money(a.balance)}`,
+    ...(stockText ? [stockText] : []),
     "Bill PDF attached.",
   ].join("\n");
 }
@@ -263,6 +287,8 @@ export function supplierBillDedupeKey(args: {
     a.gross.toFixed(2), a.commission.toFixed(2), a.otherCharges.toFixed(2),
     a.net.toFixed(2), a.paid.toFixed(2), a.balance.toFixed(2),
     args.bill.items.length,
+    args.bill.items.filter((i) => i.lineType === "stock")
+      .map((i) => `${i.productId}:${num(i.quantity)}`).join(","),
   ].join("|")).digest("hex");
 }
 
@@ -489,6 +515,23 @@ function summarySvg(doc: BillDocument, y: number): { svg: string; height: number
   const width = PAGE_W - MARGIN - x;
   const parts: string[] = [];
   let cursor = y;
+  if (doc.stockItems?.length) {
+    parts.push(text(MARGIN, cursor + 26,
+      docText(lang, "Stock / Not Sold — payment not due now",
+        "இருப்பு / விற்பனையாகவில்லை — இப்போது பணம் செலுத்த வேண்டியதில்லை").toUpperCase(),
+      { size: 20, weight: 700, fill: "#b45309", maxWidth: CONTENT_W }));
+    cursor += 44;
+    for (const item of doc.stockItems) {
+      parts.push(text(MARGIN + 16, cursor + 28, item.name, { size: 25, maxWidth: 560 }));
+      parts.push(text(COL.qty, cursor + 28, `${formatQty(item.qty)} ${item.unit || "kg"}`,
+        { size: 25, anchor: "end", maxWidth: 180 }));
+      parts.push(text(PAGE_W - MARGIN - 16, cursor + 28,
+        docText(lang, "Not due", "செலுத்த வேண்டியதில்லை"),
+        { size: 23, weight: 600, anchor: "end", fill: "#b45309", maxWidth: 320 }));
+      cursor += 40;
+    }
+    cursor += 14;
+  }
   if (doc.charges?.length) {
     parts.push(text(MARGIN, cursor + 26, docText(lang, "Charges Breakup", "செலவு விவரம்").toUpperCase(),
       { size: 20, weight: 700, fill: "#64748b" }));

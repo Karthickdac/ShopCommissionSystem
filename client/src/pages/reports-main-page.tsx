@@ -18,6 +18,7 @@ const CustomerHistory = lazy(() => import("@/pages/customer-history-page"));
 const CustomerWiseSales = lazy(() => import("@/pages/customer-wise-sales-page"));
 const ItemWiseReport = lazy(() => import("@/pages/item-wise-report-page"));
 const PartyWiseReport = lazy(() => import("@/pages/party-wise-report-page"));
+const StockReport = lazy(() => import("@/pages/stock-page"));
 
 /** One Reports hub: every report is a tab; old /reports/* URLs redirect here. */
 export default function ReportsHubPage() {
@@ -39,6 +40,7 @@ export default function ReportsHubPage() {
     { key: "customer-wise-sales", label: t("Customer-wise Sales", "வாடிக்கையாளர் வாரியான விற்பனை"), icon: BarChart3, page: CustomerWiseSales, desc: t("Sales grouped by customer", "வாடிக்கையாளர் வாரியாக விற்பனை") },
     { key: "items", label: t("Items", "பொருட்கள்"), icon: Package, page: ItemWiseReport, desc: t("Top items by quantity & revenue", "அளவு & வருவாயில் முன்னணி பொருட்கள்") },
     { key: "parties", label: t("Suppliers", "சப்ளையர்"), icon: Handshake, page: PartyWiseReport, desc: t("Commission, net payable & payments", "கமிஷன், நிகரம் & கட்டணங்கள்") },
+    { key: "stock", label: t("Stock", "இருப்பு"), icon: Package, page: StockReport, desc: t("Closing stock, valuation & low stock", "முடிவு இருப்பு, மதிப்பு & குறைந்த இருப்பு") },
   ];
   const active = tabs.find((x) => x.key === tab) ?? tabs[0];
   const ActivePage = active.page;
@@ -91,7 +93,7 @@ function ReportsOverview({ tabs, go }: { tabs: any[]; go: (k: string) => void })
       { key: "sales", label: t("Day Summary", "நாள் சுருக்கம்"), desc: t("Today's sales, bills & totals", "இன்றைய விற்பனை, பில்கள் & மொத்தம்") },
     ]},
     { title: t("Sales · Purchase · Collection", "விற்பனை · கொள்முதல் · வசூல்"), items: [
-      { key: "sales" }, { key: "purchases" }, { key: "collections" }, { key: "items" },
+      { key: "sales" }, { key: "purchases" }, { key: "collections" }, { key: "items" }, { key: "stock" },
     ]},
     { title: t("People", "நபர்கள்"), items: [
       { key: "customers" }, { key: "customer-history" }, { key: "customer-wise-sales" }, { key: "parties" },

@@ -28,6 +28,8 @@ export type Permission =
   | 'inventory.masters'
   | 'inventory.templates'
   | 'inventory.bills'
+  | 'inventory.stock'
+  | 'inventory.stock_manage'
   
   // Finance permissions
   | 'finance.collections'
@@ -71,7 +73,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
-    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'inventory.masters', 'inventory.templates', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'admin.users', 'admin.shop_settings', 'admin.system_config',
@@ -87,7 +89,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
-    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'inventory.masters', 'inventory.templates', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'admin.users', 'admin.shop_settings', 'admin.system_config',
@@ -103,7 +105,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
-    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'inventory.masters', 'inventory.templates', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'admin.users', 'admin.shop_settings', 'admin.system_config',
@@ -119,7 +121,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'sales.create', 'sales.read', 'sales.update', 'sales.delete', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
-    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'inventory.masters', 'inventory.templates', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'admin.users', 'admin.shop_settings', 'admin.system_config',
@@ -135,7 +137,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'sales.create', 'sales.read', 'sales.update', 'sales.view_all',
     'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
     'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase',
-    'inventory.masters', 'inventory.templates', 'inventory.bills',
+    'inventory.masters', 'inventory.templates', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'admin.users', 'admin.shop_settings',
@@ -148,7 +150,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   accountant: [
     // Financial management focused
     'sales.read', 'sales.view_all',
-    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase', 'inventory.bills',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase', 'inventory.bills', 'inventory.stock',
     'finance.collections', 'finance.reports', 'finance.view_all_financial',
     'finance.supplier_payments', 'finance.customer_statements',
     'masters.customers', 'masters.suppliers', 'masters.products', 'masters.places',
@@ -160,7 +162,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   cashier: [
     // Sales focused with limited access
     'sales.create', 'sales.read', 'sales.voice_pos', 'sales.combined_sales',
-    'inventory.masters', // Read-only masters access
+    'inventory.masters', 'inventory.stock', // Read-only masters access
     'finance.collections', // Can record collections
     'masters.customers', // Can view customers
     'reports.sales', 'reports.customer_wise', 'reports.export_pdf'
@@ -169,13 +171,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   salesman: [
     // Sales and customer management
     'sales.create', 'sales.read', 'sales.voice_pos', 'sales.ocr_sales', 'sales.combined_sales',
-    'inventory.masters', // Read-only masters access
+    'inventory.masters', 'inventory.stock', // Read-only masters access
     'finance.collections', // Can record collections
     'masters.customers', 'masters.create', 'masters.update', // Customer management
     'reports.sales', 'reports.customer_wise', 'reports.export_pdf'
   ],
   purchase: [
-    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase', 'inventory.bills',
+    'inventory.purchase', 'inventory.vouchers', 'inventory.ocr_purchase', 'inventory.bills', 'inventory.stock', 'inventory.stock_manage',
     'masters.suppliers', 'masters.products', 'masters.create', 'masters.update',
     'reports.purchase', 'reports.party_wise', 'reports.export_pdf'
   ],
@@ -184,7 +186,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'masters.customers', 'reports.customer_wise', 'reports.export_pdf'
   ],
   viewer: [
-    'sales.read', 'masters.customers', 'reports.sales'
+    'sales.read', 'masters.customers', 'reports.sales', 'inventory.stock'
   ]
 };
 
@@ -225,6 +227,7 @@ export const ROUTE_PERMISSIONS: Record<string, Permission[]> = {
   '/reports': ['finance.reports'],
   '/staff': ['admin.users'],
   '/vehicles': ['inventory.purchase'],
+  '/stock': ['inventory.stock'],
   '/masters': ['inventory.masters'],
   '/templates': ['inventory.templates'],
   '/settings/whatsapp': ['finance.view_all_financial'],

@@ -436,6 +436,19 @@ export default function SupplierBillsManagementPage() {
                     </strong>
                   </div>
                 </div>
+                {selectedBill.items.some((i: any) => i.lineType === "stock") && (
+                  <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                    <div className="font-semibold">
+                      {t("Stock / Not Sold — payment not due now", "இருப்பு / விற்பனையாகவில்லை — இப்போது பணம் செலுத்த வேண்டியதில்லை")}
+                    </div>
+                    {selectedBill.items.filter((i: any) => i.lineType === "stock").map((i: any) => {
+                      const product = products.find(p => p.id === i.productId);
+                      return <div key={i.id}>
+                        {(product?.tamilName || product?.englishName || i.productId)} — {parseFloat(i.quantity)} {i.unit || product?.unit || "kg"}
+                      </div>;
+                    })}
+                  </div>
+                )}
                 <div>
                   <h4 className="font-semibold text-sm mb-2">{t("Payment History", "பணம் செலுத்திய விவரம்")}</h4>
                   {selectedBill.payments.length === 0 ? (

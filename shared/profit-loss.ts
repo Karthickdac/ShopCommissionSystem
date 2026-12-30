@@ -59,6 +59,7 @@ export interface ProfitLossInput {
     total: unknown; commission?: unknown; marketFee?: unknown; transport?: unknown;
     iceCharges?: unknown; boxCharges?: unknown; netAmount?: unknown;
     purchaseDate: string | Date; partyId?: number; productId?: number; shopId?: number;
+    lineType?: string | null; isOwnSupplier?: boolean | null;
   }>;
   expenses: Array<{ amount: unknown; category: string; expenseDate: string | Date; paymentMode?: string; shopId?: number; status?: string }>;
   collections: Array<{ amount: unknown; collectionDate: string | Date; shopId?: number }>;
@@ -89,6 +90,10 @@ function topBy<T>(rows: T[], key: (r: T) => number | undefined, amount: (r: T) =
 }
 
 export function computeProfitLoss(input: ProfitLossInput, _nested = false): ProfitLossResult {
+  // Unsold stock lines are zero-value; the own supplier's internal bill is
+  // excluded — its cost was already booked to the actual supplier when the
+  // stock was transferred at a price. Counting it again double-counts.
+  input = { ...input, purchases: input.purchases.filter((r) => r.lineType !== "stock" && !r.isOwnSupplier) };
   const salesRevenue = r2(input.sales.reduce((s, r) => s + n(r.total), 0));
   const grossPurchases = r2(input.purchases.reduce((s, r) => s + n(r.total), 0));
   const commission = r2(input.purchases.reduce((s, r) => s + n(r.commission), 0));

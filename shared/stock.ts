@@ -1,0 +1,263 @@
+// Stock / Inventory engine (pure, shared server+tests).
+//
+// Commission-market model:
+//  - Active purchase voucher = supplier lot received (estimated qty) -> IN
+//    (stockType "supplier_lot"). When the lot is billed the voucher closes,
+//    so it stops counting and the supplier bill takes over — no double count.
+//  - Supplier bill / purchase row = actual qty received -> IN (supplier_lot
+//    when a supplier is attached, which it always is in this app).
+//  - Sale row (POS / Individual / Bulk all write sales) -> OUT, plus its
+//    wastage quantity -> OUT as wastage.
+//  - Manual movements (stock_movements): opening, wastage, shortage,
+//    adjustment in/out, transfer in/out, return to supplier. Manual rows
+//    carry stockType "own" (shop's own stock) or "supplier_lot".
+// Stock is derived on read from these sources, so editing/deleting a sale
+// or purchase automatically corrects stock — no sync drift, and existing
+// shops are backfilled simply by reading their history.
+
+export type StockType = "own" | "supplier_lot";
+export type StockMovementKind =
+  | "opening" | "voucher_in" | "purchase_in" | "sale_out" | "wastage"
+  | "shortage" | "adjustment_in" | "adjustment_out"
+  | "transfer_in" | "transfer_out" | "return_to_supplier";
+
+export interface StockEntry {
+  key: string;
+  shopId: number;
+  productId: number;
+  partyId: number | null;
+  stockType: StockType;
+  kind: StockMovementKind;
+  /** Signed quantity: + in, - out. */
+  quantity: number;
+  unit: string;
+  rate: number;
+  date: string; // ISO
+  refNo: string;
+  notes: string;
+  manualId?: number;
+}
+
+const n = (v: unknown): number => {
+  const x = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  return Number.isFinite(x) ? x : 0;
+};
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+
+export interface StockSourceRows {
+  vouchers?: any[];
+  purchases?: any[];
+  sales?: any[];
+  manual?: any[];
+  /** Party ids flagged as the shop's own-named supplier. */
+  ownPartyIds?: Set<number> | number[];
+  productUnit?: (productId: number) => string;
+}
+
+/**
+ * Unsold pool per stock line: stock-line qty minus active transfers minus
+ * qty later billed as sold for the same shop+supplier+product (FIFO).
+ * Returns remaining qty keyed by stock purchase id.
+ */
+export function unsoldRemaining(purchases: any[], transfers: any[] = []): Map<number, number> {
+  const sorted = [...(purchases ?? [])].sort((a, b) =>
+    String(a.purchaseDate).localeCompare(String(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
+  const lots: Array<{ id: number; key: string; remaining: number; date: string }> = [];
+  const byId = new Map<number, { remaining: number }>();
+  for (const p of sorted) {
+    const key = `${p.shopId}|${p.partyId}|${p.productId}`;
+    if (p.lineType === "stock") {
+      const lot = { id: p.id, key, remaining: n(p.quantity), date: String(p.purchaseDate).slice(0, 10) };
+      lots.push(lot); byId.set(p.id, lot);
+    } else if (!p.lineType || p.lineType === "sold") {
+      // A later sold bill first consumes the unsold pool: those goods were
+      // already counted in when the stock line was added.
+      let qty = n(p.quantity);
+      for (const lot of lots) {
+        if (qty <= 0) break;
+        // Same-bill stock lines are the unsold remainder of THIS bill —
+        // only stock carried from an earlier bill can be consumed.
+        if (lot.key !== key || lot.remaining <= 0 || lot.date >= String(p.purchaseDate).slice(0, 10)) continue;
+        const take = Math.min(lot.remaining, qty);
+        lot.remaining = r3(lot.remaining - take); qty = r3(qty - take);
+      }
+    }
+  }
+  for (const t of transfers ?? []) {
+    if (t.status && t.status !== "active") continue;
+    const lot = byId.get(t.stockPurchaseId);
+    if (lot) lot.remaining = r3(lot.remaining - n(t.quantity));
+  }
+  return new Map(Array.from(byId.entries()).map(([id, lot]) => [id, Math.max(0, lot.remaining)]));
+}
+
+/** Build the full stock ledger entries from source rows. */
+export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
+  const entries: StockEntry[] = [];
+  const unitOf = (pid: number, rowUnit?: any) => String(rowUnit || rows.productUnit?.(pid) || "kg");
+  for (const v of rows.vouchers ?? []) {
+    if (v.isActive === false) continue; // closed lot: supplier bill counts instead
+    const qty = n(v.estimatedQuantity);
+    if (!qty) continue;
+    entries.push({
+      key: `voucher-${v.id}`, shopId: v.shopId, productId: v.productId,
+      partyId: v.partyId ?? null, stockType: "supplier_lot", kind: "voucher_in",
+      quantity: r3(qty), unit: unitOf(v.productId), rate: n(v.estimatedPrice),
+      date: new Date(v.voucherDate).toISOString(), refNo: `VOU-${v.id}`, notes: "",
+    });
+  }
+  const ownPartyIds = new Set(rows.ownPartyIds ?? []);
+  // Sold bill lines first consume the unsold pool (stock lines) for the
+  // same shop+supplier+product, so carry-over stock sold next day is not
+  // counted in twice. Transferred-stock and own-supplier bill lines have
+  // no stock-in effect: the goods are already physical stock.
+  const sortedPurchases = [...(rows.purchases ?? [])].sort((a, b) =>
+    String(a.purchaseDate).localeCompare(String(b.purchaseDate)) || (a.id ?? 0) - (b.id ?? 0));
+  const poolLots: Array<{ key: string; date: string; remaining: number }> = [];
+  for (const p of sortedPurchases) {
+    const poolKey = `${p.shopId}|${p.partyId}|${p.productId}`;
+    const qty = n(p.quantity);
+    let stockInQty = 0;
+    if (p.lineType === "stock") {
+      stockInQty = qty;
+      poolLots.push({ key: poolKey, date: String(p.purchaseDate).slice(0, 10), remaining: qty });
+    } else if (p.lineType === "transferred_stock" || ownPartyIds.has(p.partyId)) {
+      stockInQty = 0;
+    } else {
+      let remaining = qty;
+      for (const lot of poolLots) {
+        if (remaining <= 0) break;
+        if (lot.key !== poolKey || lot.remaining <= 0
+          || lot.date >= String(p.purchaseDate).slice(0, 10)) continue;
+        const take = Math.min(lot.remaining, remaining);
+        lot.remaining = r3(lot.remaining - take);
+        remaining = r3(remaining - take);
+      }
+      stockInQty = remaining;
+    }
+    if (stockInQty) entries.push({
+      key: `purchase-${p.id}`, shopId: p.shopId, productId: p.productId,
+      partyId: p.partyId ?? null, stockType: "supplier_lot", kind: "purchase_in",
+      quantity: r3(stockInQty), unit: unitOf(p.productId, p.unit), rate: n(p.price),
+      date: new Date(p.purchaseDate).toISOString(),
+      refNo: p.billNumber || `PUR-${p.id}`,
+      notes: p.lineType === "stock" ? "Stock / not sold" : "",
+    });
+    const wastage = n(p.wastageQuantity);
+    if (wastage && p.lineType !== "stock") entries.push({
+      key: `purchase-wastage-${p.id}`, shopId: p.shopId, productId: p.productId,
+      partyId: p.partyId ?? null, stockType: "supplier_lot", kind: "wastage",
+      quantity: r3(-wastage), unit: unitOf(p.productId, p.unit), rate: n(p.price),
+      date: new Date(p.purchaseDate).toISOString(),
+      refNo: p.billNumber || `PUR-${p.id}`, notes: "",
+    });
+  }
+  for (const s of rows.sales ?? []) {
+    const qty = n(s.quantity);
+    const stockType: StockType = ownPartyIds.has(s.partyId) ? "own" : "supplier_lot";
+    if (qty) entries.push({
+      key: `sale-${s.id}`, shopId: s.shopId, productId: s.productId,
+      partyId: s.partyId ?? null, stockType, kind: "sale_out",
+      quantity: r3(-qty), unit: unitOf(s.productId, s.unit), rate: n(s.price),
+      date: new Date(s.saleDate).toISOString(), refNo: s.billNo || `SALE-${s.id}`, notes: "",
+    });
+    const wastage = n(s.wastageQuantity);
+    if (wastage) entries.push({
+      key: `sale-wastage-${s.id}`, shopId: s.shopId, productId: s.productId,
+      partyId: s.partyId ?? null, stockType, kind: "wastage",
+      quantity: r3(-wastage), unit: unitOf(s.productId, s.unit), rate: n(s.price),
+      date: new Date(s.saleDate).toISOString(), refNo: s.billNo || `SALE-${s.id}`, notes: "",
+    });
+  }
+  for (const m of rows.manual ?? []) {
+    entries.push({
+      key: `manual-${m.id}`, shopId: m.shopId, productId: m.productId,
+      partyId: m.partyId ?? null,
+      stockType: m.stockType === "own" ? "own" : "supplier_lot",
+      kind: m.movementType as StockMovementKind,
+      quantity: r3(n(m.quantity)), unit: unitOf(m.productId, m.unit),
+      rate: n(m.rate), date: new Date(m.movementDate).toISOString(),
+      refNo: m.refNo || `STK-${m.id}`, notes: m.notes || "", manualId: m.id,
+    });
+  }
+  return entries.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
+}
+
+export interface ProductStock {
+  shopId: number;
+  productId: number;
+  unit: string;
+  opening: number;
+  stockIn: number;
+  stockOut: number;
+  wastage: number;
+  closing: number;
+  ownClosing: number;
+  supplierLotClosing: number;
+  rate: number;
+  value: number;
+  lowStock: boolean;
+}
+
+/**
+ * Summarise per product+branch. When from/to given, opening = balance before
+ * `from`, in/out/wastage within [from,to], closing = opening + movements in
+ * range (daily closing for `to`). Without range, opening = opening-kind qty.
+ */
+export function summariseStock(
+  entries: StockEntry[],
+  opts: { from?: string; to?: string; reorderLevel?: (productId: number, shopId: number) => number; productRate?: (productId: number) => number } = {},
+): ProductStock[] {
+  const fromMs = opts.from ? new Date(`${opts.from}T00:00:00+05:30`).getTime() : null;
+  const toMs = opts.to ? new Date(`${opts.to}T00:00:00+05:30`).getTime() + 86400000 : null;
+  const map = new Map<string, ProductStock & { lastRate: number; lastRateDate: string }>();
+  for (const e of entries) {
+    const k = `${e.shopId}|${e.productId}`;
+    let row = map.get(k);
+    if (!row) {
+      row = {
+        shopId: e.shopId, productId: e.productId, unit: e.unit, opening: 0,
+        stockIn: 0, stockOut: 0, wastage: 0, closing: 0, ownClosing: 0,
+        supplierLotClosing: 0, rate: 0, value: 0, lowStock: false,
+        lastRate: 0, lastRateDate: "",
+      };
+      map.set(k, row);
+    }
+    const t = new Date(e.date).getTime();
+    if (toMs != null && t >= toMs) continue;
+    // Closing buckets always include everything up to `to`.
+    row.closing = r3(row.closing + e.quantity);
+    if (e.stockType === "own") row.ownClosing = r3(row.ownClosing + e.quantity);
+    else row.supplierLotClosing = r3(row.supplierLotClosing + e.quantity);
+    if (e.rate > 0 && e.date >= row.lastRateDate && (e.kind === "purchase_in" || e.kind === "voucher_in" || e.kind === "opening" || e.kind === "transfer_in" || e.kind === "adjustment_in")) {
+      row.lastRate = e.rate; row.lastRateDate = e.date;
+    }
+    if (fromMs != null && t < fromMs) { row.opening = r3(row.opening + e.quantity); continue; }
+    if (e.kind === "opening") { row.opening = r3(row.opening + e.quantity); continue; }
+    if (e.kind === "wastage" || e.kind === "shortage") row.wastage = r3(row.wastage + Math.abs(e.quantity));
+    else if (e.quantity > 0) row.stockIn = r3(row.stockIn + e.quantity);
+    else if (e.quantity < 0) row.stockOut = r3(row.stockOut + Math.abs(e.quantity));
+  }
+  return Array.from(map.values()).map(({ lastRate, lastRateDate: _d, ...row }) => {
+    const rate = lastRate || opts.productRate?.(row.productId) || 0;
+    const reorder = opts.reorderLevel?.(row.productId, row.shopId) ?? 0;
+    return {
+      ...row, rate: r2(rate),
+      value: r2(Math.max(0, row.closing) * rate),
+      lowStock: reorder > 0 ? row.closing <= reorder : row.closing < 0,
+    };
+  }).sort((a, b) => a.shopId - b.shopId || a.productId - b.productId);
+}
+
+/** Current closing qty for one product+branch (negative-stock guard). */
+export function closingQty(entries: StockEntry[], shopId: number, productId: number): number {
+  return r3(entries.filter((e) => e.shopId === shopId && e.productId === productId)
+    .reduce((s, e) => s + e.quantity, 0));
+}
+
+export const MANUAL_MOVEMENT_SIGNS: Record<string, 1 | -1> = {
+  opening: 1, adjustment_in: 1, transfer_in: 1,
+  wastage: -1, shortage: -1, adjustment_out: -1, transfer_out: -1,
+  return_to_supplier: -1,
+};

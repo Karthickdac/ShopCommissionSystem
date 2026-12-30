@@ -210,6 +210,7 @@ export function supplierBillDocument(input: {
   partyName: string;
   partySub?: string;
   items: BillDocument["items"];
+  stockItems?: BillDocument["stockItems"];
   gross: number;
   commissionPercent: number;
   commission: number;
@@ -242,6 +243,7 @@ export function supplierBillDocument(input: {
     partyName: input.partyName,
     partySub: input.partySub,
     items: input.items,
+    stockItems: input.stockItems,
     charges,
     summary: [
       { labelEn: "Gross Amount", labelTa: "மொத்த தொகை", amount: input.gross },
