@@ -40,6 +40,7 @@ import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
 import { registerPaymentLinkRoutes } from "./payment-links";
 import { registerStockRoutes, assertStockForSale } from "./stock-routes";
+import { registerCollectionCallRoutes } from "./collection-calls";
 import { normalizeMasterPayload, friendlyValidationError, isForeignKeyViolation } from "./master-payload";
 import { seedPlatformAdmin } from "./saas-service";
 import { resolveShopLogo, resolveShopBranding } from "./shop-logo";
@@ -312,7 +313,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // plans, Razorpay webhook (HMAC-authenticated).
   const PUBLIC_PATHS = new Set(["/plans", "/billing/webhook"]);
   const isPublicPath = (path: string) => PUBLIC_PATHS.has(path)
-    || path.startsWith("/pay/") || path.startsWith("/payment-links/webhook/");
+    || path.startsWith("/pay/") || path.startsWith("/payment-links/webhook/") || path.startsWith("/collection-calls/voice/") || path.startsWith("/collection-calls/dtmf/") || path.startsWith("/collection-calls/status/") || path.startsWith("/collection-calls/agent-");
   const READ_ONLY_ALLOWED = (method: string, path: string) =>
     method === "GET" || method === "HEAD" ||
     path === "/logout" || path === "/select-shop" ||
@@ -476,6 +477,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerVehicleRoutes(app);
   registerPaymentLinkRoutes(app);
   registerStockRoutes(app);
+  registerCollectionCallRoutes(app);
 
   // Configure multer for file uploads
   const upload = multer({ 

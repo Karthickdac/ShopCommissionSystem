@@ -1,0 +1,16 @@
+services:
+  voice-agent:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "127.0.0.1:7860:7860"   # behind Caddy/Nginx TLS (wss) only
+    volumes:
+      - recordings:/data/recordings
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:7860/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+volumes:
+  recordings:

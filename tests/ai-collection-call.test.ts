@@ -1,0 +1,121 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildCallScript, callEligibility, normalizeMobile, outcomeForDtmf,
+  providerFromEnv, voiceIdFor, VOICE_PROFILES, withinCallingHours,
+} from "../shared/ai-collection-call";
+
+const base = { shopName: "RA Fisheries", customerName: "மு.ராஜ்", balancePaise: 12658200, oldestDays: 45, payByDate: "2026-12-31" };
+
+test("3 tones x male/female voices: personalised Tamil, partial payment, DTMF", () => {
+  for (const voice of ["male", "female"] as const) {
+    for (const tone of ["soft", "firm", "scolding"] as const) {
+      const s = buildCallScript({ ...base, tone, voice });
+      assert.match(s, /RA Fisheries/);
+      assert.match(s, /மு\.ராஜ்/);
+      assert.match(s, /1,26,582 ரூபாய்/);
+      assert.match(s, /45 நாட்க/);
+      assert.match(s, /பகுதி/); // partial payment wording
+      assert.match(s, /ஒன்றை அழுத்தவும்/);
+      assert.match(s, /ஒன்பதை அழுத்தவும்/);
+    }
+  }
+  assert.match(buildCallScript({ ...base, tone: "scolding", voice: "male" }), /என்ன அண்ணே இது/);
+  assert.doesNotMatch(buildCallScript({ ...base, tone: "scolding", voice: "female" }),
+    /கொலை|அடிப்பேன்|சாதி/); // no threats/abuse
+});
+
+test("male and female natural Tamil voice profiles + provider ids", () => {
+  assert.equal(VOICE_PROFILES.male.language, "ta-IN");
+  assert.equal(VOICE_PROFILES.female.language, "ta-IN");
+  assert.notEqual(VOICE_PROFILES.male.nameEn, VOICE_PROFILES.female.nameEn);
+  assert.equal(voiceIdFor("plivo", "male"), "MAN");
+  assert.equal(voiceIdFor("plivo", "female"), "WOMAN");
+  assert.equal(voiceIdFor("plivo", "female", { COLLECTION_CALL_VOICE_FEMALE_ID: "ta-female-neural" }), "ta-female-neural");
+  assert.equal(voiceIdFor("exotel", "male", { COLLECTION_CALL_VOICE_MALE_ID: "ta-male-neural" }), "ta-male-neural");
+});
+
+test("guardrails: mobile, opt-out, daily cap, answered cap, hours IST", () => {
+  assert.equal(normalizeMobile("+91 98765 43210"), "9876543210");
+  assert.equal(normalizeMobile(""), null); // RA imported customers: mobile missing
+  assert.equal(callEligibility({ mobile: null, balancePaise: 100, attemptsToday: 0 }).reason, "mobile_missing");
+  assert.equal(callEligibility({ mobile: "9876543210", balancePaise: 100, optedOut: true, attemptsToday: 0 }).reason, "opted_out");
+  assert.equal(callEligibility({ mobile: "9876543210", balancePaise: 100, attemptsToday: 2 }).reason, "daily_cap");
+  assert.equal(callEligibility({ mobile: "9876543210", balancePaise: 100, attemptsToday: 1, answeredToday: 1 }).reason, "already_answered_today");
+  assert.equal(callEligibility({ mobile: "9876543210", balancePaise: 100, attemptsToday: 1 }).eligible, true);
+  // 04:00 UTC = 09:30 IST inside; 15:00 UTC = 20:30 IST outside 9-19
+  assert.equal(withinCallingHours(new Date("2026-12-30T04:00:00Z")), true);
+  assert.equal(withinCallingHours(new Date("2026-12-30T15:00:00Z")), false);
+});
+
+test("DTMF outcomes", () => {
+  assert.equal(outcomeForDtmf("1"), "payment_link_requested");
+  assert.equal(outcomeForDtmf("2"), "promised_tomorrow");
+  assert.equal(outcomeForDtmf("3"), "already_paid");
+  assert.equal(outcomeForDtmf("4"), "dispute");
+  assert.equal(outcomeForDtmf("9"), "opted_out");
+  assert.equal(outcomeForDtmf(""), "no_response");
+});
+
+test("provider abstraction: no env = simulation, incomplete env = simulation", () => {
+  assert.equal(providerFromEnv({}).provider, "simulation");
+  const partial = providerFromEnv({ COLLECTION_CALL_PROVIDER: "plivo", PLIVO_AUTH_ID: "x" });
+  assert.equal(partial.provider, "simulation");
+  assert.ok(partial.missing.includes("PLIVO_AUTH_TOKEN"));
+  const ok = providerFromEnv({ COLLECTION_CALL_PROVIDER: "plivo", PLIVO_AUTH_ID: "x",
+    PLIVO_AUTH_TOKEN: "y", COLLECTION_CALL_CALLER_ID: "+914400000000" });
+  assert.deepEqual([ok.provider, ok.configured], ["plivo", true]);
+  const exo = providerFromEnv({ COLLECTION_CALL_PROVIDER: "exotel", EXOTEL_API_KEY: "a",
+    EXOTEL_API_TOKEN: "b", EXOTEL_ACCOUNT_SID: "c", COLLECTION_CALL_CALLER_ID: "+91" });
+  assert.equal(exo.provider, "exotel");
+});
+
+import { agentTurn, greeting, newAgentState, parseDate, sanitizeAgentText } from "../shared/voice-agent";
+import { plivoAnswerXml, plivoCallBody, plivoSignatureValid, plivoStatusMapping } from "../server/plivo";
+import { createHmac } from "crypto";
+
+const actx = { shopName: "RA Fisheries", customerName: "மு.ராஜ்", balancePaise: 12658200,
+  oldestDays: 45, tone: "scolding" as const, voice: "male" as const };
+
+test("voice agent: greeting uses data balance, promise confirm flow", () => {
+  assert.match(greeting(actx), /1,26,582 ரூபாய்/);
+  let r = agentTurn(actx, newAgentState(), "நாளை 5000 செலுத்துகிறேன்");
+  assert.equal(r.state.stage, "confirm_promise");
+  r = agentTurn(actx, r.state, "ஆமாம்");
+  assert.equal(r.done, true); assert.equal(r.state.outcome, "partial_promised");
+  assert.equal(r.state.promisedAmountPaise, 500000); assert.equal(r.sendWhatsappLink, true);
+});
+
+test("voice agent: intents today/date/paid-UTR/dispute/wrong/opt-out/de-escalate", () => {
+  const run = (msgs: string[]) => { let st = newAgentState(); let r: any;
+    for (const m of msgs) { r = agentTurn(actx, st, m); st = r.state; } return r; };
+  assert.equal(run(["இன்று செலுத்துகிறேன்", "சரி"]).state.outcome, "promised_today");
+  assert.equal(run(["வெள்ளிக்கிழமை செலுத்துகிறேன்", "ok"]).state.outcome, "promised_date");
+  const paid = run(["ஏற்கனவே செலுத்திவிட்டேன்", "UTR 123456789012"]);
+  assert.equal(paid.state.outcome, "already_paid"); assert.equal(paid.state.utr, "123456789012");
+  assert.equal(run(["கணக்கில் சந்தேகம்"]).state.escalated, true);
+  assert.equal(run(["wrong number"]).state.outcome, "wrong_number");
+  assert.equal(run(["அழைக்க வேண்டாம்"]).state.outcome, "opted_out");
+  assert.match(run(["தொந்தரவு செய்யாதீங்க, கோபம் வருது"]).text, /மன்னிக்கவும்/);
+  assert.ok(parseDate("5th date pay pandren"));
+  assert.doesNotMatch(sanitizeAgentText("நீங்கள் 999999 ரூபாய் தரணும்", [12658200]), /999999/);
+});
+
+test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, status", () => {
+  const body = plivoCallBody({ from: "+914400000000", to: "+919876543210",
+    answerUrl: "https://x/voice/1?token=t", hangupUrl: "https://x/status/1?token=t", ringUrl: "https://x/status/1?token=t" });
+  assert.equal(body.from, "914400000000"); assert.equal(body.hangup_method, "POST");
+  const xml = plivoAnswerXml({ script: "வணக்கம் <test>", voice: "female", actionUrl: "https://x/dtmf/1?token=t" });
+  assert.match(xml, /GetDigits[^>]*validDigits="12349"/);
+  assert.match(xml, /Speak voice="WOMAN" language="ta-IN"/);
+  assert.doesNotMatch(xml, /<test>/);
+  const play = plivoAnswerXml({ script: "s", voice: "male", audioUrl: "https://cdn/x.mp3", actionUrl: "https://x/d" });
+  assert.match(play, /<Play>https:\/\/cdn\/x\.mp3<\/Play>/);
+  const url = "https://x/status/1?token=t", params = { CallStatus: "completed", CallUUID: "abc" };
+  const base = `${url}.CallStatuscompletedCallUUIDabc.nonce1`;
+  const sig = createHmac("sha256", "tok").update(base).digest("base64");
+  assert.equal(plivoSignatureValid({ method: "POST", url, params, nonce: "nonce1", signature: sig, authToken: "tok" }), true);
+  assert.equal(plivoSignatureValid({ method: "POST", url, params, nonce: "nonce1", signature: "bad", authToken: "tok" }), false);
+  assert.equal(plivoStatusMapping({ CallStatus: "busy" }).outcome, "busy");
+  assert.equal(plivoStatusMapping({ CallStatus: "no-answer" }).status, "no_answer");
+});

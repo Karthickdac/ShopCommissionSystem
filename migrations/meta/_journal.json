@@ -113,6 +113,20 @@
       "when": 1798600000000,
       "tag": "0015_unsold_stock_transfer",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798620000000,
+      "tag": "0016_ai_collection_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798630000000,
+      "tag": "0017_voice_agent",
+      "breakpoints": true
     }
   ]
 }

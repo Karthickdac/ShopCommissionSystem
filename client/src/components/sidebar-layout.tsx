@@ -41,7 +41,7 @@ import {
   LineChart,
   Scale,
   MapPin,
-  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History, Boxes
+  LayoutGrid, Store, QrCode, BellRing, MessageSquareText, History, Boxes, PhoneCall
 } from "lucide-react";
 import { Link, useLocation } from "wouter";
 import { ShopContextSelector } from "./super-admin-shop-selector";
@@ -177,6 +177,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
       can('inventory.bills') && { key: "print-bills", icon: Printer, label: t("Print Bills", "பில் அச்சிடு") },
       can('finance.collections') && { key: "collection", icon: Banknote, label: t("Collections", "வசூல்") },
       can('finance.collections') && { key: "online-payment-collection", icon: Smartphone, label: t("Online Payments", "ஆன்லைன் பணம்") },
+      can('finance.collections') && { key: "collection-calls", icon: PhoneCall, label: t("AI Call Reminders", "AI அழைப்பு நினைவூட்டல்") },
       can('masters.customers') && { key: "masters?tab=customers", icon: Users, label: t("Customers", "வாடிக்கையாளர்") },
     ]);
 
@@ -242,7 +243,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
     "/purchase-voucher-management": ["Purchase Vouchers", "கொள்முதல் வௌச்சர்கள்"],
     "/supplier-bill": ["Supplier Bill", "சப்ளையர் பில்"], "/supplier-bills-management": ["Purchase Bills", "கொள்முதல் பில்கள்"],
     "/supplier-payments": ["Supplier Payments", "சப்ளையர் கட்டணம்"], "/masters": ["Masters", "மாஸ்டர் தரவு"],
-    "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"], "/payment-links": ["Payment Links", "கட்டண இணைப்புகள்"],
+    "/reports": ["Reports", "அறிக்கைகள்"], "/expenses": ["Expenses", "செலவுகள்"], "/payment-links": ["Payment Links", "கட்டண இணைப்புகள்"], "/collection-calls": ["AI Call Reminders", "AI அழைப்பு நினைவூட்டல்"],
     "/admin/shops": ["Branches", "கிளைகள்"], "/admin/users": ["Users", "பயனர்கள்"],
     "/staff": ["Staff & Labour", "பணியாளர் & கூலி"], "/vehicles": ["Vehicles & Loads", "வாகனம் & லோடு"], "/stock": ["Stock / Inventory", "இருப்பு / சரக்கு"],
     "/templates": ["Print Templates", "அச்சு டெம்ப்ளேட்"],

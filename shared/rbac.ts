@@ -223,6 +223,7 @@ export const ROUTE_PERMISSIONS: Record<string, Permission[]> = {
   '/supplier-bills-management': ['inventory.purchase'],
   '/supplier-payments': ['finance.supplier_payments'],
   '/payment-links': ['finance.collections'],
+  '/collection-calls': ['finance.collections'],
   '/expenses': ['finance.view_all_financial'],
   '/reports': ['finance.reports'],
   '/staff': ['admin.users'],

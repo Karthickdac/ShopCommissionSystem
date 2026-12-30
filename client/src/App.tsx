@@ -35,6 +35,7 @@ const SignupPage = lazy(() => import("@/pages/signup-page"));
 const OnboardingPage = lazy(() => import("@/pages/onboarding-page"));
 const BillingPage = lazy(() => import("@/pages/billing-page"));
 const PaymentLinksPage = lazy(() => import("@/pages/payment-links-page"));
+const CollectionCallsPage = lazy(() => import("@/pages/collection-calls-page"));
 const PayPage = lazy(() => import("@/pages/pay-page"));
 const BusinessSettingsPage = lazy(() => import("@/pages/business-settings-page"));
 const PlatformPage = lazy(() => import("@/pages/platform-page"));
@@ -103,6 +104,7 @@ function Router() {
       <ProtectedRoute path="/supplier-payments" component={SupplierPaymentsPage} />
       <ProtectedRoute path="/expenses" component={ExpensesPage} />
       <ProtectedRoute path="/payment-links" component={PaymentLinksPage} />
+      <ProtectedRoute path="/collection-calls" component={CollectionCallsPage} />
       <ProtectedRoute path="/reports" component={ReportsHubPage} />
       <ProtectedRoute path="/staff" component={StaffPage} />
       <ProtectedRoute path="/vehicles" component={VehiclesPage} />

@@ -1315,3 +1315,88 @@ export type PaymentLinkPayment = typeof paymentLinkPayments.$inferSelect;
 export type RecurringExpense = typeof recurringExpenses.$inferSelect;
 export type StockSetting = typeof stockSettings.$inferSelect;
 export type StockMovement = typeof stockMovements.$inferSelect;
+
+// AI Collection Call (migration 0016): shop-approved batches only, no
+// auto-calling. Simulation until a telephony provider is env-configured.
+export const collectionCallSettings = pgTable("collection_call_settings", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull().unique(),
+  enabled: boolean("enabled").default(true).notNull(),
+  defaultTone: text("default_tone", { enum: ["soft", "firm", "scolding"] }).default("firm").notNull(),
+  defaultVoice: text("default_voice", { enum: ["male", "female"] }).default("male").notNull(),
+  callerId: text("caller_id"),
+  startHourIst: integer("start_hour_ist").default(9).notNull(),
+  endHourIst: integer("end_hour_ist").default(19).notNull(),
+  maxAttemptsPerDay: integer("max_attempts_per_day").default(2).notNull(),
+  sendWhatsappAfterCall: boolean("send_whatsapp_after_call").default(true).notNull(),
+  ownerTestMobile: text("owner_test_mobile"),
+  retentionDays: integer("retention_days").default(365).notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+export const collectionCallBatches = pgTable("collection_call_batches", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  status: text("status", { enum: ["draft", "approved", "calling", "completed", "cancelled"] }).default("draft").notNull(),
+  tone: text("tone", { enum: ["soft", "firm", "scolding"] }).default("firm").notNull(),
+  voice: text("voice", { enum: ["male", "female"] }).default("male").notNull(),
+  payByDate: text("pay_by_date"),
+  provider: text("provider").default("simulation").notNull(),
+  simulation: boolean("simulation").default(true).notNull(),
+  customerCount: integer("customer_count").default(0).notNull(),
+  totalBalancePaise: integer("total_balance_paise").default(0).notNull(),
+  createdBy: integer("created_by"),
+  approvedBy: integer("approved_by"),
+  approvedAt: timestamp("approved_at"),
+  cancelledBy: integer("cancelled_by"),
+  cancelledAt: timestamp("cancelled_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [index("collection_call_batches_shop_idx").on(t.shopId, t.createdAt)]);
+export const collectionCalls = pgTable("collection_calls", {
+  id: serial("id").primaryKey(),
+  batchId: integer("batch_id").references(() => collectionCallBatches.id),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  customerId: integer("customer_id").references(() => customers.id),
+  customerName: text("customer_name").notNull(),
+  mobile: text("mobile"),
+  balancePaise: integer("balance_paise").default(0).notNull(),
+  oldestDays: integer("oldest_days").default(0).notNull(),
+  tone: text("tone", { enum: ["soft", "firm", "scolding"] }).default("firm").notNull(),
+  voice: text("voice", { enum: ["male", "female"] }).default("male").notNull(),
+  script: text("script").notNull(),
+  provider: text("provider").default("simulation").notNull(),
+  simulation: boolean("simulation").default(true).notNull(),
+  providerCallId: text("provider_call_id"),
+  status: text("status", { enum: ["queued", "calling", "simulated", "completed", "no_answer", "failed", "blocked", "cancelled"] }).default("queued").notNull(),
+  dtmf: text("dtmf"),
+  outcome: text("outcome"),
+  promisedDate: text("promised_date"),
+  promisedAmountPaise: integer("promised_amount_paise"),
+  utr: text("utr"), escalated: boolean("escalated").default(false).notNull(),
+  transcript: jsonb("transcript").$type<{ role: string; text: string }[]>(),
+  recordingRef: text("recording_ref"),
+  attempts: integer("attempts").default(0).notNull(),
+  whatsappStatus: text("whatsapp_status"),
+  notes: text("notes"),
+  isTestCall: boolean("is_test_call").default(false).notNull(),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (t) => [
+  index("collection_calls_shop_customer_idx").on(t.shopId, t.customerId, t.createdAt),
+  index("collection_calls_batch_idx").on(t.batchId),
+]);
+export const collectionCallOptouts = pgTable("collection_call_optouts", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  customerId: integer("customer_id").references(() => customers.id),
+  mobile: text("mobile").notNull(),
+  reason: text("reason").default("opted_out").notNull(),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+}, (t) => [unique("collection_call_optouts_shop_mobile_unique").on(t.shopId, t.mobile)]);
+export type CollectionCallSetting = typeof collectionCallSettings.$inferSelect;
+export type CollectionCallBatch = typeof collectionCallBatches.$inferSelect;
+export type CollectionCall = typeof collectionCalls.$inferSelect;
