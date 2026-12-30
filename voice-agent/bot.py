@@ -39,6 +39,17 @@ def configured():
     return missing
 
 
+def sarvam_speaker(voice):
+    """Tamil-recommended Bulbul v3 speakers. Legacy env defaults
+    shubh/priya are Hindi picks (IVR-sounding in Tamil) and map over;
+    any other explicit speaker is honoured."""
+    if voice == "male":
+        v = os.getenv("SARVAM_TTS_VOICE_MALE", "")
+        return "ratan" if v in ("", "shubh") else v
+    v = os.getenv("SARVAM_TTS_VOICE_FEMALE", "")
+    return "ishita" if v in ("", "priya") else v
+
+
 @app.get("/health")
 async def health():
     missing = configured()
@@ -51,7 +62,7 @@ _tts_cache: dict = {}
 
 @app.post("/tts-preview")
 async def tts_preview(request: Request):
-    """Real Sarvam Tamil TTS preview (male shubh / female priya) for the
+    """Real Sarvam Tamil TTS preview (Tamil picks ratan / ishita) for the
     SandhaiBook page. Server-to-server only: shared-secret header, the
     Sarvam key never leaves this service. Returns MP3 audio."""
     given = request.headers.get("x-voice-agent-secret", "")
@@ -65,9 +76,8 @@ async def tts_preview(request: Request):
         return JSONResponse({"error": "text required"}, status_code=400)
     voice = "female" if body.get("voice") == "female" else "male"
     tone = body.get("tone") if body.get("tone") in ("soft", "firm", "scolding") else "firm"
-    speaker = (os.getenv("SARVAM_TTS_VOICE_MALE", "shubh") if voice == "male"
-               else os.getenv("SARVAM_TTS_VOICE_FEMALE", "priya"))
-    pace = {"soft": 0.95, "firm": 1.0, "scolding": 1.05}[tone]
+    speaker = sarvam_speaker(voice)
+    pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}[tone]
     key = hashlib.sha256(f"{speaker}|{tone}|{text}".encode()).hexdigest()
     if key in _tts_cache:
         return Response(_tts_cache[key], media_type="audio/mpeg",
@@ -80,6 +90,8 @@ async def tts_preview(request: Request):
                   "language_code": "ta-IN",
                   "model": os.getenv("SARVAM_TTS_MODEL", "bulbul:v3"),
                   "speaker": speaker, "pace": pace,
+                  "pitch": -0.05 if voice == "male" else 0.0,
+                  "loudness": 1.05, "temperature": 0.72,
                   "speech_sample_rate": 24000, "output_audio_codec": "mp3",
                   "enable_preprocessing": True})
     if r.status_code != 200:
@@ -223,11 +235,13 @@ def build_pipeline(websocket: WebSocket, ctx: dict, stream_id: str, call_uuid: s
                                       add_wav_header=False, serializer=serializer))
     stt = SarvamSTTService(api_key=os.getenv("SARVAM_API_KEY"),
                            settings=SarvamSTTService.Settings(language="ta-IN"))
-    voice_id = (os.getenv("SARVAM_TTS_VOICE_MALE", "shubh") if ctx.get("voice") == "male"
-                else os.getenv("SARVAM_TTS_VOICE_FEMALE", "priya"))
+    voice_id = sarvam_speaker("male" if ctx.get("voice") == "male" else "female")
+    pace = {"soft": 0.94, "firm": 0.98, "scolding": 1.0}.get(ctx.get("tone"), 0.98)
     tts = SarvamTTSService(api_key=os.getenv("SARVAM_API_KEY"),
                            settings=SarvamTTSService.Settings(
-                               voice=voice_id, language="ta-IN",
+                               voice=voice_id, language="ta-IN", pace=pace,
+                               pitch=-0.05 if ctx.get("voice") == "male" else 0.0,
+                               loudness=1.05, temperature=0.72,
                                model=os.getenv("SARVAM_TTS_MODEL", "bulbul:v3")))
     pipeline = Pipeline([transport.input(),
                          VADProcessor(vad_analyzer=SileroVADAnalyzer()),

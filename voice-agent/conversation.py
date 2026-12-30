@@ -21,13 +21,18 @@ def inr(paise):
 
 
 def greeting(ctx):
-    firm = ("என்ன அண்ணே இது, சரக்கு எடுக்கும்போது அவசரம், பணம் கொடுக்கும்போது ஏன் இவ்வளவு தாமதம்?"
+    firm = ("என்னண்ணே இது? சரக்கு எடுக்கும்போது மட்டும் அவசரம். பணம் குடுக்கும்போது மட்டும், ஏன் இவ்ளோ லேட்டு?"
             if ctx.get("tone") == "scolding" else
-            "கேளுங்கள், இனியும் தள்ளிப்போடாதீர்கள்." if ctx.get("tone") == "firm"
-            else "உங்கள் ஒத்துழைப்பை எதிர்பார்க்கிறோம்.")
-    return (f"வணக்கம் {ctx['customerName']} அண்ணே, {ctx['shopName']} கடையிலிருந்து பேசுகிறோம். "
-            f"உங்கள் நிலுவை {inr(ctx['balancePaise'])}, {ctx['oldestDays']} நாட்களாக உள்ளது. {firm} "
-            "முழுத் தொகையோ முடிந்த பகுதித் தொகையோ எப்போது செலுத்துவீர்கள்? சொல்லுங்கள், கேட்கிறேன்.")
+            "கொஞ்சம் கேளுங்கண்ணே. இன்னும் தள்ளிப்போடாதீங்க." if ctx.get("tone") == "firm"
+            else "முழுசா முடியலைன்னா பரவாயில்லை, கொஞ்சமாவது கட்டுங்க.")
+    return (f"அண்ணே, வணக்கம். {ctx['shopName']} கடையில இருந்து பேசுறேன். {ctx['customerName']} அண்ணேதானே? "
+            f"உங்க நிலுவை {inr(ctx['balancePaise'])}ண்ணே. {ctx['oldestDays']} நாளா அப்படியே நிக்குது. {firm} "
+            "சொல்லுங்கண்ணே, எப்ப கட்டுறீங்க? முழுசா முடியலைன்னா, முடிஞ்ச அளவு கொஞ்சமாவது கட்டலாம்.")
+
+
+def spoken_date(iso_date):
+    m = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", iso_date or "")
+    return f"{int(m.group(3))}ஆம் தேதி" if m else (iso_date or "")
 
 
 def parse_amount_paise(s):
@@ -120,7 +125,7 @@ class Conversation:
         has = lambda ws: any(w in s for w in ws)
         if has(ANGRY):
             self.angry = True
-        calm = "மன்னிக்கவும் அண்ணே, தொந்தரவு செய்ய விரும்பவில்லை. அமைதியாக ஒரு நிமிடம் கேளுங்கள். " if self.angry else ""
+        calm = "மன்னிச்சுக்கோங்கண்ணே. தொந்தரவு பண்ண வரலை. ஒரு நிமிஷம், அமைதியா கேளுங்க. " if self.angry else ""
         self.transcript.append({"role": "customer", "text": raw.strip()})
 
         def done(text, outcome, link=False):
@@ -143,7 +148,7 @@ class Conversation:
                 p = self.pending
                 self.promised_date, self.promised_amount_paise = p.get("date"), p.get("amountPaise")
                 amt = inr(p["amountPaise"]) if p.get("amountPaise") else "தொகை"
-                return done(f"{calm}உறுதி செய்ததற்கு நன்றி அண்ணே. {p.get('date','')} அன்று {amt} செலுத்துவதாகப் பதிவு செய்துவிட்டேன். வாட்ஸ்அப்பில் கட்டண இணைப்பு அனுப்புகிறேன்.", p["outcome"], True)
+                return done(f"{calm}சரிங்கண்ணே, எழுதி வச்சுட்டேன். {spoken_date(p.get('date'))} அன்னைக்கு {amt} கட்டுறீங்க. வாட்ஸ்அப்ல லிங்க் அனுப்புறேன்.", p["outcome"], True)
             if has(["இல்லை", "மாற்ற", "no", "illa"]):
                 self.stage, self.pending = "awaiting", None
                 return ask(f"{calm}சரி அண்ணே, எந்த தேதியில், எவ்வளவு செலுத்த முடியும்? சொல்லுங்கள்.")
@@ -153,7 +158,7 @@ class Conversation:
             return done("மன்னிக்கவும், தவறான எண்ணாகப் பதிவு செய்கிறேன். இனி அழைக்க மாட்டோம்.", "wrong_number")
         if has(["ஏற்கனவே செலுத்த", "செலுத்திவிட்டேன்", "already paid", "pay panniten", "கட்டிட்டேன்", "kattiten"]):
             self.stage = "awaiting_utr"
-            return ask(f"{calm}நன்றி அண்ணே. சரிபார்க்க UTR எண் இருந்தால் சொல்லுங்கள், இல்லையென்றால் 'இல்லை' என்று சொல்லுங்கள்.")
+            return ask(f"{calm}சரிங்கண்ணே. செக் பண்ண UTR நம்பர் இருந்தா சொல்லுங்க, இல்லையென்றால் 'இல்லை' என்று சொல்லுங்கள்.")
         if has(["சந்தேகம்", "தவறு", "கணக்கு சரியில்லை", "dispute", "wrong amount", "balance wrong", "எப்படி இவ்வளவு"]):
             self.escalated = True
             return done(f"{calm}சரி அண்ணே, கணக்கை கடை உரிமையாளர் நேரடியாகச் சரிபார்க்கச் சொல்கிறேன். அவர் உங்களைத் தொடர்பு கொள்வார்.", "dispute")
@@ -161,7 +166,7 @@ class Conversation:
             self.escalated = True
             return done(f"{calm}சரி அண்ணே, உரிமையாளரிடம் உடனே சொல்கிறேன். அவர் தொடர்பு கொள்வார்.", "escalated")
         if has(["இணைப்பு", "link", "whatsapp", "வாட்ஸ்அப்", "upi", "qr"]):
-            return done(f"{calm}சரி அண்ணே, வாட்ஸ்அப்பில் கட்டண இணைப்பு அனுப்புகிறேன். முழுத் தொகையோ பகுதித் தொகையோ செலுத்தலாம்.", "payment_link_requested", True)
+            return done(f"{calm}சரிங்கண்ணே, வாட்ஸ்அப்ல லிங்க் அனுப்புறேன். முழுசாவது கட்டலாம், கொஞ்சமாவது கட்டலாம்.", "payment_link_requested", True)
         if has(["பிறகு அழை", "call back", "callback", "busy", "வேலையாக இருக்கிறேன்", "அப்புறம் பேச"]):
             self.stage = "awaiting"
             return ask(f"{calm}சரி அண்ணே, எப்போது செலுத்த முடியும் என்று மட்டும் சொல்லிவிடுங்கள், பதிவு செய்துவிடுகிறேன்.")
@@ -176,8 +181,8 @@ class Conversation:
                             "amountPaise": amount}
             self.stage = "confirm_promise"
             amt = inr(amount) if amount else inr(self.ctx["balancePaise"])
-            return ask(f"{calm}சரி அண்ணே, {self.pending['date']} அன்று {amt} செலுத்துவீர்கள், சரியா? 'ஆமாம்' என்று சொல்லுங்கள்.")
+            return ask(f"{calm}சரிங்கண்ணே, {spoken_date(self.pending['date'])} அன்னைக்கு {amt} கட்டுறீங்க, சரிதானே? ஆமான்னு சொல்லுங்க.")
         if self.turns >= 6:
             return done(f"{calm}சரி அண்ணே, வாட்ஸ்அப்பில் விவரம் அனுப்புகிறேன். நன்றி.", "no_response", True)
         self.stage = "awaiting"
-        return ask(f"{calm}புரியவில்லை அண்ணே. இன்று, நாளை, அல்லது ஒரு தேதி சொல்லுங்கள். பகுதித் தொகையும் செலுத்தலாம். உங்கள் நிலுவை {inr(self.ctx['balancePaise'])}.")
+        return ask(f"{calm}புரியலைண்ணே. இன்னைக்கா, நாளைக்கா, இல்லை வேற தேதியா? அதை மட்டும் சொல்லுங்க. கொஞ்சம் கொஞ்சமாவும் கட்டலாம். உங்கள் நிலுவை {inr(self.ctx['balancePaise'])}.")

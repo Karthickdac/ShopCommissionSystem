@@ -1,0 +1,35 @@
+# Render Blueprint — SandhaiBook Pipecat voice agent (FREE plan)
+# Deploy: Render Dashboard -> New -> Blueprint -> connect repo ->
+# Blueprint path: voice-agent/render.yaml
+# Free: 512 MB / 0.1 CPU, spins down after 15 min idle, ~1 min wake.
+# Outbound calls: pre-warm GET /health, wait for 200, then dial.
+services:
+  - type: web
+    name: sandhaibook-voice-agent
+    runtime: docker
+    plan: free
+    rootDir: .
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PLIVO_AUTH_ID
+        sync: false
+      - key: PLIVO_AUTH_TOKEN
+        sync: false
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_TTS_MODEL
+        value: bulbul:v3
+      - key: SARVAM_TTS_VOICE_MALE
+        value: ratan
+      - key: SARVAM_TTS_VOICE_FEMALE
+        value: ishita
+      - key: SANDHAIBOOK_APP_URL
+        value: https://sandhaibook.vercel.app
+      - key: VOICE_AGENT_SHARED_SECRET
+        sync: false
+      - key: VOICE_AGENT_PUBLIC_WS_URL
+        sync: false
+      - key: VOICE_LLM_REPHRASE
+        value: "off"

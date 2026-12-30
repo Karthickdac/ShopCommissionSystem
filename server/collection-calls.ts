@@ -315,7 +315,7 @@ export function registerCollectionCallRoutes(app: Express) {
       provider: providerStatus(), simulation: providerStatus().simulation });
   }));
 
-  // Real Sarvam Tamil audio preview (male shubh / female priya). Script
+  // Real Sarvam Tamil audio preview (male ratan / female ishita). Script
   // is rebuilt server-side — arbitrary text is never synthesized.
   app.post("/api/collection-calls/preview-audio", wrap(async (req, res) => {
     requireRole(VIEW);

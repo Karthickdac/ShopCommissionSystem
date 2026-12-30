@@ -13,13 +13,13 @@ export interface VoiceProfile {
 }
 export const VOICE_PROFILES: Record<CallVoice, VoiceProfile> = {
   male: {
-    id: "male", nameEn: "Arun — Natural Tamil Male", nameTa: "அருண் — இயல்பான தமிழ் ஆண் குரல்",
+    id: "male", nameEn: "Ratan — Natural Tamil Male", nameTa: "ரதன் — இயல்பான தமிழ் ஆண் குரல்",
     descriptionEn: "Warm, firm market-owner style male voice", descriptionTa: "அன்பாகவும் உறுதியாகவும் பேசும் ஆண் குரல்",
     plivoVoice: "MAN", twilioVoice: "Polly.Aditi", exotelVoice: "male", language: "ta-IN",
     previewPitch: 0.82, previewRate: 0.94,
   },
   female: {
-    id: "female", nameEn: "Priya — Natural Tamil Female", nameTa: "பிரியா — இயல்பான தமிழ் பெண் குரல்",
+    id: "female", nameEn: "Ishita — Natural Tamil Female", nameTa: "இஷிதா — இயல்பான தமிழ் பெண் குரல்",
     descriptionEn: "Clear, polite but firm female voice", descriptionTa: "தெளிவாகவும் மரியாதையாகவும் உறுதியாகவும் பேசும் பெண் குரல்",
     plivoVoice: "WOMAN", twilioVoice: "Polly.Aditi", exotelVoice: "female", language: "ta-IN",
     previewPitch: 1.08, previewRate: 0.96,
@@ -34,22 +34,23 @@ export interface ScriptInput {
   shopName: string; customerName: string; balancePaise: number; oldestDays: number;
   payByDate?: string | null; tone: CallTone; voice: CallVoice;
 }
-/** Personalised Tamil call script. Scolding = firm video/reel style,
- *  never abusive, threatening, caste/family/personal insults. */
+/** Personalised spoken-Tamil call script (colloquial, short sentences,
+ *  pauses — written/formal Tamil reads like IVR). Scolding = firm
+ *  video/reel style, never abusive/threatening. */
 export function buildCallScript(i: ScriptInput): string {
   const amount = inrSpoken(i.balancePaise);
   const days = Math.max(0, Math.floor(i.oldestDays));
-  const payBy = i.payByDate ? ` ${i.payByDate} க்குள்` : " இன்றே";
-  const identity = `வணக்கம் ${i.customerName} அண்ணே, ${i.shopName} கடையிலிருந்து பேசுகிறோம்.`;
-  const dtmf = " பணம் செலுத்தும் இணைப்பு வாட்ஸ்அப்பில் வேண்டுமென்றால் ஒன்றை அழுத்தவும். நாளை செலுத்துவீர்கள் என்றால் இரண்டை அழுத்தவும். ஏற்கனவே செலுத்திவிட்டீர்கள் என்றால் மூன்றை அழுத்தவும். கணக்கில் சந்தேகம் இருந்தால் நான்கை அழுத்தவும். இந்த அழைப்புகள் வேண்டாம் என்றால் ஒன்பதை அழுத்தவும்.";
+  const payBy = i.payByDate && /^\d{4}-\d{2}-\d{2}$/.test(i.payByDate)
+    ? `${Number(i.payByDate.slice(8))}ஆம் தேதிக்குள்ள` : "இன்னைக்கு சாயங்காலத்துக்குள்ள";
+  const identity = `அண்ணே, வணக்கம். ${i.shopName} கடையில இருந்து பேசுறேன். ${i.customerName} அண்ணேதானே?`;
+  const dtmf = " வாட்ஸ்அப்ல பணம் கட்டுற லிங்க் வேணும்னா, ஒண்ணு அழுத்துங்க. நாளைக்கு கட்டுறேன்னா, ரெண்டு. ஏற்கனவே கட்டிட்டீங்கன்னா, மூணு. கணக்குல சந்தேகம்னா, நாலு. இந்த கால் வேண்டாம்னா, ஒம்போது அழுத்துங்க.";
   if (i.tone === "soft") {
-    return `${identity} உங்கள் கணக்கில் ${amount} நிலுவை இருக்கிறது. ${days} நாட்களாக நிலுவையில் உள்ளது. முழுத் தொகையும் முடியாவிட்டால், முடிந்த பகுதித் தொகையை${payBy} செலுத்துங்கள். உங்கள் ஒத்துழைப்புக்கு நன்றி.${dtmf}`;
+    return `${identity} உங்க கணக்குல ${amount} நிலுவை இருக்குண்ணே. ${days} நாளா அப்படியே நிக்குது. முழுசா முடியலைன்னா பரவாயில்லை. முடிஞ்ச அளவு கொஞ்சமாவது, ${payBy} கட்டிடுங்க. அவ்ளோதான் கேக்குறேன்.${dtmf}`;
   }
   if (i.tone === "firm") {
-    return `${identity} கேளுங்கள், உங்கள் நிலுவை ${amount}. ${days} நாட்கள் ஆகிவிட்டது. இனியும் தள்ளிப்போடாதீர்கள்.${payBy} முழுத் தொகையையோ, குறைந்தபட்சம் ஒரு பகுதித் தொகையையோ கண்டிப்பாகச் செலுத்துங்கள். கணக்கை முடித்தால்தான் அடுத்த சரக்கு எடுக்க வசதியாக இருக்கும்.${dtmf}`;
+    return `${identity} கொஞ்சம் கேளுங்கண்ணே. உங்க நிலுவை ${amount}. ${days} நாள் ஆயிடுச்சு. இன்னும் தள்ளிப்போடாதீங்க. ${payBy}, முழுசாவது கட்டுங்க, இல்லைன்னா கொஞ்சமாவது கண்டிப்பா கட்டுங்க. கணக்கு முடிஞ்சாதானே, அடுத்த சரக்கு எடுக்கவும் வசதியா இருக்கும்.${dtmf}`;
   }
-  // Exact scolding tone (reel style), respectful boundary retained.
-  return `${identity} என்ன அண்ணே இது? சரக்கு எடுக்கும்போது மட்டும் அவசரம், பணம் கொடுக்கும்போது மட்டும் ஏன் இவ்வளவு தாமதம்? உங்கள் நிலுவை ${amount}, ${days} நாட்களாக அப்படியே நிற்கிறது. நாங்களும் கடை நடத்த வேண்டும், சப்ளையருக்கு பணம் கொடுக்க வேண்டும். இனி 'நாளை, நாளை' என்று சொல்லாதீர்கள்.${payBy} முழுப் பணத்தையோ, முடிந்த பகுதிப் பணத்தையோ செலுத்திவிடுங்கள். பணம் வந்தால் கணக்கு சுத்தமாகும், உறவும் நன்றாக இருக்கும்.${dtmf}`;
+  return `${identity} என்னண்ணே இது? சரக்கு எடுக்கும்போது மட்டும் அவசரம். பணம் குடுக்கும்போது மட்டும், ஏன் இவ்ளோ லேட்டு? உங்க நிலுவை ${amount}ண்ணே. ${days} நாளா அப்படியே நிக்குது. நாங்களும் கடை நடத்தணும். சப்ளையருக்கு பணம் குடுக்கணும். இனி நாளை, நாளைன்னு சொல்லாதீங்க. ${payBy}, முழுப் பணத்தையாவது கட்டுங்க. முடியலைன்னா, முடிஞ்ச அளவு கொஞ்சமாவது கட்டிடுங்க. பணம் வந்தா கணக்கும் சுத்தமாகும், நம்ம உறவும் நல்லா இருக்கும்.${dtmf}`;
 }
 
 export type DtmfOutcome =

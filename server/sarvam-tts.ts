@@ -1,5 +1,6 @@
-// Real Tamil voice preview via Sarvam Bulbul TTS (male shubh / female
-// priya, ta-IN). Never browser speechSynthesis — phones without a Tamil
+// Real Tamil voice preview via Sarvam Bulbul TTS. Tamil-recommended
+// speakers ratan (male) / ishita (female) — shubh/priya are the Hindi
+// picks and sounded like IVR in Tamil (Karthick, 2026-12-30). Never browser speechSynthesis — phones without a Tamil
 // voice read the Tamil script in a robotic English voice.
 //
 // Two routes, first configured wins:
@@ -10,10 +11,18 @@
 import { createHash } from "crypto";
 import type { CallTone, CallVoice } from "@shared/ai-collection-call";
 
-export const sarvamSpeaker = (voice: CallVoice, env: Record<string, string | undefined> = process.env as any) =>
-  voice === "male" ? (env.SARVAM_TTS_VOICE_MALE || "shubh") : (env.SARVAM_TTS_VOICE_FEMALE || "priya");
+// Legacy env values shubh/priya (old defaults in Render/Vercel) map to the
+// Tamil picks so a deploy fixes the voice without an env edit; any other
+// explicit speaker is honoured.
+export const sarvamSpeaker = (voice: CallVoice, env: Record<string, string | undefined> = process.env as any) => {
+  const v = voice === "male" ? env.SARVAM_TTS_VOICE_MALE : env.SARVAM_TTS_VOICE_FEMALE;
+  if (voice === "male") return !v || v === "shubh" ? "ratan" : v;
+  return !v || v === "priya" ? "ishita" : v;
+};
 
-export const sarvamPace = (tone: CallTone) => tone === "soft" ? 0.95 : tone === "scolding" ? 1.05 : 1.0;
+// Conversational pace (Sarvam: 1.0 = natural, 1.1+ = IVR/news brisk).
+export const sarvamPace = (tone: CallTone) => tone === "soft" ? 0.94 : tone === "scolding" ? 1.0 : 0.98;
+export const sarvamPitch = (voice: CallVoice) => voice === "male" ? -0.05 : 0.0;
 
 export function sarvamTtsBody(text: string, voice: CallVoice, tone: CallTone,
   env: Record<string, string | undefined> = process.env as any) {
@@ -24,6 +33,9 @@ export function sarvamTtsBody(text: string, voice: CallVoice, tone: CallTone,
     model: env.SARVAM_TTS_MODEL || "bulbul:v3",
     speaker: sarvamSpeaker(voice, env),
     pace: sarvamPace(tone),
+    pitch: sarvamPitch(voice),
+    loudness: 1.05,
+    temperature: 0.72,
     speech_sample_rate: 24000,
     output_audio_codec: "mp3",
     enable_preprocessing: true,

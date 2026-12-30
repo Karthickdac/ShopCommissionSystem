@@ -22,15 +22,20 @@ export interface AgentReply { text: string; state: AgentState; done: boolean; se
 
 const inr = (p: number) => `${Math.round(p / 100).toLocaleString("en-IN")} ரூபாய்`;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
+const spokenDate = (isoDate?: string) => {
+  const m = (isoDate ?? "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return m ? `${Number(m[3])}ஆம் தேதி` : (isoDate ?? "");
+};
 const addDays = (n: number, now = new Date()) => iso(new Date(now.getTime() + n * 86400_000));
 
 export function greeting(ctx: AgentContext): string {
   const firm = ctx.tone === "scolding"
-    ? "என்ன அண்ணே இது, சரக்கு எடுக்கும்போது அவசரம், பணம் கொடுக்கும்போது ஏன் இவ்வளவு தாமதம்?"
-    : ctx.tone === "firm" ? "கேளுங்கள், இனியும் தள்ளிப்போடாதீர்கள்." : "உங்கள் ஒத்துழைப்பை எதிர்பார்க்கிறோம்.";
-  return `வணக்கம் ${ctx.customerName} அண்ணே, ${ctx.shopName} கடையிலிருந்து பேசுகிறோம். ` +
-    `உங்கள் நிலுவை ${inr(ctx.balancePaise)}, ${ctx.oldestDays} நாட்களாக உள்ளது. ${firm} ` +
-    `முழுத் தொகையோ முடிந்த பகுதித் தொகையோ எப்போது செலுத்துவீர்கள்? சொல்லுங்கள், கேட்கிறேன்.`;
+    ? "என்னண்ணே இது? சரக்கு எடுக்கும்போது மட்டும் அவசரம். பணம் குடுக்கும்போது மட்டும், ஏன் இவ்ளோ லேட்டு?"
+    : ctx.tone === "firm" ? "கொஞ்சம் கேளுங்கண்ணே. இன்னும் தள்ளிப்போடாதீங்க."
+    : "முழுசா முடியலைன்னா பரவாயில்லை, கொஞ்சமாவது கட்டுங்க.";
+  return `அண்ணே, வணக்கம். ${ctx.shopName} கடையில இருந்து பேசுறேன். ${ctx.customerName} அண்ணேதானே? ` +
+    `உங்க நிலுவை ${inr(ctx.balancePaise)}ண்ணே. ${ctx.oldestDays} நாளா அப்படியே நிக்குது. ${firm} ` +
+    `சொல்லுங்கண்ணே, எப்ப கட்டுறீங்க? முழுசா முடியலைன்னா, முடிஞ்ச அளவு கொஞ்சமாவது கட்டலாம்.`;
 }
 
 const has = (s: string, words: string[]) => words.some((w) => s.includes(w));
@@ -91,46 +96,46 @@ export function agentTurn(ctx: AgentContext, stateIn: AgentState, raw: string, n
   };
   const ask = (text: string): AgentReply => ({ text, state, done: false, sendWhatsappLink: false });
   if (has(s, ANGRY)) state.angry = true;
-  const calm = state.angry ? "மன்னிக்கவும் அண்ணே, தொந்தரவு செய்ய விரும்பவில்லை. அமைதியாக ஒரு நிமிடம் கேளுங்கள். " : "";
+  const calm = state.angry ? "மன்னிச்சுக்கோங்கண்ணே. தொந்தரவு பண்ண வரலை. ஒரு நிமிஷம், அமைதியா கேளுங்க. " : "";
 
   if (state.stage === "awaiting_utr") {
     const utr = raw.replace(/\D/g, "").match(/\d{12}/)?.[0];
-    if (utr) { state.utr = utr; return done(`${calm}நன்றி அண்ணே, UTR ${utr} பதிவு செய்துவிட்டேன். கடையில் சரிபார்த்து உறுதி செய்வார்கள்.`, "already_paid"); }
-    return done(`${calm}சரி அண்ணே, UTR இல்லாவிட்டாலும் கடையில் சரிபார்க்கச் சொல்கிறேன்.`, "already_paid");
+    if (utr) { state.utr = utr; return done(`${calm}சரிங்கண்ணே, UTR ${utr} எழுதி வச்சுட்டேன். கடையில செக் பண்ணி சொல்லிடுவாங்க.`, "already_paid"); }
+    return done(`${calm}சரிங்கண்ணே, UTR இல்லைன்னாலும் கடையில செக் பண்ணச் சொல்றேன்.`, "already_paid");
   }
   if (state.stage === "confirm_promise" && state.pending) {
     if (has(s, ["ஆமாம்", "ஆமா", "சரி", "ok", "yes", "confirm", "உறுதி", "கண்டிப்பாக", "kandippa"])) {
       const p = state.pending;
       state.promisedDate = p.date; state.promisedAmountPaise = p.amountPaise;
-      return done(`${calm}உறுதி செய்ததற்கு நன்றி அண்ணே. ${p.date ?? ""} அன்று ${p.amountPaise ? inr(p.amountPaise) : "தொகை"} செலுத்துவதாகப் பதிவு செய்துவிட்டேன். வாட்ஸ்அப்பில் கட்டண இணைப்பு அனுப்புகிறேன்.`, p.outcome, true);
+      return done(`${calm}சரிங்கண்ணே, எழுதி வச்சுட்டேன். ${spokenDate(p.date)} அன்னைக்கு ${p.amountPaise ? inr(p.amountPaise) : "பணம்"} கட்டுறீங்க. வாட்ஸ்அப்ல லிங்க் அனுப்புறேன்.`, p.outcome, true);
     }
     if (has(s, ["இல்லை", "மாற்ற", "no", "illa"])) {
       state.stage = "awaiting"; state.pending = undefined;
-      return ask(`${calm}சரி அண்ணே, எந்த தேதியில், எவ்வளவு செலுத்த முடியும்? சொல்லுங்கள்.`);
+      return ask(`${calm}சரிங்கண்ணே, எந்த தேதியில, எவ்ளோ கட்ட முடியும்? சொல்லுங்க.`);
     }
   }
   // Terminal intents first
   if (has(s, ["வேண்டாம்", "opt out", "optout", "அழைக்க வேண்டாம்", "call pannaadha", "call pannadha", "தொலைபேசி வேண்டாம்"]))
-    return done("மன்னிக்கவும் அண்ணே. இனி இந்த எண்ணுக்கு அழைக்க மாட்டோம். பதிவு செய்துவிட்டேன்.", "opted_out");
+    return done("மன்னிச்சுக்கோங்கண்ணே. இனி இந்த நம்பருக்கு கால் பண்ண மாட்டோம். எழுதி வச்சுட்டேன்.", "opted_out");
   if (has(s, ["தவறான எண்", "wrong number", "நான் இல்லை", "vera aalu", "வேறு ஆள்"]))
-    return done("மன்னிக்கவும், தவறான எண்ணாகப் பதிவு செய்கிறேன். இனி அழைக்க மாட்டோம்.", "wrong_number");
+    return done("மன்னிச்சுக்கோங்க. தப்பான நம்பர்னு எழுதி வச்சுட்டேன். இனி கால் பண்ண மாட்டோம்.", "wrong_number");
   if (has(s, ["ஏற்கனவே செலுத்த", "செலுத்திவிட்டேன்", "already paid", "pay panniten", "கட்டிட்டேன்", "kattiten"])) {
     state.stage = "awaiting_utr";
-    return ask(`${calm}நன்றி அண்ணே. சரிபார்க்க UTR எண் இருந்தால் சொல்லுங்கள், இல்லையென்றால் 'இல்லை' என்று சொல்லுங்கள்.`);
+    return ask(`${calm}சரிங்கண்ணே. செக் பண்ண UTR நம்பர் இருந்தா சொல்லுங்க. இல்லைன்னா, இல்லைன்னு சொல்லிடுங்க.`);
   }
   if (has(s, ["சந்தேகம்", "தவறு", "கணக்கு சரியில்லை", "dispute", "wrong amount", "அதிகம்", "balance wrong", "எப்படி இவ்வளவு"])) {
     state.escalated = true;
-    return done(`${calm}சரி அண்ணே, கணக்கை கடை உரிமையாளர் நேரடியாகச் சரிபார்க்கச் சொல்கிறேன். அவர் உங்களைத் தொடர்பு கொள்வார்.`, "dispute");
+    return done(`${calm}சரிங்கண்ணே, கணக்கை முதலாளியே நேரடியா செக் பண்ணச் சொல்றேன். அவரே உங்களுக்கு கால் பண்ணுவாரு.`, "dispute");
   }
   if (has(s, ["முதலாளி", "owner", "மேனேஜர்", "manager", "நேரடியாக பேச", "escalate", "புகார்", "complaint"])) {
     state.escalated = true;
-    return done(`${calm}சரி அண்ணே, உரிமையாளரிடம் உடனே சொல்கிறேன். அவர் தொடர்பு கொள்வார்.`, "escalated");
+    return done(`${calm}சரிங்கண்ணே, முதலாளிகிட்ட உடனே சொல்றேன். அவரே கால் பண்ணுவாரு.`, "escalated");
   }
   if (has(s, ["இணைப்பு", "link", "whatsapp", "வாட்ஸ்அப்", "upi", "qr"]))
-    return done(`${calm}சரி அண்ணே, வாட்ஸ்அப்பில் கட்டண இணைப்பு அனுப்புகிறேன். முழுத் தொகையோ பகுதித் தொகையோ செலுத்தலாம்.`, "payment_link_requested", true);
+    return done(`${calm}சரிங்கண்ணே, வாட்ஸ்அப்ல லிங்க் அனுப்புறேன். முழுசாவது கட்டலாம், கொஞ்சமாவது கட்டலாம்.`, "payment_link_requested", true);
   if (has(s, ["பிறகு அழை", "call back", "callback", "busy", "வேலையாக இருக்கிறேன்", "அப்புறம் பேச"])) {
     state.stage = "awaiting";
-    return ask(`${calm}சரி அண்ணே, எப்போது செலுத்த முடியும் என்று மட்டும் சொல்லிவிடுங்கள், பதிவு செய்துவிடுகிறேன்.`);
+    return ask(`${calm}சரிங்கண்ணே, எப்ப கட்ட முடியும்னு மட்டும் சொல்லிடுங்க. எழுதி வச்சுடுறேன்.`);
   }
   // Promise: date and/or partial amount
   const date = parseDate(s, now);
@@ -141,10 +146,10 @@ export function agentTurn(ctx: AgentContext, stateIn: AgentState, raw: string, n
       : date === iso(now) ? "promised_today" : date === addDays(1, now) ? "promised_tomorrow" : "promised_date";
     state.pending = { outcome, date: date ?? addDays(1, now), amountPaise: amount ?? undefined };
     state.stage = "confirm_promise";
-    return ask(`${calm}சரி அண்ணே, ${state.pending.date} அன்று ${amount ? inr(amount) : inr(ctx.balancePaise)} செலுத்துவீர்கள், சரியா? 'ஆமாம்' என்று சொல்லுங்கள்.`);
+    return ask(`${calm}சரிங்கண்ணே, ${spokenDate(state.pending.date)} அன்னைக்கு ${amount ? inr(amount) : inr(ctx.balancePaise)} கட்டுறீங்க, சரிதானே? ஆமான்னு சொல்லுங்க.`);
   }
   if (state.turns >= 6)
-    return done(`${calm}சரி அண்ணே, வாட்ஸ்அப்பில் விவரம் அனுப்புகிறேன். நன்றி.`, "no_response", true);
+    return done(`${calm}சரிங்கண்ணே, வாட்ஸ்அப்ல விவரம் அனுப்புறேன்.`, "no_response", true);
   state.stage = "awaiting";
-  return ask(`${calm}புரியவில்லை அண்ணே. இன்று, நாளை, அல்லது ஒரு தேதி சொல்லுங்கள். பகுதித் தொகையும் செலுத்தலாம். உங்கள் நிலுவை ${inr(ctx.balancePaise)}.`);
+  return ask(`${calm}புரியலைண்ணே. இன்னைக்கா, நாளைக்கா, இல்லை வேற தேதியா? அதை மட்டும் சொல்லுங்க. கொஞ்சம் கொஞ்சமாவும் கட்டலாம். உங்க நிலுவை ${inr(ctx.balancePaise)}ண்ணே.`);
 }

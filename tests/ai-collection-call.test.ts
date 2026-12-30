@@ -14,13 +14,13 @@ test("3 tones x male/female voices: personalised Tamil, partial payment, DTMF", 
       assert.match(s, /RA Fisheries/);
       assert.match(s, /மு\.ராஜ்/);
       assert.match(s, /1,26,582 ரூபாய்/);
-      assert.match(s, /45 நாட்க/);
-      assert.match(s, /பகுதி/); // partial payment wording
-      assert.match(s, /ஒன்றை அழுத்தவும்/);
-      assert.match(s, /ஒன்பதை அழுத்தவும்/);
+      assert.match(s, /45 நாள/);
+      assert.match(s, /கொஞ்சமாவது/); // partial payment wording, spoken Tamil
+      assert.match(s, /ஒண்ணு அழுத்துங்க/);
+      assert.match(s, /ஒம்போது அழுத்துங்க/);
     }
   }
-  assert.match(buildCallScript({ ...base, tone: "scolding", voice: "male" }), /என்ன அண்ணே இது/);
+  assert.match(buildCallScript({ ...base, tone: "scolding", voice: "male" }), /என்னண்ணே இது/);
   assert.doesNotMatch(buildCallScript({ ...base, tone: "scolding", voice: "female" }),
     /கொலை|அடிப்பேன்|சாதி/); // no threats/abuse
 });
@@ -96,7 +96,7 @@ test("voice agent: intents today/date/paid-UTR/dispute/wrong/opt-out/de-escalate
   assert.equal(run(["கணக்கில் சந்தேகம்"]).state.escalated, true);
   assert.equal(run(["wrong number"]).state.outcome, "wrong_number");
   assert.equal(run(["அழைக்க வேண்டாம்"]).state.outcome, "opted_out");
-  assert.match(run(["தொந்தரவு செய்யாதீங்க, கோபம் வருது"]).text, /மன்னிக்கவும்/);
+  assert.match(run(["தொந்தரவு செய்யாதீங்க, கோபம் வருது"]).text, /மன்னிச்சுக்கோங்க/);
   assert.ok(parseDate("5th date pay pandren"));
   assert.doesNotMatch(sanitizeAgentText("நீங்கள் 999999 ரூபாய் தரணும்", [12658200]), /999999/);
 });
@@ -122,14 +122,17 @@ test("plivo adapter: call body, answer XML Play/Speak+GetDigits, signature, stat
 
 import { sarvamSpeaker, sarvamTtsBody, synthesizeTamilPreview, ttsPreviewRoute, voiceAgentHttpsBase } from "../server/sarvam-tts";
 
-test("sarvam preview: male shubh / female priya, ta-IN, tone pace, routes", async () => {
-  assert.equal(sarvamSpeaker("male", {}), "shubh");
-  assert.equal(sarvamSpeaker("female", {}), "priya");
+test("sarvam preview: Tamil ratan/ishita, ta-IN, conversational pace, routes", async () => {
+  assert.equal(sarvamSpeaker("male", {}), "ratan");
+  assert.equal(sarvamSpeaker("male", { SARVAM_TTS_VOICE_MALE: "shubh" }), "ratan"); // legacy Hindi pick maps over
+  assert.equal(sarvamSpeaker("male", { SARVAM_TTS_VOICE_MALE: "rohan" }), "rohan");
+  assert.equal(sarvamSpeaker("female", {}), "ishita");
+  assert.equal(sarvamSpeaker("female", { SARVAM_TTS_VOICE_FEMALE: "priya" }), "ishita");
   const body = sarvamTtsBody("வணக்கம், நிலுவை 5000 ரூபாய்.", "female", "scolding", {});
-  assert.equal(body.speaker, "priya");
+  assert.equal(body.speaker, "ishita");
   assert.equal(body.target_language_code, "ta-IN");
   assert.equal(body.model, "bulbul:v3");
-  assert.equal(body.pace, 1.05);
+  assert.equal(body.pace, 1.0); assert.equal(body.temperature, 0.72);
   assert.equal(ttsPreviewRoute({}), "unconfigured");
   assert.equal(ttsPreviewRoute({ SARVAM_API_KEY: "k" }), "sarvam_direct");
   assert.equal(ttsPreviewRoute({ VOICE_AGENT_WS_URL: "wss://voice.example.com",
@@ -148,10 +151,10 @@ test("sarvam preview: male shubh / female priya, ta-IN, tone pace, routes", asyn
     }) as any,
   });
   assert.equal(seen.url, "https://api.sarvam.ai/text-to-speech");
-  assert.equal(seen.body.speaker, "shubh");
+  assert.equal(seen.body.speaker, "ratan");
   assert.match(seen.body.text, /வணக்கம்/);
   assert.equal(out.audio.length, 2048);
-  assert.equal(out.speaker, "shubh");
+  assert.equal(out.speaker, "ratan");
   // Voice-agent route: shared-secret header, MP3 bytes passthrough
   let agentSeen: any = null;
   const out2 = await synthesizeTamilPreview({
