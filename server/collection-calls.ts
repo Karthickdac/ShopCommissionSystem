@@ -132,6 +132,35 @@ const validToken = (callId: number, token: string) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
+// Pre-warm the voice agent BEFORE dialling. Render Free sleeps after
+// ~15 min idle; live call 9 (2026-12-30) attended 18:25:18 IST but the
+// Plivo stream only connected 18:25:41 -- 23.6s of silence while the
+// free instance cold-started, opening cache still empty. Polling
+// /health here moves that wait to before the phone rings: the shop
+// waits on the button, the customer hears the greeting at once.
+export async function warmVoiceAgent(timeoutMs = 45_000): Promise<{ ready: boolean; waitedMs: number }> {
+  const agent = voiceAgentStatus();
+  if (!agent.configured || !agent.wsUrl) return { ready: true, waitedMs: 0 };
+  const healthUrl = agent.wsUrl.replace(/^wss:/, "https:").replace(/\/$/, "") + "/health";
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeoutMs) {
+    try {
+      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(30_000) });
+      const h: any = await res.json().catch(() => null);
+      if (h?.ok && h.warmed && Array.isArray(h.openingCache) && h.openingCache.length >= 6)
+        return { ready: true, waitedMs: Date.now() - t0 };
+    } catch { /* still waking */ }
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+  return { ready: false, waitedMs: Date.now() - t0 };
+}
+async function requireWarmVoiceAgent() {
+  const w = await warmVoiceAgent();
+  if (!w.ready) throw new HttpError(503,
+    "Voice server is still waking up — wait 1 minute and tap again. No call was placed.");
+  return w;
+}
+
 async function placeProviderCall(call: any, req?: Request): Promise<string> {
   const p = providerStatus();
   const callerId = process.env.COLLECTION_CALL_CALLER_ID;
@@ -384,6 +413,7 @@ export function registerCollectionCallRoutes(app: Express) {
     const p = providerStatus();
     if (!p.simulation && !withinCallingHours(new Date(), settings.startHourIst, settings.endHourIst))
       throw new HttpError(400, `Calls allowed only ${settings.startHourIst}:00–${settings.endHourIst}:00 IST`);
+    if (!p.simulation) await requireWarmVoiceAgent();
     await db.update(collectionCallBatches).set({ status: "calling", approvedBy: ctx.userId,
       approvedAt: new Date(), provider: p.provider, simulation: p.simulation, updatedAt: new Date() })
       .where(eq(collectionCallBatches.id, batch.id));
@@ -474,7 +504,7 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!p.simulation && !withinCallingHours(new Date(), settings.startHourIst, settings.endHourIst))
       throw new HttpError(400, `Calls allowed only ${settings.startHourIst}:00–${settings.endHourIst}:00 IST`);
     let providerCallId = call.providerCallId;
-    if (!p.simulation) providerCallId = await placeProviderCall(call, req);
+    if (!p.simulation) { await requireWarmVoiceAgent(); providerCallId = await placeProviderCall(call, req); }
     const [u] = await db.update(collectionCalls).set({
       status: p.simulation ? "simulated" : "calling", attempts: call.attempts + 1,
       outcome: null, dtmf: null, providerCallId, startedAt: new Date(), completedAt: null,
@@ -512,6 +542,7 @@ export function registerCollectionCallRoutes(app: Express) {
     const p = providerStatus();
     if (!p.simulation && !withinCallingHours(new Date(), settings.startHourIst, settings.endHourIst))
       throw new HttpError(400, `Calls allowed only ${settings.startHourIst}:00–${settings.endHourIst}:00 IST`);
+    if (!p.simulation) await requireWarmVoiceAgent();
     const [call] = await db.insert(collectionCalls).values({
       shopId: ctx.shopId, customerName: "Owner test call", mobile, balancePaise: 500000, oldestDays: 30,
       tone, voice, isTestCall: true, provider: p.provider, simulation: p.simulation,

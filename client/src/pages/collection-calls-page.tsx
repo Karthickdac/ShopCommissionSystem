@@ -265,7 +265,7 @@ export default function CollectionCallsPage() {
               <Button disabled={act.isPending} onClick={() => act.mutate(
                 { url: `/api/collection-calls/batches/${review.batch.id}/approve` },
                 { onSuccess: () => setReview(null) })}>
-                {sim ? t("Approve & simulate", "ஒப்புதல் அளித்து உருவகப்படுத்து") : t("Approve & call", "ஒப்புதல் அளித்து அழை")}</Button>
+                {act.isPending && !sim ? t("Waking voice server…", "குரல் சர்வர் எழுப்பப்படுகிறது…") : sim ? t("Approve & simulate", "ஒப்புதல் அளித்து உருவகப்படுத்து") : t("Approve & call", "ஒப்புதல் அளித்து அழை")}</Button>
               <Button variant="outline" onClick={() => act.mutate(
                 { url: `/api/collection-calls/batches/${review.batch.id}/cancel` },
                 { onSuccess: () => setReview(null) })}>{t("Cancel batch", "தொகுதியை ரத்து செய்")}</Button>
@@ -330,9 +330,10 @@ export default function CollectionCallsPage() {
             <div className="flex flex-wrap gap-2 sm:col-span-2">
               <Button onClick={() => act.mutate({ url: "/api/collection-calls/settings", method: "PUT", body: settings })}>
                 {t("Save settings", "அமைப்புகளைச் சேமி")}</Button>
-              <Button variant="outline" onClick={() => act.mutate({ url: "/api/collection-calls/test-call",
+              <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate({ url: "/api/collection-calls/test-call",
                 body: { voice, tone, mobile: settings.ownerTestMobile } })}>
-                {t("Test call to owner", "உரிமையாளருக்கு சோதனை அழைப்பு")} ({voice})</Button>
+                {act.isPending ? t("Waking voice server…", "குரல் சர்வர் எழுப்பப்படுகிறது…")
+                  : `${t("Test call to owner", "உரிமையாளருக்கு சோதனை அழைப்பு")} (${voice})`}</Button>
             </div>
             <p className="text-xs text-muted-foreground sm:col-span-2">{t(
               "Provider secrets are environment-only (Exotel / Plivo / Twilio). Without them this page stays in SIMULATION. Opt-out (DTMF 9) and wrong numbers are never called again.",
