@@ -9,6 +9,7 @@ import { useShop } from "@/hooks/use-shop";
 import { useTrade } from "@/hooks/use-trade";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/language-toggle";
+import { InstallAppButton } from "@/components/install-app";
 import { PrintLanguageSelector, usePrintLang } from "@/components/print-language-selector";
 import { ThemeSelector } from "@/components/theme-selector";
 import { 
@@ -543,6 +544,7 @@ export function SidebarLayout({ children, currentPage }: SidebarLayoutProps) {
                 </div>
               </div>
 
+              <InstallAppButton />
               <ThemeSelector />
               <LanguageToggle />
               

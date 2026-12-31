@@ -308,6 +308,7 @@ export default function LandingPage() {
           </div>
           <div className="flex flex-wrap gap-3">
             <Button asChild className="touch-48 bg-teal-600 font-bold text-white hover:bg-teal-700"><Link href="/signup">{t("Start free trial", "இலவச சோதனை தொடங்கு")}</Link></Button>
+            <InstallAppButton />
             <Button asChild variant="outline" className="touch-48 font-bold"><Link href="/pricing">{t("See pricing", "விலையைப் பார்")}</Link></Button>
           </div>
         </div>

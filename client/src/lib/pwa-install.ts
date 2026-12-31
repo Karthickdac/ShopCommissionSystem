@@ -53,3 +53,20 @@ export const isIos = () =>
   typeof navigator !== "undefined" &&
   (/iphone|ipad|ipod/i.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+export const isDesktop = () =>
+  typeof navigator !== "undefined" &&
+  !/iphone|ipad|ipod|android/i.test(navigator.userAgent) &&
+  !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+export type DesktopBrowser = "chrome" | "edge" | "safari" | "firefox" | "other";
+export const desktopBrowser = (): DesktopBrowser => {
+  if (typeof navigator === "undefined") return "other";
+  const ua = navigator.userAgent;
+  if (/Edg\//.test(ua)) return "edge";
+  if (/Firefox\//.test(ua)) return "firefox";
+  if (/Chrome\/|Chromium\//.test(ua)) return "chrome";
+  if (/Safari\//.test(ua)) return "safari";
+  return "other";
+};
+export const isMac = () => typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
