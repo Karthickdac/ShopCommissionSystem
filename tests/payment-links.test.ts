@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFileSync } from "node:fs";
 process.env.SESSION_SECRET ||= "test-session-secret-0123456789";
 process.env.ENCRYPTION_KEY ||= "test-encryption-key-0123456789";
 process.env.DATABASE_URL ||= "postgres://u:p@localhost:5432/test";
 const { buildUpiUri, isValidUpiId, isValidUtr, paymentReference, allocateCollections, capAtBalance, fingerprintAmountPaise, linkStatusFor } =
   await import("../shared/payment-links");
-const { verifyRazorpayWebhook } = await import("../server/payment-links");
+const { verifyRazorpayWebhook, refundLedgerIncrementPaise, isQuarantinedPayment,
+  QUARANTINE_NOTE, TERMINAL_PAYMENT_STATUSES, SETTLEABLE_PAYMENT_STATUSES } =
+  await import("../server/payment-links");
 
 test("free UPI link: reference, partial amount optional", () => {
   assert.equal(paymentReference(1, 42), "SB-1-C42");
@@ -61,4 +64,63 @@ test("negative opening (advance) pays bills first", () => {
   assert.equal(r.bills[0].paidPaise, 50000);
   assert.equal(r.bills[0].status, "Partial");
   assert.equal(r.remainingPaise, 50000);
+});
+
+test("cumulative partial refunds never reverse more than collected", () => {
+  // ₹1,000 payment, fully collected. Two ₹600 refunds: second caps at ₹400.
+  const first = refundLedgerIncrementPaise({
+    amountPaise: 100000, excessPaise: 0, alreadyRefundedPaise: 0, refundPaise: 60000 });
+  assert.deepEqual(first, { acceptedRefundPaise: 60000, ledgerReversalPaise: 60000,
+    cumulativeRefundedPaise: 60000, fullyRefunded: false });
+  const second = refundLedgerIncrementPaise({
+    amountPaise: 100000, excessPaise: 0,
+    alreadyRefundedPaise: first.cumulativeRefundedPaise, refundPaise: 60000 });
+  assert.deepEqual(second, { acceptedRefundPaise: 40000, ledgerReversalPaise: 40000,
+    cumulativeRefundedPaise: 100000, fullyRefunded: true });
+  // A third refund (duplicate/over-refund) reverses nothing more.
+  const third = refundLedgerIncrementPaise({
+    amountPaise: 100000, excessPaise: 0,
+    alreadyRefundedPaise: second.cumulativeRefundedPaise, refundPaise: 10000 });
+  assert.equal(third.acceptedRefundPaise, 0);
+  assert.equal(third.ledgerReversalPaise, 0);
+});
+
+test("refund of never-collected excess does not touch the ledger", () => {
+  // Paid ₹1,500 against ₹1,000 balance: ₹500 excess was never collected.
+  const excessOnly = refundLedgerIncrementPaise({
+    amountPaise: 150000, excessPaise: 50000, alreadyRefundedPaise: 0, refundPaise: 50000 });
+  assert.equal(excessOnly.ledgerReversalPaise, 0);
+  assert.equal(excessOnly.fullyRefunded, false);
+  const rest = refundLedgerIncrementPaise({
+    amountPaise: 150000, excessPaise: 50000,
+    alreadyRefundedPaise: excessOnly.cumulativeRefundedPaise, refundPaise: 100000 });
+  assert.equal(rest.ledgerReversalPaise, 100000);
+  assert.equal(rest.fullyRefunded, true);
+  // Invalid/missing refund amounts never default to a full refund.
+  for (const bad of [0, -500, Number.NaN]) {
+    const r = refundLedgerIncrementPaise({
+      amountPaise: 100000, excessPaise: 0, alreadyRefundedPaise: 0, refundPaise: bad });
+    assert.equal(r.acceptedRefundPaise, 0);
+    assert.equal(r.ledgerReversalPaise, 0);
+  }
+});
+
+test("terminal/quarantine guards + only refund.processed reverses", () => {
+  assert.deepEqual(TERMINAL_PAYMENT_STATUSES, ["rejected", "refunded", "failed"]);
+  assert.ok(!SETTLEABLE_PAYMENT_STATUSES.includes("refunded" as never));
+  assert.equal(isQuarantinedPayment({ note: QUARANTINE_NOTE }), true);
+  assert.equal(isQuarantinedPayment({ note: null }), false);
+  const src = readFileSync(new URL("../server/payment-links.ts", import.meta.url), "utf8");
+  // Settlement + refund run in locked transactions (payment/link/customer).
+  assert.match(src, /db\.transaction\(async \(tx: any\) => \{\s+const \[payment\] = await tx\.select\(\)\.from\(paymentLinkPayments\)/);
+  assert.ok((src.match(/\.for\("update"\)/g) || []).length >= 5);
+  // Cancelled-link capture is quarantined, and settle refuses it.
+  assert.match(src, /link\.status === "cancelled" \|\| isQuarantinedPayment\(payment\)/);
+  assert.match(src, /note: cancelled \? QUARANTINE_NOTE : null/);
+  assert.match(src, /quarantined: true/);
+  // Only refund.processed reaches the ledger; created/failed are ignored.
+  assert.match(src, /if \(event !== "refund\.processed"\)\s+return res\.json\(\{ ok: true, ignored: event \}\)/);
+  assert.doesNotMatch(src, /Number\(refund\.amount\) \|\| collectedPaise/);
+  // Paid/expired links cannot be cancelled.
+  assert.match(src, /A \$\{fresh\.status\} payment link cannot be cancelled/);
 });

@@ -74,7 +74,7 @@ export function providerStatus() {
   };
 }
 
-async function overdueRows(shopId: number, branchIds: number[]) {
+async function overdueRows(shopId: number, branchIds: number[], maxAttemptsPerDay = 2) {
   const custs = await db.select().from(customers).where(inArray(customers.shopId, branchIds));
   if (!custs.length) return [];
   const ids = custs.map((c) => c.id);
@@ -112,7 +112,7 @@ async function overdueRows(shopId: number, branchIds: number[]) {
     const elig = callEligibility({ mobile: c.mobile, balancePaise, optedOut,
       attemptsToday: mine.reduce((s, x) => s + Math.max(1, x.attempts), 0),
       answeredToday: mine.filter((x) => x.outcome && x.outcome !== "no_answer").length,
-      maxAttemptsPerDay: 2 });
+      maxAttemptsPerDay });
     return {
       customerId: c.id, shopId: c.shopId, branchName: branchName.get(c.shopId) ?? "",
       name: c.name, englishName: c.englishName, mobile: c.mobile, mobileValid: Boolean(mobile),
@@ -124,9 +124,12 @@ async function overdueRows(shopId: number, branchIds: number[]) {
     .sort((a, b) => b.oldestDays - a.oldestDays || b.balancePaise - a.balancePaise);
 }
 
-const tokenFor = (callId: number) => createHmac("sha256",
-  process.env.COLLECTION_CALL_WEBHOOK_SECRET || process.env.SESSION_SECRET || "dev-collection-call")
+const tokenFor = (callId: number) => {
+  const secret = process.env.COLLECTION_CALL_WEBHOOK_SECRET || process.env.SESSION_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") throw new Error("Collection call webhook secret is not configured");
+  return createHmac("sha256", secret || "dev-collection-call")
   .update(`collection-call:${callId}`).digest("hex").slice(0, 32);
+};
 const validToken = (callId: number, token: string) => {
   const a = Buffer.from(tokenFor(callId)), b = Buffer.from(token || "");
   return a.length === b.length && timingSafeEqual(a, b);
@@ -258,7 +261,7 @@ export function registerCollectionCallRoutes(app: Express) {
       : accessible.includes(Number(branchParam)) ? [Number(branchParam)] : [ctx.shopId];
     const minDays = Number(req.query.minDays ?? 0), minAmount = Number(req.query.minAmount ?? 0);
     const settings = await settingsFor(ctx.shopId);
-    const rows = (await overdueRows(ctx.shopId, branchIds))
+    const rows = (await overdueRows(ctx.shopId, branchIds, settings.maxAttemptsPerDay))
       .filter((r) => r.oldestDays >= minDays && r.balancePaise >= minAmount * 100);
     const batches = await db.select().from(collectionCallBatches)
       .where(inArray(collectionCallBatches.shopId, branchIds))
@@ -365,10 +368,11 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!settings.enabled) throw new HttpError(400, "AI collection calls are disabled in settings");
     const customerIds: number[] = Array.from(new Set((req.body?.customerIds ?? []).map(Number).filter(Boolean)));
     if (!customerIds.length) throw new HttpError(400, "Select at least one customer");
+    if (customerIds.length > 25) throw new HttpError(400, "Maximum 25 customers per call batch");
     const tone = (["soft", "firm", "scolding"].includes(req.body?.tone) ? req.body.tone : settings.defaultTone) as CallTone;
     const voice = (req.body?.voice === "female" || req.body?.voice === "male" ? req.body.voice : settings.defaultVoice) as CallVoice;
     const accessible = ctx.isPlatformAdmin ? [ctx.shopId] : (ctx.accessibleShopIds?.length ? ctx.accessibleShopIds : [ctx.shopId]);
-    const rows = (await overdueRows(ctx.shopId, accessible)).filter((r) => customerIds.includes(r.customerId));
+    const rows = (await overdueRows(ctx.shopId, accessible, settings.maxAttemptsPerDay)).filter((r) => customerIds.includes(r.customerId));
     const eligible = rows.filter((r) => r.eligible);
     if (!eligible.length) throw new HttpError(400, "No eligible customers — check mobile numbers, opt-outs and daily cap");
     const [shop] = await db.select().from(shops).where(eq(shops.id, ctx.shopId)).limit(1);
@@ -410,18 +414,37 @@ export function registerCollectionCallRoutes(app: Express) {
     if (!batch || batch.shopId !== ctx.shopId) throw new HttpError(404, "Batch not found");
     if (batch.status !== "draft") throw new HttpError(409, `Batch is ${batch.status}, cannot approve`);
     const settings = await settingsFor(ctx.shopId);
+    if (!settings.enabled) throw new HttpError(400, "AI collection calls are disabled in settings");
     const p = providerStatus();
     if (!p.simulation && !withinCallingHours(new Date(), settings.startHourIst, settings.endHourIst))
       throw new HttpError(400, `Calls allowed only ${settings.startHourIst}:00–${settings.endHourIst}:00 IST`);
     if (!p.simulation) await requireWarmVoiceAgent();
-    await db.update(collectionCallBatches).set({ status: "calling", approvedBy: ctx.userId,
+    const [claimed] = await db.update(collectionCallBatches).set({ status: "calling", approvedBy: ctx.userId,
       approvedAt: new Date(), provider: p.provider, simulation: p.simulation, updatedAt: new Date() })
-      .where(eq(collectionCallBatches.id, batch.id));
+      .where(and(eq(collectionCallBatches.id, batch.id), eq(collectionCallBatches.status, "draft"))).returning();
+    if (!claimed) throw new HttpError(409, "Batch already approved");
     await writeAudit({ action: "collection_call.batch_approved", entityType: "collection_call_batch",
       entityId: batch.id, metadata: { count: batch.customerCount, tone: batch.tone, voice: batch.voice,
         provider: p.provider, simulation: p.simulation } });
-    const calls = await db.select().from(collectionCalls)
+    const queued = await db.select().from(collectionCalls)
       .where(and(eq(collectionCalls.batchId, batch.id), eq(collectionCalls.status, "queued")));
+    const accessible = ctx.isPlatformAdmin ? [ctx.shopId] : (ctx.accessibleShopIds?.length ? ctx.accessibleShopIds : [ctx.shopId]);
+    const fresh = new Map((await overdueRows(ctx.shopId, accessible, settings.maxAttemptsPerDay)).map((r) => [r.customerId, r]));
+    const calls = [];
+    for (const call of queued) {
+      const r = call.customerId ? fresh.get(call.customerId) : null;
+      if (!r?.eligible) {
+        await db.update(collectionCalls).set({ status: "cancelled", notes: `Skipped at approval: ${r?.blockReason || "balance cleared / not eligible"}`, updatedAt: new Date() }).where(eq(collectionCalls.id, call.id));
+        continue;
+      }
+      const [shopRow] = await db.select().from(shops).where(eq(shops.id, call.shopId)).limit(1);
+      const [tenantRow] = shopRow ? await db.select().from(tenants).where(eq(tenants.id, shopRow.tenantId)).limit(1) : [];
+      const [u] = await db.update(collectionCalls).set({ balancePaise: r.balancePaise, oldestDays: r.oldestDays,
+        mobile: normalizeMobile(r.mobile), script: buildCallScript({ shopName: tenantRow?.name || shopRow?.name || "SandhaiBook",
+          customerName: r.name, balancePaise: r.balancePaise, oldestDays: r.oldestDays, payByDate: batch.payByDate, tone: batch.tone as CallTone, voice: batch.voice as CallVoice }),
+        updatedAt: new Date() }).where(eq(collectionCalls.id, call.id)).returning();
+      calls.push(u);
+    }
     const results = [];
     for (const call of calls) {
       if (p.simulation) {
@@ -498,6 +521,15 @@ export function registerCollectionCallRoutes(app: Express) {
       .where(eq(collectionCalls.id, Number(req.params.id))).limit(1);
     if (!call || call.shopId !== ctx.shopId) throw new HttpError(404, "Call not found");
     const settings = await settingsFor(ctx.shopId);
+    if (!settings.enabled) throw new HttpError(400, "AI collection calls are disabled in settings");
+    if (!["failed", "no_answer"].includes(call.status) || ["opted_out", "wrong_number", "promised", "already_paid", "dispute"].includes(call.outcome || ""))
+      throw new HttpError(409, "Only failed or no-answer calls can be retried");
+    const [opt] = await db.select().from(collectionCallOptouts)
+      .where(and(eq(collectionCallOptouts.shopId, call.shopId), eq(collectionCallOptouts.mobile, call.mobile || ""))).limit(1);
+    if (opt) throw new HttpError(400, "Customer has opted out");
+    const today = await db.select().from(collectionCalls).where(and(eq(collectionCalls.shopId, call.shopId),
+      eq(collectionCalls.customerId, call.customerId || -1), gte(collectionCalls.createdAt, startOfIstDayUtc())));
+    if (today.reduce((sum, x) => sum + Math.max(1, x.attempts), 0) >= settings.maxAttemptsPerDay) throw new HttpError(400, `Retry limit reached (${settings.maxAttemptsPerDay}/day)`);
     if (call.attempts >= settings.maxAttemptsPerDay)
       throw new HttpError(400, `Retry limit reached (${settings.maxAttemptsPerDay}/day)`);
     const p = providerStatus();
@@ -533,7 +565,8 @@ export function registerCollectionCallRoutes(app: Express) {
     requireRole(MANAGER);
     const ctx = ctxShop(req);
     const settings = await settingsFor(ctx.shopId);
-    const mobile = normalizeMobile(req.body?.mobile || settings.ownerTestMobile);
+    const mobile = normalizeMobile(settings.ownerTestMobile);
+    if (req.body?.mobile && normalizeMobile(req.body.mobile) !== mobile) throw new HttpError(400, "Test calls can go only to the saved owner test mobile");
     if (!mobile) throw new HttpError(400, "Set owner test mobile in settings first");
     const voice = (req.body?.voice === "female" || req.body?.voice === "male" ? req.body.voice : settings.defaultVoice) as CallVoice;
     const tone = (["soft", "firm", "scolding"].includes(req.body?.tone) ? req.body.tone : settings.defaultTone) as CallTone;
@@ -741,16 +774,20 @@ export function registerCollectionCallRoutes(app: Express) {
       .where(eq(collectionCalls.id, Number(req.params.id))).limit(1);
     if (!call || call.simulation) throw new HttpError(404, "Call not found");
     if (!validToken(call.id, String(req.query.token ?? ""))) throw new HttpError(403, "Forbidden");
+    if (["completed", "cancelled"].includes(call.status)) return res.json({ call, duplicate: true });
     const b = req.body ?? {};
-    const outcome = String(b.outcome || "no_response").slice(0, 40);
+    const allowedOutcomes = ["no_response","payment_link_requested","promised_today","promised_tomorrow","promised_date","partial_promised","already_paid","dispute","wrong_number","opted_out","angry_escalated","no_answer","busy"];
+    const outcome = allowedOutcomes.includes(String(b.outcome)) ? String(b.outcome) : "no_response";
+    const promisedAmount = b.promisedAmountPaise ? Math.min(Math.max(0, Math.round(Number(b.promisedAmountPaise)) || 0), call.balancePaise) : null;
+    const promisedDate = b.promisedDate && /^\d{4}-\d{2}-\d{2}$/.test(String(b.promisedDate)) && String(b.promisedDate) >= new Date().toISOString().slice(0,10) ? String(b.promisedDate) : null;
     const wantLink = Boolean(b.sendWhatsappLink) ||
       ["payment_link_requested", "promised_today", "promised_tomorrow", "promised_date", "partial_promised"].includes(outcome);
     const whatsappStatus = wantLink ? await afterCallWhatsapp(call, outcome) : call.whatsappStatus;
     const [updated] = await db.update(collectionCalls).set({
       outcome, status: "completed",
-      promisedDate: b.promisedDate || call.promisedDate,
-      promisedAmountPaise: b.promisedAmountPaise ? Number(b.promisedAmountPaise) : call.promisedAmountPaise,
-      utr: b.utr ? String(b.utr).slice(0, 20) : call.utr,
+      promisedDate: promisedDate || call.promisedDate,
+      promisedAmountPaise: promisedAmount ?? call.promisedAmountPaise,
+      utr: b.utr && /^\d{12}$/.test(String(b.utr)) ? String(b.utr) : call.utr,
       escalated: Boolean(b.escalated),
       transcript: Array.isArray(b.transcript) ? b.transcript.slice(0, 60) : call.transcript,
       recordingRef: b.recordingRef ? String(b.recordingRef).slice(0, 300) : call.recordingRef,

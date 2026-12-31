@@ -1,4 +1,5 @@
 import type { Express, Request, Response } from "express";
+import { createHash, timingSafeEqual } from "crypto";
 import { createServer, type Server } from "http";
 import path from "path";
 import fs from "fs";
@@ -311,9 +312,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // cross-tenant -> 404 via storage scoping. Platform admin: /api/platform/*
   // unrestricted; business routes require a selected tenant shop.
   // Public exceptions: health + signed files (above), auth routes, public
-  // plans, Razorpay webhook (HMAC-authenticated).
+  // plans, Razorpay webhook (HMAC-authenticated), and the WhatsApp cron
+  // drain (exact GET path only; Bearer CRON_SECRET checked timing-safely
+  // in the handler — Vercel Cron has no session cookie).
   const PUBLIC_PATHS = new Set(["/plans", "/billing/webhook"]);
-  const isPublicPath = (path: string) => PUBLIC_PATHS.has(path)
+  const isPublicPath = (method: string, path: string) => PUBLIC_PATHS.has(path)
+    || (method === "GET" && path === "/whatsapp/cron/process")
     || path.startsWith("/pay/") || path.startsWith("/payment-links/webhook/") || path.startsWith("/collection-calls/voice/") || path.startsWith("/collection-calls/dtmf/") || path.startsWith("/collection-calls/status/") || path.startsWith("/collection-calls/agent-");
   const READ_ONLY_ALLOWED = (method: string, path: string) =>
     method === "GET" || method === "HEAD" ||
@@ -323,13 +327,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const user: any = req.user;
       const path = req.originalUrl.split("?")[0].replace(/^\/api/, "");
-      if (isPublicPath(path)) return next();
+      if (isPublicPath(req.method, path)) return next();
       if (!user) return res.status(401).json({ error: "Authentication required" });
       if (!user.isActive) return res.status(403).json({ error: "Account is deactivated" });
       const platform = isPlatformAdmin(user);
       const role: string = user.role;
       const denyUnless = (roles: string[]) => !platform && !roles.includes(role);
       const ownPasswordChange = isOwnPasswordChangeRequest(req.method, path, user.id, req.body);
+      // Temporary-password accounts may do NOTHING else until they change
+      // it (server-side, not just the banner). /api/user + /api/logout are
+      // registered in setupAuth before this guard, so session check and
+      // logout keep working; the own-password PATCH is the one exception.
+      if (user.mustChangePassword && !ownPasswordChange)
+        return res.status(403).json({
+          error: "Please change your temporary password before continuing",
+          code: "MUST_CHANGE_PASSWORD",
+        });
       if (path.startsWith("/platform/") && !platform)
         return res.status(403).json({ error: "Platform admin access required" });
       if (req.method === "DELETE" && denyUnless(MANAGER_ROLES))
@@ -412,7 +425,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         path !== "/announcements" &&
         path !== "/user" && path !== "/logout" && path !== "/select-shop" &&
         path !== "/shops" && path !== "/shops/user";
-      if (platform && isBusinessRoute && selectedShopId == null) {
+      if (platform && isBusinessRoute && !ownPasswordChange && selectedShopId == null) {
         return res.status(400).json({
           error: "Select a tenant shop before using business routes",
           code: "SELECT_TENANT_SHOP",
@@ -1259,6 +1272,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         billDate: String(req.body.billDate || ""),
         editingBillNumber: req.body.editingBillNumber || null,
         editingBillDate: req.body.editingBillDate || null,
+        // Same-day bills the edit screen loaded merged into one form; the
+        // save must retire ALL of them or the others double-count.
+        editingBillNumbers: Array.isArray(req.body.editingBillNumbers)
+          ? req.body.editingBillNumbers.map((x: any) => String(x)).filter(Boolean) : [],
         commissionPercent: req.body.commissionPercent ?? 0,
         charges: req.body.charges || {},
         soldLines: Array.isArray(req.body.soldLines) ? req.body.soldLines : [],
@@ -1982,17 +1999,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!customerIds || !Array.isArray(customerIds)) {
         return res.status(400).json({ error: "Customer IDs array is required" });
       }
+      if (customerIds.length > 25) return res.status(400).json({ error: "Maximum 25 reminders per batch" });
+      const bulkShopId = requireShopId(req);
 
       const customers = [];
       
       
       for (const id of customerIds) {
         const customer = await storage.getCustomer(parseInt(id));
-        if (customer) {
+        if (customer && customer.shopId === bulkShopId) {
           const outstandingAmount = parseFloat(customer.currentBalance || '0');
           
           
-          if (outstandingAmount >= minOutstanding) {
+          if (outstandingAmount > 0 && outstandingAmount >= Math.max(0, Number(minOutstanding) || 0)) {
             customers.push({
               customer,
               amount: outstandingAmount,
@@ -2125,9 +2144,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { templateId, language, content } = req.body;
       
-      if (!templateId || !language || !content) {
+      if (!templateId || !language || !String(content ?? "").trim()) {
         return res.status(400).json({ error: "Missing required fields" });
       }
+      if (String(content).length > 4000) return res.status(400).json({ error: "Template is too long (max 4000 characters)" });
+      if (/upi:\/\/pay\?[^\s]*pa=(?!\{\{upi_id\}\})[^&\s]+/i.test(String(content)))
+        return res.status(400).json({ error: "Use {{upi_id}} for UPI payment — do not paste a fixed UPI ID in the template" });
 
       await templateStorage.saveTemplateForShop(
         requireShopId(req), String(templateId),
@@ -2654,56 +2676,84 @@ Please respond with a JSON object in this format:
     }
   });
 
-  // Update sale route
+  // Update sale route. Whitelist ONLY: spreading req.body let a caller
+  // rewrite billNo / supplier-bill flags / createdBy, or point the sale at
+  // another shop's customer/party/product/voucher (money then lands in the
+  // wrong ledger). total is never accepted — storage recomputes qty x price.
   app.put("/api/sales/:id", requireAuth, async (req: Request, res: Response) => {
     try {
       const id = parseInt(req.params.id);
-      if (isNaN(id)) {
-        console.error("Invalid sale ID:", req.params.id);
-        return res.status(400).json({ error: "Invalid sale ID" });
+      if (isNaN(id)) return res.status(400).json({ error: "Invalid sale ID" });
+      const existing = await storage.getSale(id);
+      if (!existing) return res.status(404).json({ message: "Sale not found" });
+      const body = req.body || {};
+      const updates: any = {};
+      const refId = (field: string) => {
+        if (body[field] === undefined) return true;
+        const v = parseInt(body[field]);
+        if (!Number.isInteger(v) || v <= 0) return false;
+        updates[field] = v;
+        return true;
+      };
+      for (const f of ["customerId", "partyId", "productId"]) {
+        if (!refId(f)) return res.status(400).json({ error: `Invalid ${f}` });
       }
-
-      
-
-      // Validate and convert numeric fields to strings for database storage
-      const { shopId: _s, idempotencyKey: _k, ...restBody } = req.body || {};
-      const updates: any = { ...restBody };
-      
-      if (updates.quantity !== undefined) {
-        const qty = parseFloat(updates.quantity);
-        if (isNaN(qty) || qty < 0) {
-          return res.status(400).json({ error: "Invalid quantity value" });
+      if (body.voucherId !== undefined) {
+        if (body.voucherId === null || body.voucherId === "") updates.voucherId = null;
+        else if (!refId("voucherId")) return res.status(400).json({ error: "Invalid voucherId" });
+      }
+      for (const f of ["quantity", "price"] as const) {
+        if (body[f] !== undefined) {
+          const v = parseFloat(body[f]);
+          if (!Number.isFinite(v) || v <= 0)
+            return res.status(400).json({ error: `Invalid ${f} value` });
+          updates[f] = String(v);
         }
-        updates.quantity = qty.toString();
       }
-
-      if (updates.price !== undefined) {
-        const price = parseFloat(updates.price);
-        if (isNaN(price) || price < 0) {
-          return res.status(400).json({ error: "Invalid price value" });
-        }
-        updates.price = price.toString();
+      if (body.wastageQuantity !== undefined) {
+        const v = parseFloat(body.wastageQuantity);
+        const qty = parseFloat(updates.quantity ?? existing.quantity);
+        if (!Number.isFinite(v) || v < 0 || v > qty)
+          return res.status(400).json({ error: "Invalid wastageQuantity value" });
+        updates.wastageQuantity = String(v);
       }
-
-      if (updates.total !== undefined) {
-        const total = parseFloat(updates.total);
-        if (isNaN(total) || total < 0) {
-          return res.status(400).json({ error: "Invalid total value" });
-        }
-        updates.total = total.toString();
+      if (body.unit !== undefined)
+        updates.unit = body.unit ? String(body.unit).slice(0, 32) : null;
+      if (body.saleDate !== undefined) {
+        const d = new Date(body.saleDate);
+        if (isNaN(d.getTime())) return res.status(400).json({ error: "Invalid saleDate" });
+        updates.saleDate = d;
       }
-
+      if (body.isPrinted !== undefined) {
+        if (typeof body.isPrinted !== "boolean")
+          return res.status(400).json({ error: "Invalid isPrinted value" });
+        updates.isPrinted = body.isPrinted;
+      }
+      if (!Object.keys(updates).length)
+        return res.status(400).json({ error: "No editable sale fields supplied" });
+      // Same-shop refs: scope alone allows other accessible branches, but a
+      // sale's customer/party/product/voucher must belong to ITS shop.
+      const sameShop = (row: any) => row && row.shopId === existing.shopId;
+      if (updates.customerId && !sameShop(await storage.getCustomer(updates.customerId)))
+        return res.status(400).json({ error: "Invalid customer for this shop" });
+      if (updates.partyId && !sameShop(await storage.getParty(updates.partyId)))
+        return res.status(400).json({ error: "Invalid party for this shop" });
+      if (updates.productId && !sameShop(await storage.getProduct(updates.productId)))
+        return res.status(400).json({ error: "Invalid product for this shop" });
+      if (updates.voucherId) {
+        const voucher = await storage.getPurchaseVoucher(updates.voucherId);
+        if (!sameShop(voucher)
+          || voucher!.partyId !== (updates.partyId ?? existing.partyId)
+          || voucher!.productId !== (updates.productId ?? existing.productId))
+          return res.status(400).json({ error: "Invalid voucher for this sale" });
+      }
       const updatedSale = await storage.updateSale(id, updates);
-      if (!updatedSale) {
-        console.error(`Sale not found with ID: ${id}`);
-        return res.status(404).json({ message: "Sale not found" });
-      }
-
-      
+      if (!updatedSale) return res.status(404).json({ message: "Sale not found" });
       res.json(updatedSale);
     } catch (error) {
-      console.error("Error updating sale:", error);
-      res.status(500).json({ message: "Failed to update sale", error: error instanceof Error ? error.message : String(error) });
+      console.error("Error updating sale:", errMessage(error));
+      res.status(error instanceof HttpError ? error.status : 500)
+        .json({ message: "Failed to update sale", error: errMessage(error) });
     }
   });
 
@@ -3441,10 +3491,14 @@ Please respond with a JSON object in this format:
   });
 
   // Backstop queue drain (Vercel Cron daily on Hobby; in-request
-  // processing is the primary path). Protected by CRON_SECRET when set.
+  // processing is the primary path). Public exception in the guard above;
+  // CRON_SECRET Bearer required, compared timing-safely over SHA-256
+  // digests so neither length nor prefix leaks.
   app.get("/api/whatsapp/cron/process", async (req, res) => {
     const secret = process.env.CRON_SECRET;
-    if (!secret || req.headers.authorization !== `Bearer ${secret}`) {
+    const digest = (v: string) => createHash("sha256").update(v).digest();
+    const supplied = String(req.headers.authorization ?? "");
+    if (!secret || !timingSafeEqual(digest(supplied), digest(`Bearer ${secret}`))) {
       return res.status(401).json({ error: "Unauthorized" });
     }
     try {

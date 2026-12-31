@@ -19,6 +19,50 @@ import { getContext, HttpError, errMessage } from "./security";
 import { writeAudit } from "./entitlements";
 
 const MANAGER = ["admin", "manager"];
+/** Captured money on a cancelled link is held here, never settled into the
+ *  customer ledger, until the shop refunds/reviews it manually. The schema
+ *  has no quarantined status, so the marker lives in the payment note and
+ *  settlePayment refuses any payment carrying it (or on a cancelled link). */
+export const QUARANTINE_NOTE = "QUARANTINED: payment captured on a cancelled link — not settled; refund or review manually";
+export const isQuarantinedPayment = (p: { note?: string | null }) =>
+  String(p?.note ?? "").startsWith("QUARANTINED:");
+/** Terminal payment states: settled money is idempotent, the rest can never
+ *  be settled (a refunded/rejected/failed payment must not re-enter). */
+export const SETTLED_PAYMENT_STATUSES = ["approved", "captured"];
+export const TERMINAL_PAYMENT_STATUSES = ["rejected", "refunded", "failed"];
+export const SETTLEABLE_PAYMENT_STATUSES = ["pending_verification", "captured_pending_settlement", "settling"];
+
+/**
+ * Cumulative refund accounting. Razorpay may send several partial
+ * refund.processed events for one payment; the ledger reversal must never
+ * exceed what was actually collected, and the first `excessPaise` of refund
+ * merely returns money that was never collected (overpayment), so it does
+ * not touch the customer ledger. `alreadyRefundedPaise` is the cumulative
+ * provider refund accepted so far; the accepted increment is capped at the
+ * payment amount so duplicate/over-refunds cannot drive the balance up.
+ */
+export function refundLedgerIncrementPaise(args: {
+  amountPaise: number; excessPaise: number;
+  alreadyRefundedPaise: number; refundPaise: number;
+}): { acceptedRefundPaise: number; ledgerReversalPaise: number;
+       cumulativeRefundedPaise: number; fullyRefunded: boolean } {
+  const amount = Math.max(0, Math.floor(args.amountPaise) || 0);
+  const excess = Math.min(amount, Math.max(0, Math.floor(args.excessPaise) || 0));
+  const already = Math.min(amount, Math.max(0, Math.floor(args.alreadyRefundedPaise) || 0));
+  const requested = Math.floor(args.refundPaise);
+  if (!Number.isFinite(requested) || requested <= 0 || amount <= 0)
+    return { acceptedRefundPaise: 0, ledgerReversalPaise: 0,
+      cumulativeRefundedPaise: already, fullyRefunded: amount > 0 && already >= amount };
+  const cumulative = Math.min(amount, already + requested);
+  const reversalTotal = (cum: number) =>
+    Math.min(amount - excess, Math.max(0, cum - excess));
+  return {
+    acceptedRefundPaise: cumulative - already,
+    ledgerReversalPaise: reversalTotal(cumulative) - reversalTotal(already),
+    cumulativeRefundedPaise: cumulative,
+    fullyRefunded: cumulative >= amount,
+  };
+}
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
 export const publicBaseUrl = (req?: Request) =>
   process.env.PUBLIC_BASE_URL || (req ? `${req.protocol}://${req.get("host")}` : "https://shop-commission-system.vercel.app");
@@ -33,13 +77,14 @@ const razorpayKeys = (s: any) => s?.razorpayKeyId && s?.razorpayKeySecretEncrypt
       testMode: String(s.razorpayKeyId).startsWith("rzp_test_") }
   : null;
 
-/** Ledger balance in paise: opening + sales − collections. */
-export async function customerBalancePaise(shopId: number, customerId: number): Promise<number> {
-  const [opening] = await db.select().from(customerOpeningBalances)
+/** Ledger balance in paise: opening + sales − collections. `exec` lets the
+ *  settle/refund paths read it inside their locked transaction. */
+export async function customerBalancePaise(shopId: number, customerId: number, exec: any = db): Promise<number> {
+  const [opening] = await exec.select().from(customerOpeningBalances)
     .where(and(eq(customerOpeningBalances.shopId, shopId), eq(customerOpeningBalances.customerId, customerId))).limit(1);
-  const [saleSum] = await db.select({ v: sql<string>`coalesce(sum(${sales.total}),0)` }).from(sales)
+  const [saleSum] = await exec.select({ v: sql<string>`coalesce(sum(${sales.total}),0)` }).from(sales)
     .where(and(eq(sales.shopId, shopId), eq(sales.customerId, customerId)));
-  const [collSum] = await db.select({ v: sql<string>`coalesce(sum(${collections.amount}),0)` }).from(collections)
+  const [collSum] = await exec.select({ v: sql<string>`coalesce(sum(${collections.amount}),0)` }).from(collections)
     .where(and(eq(collections.shopId, shopId), eq(collections.customerId, customerId)));
   return Math.round((Number(opening?.openingBalance ?? 0) + Number(saleSum?.v ?? 0) - Number(collSum?.v ?? 0)) * 100);
 }
@@ -107,13 +152,17 @@ export async function createPaymentLink(args: {
         method: "POST", headers: { Authorization: `Basic ${Buffer.from(`${keys.keyId}:${keys.keySecret}`).toString("base64")}` },
         signal: AbortSignal.timeout(15_000),
       }).catch(() => undefined);
-      await db.update(paymentLinks).set({ status: "cancelled", updatedAt: new Date() }).where(eq(paymentLinks.id, existing.id));
+      // Conditional: never rewrite a link that settled to paid meanwhile.
+      await db.update(paymentLinks).set({ status: "cancelled", updatedAt: new Date() })
+        .where(and(eq(paymentLinks.id, existing.id), inArray(paymentLinks.status, ["active", "partial"])));
     } else if (existing && (!existing.expiresAt || existing.expiresAt > new Date())) {
       // Refresh due amount to live balance + already paid on this link.
       const [updated] = await db.update(paymentLinks)
         .set({ amountDuePaise: balancePaise + existing.paidPaise, updatedAt: new Date() })
-        .where(eq(paymentLinks.id, existing.id)).returning();
-      return serializeLink(updated, args.req);
+        .where(and(eq(paymentLinks.id, existing.id), inArray(paymentLinks.status, ["active", "partial"])))
+        .returning();
+      if (updated) return serializeLink(updated, args.req);
+      // Link reached a terminal state concurrently; fall through to a fresh link.
     }
   }
   const reference = paymentReference(args.shopId, args.customerId);
@@ -173,30 +222,58 @@ export async function paymentBlockForCustomer(shopId: number, customerId: number
 
 async function recordCollection(args: {
   link: any; payment: any; collectPaise: number; method: string; note: string;
-}) {
-  if (args.collectPaise <= 0) return null;
-  const [customer] = await db.select().from(customers).where(eq(customers.id, args.link.customerId)).limit(1);
-  const [collection] = await db.insert(collections).values({
+}, exec: any = db): Promise<{ collection: any; inserted: boolean }> {
+  if (args.collectPaise <= 0) return { collection: null, inserted: false };
+  const [customer] = await exec.select().from(customers).where(eq(customers.id, args.link.customerId)).limit(1);
+  const [collection] = await exec.insert(collections).values({
     shopId: args.link.shopId, customerId: args.link.customerId, placeId: customer?.placeId ?? null,
     amount: (args.collectPaise / 100).toFixed(2), paymentType: args.method,
     collectionDate: new Date(), notes: args.note,
     idempotencyKey: `payment-link-payment-${args.payment.id}`,
   }).onConflictDoNothing({ target: [collections.shopId, collections.idempotencyKey] }).returning();
-  if (collection) return collection;
-  const [existing] = await db.select().from(collections)
+  if (collection) return { collection, inserted: true };
+  const [existing] = await exec.select().from(collections)
     .where(and(eq(collections.shopId, args.link.shopId),
       eq(collections.idempotencyKey, `payment-link-payment-${args.payment.id}`))).limit(1);
-  return existing ?? null;
+  return { collection: existing ?? null, inserted: false };
 }
 
-async function refreshLinkPaid(linkId: number) {
-  const payments = await db.select().from(paymentLinkPayments)
+/** Refund ledger rows for one payment. Each processed refund writes one row
+ *  (even when the ledger reversal is ₹0 because it only returned excess),
+ *  carrying the accepted provider refund in its note, so cumulative refunds
+ *  and duplicate refund ids are both derivable under lock. Legacy rows
+ *  without the marker count their reversal as the provider refund. */
+async function refundRowsForPayment(exec: any, shopId: number, customerId: number, paymentId: number) {
+  const rows = await exec.select().from(collections).where(and(
+    eq(collections.shopId, shopId), eq(collections.customerId, customerId),
+    eq(collections.paymentType, "razorpay_refund")));
+  const mine = new RegExp(`for payment link payment ${paymentId}(?:\\s|$)`);
+  return rows.filter((r: any) => mine.test(String(r.notes ?? "")));
+}
+const providerRefundPaiseOf = (row: any): number => {
+  const m = /providerRefundPaise=(\d+)/.exec(String(row?.notes ?? ""));
+  return m ? Number(m[1]) : Math.max(0, Math.round(-Number(row?.amount ?? 0) * 100));
+};
+async function cumulativeRefundedPaise(exec: any, payment: any): Promise<number> {
+  const rows = await refundRowsForPayment(exec, payment.shopId, payment.customerId, payment.id);
+  return rows.reduce((s: number, r: any) => s + providerRefundPaiseOf(r), 0);
+}
+
+async function refreshLinkPaid(linkId: number, exec: any = db) {
+  const payments = await exec.select().from(paymentLinkPayments)
     .where(and(eq(paymentLinkPayments.paymentLinkId, linkId),
-      inArray(paymentLinkPayments.status, ["approved", "captured"])));
-  const paidPaise = payments.reduce((s, p) => s + p.amountPaise - p.excessPaise, 0);
-  const [link] = await db.select().from(paymentLinks).where(eq(paymentLinks.id, linkId)).limit(1);
+      inArray(paymentLinkPayments.status, ["approved", "captured", "refunded"])));
+  let paidPaise = payments.reduce((s: number, p: any) => s + p.amountPaise - p.excessPaise, 0);
+  // Partial refunds keep the payment "captured"; net their ledger reversals
+  // (negative refund collections) so paidPaise is money actually retained.
+  for (const p of payments) {
+    const rows = await refundRowsForPayment(exec, p.shopId, p.customerId, p.id);
+    paidPaise += rows.reduce((s: number, r: any) => s + Math.round(Number(r.amount) * 100), 0);
+  }
+  paidPaise = Math.max(0, paidPaise);
+  const [link] = await exec.select().from(paymentLinks).where(eq(paymentLinks.id, linkId)).limit(1);
   if (!link) return null;
-  const [updated] = await db.update(paymentLinks).set({
+  const [updated] = await exec.update(paymentLinks).set({
     paidPaise, status: linkStatusFor(paidPaise, link.amountDuePaise, link.status) as any, updatedAt: new Date(),
   }).where(eq(paymentLinks.id, linkId)).returning();
   return updated;
@@ -214,42 +291,144 @@ async function sendReceiptWhatsApp(link: any, paidPaise: number, remainingPaise:
   } catch { /* receipt never blocks money recording */ }
 }
 
-/** Approve UPI claim / capture Razorpay payment: collection + allocation. */
+/** Approve UPI claim / capture Razorpay payment: collection + allocation.
+ *  One locked transaction (payment -> link -> customer row locks, the same
+ *  order the refund and cancel paths take): concurrent settlements for the
+ *  same customer serialise on the customer row, so two payments can never
+ *  both cap against the same pre-settlement balance and over-collect, and a
+ *  failure mid-settle rolls back instead of stranding the payment in
+ *  "settling". Terminal states never re-enter; already-settled is idempotent
+ *  even when the whole amount was excess (no collection row). Money captured
+ *  on a cancelled link is quarantined, never settled. */
 export async function settlePayment(paymentId: number, actorUserId?: number) {
-  const [payment] = await db.select().from(paymentLinkPayments).where(eq(paymentLinkPayments.id, paymentId)).limit(1);
-  if (!payment) throw new HttpError(404, "Payment not found");
-  if (["approved", "captured"].includes(payment.status) && payment.collectionId) return payment; // idempotent
-  if (["rejected", "refunded"].includes(payment.status)) throw new HttpError(409, "This payment was rejected/refunded and cannot be settled");
-  // Atomic claim: only one settler transitions out of the pending state.
-  const claimFrom = payment.status;
-  const [claimed] = await db.update(paymentLinkPayments)
-    .set({ status: "settling" as any, updatedAt: new Date() })
-    .where(and(eq(paymentLinkPayments.id, paymentId), eq(paymentLinkPayments.status, claimFrom as any)))
-    .returning();
-  if (!claimed) {
-    const [again] = await db.select().from(paymentLinkPayments).where(eq(paymentLinkPayments.id, paymentId)).limit(1);
-    if (again && ["approved","captured"].includes(again.status)) return again;
-    throw new HttpError(409, "Payment is already being settled");
-  }
-  const [link] = await db.select().from(paymentLinks).where(eq(paymentLinks.id, payment.paymentLinkId)).limit(1);
-  const balancePaise = await customerBalancePaise(payment.shopId, payment.customerId);
-  const { collectPaise, excessPaise } = capAtBalance(payment.amountPaise, balancePaise);
-  const collection = await recordCollection({
-    link, payment, collectPaise, method: payment.method,
-    note: `Payment link ${link.reference}${payment.utr ? ` UTR ${payment.utr}` : ""}${payment.providerPaymentId ? ` ${payment.providerPaymentId}` : ""}${excessPaise ? ` excess ${rupees(excessPaise)} refund due` : ""}`,
+  const outcome = await db.transaction(async (tx: any) => {
+    const [payment] = await tx.select().from(paymentLinkPayments)
+      .where(eq(paymentLinkPayments.id, paymentId)).for("update").limit(1);
+    if (!payment) throw new HttpError(404, "Payment not found");
+    if (SETTLED_PAYMENT_STATUSES.includes(payment.status))
+      return { payment, settled: false, link: null, collectPaise: 0, excessPaise: payment.excessPaise, remaining: null as number | null };
+    if (TERMINAL_PAYMENT_STATUSES.includes(payment.status))
+      throw new HttpError(409, `This payment is ${payment.status} and cannot be settled`);
+    if (!SETTLEABLE_PAYMENT_STATUSES.includes(payment.status))
+      throw new HttpError(409, `Payment in status ${payment.status} cannot be settled`);
+    const [link] = await tx.select().from(paymentLinks)
+      .where(eq(paymentLinks.id, payment.paymentLinkId)).for("update").limit(1);
+    if (!link) throw new HttpError(404, "Payment link not found");
+    if (link.status === "cancelled" || isQuarantinedPayment(payment))
+      throw new HttpError(409, "Payment was captured on a cancelled link and is quarantined — refund or review it manually; it has not been settled");
+    // Serialise balance reads/writes per customer across all their payments.
+    await tx.select({ id: customers.id }).from(customers)
+      .where(and(eq(customers.id, payment.customerId), eq(customers.shopId, payment.shopId)))
+      .for("update").limit(1);
+    // A partial refund processed before settlement already returned part of
+    // the money; only the retained remainder may enter the ledger.
+    const alreadyRefundedPaise = await cumulativeRefundedPaise(tx, payment);
+    const retainedPaise = Math.max(0, payment.amountPaise - alreadyRefundedPaise);
+    if (retainedPaise <= 0) {
+      const [refunded] = await tx.update(paymentLinkPayments)
+        .set({ status: "refunded", excessPaise: payment.amountPaise, updatedAt: new Date() })
+        .where(eq(paymentLinkPayments.id, paymentId)).returning();
+      await refreshLinkPaid(link.id, tx);
+      return { payment: refunded, settled: false, link, collectPaise: 0,
+        excessPaise: payment.amountPaise, remaining: null as number | null };
+    }
+    const balancePaise = await customerBalancePaise(payment.shopId, payment.customerId, tx);
+    let { collectPaise, excessPaise } = capAtBalance(retainedPaise, balancePaise);
+    // excessPaise is measured against the full provider amount so refund
+    // accounting (first excess returns uncollected money) stays consistent.
+    excessPaise += alreadyRefundedPaise;
+    const { collection, inserted } = await recordCollection({
+      link, payment, collectPaise, method: payment.method,
+      note: `Payment link ${link.reference}${payment.utr ? ` UTR ${payment.utr}` : ""}${payment.providerPaymentId ? ` ${payment.providerPaymentId}` : ""}${excessPaise ? ` excess ${rupees(excessPaise)} refund due` : ""}`,
+    }, tx);
+    if (!inserted && collection) {
+      // Legacy recovery: a collection from a pre-transaction settle attempt
+      // already sits in the ledger (and in the balance just read); adopt its
+      // amount instead of collecting the capped remainder a second time.
+      collectPaise = Math.round(Number(collection.amount) * 100);
+      excessPaise = Math.max(0, payment.amountPaise - collectPaise);
+    }
+    const [updated] = await tx.update(paymentLinkPayments).set({
+      status: payment.providerPaymentId ? "captured" : "approved",
+      collectionId: collection?.id ?? null, excessPaise,
+      verifiedBy: actorUserId ?? payment.verifiedBy, verifiedAt: new Date(), updatedAt: new Date(),
+    }).where(eq(paymentLinkPayments.id, paymentId)).returning();
+    await refreshLinkPaid(link.id, tx);
+    const remaining = await customerBalancePaise(payment.shopId, payment.customerId, tx);
+    return { payment: updated, settled: true, link, collectPaise, excessPaise, remaining };
   });
-  const [updated] = await db.update(paymentLinkPayments).set({
-    status: payment.providerPaymentId ? "captured" : "approved",
-    collectionId: collection?.id ?? null, excessPaise,
-    verifiedBy: actorUserId ?? payment.verifiedBy, verifiedAt: new Date(), updatedAt: new Date(),
-  }).where(eq(paymentLinkPayments.id, paymentId)).returning();
-  await refreshLinkPaid(link.id);
-  const remaining = await customerBalancePaise(payment.shopId, payment.customerId);
-  await sendReceiptWhatsApp(link, collectPaise, Math.max(remaining, 0));
-  await writeAudit({ actorUserId: actorUserId ?? null, action: "payment_link.payment_settled",
-    entityType: "payment_link_payment", entityId: paymentId,
-    metadata: { collectPaise, excessPaise, remainingPaise: remaining } });
-  return updated;
+  if (outcome.settled) {
+    await sendReceiptWhatsApp(outcome.link, outcome.collectPaise, Math.max(outcome.remaining ?? 0, 0));
+    await writeAudit({ actorUserId: actorUserId ?? null, action: "payment_link.payment_settled",
+      entityType: "payment_link_payment", entityId: paymentId,
+      metadata: { collectPaise: outcome.collectPaise, excessPaise: outcome.excessPaise, remainingPaise: outcome.remaining } });
+  }
+  return outcome.payment;
+}
+
+/** Process one signed refund.processed event under the same lock order as
+ *  settlement. Cumulative partial refunds are capped at the payment amount;
+ *  only the portion beyond never-collected excess reverses the ledger.
+ *  Duplicate refund ids are no-ops. A refund for a quarantined/unsettled
+ *  payment reverses nothing (nothing was collected) and closes it as
+ *  refunded once fully returned. */
+export async function processRefundProcessed(shopId: number, refund: any) {
+  const refundId = String(refund?.id ?? "").trim();
+  const providerPaymentId = String(refund?.payment_id ?? "").trim();
+  const refundPaise = Math.floor(Number(refund?.amount));
+  if (!refundId || !providerPaymentId || !Number.isFinite(refundPaise) || refundPaise <= 0)
+    return { handled: false, reason: "invalid_refund" as const };
+  const outcome = await db.transaction(async (tx: any) => {
+    const [payment] = await tx.select().from(paymentLinkPayments)
+      .where(and(eq(paymentLinkPayments.providerPaymentId, providerPaymentId),
+        eq(paymentLinkPayments.shopId, shopId))).for("update").limit(1);
+    if (!payment) return { handled: false, reason: "payment_not_found" as const };
+    const [link] = await tx.select().from(paymentLinks)
+      .where(eq(paymentLinks.id, payment.paymentLinkId)).for("update").limit(1);
+    await tx.select({ id: customers.id }).from(customers)
+      .where(and(eq(customers.id, payment.customerId), eq(customers.shopId, payment.shopId)))
+      .for("update").limit(1);
+    const idempotencyKey = `payment-link-refund-${refundId}`;
+    const [dupe] = await tx.select().from(collections)
+      .where(and(eq(collections.shopId, shopId), eq(collections.idempotencyKey, idempotencyKey))).limit(1);
+    if (dupe) return { handled: true, duplicate: true, paymentId: payment.id };
+    const settled = SETTLED_PAYMENT_STATUSES.includes(payment.status) || payment.status === "refunded";
+    // Unsettled/quarantined: nothing entered the ledger, so the whole amount
+    // counts as excess and the reversal is zero.
+    const excessPaise = settled ? payment.excessPaise : payment.amountPaise;
+    const alreadyRefundedPaise = await cumulativeRefundedPaise(tx, payment);
+    const calc = refundLedgerIncrementPaise({
+      amountPaise: payment.amountPaise, excessPaise, alreadyRefundedPaise, refundPaise,
+    });
+    if (calc.acceptedRefundPaise <= 0)
+      return { handled: true, duplicate: false, paymentId: payment.id, ...calc };
+    const [customer] = await tx.select().from(customers).where(eq(customers.id, payment.customerId)).limit(1);
+    await tx.insert(collections).values({
+      shopId: payment.shopId, customerId: payment.customerId, placeId: customer?.placeId ?? null,
+      amount: (-calc.ledgerReversalPaise / 100).toFixed(2),
+      paymentType: "razorpay_refund", collectionDate: new Date(),
+      notes: `Refund ${refundId} for payment link payment ${payment.id} providerRefundPaise=${calc.acceptedRefundPaise}`,
+      idempotencyKey,
+    }).onConflictDoNothing({ target: [collections.shopId, collections.idempotencyKey] });
+    if (calc.fullyRefunded && payment.status !== "refunded")
+      await tx.update(paymentLinkPayments).set({
+        status: "refunded",
+        // Unsettled money never entered the ledger: mark it all excess so
+        // refreshLinkPaid nets this refunded payment to zero.
+        excessPaise: settled ? payment.excessPaise : payment.amountPaise,
+        updatedAt: new Date(),
+      }).where(eq(paymentLinkPayments.id, payment.id));
+    if (link) await refreshLinkPaid(link.id, tx);
+    return { handled: true, duplicate: false, paymentId: payment.id, ...calc };
+  });
+  if (outcome.handled && !("duplicate" in outcome && outcome.duplicate) &&
+      "acceptedRefundPaise" in outcome && (outcome.acceptedRefundPaise ?? 0) > 0)
+    await writeAudit({ action: "payment_link.refund_processed",
+      entityType: "payment_link_payment", entityId: outcome.paymentId,
+      metadata: { refundId, acceptedRefundPaise: outcome.acceptedRefundPaise,
+        ledgerReversalPaise: outcome.ledgerReversalPaise,
+        cumulativeRefundedPaise: outcome.cumulativeRefundedPaise } });
+  return outcome;
 }
 
 export const verifyRazorpayWebhook = (rawBody: string, signature: string, secret: string) => {
@@ -269,6 +448,14 @@ const requireManager = () => {
   if (!ctx?.isPlatformAdmin && !MANAGER.includes(ctx?.role ?? ""))
     throw new HttpError(403, "Manager or shop admin access required");
 };
+/** Payment destination settings (UPI ID / Razorpay keys): shop admin only
+ *  (platform admin inside a selected shop counts) — a manager must not be
+ *  able to redirect collections to another account. */
+const requireShopAdminForSettings = () => {
+  const ctx = getContext();
+  if (!ctx?.isPlatformAdmin && ctx?.role !== "admin")
+    throw new HttpError(403, "Shop admin access required for payment settings");
+};
 
 export function registerPaymentLinkRoutes(app: Express) {
   const wrap = (fn: (req: Request, res: Response) => Promise<void>) =>
@@ -282,13 +469,13 @@ export function registerPaymentLinkRoutes(app: Express) {
     };
 
   app.get("/api/payment-links/settings", wrap(async (req, res) => {
-    requireManager();
+    requireShopAdminForSettings();
     const shopId = shopIdOf(req);
     res.json(serializeSettings(await getSettings(shopId), shopId));
   }));
 
   app.put("/api/payment-links/settings", wrap(async (req, res) => {
-    requireManager();
+    requireShopAdminForSettings();
     const shopId = shopIdOf(req);
     const b = req.body ?? {};
     if (b.upiEnabled && !isValidUpiId(b.upiId)) throw new HttpError(400, "Enter a valid UPI ID, e.g. shop@okhdfcbank");
@@ -308,6 +495,23 @@ export function registerPaymentLinkRoutes(app: Express) {
     const [row] = existing
       ? await db.update(paymentSettings).set(values).where(eq(paymentSettings.id, existing.id)).returning()
       : await db.insert(paymentSettings).values(values).returning();
+    // Audit destination changes (changed-flags/toggles only — never the
+    // UPI ID, key ID or any secret value).
+    await writeAudit({
+      action: "payment_settings.updated", entityType: "payment_settings",
+      entityId: row.id, ip: req.ip,
+      metadata: {
+        shopId, created: !existing,
+        upiEnabled: values.upiEnabled, razorpayEnabled: values.razorpayEnabled,
+        upiIdChanged: (existing?.upiId ?? null) !== values.upiId,
+        payeeNameChanged: (existing?.payeeName ?? null) !== values.payeeName,
+        razorpayIdChanged: (existing?.razorpayKeyId ?? null) !== values.razorpayKeyId,
+        razorpayChanged: Boolean(b.razorpayKeySecret),
+        webhookChanged: Boolean(b.razorpayWebhookSecret),
+        minAmountPaise: values.minAmountPaise, expiryDays: values.expiryDays,
+        uniquePaise: values.uniquePaise,
+      },
+    });
     res.json(serializeSettings(row, shopId));
   }));
 
@@ -348,6 +552,9 @@ export function registerPaymentLinkRoutes(app: Express) {
     const [link] = await db.select().from(paymentLinks)
       .where(and(eq(paymentLinks.id, Number(req.params.id)), eq(paymentLinks.shopId, shopId))).limit(1);
     if (!link) throw new HttpError(404, "Payment link not found");
+    if (link.status === "cancelled") { res.json(serializeLink(link, req)); return; } // idempotent
+    if (link.status === "paid" || link.status === "expired")
+      throw new HttpError(409, `A ${link.status} payment link cannot be cancelled`);
     if (link.provider === "razorpay" && link.providerLinkId) {
       const keys = razorpayKeys(await getSettings(shopId));
       if (keys) await fetch(`https://api.razorpay.com/v1/payment_links/${link.providerLinkId}/cancel`, {
@@ -355,8 +562,21 @@ export function registerPaymentLinkRoutes(app: Express) {
         signal: AbortSignal.timeout(15_000),
       }).catch(() => undefined);
     }
-    const [updated] = await db.update(paymentLinks)
-      .set({ status: "cancelled", updatedAt: new Date() }).where(eq(paymentLinks.id, link.id)).returning();
+    // Lock + recheck: a settlement that landed while the provider call was
+    // in flight wins; a paid link is terminal and must not be rewritten to
+    // cancelled. Captures arriving after this are quarantined by settle.
+    const updated = await db.transaction(async (tx: any) => {
+      const [fresh] = await tx.select().from(paymentLinks)
+        .where(and(eq(paymentLinks.id, link.id), eq(paymentLinks.shopId, shopId)))
+        .for("update").limit(1);
+      if (!fresh) throw new HttpError(404, "Payment link not found");
+      if (fresh.status === "cancelled") return fresh;
+      if (fresh.status === "paid" || fresh.status === "expired")
+        throw new HttpError(409, `A ${fresh.status} payment link cannot be cancelled`);
+      const [row] = await tx.update(paymentLinks)
+        .set({ status: "cancelled", updatedAt: new Date() }).where(eq(paymentLinks.id, link.id)).returning();
+      return row;
+    });
     res.json(serializeLink(updated, req));
   }));
 
@@ -366,6 +586,9 @@ export function registerPaymentLinkRoutes(app: Express) {
     const [link] = await db.select().from(paymentLinks)
       .where(and(eq(paymentLinks.id, Number(req.params.id)), eq(paymentLinks.shopId, shopId))).limit(1);
     if (!link) throw new HttpError(404, "Payment link not found");
+    if (["cancelled", "expired", "paid"].includes(link.status) ||
+        (link.expiresAt && link.expiresAt < new Date()))
+      throw new HttpError(409, "This payment link is no longer payable — create a new link instead of resending it");
     if (link.testMode && !req.body?.confirmTest)
       throw new HttpError(400, "This is a TEST link — confirm before sending on WhatsApp");
     const [customer] = await db.select().from(customers).where(eq(customers.id, link.customerId)).limit(1);
@@ -467,49 +690,74 @@ export function registerPaymentLinkRoutes(app: Express) {
       const linkEntity = req.body?.payload?.payment_link?.entity ?? {};
       const providerLinkId = linkEntity.id ?? entity.payment_link_id ?? null;
       if (event.startsWith("refund.")) {
+        // Only refund.processed means money actually went back. refund.created
+        // / refund.failed / speed changes must never reverse the ledger.
+        if (event !== "refund.processed")
+          return res.json({ ok: true, ignored: event });
         const refund = req.body?.payload?.refund?.entity ?? {};
-        const [payment] = await db.select().from(paymentLinkPayments)
-          .where(and(eq(paymentLinkPayments.providerPaymentId, String(refund.payment_id ?? "")),
-            eq(paymentLinkPayments.shopId, shopId))).limit(1);
-        if (payment) {
-          const collectedPaise = payment.amountPaise - payment.excessPaise;
-          const refundPaise = Math.min(Number(refund.amount) || collectedPaise, collectedPaise);
-          if (refundPaise > 0) {
-            await db.insert(collections).values({
-              shopId: payment.shopId, customerId: payment.customerId,
-              amount: (-refundPaise / 100).toFixed(2),
-              paymentType: "razorpay_refund", collectionDate: new Date(),
-              notes: `Refund ${refund.id ?? ""} for payment link payment ${payment.id}`,
-              idempotencyKey: `payment-link-refund-${refund.id ?? payment.id}`,
-            }).onConflictDoNothing({ target: [collections.shopId, collections.idempotencyKey] });
-          }
-          if (refundPaise >= collectedPaise)
-            await db.update(paymentLinkPayments).set({ status: "refunded", updatedAt: new Date() })
-              .where(eq(paymentLinkPayments.id, payment.id));
-          await refreshLinkPaid(payment.paymentLinkId);
-        }
-        return res.json({ ok: true });
+        const result = await processRefundProcessed(shopId, refund);
+        return res.json({ ok: true, ...result });
       }
       if (!["payment.captured", "payment_link.partially_paid", "payment_link.paid"].includes(event))
         return res.json({ ok: true, ignored: event });
       const paymentEntity = req.body?.payload?.payment?.entity;
       if (!paymentEntity?.id) return res.json({ ok: true, awaitingPaymentEntity: true });
+      if (!(Math.floor(Number(paymentEntity.amount)) > 0))
+        return res.json({ ok: true, ignored: "invalid_amount" });
       const [link] = providerLinkId
         ? await db.select().from(paymentLinks).where(eq(paymentLinks.providerLinkId, String(providerLinkId))).limit(1)
         : [undefined];
       if (!link || link.shopId !== shopId) return res.status(404).json({ error: "Payment link not found" });
+      const quarantine = async (paymentId: number) => {
+        await db.update(paymentLinkPayments)
+          .set({ note: QUARANTINE_NOTE, updatedAt: new Date() })
+          .where(and(eq(paymentLinkPayments.id, paymentId),
+            inArray(paymentLinkPayments.status, SETTLEABLE_PAYMENT_STATUSES as any)));
+        await writeAudit({ action: "payment_link.payment_quarantined",
+          entityType: "payment_link_payment", entityId: paymentId,
+          metadata: { paymentLinkId: link.id, providerPaymentId: String(paymentEntity.id) } });
+        return res.json({ ok: true, quarantined: true });
+      };
+      const settleOrQuarantine = async (paymentId: number) => {
+        try { await settlePayment(paymentId); return null; }
+        catch (e) {
+          // Link was cancelled between capture and settlement: hold the
+          // money unsettled for refund/manual review, ack the webhook so
+          // Razorpay does not retry a payment we have safely recorded.
+          if (e instanceof HttpError && e.status === 409 && /quarantined/.test(e.message))
+            return quarantine(paymentId);
+          throw e;
+        }
+      };
       const [existing] = await db.select().from(paymentLinkPayments)
         .where(and(eq(paymentLinkPayments.providerPaymentId, String(paymentEntity.id)),
           eq(paymentLinkPayments.shopId, shopId))).limit(1);
-      if (existing) { await settlePayment(existing.id); return res.json({ ok: true, duplicate: true }); }
+      if (existing) {
+        if (SETTLED_PAYMENT_STATUSES.includes(existing.status))
+          return res.json({ ok: true, duplicate: true });
+        if (TERMINAL_PAYMENT_STATUSES.includes(existing.status))
+          return res.json({ ok: true, ignored: `payment_${existing.status}` });
+        if (link.status === "cancelled" || isQuarantinedPayment(existing))
+          return quarantine(existing.id);
+        const held = await settleOrQuarantine(existing.id);
+        return held ?? res.json({ ok: true, duplicate: true });
+      }
+      const cancelled = link.status === "cancelled";
       const [payment] = await db.insert(paymentLinkPayments).values({
         paymentLinkId: link.id, shopId, customerId: link.customerId,
-        amountPaise: Number(paymentEntity.amount) || 0,
+        amountPaise: Math.floor(Number(paymentEntity.amount)),
         method: String(paymentEntity.method ?? "razorpay"),
         status: "captured_pending_settlement" as any, providerPaymentId: String(paymentEntity.id),
+        note: cancelled ? QUARANTINE_NOTE : null,
       }).onConflictDoNothing({ target: paymentLinkPayments.providerPaymentId }).returning();
-      if (payment) await settlePayment(payment.id);
-      res.json({ ok: true });
+      if (!payment) {
+        // Concurrent duplicate webhook won the insert; settle/quarantine
+        // through the same path on the next delivery, ack this one.
+        return res.json({ ok: true, duplicate: true });
+      }
+      if (cancelled) return quarantine(payment.id);
+      const held = await settleOrQuarantine(payment.id);
+      return held ?? res.json({ ok: true });
     } catch (e) {
       console.error("razorpay webhook", errMessage(e));
       res.status(500).json({ error: "Webhook processing failed" });

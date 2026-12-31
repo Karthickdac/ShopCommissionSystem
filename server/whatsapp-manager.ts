@@ -11,7 +11,7 @@
 import { and, desc, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { createHash } from "crypto";
 import { db } from "./db";
-import { customers, parties, shops, users, whatsappMessageLog, whatsappSettings } from "../shared/schema";
+import { customers, parties, paymentSettings, shops, users, whatsappMessageLog, whatsappSettings } from "../shared/schema";
 import { EncryptionService } from "./encryption";
 import { whatsAppWebManager, hasStoredSession } from "./whatsapp/web-session";
 import { maskPhone, normalizePhone } from "./whatsapp/phone";
@@ -452,7 +452,9 @@ export class WhatsAppManager {
     const { resolveShopBranding } = await import("./shop-logo");
     const branding = await resolveShopBranding(shopId).catch(() => null);
     const businessName = branding?.businessName || shop.name;
+    const [pay] = await db.select().from(paymentSettings).where(eq(paymentSettings.shopId, shopId)).limit(1).catch(() => [null] as any);
     return {
+      upiId: pay?.upiEnabled ? pay.upiId : null,
       name: businessName,
       branchName: businessName !== shop.name ? shop.name : null,
       phone: branding?.phone ?? shop.phone,

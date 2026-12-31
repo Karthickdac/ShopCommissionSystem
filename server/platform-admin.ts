@@ -211,14 +211,22 @@ export function parseAmountPaise(body: Record<string, unknown> | null | undefine
 
 export function csvEscape(value: unknown): string {
   if (value == null) return "";
-  const s = value instanceof Date ? value.toISOString()
+  let s = value instanceof Date ? value.toISOString()
     : typeof value === "object" ? JSON.stringify(value)
     : String(value);
+  // Formula injection: spreadsheet apps execute cells starting with
+  // = + - @ (also after leading space/tab/CR, or | / %). Neutralise with
+  // a leading apostrophe — except plain numbers ("-123.45" stays numeric).
+  if (typeof value !== "number" &&
+      !/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s.trim()) &&
+      /^[\s\t\r]*[=+\-@|%]/.test(s)) {
+    s = `'${s}`;
+  }
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
 export function toCsv(headers: string[], rows: Array<Record<string, unknown>>): string {
-  const lines = [headers.join(",")];
+  const lines = [headers.map((h) => csvEscape(h)).join(",")];
   for (const row of rows) lines.push(headers.map((h) => csvEscape(row[h])).join(","));
   return lines.join("\r\n") + "\r\n";
 }

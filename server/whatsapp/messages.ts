@@ -11,6 +11,7 @@ export interface ShopMessageInfo {
   branchName?: string | null;
   phone?: string | null;
   address?: string | null;
+  upiId?: string | null;
 }
 
 function shopVars(shop?: ShopMessageInfo | null) {
@@ -22,7 +23,7 @@ function shopVars(shop?: ShopMessageInfo | null) {
     branch_address: shop?.address || "",
     shop_phone: shop?.phone ? String(shop.phone).split(",")[0].trim() : process.env.SHOP_CONTACT_PHONE || "",
     shop_address: shop?.address || "",
-    upi_id: process.env.SHOP_UPI_ID || "",
+    upi_id: shop?.upiId || "",
   };
 }
 

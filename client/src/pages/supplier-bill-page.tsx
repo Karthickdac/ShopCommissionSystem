@@ -409,7 +409,7 @@ export default function SupplierBillPage() {
       draftRef.current = null;
       toast({
         title: t("Supplier Bill Saved", "சப்ளையர் பில் சேமிக்கப்பட்டது"),
-        description: `${result.billNumber} · ${t("sales marked billed, stock and payments updated", "விற்பனை, இருப்பு, பணம் புதுப்பிக்கப்பட்டது")}`,
+        description: `${result.billNumber}${result.mergedBillNumbers?.length ? ` (${t("merged", "இணைக்கப்பட்டது")} ${result.mergedBillNumbers.join(", ")})` : ""} · ${t("sales marked billed, stock and payments updated", "விற்பனை, இருப்பு, பணம் புதுப்பிக்கப்பட்டது")}`,
       });
       for (const key of [["/api/purchases"], ["/api/purchase-bills"], ["/api/supplier-payments"],
         ["/api/stock/summary"], ["/api/stock/unsold"], ["/api/purchase-vouchers"],
@@ -468,6 +468,11 @@ export default function SupplierBillPage() {
       partyId: selectedPartyId,
       billDate,
       editingBillNumber: editingLine?.billNumber || null,
+      // check-bill loaded every same-day bill merged into this form; send
+      // all their numbers so the save retires them all (else double-count).
+      editingBillNumbers: isEditingBill && existingBill?.length
+        ? Array.from(new Set(existingBill.map((b: any) => b.billNumber).filter(Boolean)))
+        : [],
       editingBillDate: editingLine ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(editingLine.purchaseDate)) : null,
       commissionPercent: charges.commissionPercent,
       charges: {

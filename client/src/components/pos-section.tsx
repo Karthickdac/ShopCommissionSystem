@@ -177,11 +177,17 @@ export function POSSection() {
       
       if (isCashSale && !selectedCustomer) {
         // Find existing "Cash Sales" customer for this place
-        const cashCustomerResponse = await fetch(`/api/customers?placeId=${selectedPlace?.id}&name=Cash Sales`, { credentials: "include" });
+        const cashCustomerResponse = await fetch(`/api/customers?placeId=${selectedPlace?.id}`, { credentials: "include" });
+        if (!cashCustomerResponse.ok) throw new Error("Failed to load cash sales customer");
         const cashCustomers = await cashCustomerResponse.json();
-        
-        if (cashCustomers.length > 0) {
-          customerId = cashCustomers[0].id;
+        // The list is every customer at the place — pick Cash Sales by
+        // name, never [0] (the cash collection would credit a real
+        // customer's ledger).
+        const cashCustomer = (Array.isArray(cashCustomers) ? cashCustomers : [])
+          .find((c: any) => c.name === "Cash Sales" || c.englishName === "Cash Sales");
+
+        if (cashCustomer) {
+          customerId = cashCustomer.id;
         } else {
           // Create a new Cash Sales customer
           const newCustomerResponse = await fetch("/api/customers", {
@@ -254,6 +260,36 @@ export function POSSection() {
 
       const sales = await Promise.all(salesPromises);
 
+      // Cash sale = money already received. Without a collection the
+      // "Cash Sales" customer balance grows forever and today's
+      // collections miss the cash. Record the full bill total (server
+      // totals, not cart math) as a cash collection; the attempt key
+      // makes a retry after a failure here reuse the same collection
+      // instead of duplicating it (sales above are idempotent too).
+      if (isCashSale) {
+        const cashTotal = Math.round(
+          sales.reduce((sum: number, row: any) => sum + (parseFloat(row.total) || 0), 0) * 100) / 100;
+        if (cashTotal > 0) {
+          const collRes = await fetch("/api/collections", {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": `${attemptKey}-collection` },
+            body: JSON.stringify({
+              customerId: customerId!,
+              placeId: selectedPlace?.id ?? null,
+              amount: String(cashTotal),
+              paymentType: "cash",
+              collectionDate: new Date(),
+              notes: `Cash sale ${billNo}`,
+            }),
+          });
+          if (!collRes.ok) {
+            throw new Error(
+              `Bill ${billNo} saved, but cash collection failed (${collRes.status}). Tap Save again — it will not duplicate the bill.`);
+          }
+        }
+      }
+
       // Single WhatsApp confirmation for the complete bill. Awaited so the
       // send finishes inside this request on serverless, but best-effort:
       // a WhatsApp failure never unsaves or blocks the bill/print modal.
@@ -288,6 +324,8 @@ export function POSSection() {
       
       queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/collections"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/dashboard/summary"] });
       
       // Show bill preview after successful save - don't clear immediately
       setShowPrintModal(true);
@@ -480,6 +518,7 @@ export function POSSection() {
   };
 
   const handlePlaceSelect = (place: Place) => {
+    setIsCashSale(false);
     setSelectedPlace(place);
     setSelectedCustomer(null);
     setSelectedParty(null);
@@ -555,6 +594,9 @@ export function POSSection() {
   };
 
   const handleCustomerSelect = (customer: CustomerWithBalance) => {
+    // A named customer is a credit sale unless Cash Sales was tapped —
+    // never auto-collect their bill in full.
+    setIsCashSale(false);
     setSelectedCustomer(customer);
     setSelectedParty(null);
     setBillItems([]);
@@ -916,7 +958,7 @@ export function POSSection() {
 
       {/* Mobile sticky total bar */}
       {currentStep === 4 && billItems.length > 0 && (
-        <div className="sticky bottom-0 z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
+        <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-semibold text-slate-500">{billItems.length} {t("items", "பொருட்கள்")}</div>
             <div className="truncate text-lg font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</div>

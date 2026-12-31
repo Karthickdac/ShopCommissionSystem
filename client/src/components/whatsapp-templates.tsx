@@ -87,7 +87,7 @@ Kindly settle your payment at the earliest. Thank you for your cooperation.
 
 💳 *Quick UPI Payment:*
 Click here to pay instantly:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
+upi://pay?pa={{upi_id}}&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
 
 📞 *Contact:* {{shop_phone}}
 🏪 *{{shop_name}}*`,
@@ -105,7 +105,7 @@ upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount
 
 💳 *உடனடி UPI பணம் செலுத்துதல்:*
 உடனடியாக செலுத்த இங்கே கிளிக் செய்யவும்:
-upi://pay?pa=kmmtradersdgl-2@okhdfcbank&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
+upi://pay?pa={{upi_id}}&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Payment%20for%20{{customer_name}}%20{{place}}
 
 📞 *தொடர்பு:* {{shop_phone}}
 🏪 *{{shop_name}}*`

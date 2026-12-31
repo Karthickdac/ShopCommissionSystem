@@ -29,9 +29,11 @@ export async function seedPlans(): Promise<void> {
 
 /**
  * Platform admin seed from PLATFORM_ADMIN_USERNAME/PASSWORD, falling back to
- * legacy ADMIN_USERNAME/PASSWORD for one release. If a user with that
- * username already exists (e.g. the pre-SaaS admin), promote it to platform
- * (tenant/shop cleared) instead of duplicating — nobody gets locked out.
+ * legacy ADMIN_USERNAME/PASSWORD for one release. A pre-SaaS orphan admin
+ * (no tenant/shop) with that username is promoted instead of duplicated.
+ * A TENANT user with that username is NEVER promoted/cleared: a shop could
+ * otherwise register the platform username and be elevated at next boot —
+ * seeding aborts with an operator error instead.
  * On a fresh DB this creates ONLY the platform admin (no tenant/shop);
  * businesses arrive via /api/signup. A demo tenant is created only when
  * SEED_DEMO_TENANT=true is set explicitly (never silently in production).
@@ -65,6 +67,14 @@ export async function seedPlatformAdmin(): Promise<void> {
   }
   if (!platform) {
     const candidate = existing[0];
+    if (candidate && (candidate.tenantId != null || candidate.shopId != null ||
+        (candidate.accessibleShopIds?.length ?? 0) > 0)) {
+      console.error(
+        `[saas] PLATFORM_ADMIN_USERNAME "${username}" collides with an existing ` +
+        `tenant user (id ${candidate.id}); refusing to promote a tenant account ` +
+        `to platform admin. Set a distinct PLATFORM_ADMIN_USERNAME and redeploy.`);
+      return;
+    }
     if (candidate) {
       await db.update(users).set({
         isPlatformAdmin: true, tenantId: null, shopId: null,

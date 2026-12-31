@@ -869,6 +869,8 @@ export class DatabaseStorage {
   async saveSupplierBill(input: {
     shopId: number; partyId: number; billDate: string;
     editingBillNumber?: string | null; editingBillDate?: string | null;
+    /** Other same-day bill numbers loaded merged into the edit form. */
+    editingBillNumbers?: string[];
     commissionPercent: unknown;
     charges: { marketFee: unknown; transport: unknown; iceCharges: unknown; boxCharges: unknown };
     soldLines: Array<{ productId: number; quantity: unknown; price: unknown; unit?: string | null }>;
@@ -931,13 +933,28 @@ export class DatabaseStorage {
       }
 
       let billNumber = input.editingBillNumber || null;
+      let mergedBillNumbers: string[] = [];
       if (billNumber) {
+        // The edit screen loads EVERY bill for this supplier+day merged
+        // into one form (check-bill is party+date). Retiring only the
+        // first bill number left the other same-day bills in place, so
+        // their lines counted twice. Merge: delete all listed same-day
+        // bills and re-insert the edited lines under the surviving
+        // number. Lines of a listed number on any OTHER day are untouched.
+        const mergeNumbers = Array.from(new Set(
+          [billNumber, ...(input.editingBillNumbers || [])].filter(Boolean)));
+        if (mergeNumbers.length > 1 && !input.editingBillDate)
+          throw new HttpError(400, "editingBillDate is required to merge same-day bills");
         const old = await tx.select().from(purchases).where(and(
           eq(purchases.shopId, shopId), eq(purchases.partyId, partyId),
-          eq(purchases.billNumber, billNumber)));
+          inArray(purchases.billNumber, mergeNumbers)));
         const scoped = input.editingBillDate
-          ? old.filter((r: any) => istDayKey(r.purchaseDate) === input.editingBillDate) : old;
-        if (!scoped.length) throw new HttpError(404, "Supplier bill to edit was not found");
+          ? old.filter((r: any) => istDayKey(r.purchaseDate) === input.editingBillDate)
+          : old.filter((r: any) => r.billNumber === billNumber);
+        if (!scoped.some((r: any) => r.billNumber === billNumber))
+          throw new HttpError(404, "Supplier bill to edit was not found");
+        mergedBillNumbers = Array.from(new Set(
+          scoped.map((r: any) => r.billNumber as string))).filter((n) => n !== billNumber);
         const [active] = await tx.select({ id: stockTransfers.id }).from(stockTransfers)
           .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
             eq(stockTransfers.status, "active"))).limit(1);
@@ -945,16 +962,34 @@ export class DatabaseStorage {
         await tx.delete(stockTransfers).where(and(
           inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
           eq(stockTransfers.status, "reversed")));
-        await tx.delete(purchases).where(inArray(purchases.id, scoped.map((r: any) => r.id)));
-        // Keep explicit allocations pointing at the same bill number; the
-        // reconcile below caps/reapplies them against the new net.
-        if (input.editingBillDate && input.editingBillDate !== input.billDate) {
-          await tx.update(supplierPaymentAllocations).set({ billDate: input.billDate })
-            .where(and(eq(supplierPaymentAllocations.shopId, shopId),
-              eq(supplierPaymentAllocations.partyId, partyId),
-              eq(supplierPaymentAllocations.billNumber, billNumber),
-              eq(supplierPaymentAllocations.billDate, input.editingBillDate)));
+        // Repoint explicit allocations from every merged bill (and from
+        // the old date, if the edit moved it) onto the surviving bill,
+        // summed per payment — unique(paymentId, billKey) forbids two
+        // rows. billKey embeds the date, so it must move too or the
+        // allocation orphans and reconcile FIFO-reapplies it elsewhere.
+        // Reconcile below caps the total at the new net.
+        if (input.editingBillDate) {
+          const allocRows = await tx.select().from(supplierPaymentAllocations).where(and(
+            eq(supplierPaymentAllocations.shopId, shopId),
+            eq(supplierPaymentAllocations.partyId, partyId),
+            inArray(supplierPaymentAllocations.billNumber, mergeNumbers),
+            eq(supplierPaymentAllocations.billDate, input.editingBillDate)));
+          if (allocRows.length) {
+            const byPayment = new Map<number, number>();
+            for (const a of allocRows)
+              byPayment.set(a.paymentId, (byPayment.get(a.paymentId) ?? 0) + toPaise(a.amount));
+            await tx.delete(supplierPaymentAllocations)
+              .where(inArray(supplierPaymentAllocations.id, allocRows.map((a: any) => a.id)));
+            await tx.insert(supplierPaymentAllocations).values(
+              Array.from(byPayment.entries()).map(([paymentId, paise]) => ({
+                shopId, paymentId, partyId, billNumber: billNumber as string,
+                billDate: input.billDate,
+                billKey: `${partyId}|${billNumber}|${input.billDate}`,
+                amount: money(fromPaise(paise)),
+              })));
+          }
         }
+        await tx.delete(purchases).where(inArray(purchases.id, scoped.map((r: any) => r.id)));
       } else {
         billNumber = await this.nextBillNumberTx(tx, shopId, "supplier_bill", "SB-", 4);
       }
@@ -1007,7 +1042,8 @@ export class DatabaseStorage {
         }
       }
       await this.reconcileSupplierPartyTx(tx, shopId, partyId);
-      return { billNumber, billDate: input.billDate, lines: inserted, markedSaleIds, duplicate: false };
+      return { billNumber, billDate: input.billDate, lines: inserted, markedSaleIds,
+        mergedBillNumbers, duplicate: false };
     });
   }
 
@@ -1078,7 +1114,10 @@ export class DatabaseStorage {
    *  customers history to the browser and summing in JS (tens of MB and
    *  seconds of JS at 100k rows). Semantics match the old client math:
    *  IST today/month, customer outstanding = sum of positive ledger
-   *  balances, supplier outstanding = max(net purchases - payments, 0).
+   *  balances, supplier outstanding = sum over suppliers of
+   *  max(opening balance + net purchases - payments, 0) — per supplier, so
+   *  one supplier's advance never hides another's payable, and opening
+   *  payables (no bill yet) are included.
    *  shopId undefined = all accessible branches (scope). */
   async getDashboardSummary(shopId?: number) {
     const ids = shopId ? [shopId] : (scopeIds() ?? [-1]);
@@ -1110,9 +1149,14 @@ export class DatabaseStorage {
            from customers c
            left join customer_opening_balances o on o.customer_id = c.id and o.shop_id = c.shop_id
            where c.shop_id in (${inIds})) t) as customer_outstanding,
-        greatest(
-          (select coalesce(sum(net_amount),0) from purchases where shop_id in (${inIds}))
-          - (select coalesce(sum(amount),0) from supplier_payments where shop_id in (${inIds})), 0) as supplier_outstanding
+        (select coalesce(sum(greatest(bal,0)),0) from (
+           select coalesce(p.opening_balance,0)
+                + coalesce((select sum(pu.net_amount) from purchases pu
+                            where pu.party_id = p.id and pu.shop_id in (${inIds})),0)
+                - coalesce((select sum(sp.amount) from supplier_payments sp
+                            where sp.party_id = p.id and sp.shop_id in (${inIds})),0) as bal
+           from parties p
+           where p.shop_id in (${inIds})) t) as supplier_outstanding
     `);
     const r = (rows as any[])[0] ?? {};
     const num = (v: any) => parseFloat(String(v ?? 0)) || 0;
@@ -1200,14 +1244,49 @@ export class DatabaseStorage {
   async updateSale(id: number, updates: Partial<InsertSale>): Promise<Sale | undefined> {
     const existing = await this.getSale(id);
     if (!existing) return undefined;
-    const merged = this.computeSale({ ...existing, ...stripShopMove(updates) });
+    // Whitelist (defence in depth behind the route): billNo, total,
+    // supplier-bill flags, idempotencyKey, createdBy and shop can never be
+    // rewritten through an edit, whoever the caller is.
+    const allowed = ["customerId", "partyId", "productId", "voucherId", "quantity",
+      "wastageQuantity", "unit", "price", "saleDate", "isPrinted"] as const;
+    const safe: any = {};
+    for (const k of allowed) if ((updates as any)?.[k] !== undefined) safe[k] = (updates as any)[k];
+    if (safe.saleDate !== undefined) {
+      safe.saleDate = new Date(safe.saleDate);
+      if (isNaN(safe.saleDate.getTime())) throw new HttpError(400, "Invalid saleDate");
+    }
+    const merged = this.computeSale({ ...existing, ...safe });
+    const wastage = numField(merged.wastageQuantity ?? 0, "wastageQuantity");
+    if (wastage > parseFloat(merged.quantity))
+      throw new HttpError(400, "Wastage cannot exceed quantity");
+    merged.wastageQuantity = String(wastage);
     delete merged.id;
     delete merged.createdAt;
     return db.transaction(async (tx) => {
+      // Same-shop refs, checked inside the write transaction: a ref from
+      // another (even accessible) branch must not move this sale's money.
+      const refChecks: Array<[any, number, string]> = [
+        [customers, merged.customerId, "customer"],
+        [parties, merged.partyId, "party"],
+        [products, merged.productId, "product"],
+      ];
+      for (const [table, refId, label] of refChecks) {
+        const [row] = await tx.select({ id: table.id }).from(table)
+          .where(and(eq(table.id, refId), eq(table.shopId, existing.shopId))).limit(1);
+        if (!row) throw new HttpError(400, `Invalid ${label} for this shop`);
+      }
+      if (merged.voucherId != null) {
+        const [voucher] = await tx.select().from(purchaseVouchers)
+          .where(and(eq(purchaseVouchers.id, merged.voucherId),
+            eq(purchaseVouchers.shopId, existing.shopId))).limit(1);
+        if (!voucher || voucher.partyId !== merged.partyId
+          || voucher.productId !== merged.productId)
+          throw new HttpError(400, "Invalid voucher for this sale");
+      }
       const [updated] = await tx
         .update(sales)
         .set(merged)
-        .where(whereAll(eq(sales.id, id), scopeCond(sales.shopId)))
+        .where(whereAll(eq(sales.id, id), eq(sales.shopId, existing.shopId), scopeCond(sales.shopId)))
         .returning();
       return updated || undefined;
     });

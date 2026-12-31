@@ -275,7 +275,7 @@ const LABEL_TA: Record<string, string> = {
   "Debit Balance": "பற்று இருப்பு", "Credit Balance": "வரவு இருப்பு", "S.No": "வ.எண்", "SNo": "வ.எண்",
   "Count": "எண்ணிக்கை", "Supplier": "சப்ளையர்", "Item": "பொருள்", "Qty": "அளவு",
   "Active": "செயலில்", "Inactive": "முடக்கம்", "present": "வருகை", "half_day": "அரை நாள்",
-  "absent": "வராதது", "leave": "விடுப்பு",
+  "absent": "வராதது", "leave": "விடுப்பு", "Unit": "அலகு", "Opening": "தொடக்க இருப்பு", "Stock In": "இருப்பு வரவு", "Stock Out": "இருப்பு செலவு", "Wastage": "வீணானது", "Closing": "முடிவு இருப்பு", "Own Stock": "சொந்த இருப்பு", "Supplier Lot": "சப்ளையர் இருப்பு", "Value": "மதிப்பு",
 };
 const LABEL_EN: Record<string, string> = Object.fromEntries(
   Object.entries(LABEL_TA).map(([en, ta]) => [ta, en]));

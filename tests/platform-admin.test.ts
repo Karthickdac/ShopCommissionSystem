@@ -101,6 +101,17 @@ test("csv escaping + toCsv", () => {
   assert.equal(csvEscape('a,"b"'), '"a,""b"""');
   assert.equal(csvEscape(null), "");
   assert.equal(csvEscape({ a: 1 }), '"{""a"":1}"');
+  // Formula injection neutralised; plain numbers stay numeric.
+  assert.equal(csvEscape("=2+5+cmd|' /C calc'!A0"), "'=2+5+cmd|' /C calc'!A0");
+  assert.equal(csvEscape("+2+5"), "'+2+5");
+  assert.equal(csvEscape("-2+5"), "'-2+5");
+  assert.equal(csvEscape("@SUM(1+1)"), "'@SUM(1+1)");
+  assert.equal(csvEscape("  =1+1"), "'  =1+1");
+  assert.equal(csvEscape("\t=1+1"), "'\t=1+1");
+  assert.equal(csvEscape("=a,b"), `"'=a,b"`);
+  assert.equal(csvEscape("-123.45"), "-123.45");
+  assert.equal(csvEscape(-123.45), "-123.45");
+  assert.equal(csvEscape("+91 98765"), "'+91 98765");
   const csv = toCsv(["id", "name"], [{ id: 1, name: "Alpha, Traders" }, { id: 2, name: "Beta" }]);
   assert.equal(csv, 'id,name\r\n1,"Alpha, Traders"\r\n2,Beta\r\n');
 });

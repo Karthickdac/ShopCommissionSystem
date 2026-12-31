@@ -66,6 +66,19 @@ export async function invoiceByIdempotencyKey(key: string | null, tenantId: numb
   return row;
 }
 
+/** Void and failed invoices are terminal: no checkout, webhook, verify or
+ *  manual path may activate a subscription from them. A voided invoice that
+ *  still gets paid at the gateway needs a manual refund / a fresh invoice,
+ *  never a silent resurrection. */
+export const TERMINAL_INVOICE_STATUSES = ["void", "failed"];
+export const isTerminalInvoiceStatus = (status: string | null | undefined): boolean =>
+  TERMINAL_INVOICE_STATUSES.includes(String(status ?? ""));
+export function assertInvoiceActivatable(invoice: { status: string; invoiceNumber?: string }): void {
+  if (isTerminalInvoiceStatus(invoice.status))
+    throw new HttpError(409,
+      `Invoice ${invoice.invoiceNumber ?? ""} is ${invoice.status} and cannot be activated — create a new invoice`.trim());
+}
+
 async function getPlan(code: string) {
   const [plan] = await db.select().from(plans).where(eq(plans.code, code as PlanCode)).limit(1);
   return plan ?? null;
@@ -105,6 +118,8 @@ export async function createCheckout(args: {
   const idemKey = cleanIdempotencyKey(args.idempotencyKey);
   const existing = await invoiceByIdempotencyKey(idemKey, args.tenantId);
   if (existing) {
+    // A void/failed invoice must not hand back a payable order on retry.
+    assertInvoiceActivatable(existing);
     const cfg0 = razorpayConfig();
     return {
       configured: Boolean(cfg0), testMode: cfg0?.testMode ?? false, keyId: cfg0?.keyId,
@@ -153,9 +168,11 @@ export async function createCheckout(args: {
       throw new Error(`Razorpay order creation failed (${res.status})`);
     }
   } catch (e) {
-    // Invoice stays pending (honest), no fake success.
+    // Mark failed only if still pending — never overwrite a void that
+    // landed while the gateway call was in flight.
     await db.update(billingInvoices).set({ status: "failed", updatedAt: new Date() })
-      .where(eq(billingInvoices.id, invoice.id)).catch(() => undefined);
+      .where(and(eq(billingInvoices.id, invoice.id), eq(billingInvoices.status, "pending")))
+      .catch(() => undefined);
     await writeAudit({
       tenantId: args.tenantId, actorUserId: args.actorUserId, action: "billing.checkout_failed",
       entityType: "billing_invoice", entityId: invoice.id,
@@ -163,9 +180,12 @@ export async function createCheckout(args: {
     });
     throw new HttpError(502, "Payment gateway could not create an order. Please try again or contact support for manual activation.");
   }
-  await db.update(billingInvoices)
+  const [linked] = await db.update(billingInvoices)
     .set({ razorpayOrderId: order.id, updatedAt: new Date() })
-    .where(eq(billingInvoices.id, invoice.id));
+    .where(and(eq(billingInvoices.id, invoice.id), eq(billingInvoices.status, "pending")))
+    .returning();
+  if (!linked)
+    throw new HttpError(409, "Invoice was voided while checkout was being created — create a new invoice");
   return {
     configured: true, testMode: cfg.testMode, keyId: cfg.keyId, orderId: order.id,
     amount: amountPaise, currency: "INR", invoiceNumber, invoiceId: invoice.id,
@@ -191,6 +211,7 @@ export async function activateFromPayment(args: {
 }): Promise<{ invoice: BillingInvoice; alreadyPaid: boolean }> {
   const { invoice } = args;
   if (invoice.status === "paid") return { invoice, alreadyPaid: true };
+  assertInvoiceActivatable(invoice); // void/failed: reject, never resurrect
   if (args.amountPaise !== invoice.totalPaise) {
     await writeAudit({
       tenantId: invoice.tenantId, actorUserId: args.recordedByUserId ?? null,
@@ -207,12 +228,37 @@ export async function activateFromPayment(args: {
       .where(eq(billingInvoices.id, invoice.id)).for("update").limit(1);
     if (!fresh) throw new HttpError(404, "Invoice not found");
     if (fresh.status === "paid") return { invoice: fresh, alreadyPaid: true };
+    // Re-check under the row lock: a void committed after the caller's read
+    // (but before this lock) must still win over activation.
+    assertInvoiceActivatable(fresh);
+    let paymentRecorded = false;
     if (args.providerPaymentId) {
       const [existingPayment] = await tx.select().from(billingPayments)
-        .where(eq(billingPayments.providerPaymentId, args.providerPaymentId)).limit(1);
-      if (existingPayment) return { invoice: fresh, alreadyPaid: true };
+        .where(eq(billingPayments.providerPaymentId, args.providerPaymentId)).for("update").limit(1);
+      if (existingPayment) {
+        if (existingPayment.invoiceId !== fresh.id)
+          throw new HttpError(409, "This payment already belongs to another invoice");
+        if (existingPayment.status === "refunded")
+          throw new HttpError(409, "This payment was refunded and cannot activate a subscription");
+        if (existingPayment.status === "failed") {
+          // payment.failed was recorded first for this payment id; the
+          // capture is the later truth. Upgrade the row instead of letting
+          // the failed row block activation (or double-inserting the id).
+          await tx.update(billingPayments).set({
+            status: "captured", amountPaise: args.amountPaise,
+            providerOrderId: args.providerOrderId ?? fresh.razorpayOrderId ?? null,
+            method: args.method ?? existingPayment.method,
+            recordedByUserId: args.recordedByUserId ?? existingPayment.recordedByUserId,
+            raw: args.raw ?? existingPayment.raw,
+          }).where(eq(billingPayments.id, existingPayment.id));
+        }
+        // Captured row already on this invoice but invoice still pending
+        // (interrupted earlier attempt): fall through and finish activation
+        // without inserting a second payment.
+        paymentRecorded = true;
+      }
     }
-    await tx.insert(billingPayments).values({
+    if (!paymentRecorded) await tx.insert(billingPayments).values({
       invoiceId: fresh.id, tenantId: fresh.tenantId, provider: args.provider,
       providerPaymentId: args.providerPaymentId ?? null,
       providerOrderId: args.providerOrderId ?? fresh.razorpayOrderId ?? null,
@@ -297,8 +343,23 @@ export async function manualActivate(args: {
   idempotencyKey?: string | null;
 }) {
   const idemKey = cleanIdempotencyKey(args.idempotencyKey);
+  // Retry/double-tap with the same key: paid returns as-is (no re-extension),
+  // void/failed rejects, and a still-pending invoice (earlier attempt died
+  // between insert and activation) resumes activation instead of being
+  // handed back unactivated.
+  const resumeExisting = async (invoice: BillingInvoice) => {
+    if (invoice.status === "paid") return invoice;
+    assertInvoiceActivatable(invoice);
+    const months = Math.min(Math.max(Math.floor(args.months ?? (args.cycle === "yearly" ? 12 : 1)), 1), 60);
+    const result = await activateFromPayment({
+      invoice, provider: "manual", amountPaise: invoice.totalPaise, method: "manual",
+      recordedByUserId: args.recordedByUserId, actorRole: "platform_admin",
+      raw: { note: (args.note || "").slice(0, 500), months }, ip: args.ip,
+    });
+    return result.invoice;
+  };
   const existing = await invoiceByIdempotencyKey(idemKey, args.tenantId);
-  if (existing) return existing; // retry/double-tap: no second invoice, no re-extension
+  if (existing) return resumeExisting(existing);
   const plan = await getPlan(args.planCode);
   if (!plan) throw new HttpError(400, "Unknown plan");
   const cycle: BillingCycle = args.cycle === "yearly" ? "yearly" : "monthly";
@@ -320,7 +381,7 @@ export async function manualActivate(args: {
     if (raced) return [raced];
     throw e;
   });
-  if (invoice.status === "paid") return invoice;
+  if (invoice.status !== "pending") return resumeExisting(invoice);
   const result = await activateFromPayment({
     invoice, provider: "manual", amountPaise, method: "manual",
     recordedByUserId: args.recordedByUserId, actorRole: "platform_admin",
@@ -342,6 +403,8 @@ export async function handleWebhookEvent(event: any, ip?: string): Promise<{ han
     .where(eq(billingInvoices.razorpayOrderId, orderId)).limit(1);
   if (!invoice) return { handled: false };
   if (type === "payment.failed") {
+    // A late failure notice must not touch a paid/void/failed invoice.
+    if (invoice.status !== "pending") return { handled: true };
     if (payment?.id) {
       const [existing] = await db.select().from(billingPayments)
         .where(eq(billingPayments.providerPaymentId, payment.id)).limit(1);
@@ -363,12 +426,28 @@ export async function handleWebhookEvent(event: any, ip?: string): Promise<{ han
   }
   // payment.captured / order.paid
   const amountPaise = Number(payment?.amount ?? order?.amount_paid ?? invoice.totalPaise);
-  await activateFromPayment({
-    invoice, provider: "razorpay",
-    providerPaymentId: payment?.id || null, providerOrderId: orderId,
-    amountPaise, method: payment?.method || null, actorRole: "razorpay_webhook",
-    raw: { event: type }, ip,
-  });
+  try {
+    await activateFromPayment({
+      invoice, provider: "razorpay",
+      providerPaymentId: payment?.id || null, providerOrderId: orderId,
+      amountPaise, method: payment?.method || null, actorRole: "razorpay_webhook",
+      raw: { event: type }, ip,
+    });
+  } catch (e) {
+    // Paid into a void/failed invoice: reject activation, audit for manual
+    // refund/fresh invoice, and ack so the gateway stops retrying.
+    if (e instanceof HttpError && e.status === 409 &&
+        (isTerminalInvoiceStatus(invoice.status) || /cannot be activated/.test(e.message))) {
+      await writeAudit({
+        tenantId: invoice.tenantId, actorRole: "razorpay_webhook",
+        action: "billing.activation_rejected_terminal_invoice",
+        entityType: "billing_invoice", entityId: invoice.id,
+        metadata: { invoiceStatus: invoice.status, amountPaise, event: type }, ip,
+      });
+      return { handled: true };
+    }
+    throw e;
+  }
   return { handled: true };
 }
 
