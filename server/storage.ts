@@ -1126,9 +1126,14 @@ export class DatabaseStorage {
     const todayKey = nowIst.toISOString().slice(0, 10);
     const monthKey = todayKey.slice(0, 7) + "-01";
     const istStart = (key: string) => new Date(Date.parse(key + "T00:00:00Z") - 330 * 60000);
-    const dayStart = istStart(todayKey), dayEnd = new Date(dayStart.getTime() + 86400000);
-    const monthStart = istStart(monthKey);
-    const monthEnd = istStart(new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth() + 1, 1)).toISOString().slice(0, 10));
+    // Raw sql`` params go straight to postgres.js, which cannot bind JS
+    // Date objects (prepare:false) — it throws ERR_INVALID_ARG_TYPE and
+    // the whole summary 500s, so the dashboard showed ₹0 outstanding.
+    // Bind ISO strings; Postgres casts them to timestamp.
+    const dayStartD = istStart(todayKey);
+    const dayStart = dayStartD.toISOString(), dayEnd = new Date(dayStartD.getTime() + 86400000).toISOString();
+    const monthStart = istStart(monthKey).toISOString();
+    const monthEnd = istStart(new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth() + 1, 1)).toISOString().slice(0, 10)).toISOString();
     const rows: any = await db.execute(sql`
       select
         (select coalesce(sum(total),0) from sales where shop_id in (${inIds}) and sale_date >= ${dayStart} and sale_date < ${dayEnd}) as today_sales,

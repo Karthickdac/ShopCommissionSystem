@@ -72,4 +72,11 @@ test("dashboard supplier payable: opening included, per-supplier floor", () => {
     { opening: -2000, bills: 1000, paid: 4000 },
   ].reduce((s, x) => s + Math.max(x.opening + x.bills - x.paid, 0), 0);
   assert.equal(perSupplier, 12000);
+  // Regression: raw sql params must be ISO strings, never JS Date objects
+  // (postgres.js throws ERR_INVALID_ARG_TYPE, summary 500s, dashboard ₹0).
+  assert.match(block, /const dayStart = dayStartD\.toISOString\(\)/);
+  assert.match(block, /const monthStart = istStart\(monthKey\)\.toISOString\(\)/);
+  assert.ok(!/const dayStart = istStart\(todayKey\), dayEnd = new Date/.test(block));
+  // Customer outstanding includes opening balances (RA ₹30,10,042.57).
+  assert.match(block, /customer_opening_balances o on o\.customer_id = c\.id/);
 });
