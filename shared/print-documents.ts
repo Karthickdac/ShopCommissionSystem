@@ -1,3 +1,4 @@
+import { brandMarkInline } from "./brand-mark";
 // Shared print/PDF document engine for bills, receipts and reports.
 //
 // One HTML builder is used by every output path so formatting and Tamil
@@ -490,7 +491,7 @@ function footHtml(shop: PrintShop, note?: string, lang: PrintLang = "both"): str
     <div class="thanks">${docText(lang, "Thank You!", "நன்றி!")}</div>
     ${note ? `<div>${escapeHtml(localizeText(note, lang))}</div>` : ""}
     ${shop.footerText ? `<div>${escapeHtml(localizeText(shop.footerText, lang))}</div>` : ""}
-    <div style="margin-top:6px;font-size:9px;color:#64748b">Powered by SandhaiBook</div>
+    <div style="margin-top:6px;font-size:9px;color:#64748b">${brandMarkInline(15)} Powered by SandhaiBook</div>
   </div>`;
 }
 

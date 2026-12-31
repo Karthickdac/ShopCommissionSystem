@@ -9,6 +9,7 @@
 // URIs; Pango shapes Tamil when the font is available. Both paths are
 // visually verified with Tamil samples (scripts/generate-pdf-samples.ts).
 import sharp from "sharp";
+import { brandMarkGroup } from "../shared/brand-mark";
 import { objectStorageService } from "./objectStorage";
 import { createBillHTML, generateBillPDF, renderHtmlToImage } from "./pdf-generator";
 import { printFontDataUris } from "./print-fonts";
@@ -183,6 +184,7 @@ export function buildSvgBillImage(data: BillImageData): string {
       <rect x="24" y="${summaryY - 6}" width="${width - 48}" height="3" fill="#0d9488"/>
       ${summaryRows}
       ${text(width / 2, height - 44, "Thank You! / நன்றி!", 24, 700, "middle", "#0d9488")}
+      ${brandMarkGroup(width / 2 - 106, height - 40, 22)}${text(width / 2 + 14, height - 22, "Powered by SandhaiBook", 15, 400, "middle", "#94a3b8")}
     </svg>`;
 }
 

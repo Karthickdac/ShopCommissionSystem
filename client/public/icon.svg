@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0B1F3A"/><path d="M96 176l32-72h256l32 72a48 48 0 0 1-80 32 48 48 0 0 1-80 0 48 48 0 0 1-80 0 48 48 0 0 1-80-32z" fill="#14B8A6"/><path d="M160 416V272c32-19 64-19 96 0v144c-32-19-64-19-96 0zm192 0c-32-19-64-19-96 0V272c32-19 64-19 96 0v144z" fill="#fff"/><path d="M192 320c19-8 38-8 58 0M192 360c19-8 38-8 58 0M294 320c19-8 38-8 58 0M294 360c19-8 38-8 58 0" stroke="#0D9488" stroke-width="16" stroke-linecap="round" fill="none"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#123B6D"/><stop offset="1" stop-color="#0A2342"/></linearGradient></defs>
+<rect width="256" height="256" rx="58" fill="url(#bg)"/>
+<!-- market arch / sunrise -->
+<path d="M48 92a80 66 0 0 1 160 0" fill="none" stroke="#F6B73C" stroke-width="13" stroke-linecap="round"/>
+<circle cx="128" cy="54" r="15" fill="#FFD166"/>
+<!-- balance beam -->
+<path d="M52 96h152" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+<path d="M128 78v104" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/>
+<circle cx="128" cy="96" r="13" fill="#12B5A5" stroke="#fff" stroke-width="5"/>
+<!-- hangers -->
+<path d="M64 96l-24 48h48zM192 96l-24 48h48z" fill="none" stroke="#BFE8E2" stroke-width="7" stroke-linejoin="round"/>
+<!-- pans as open book pages -->
+<path d="M30 146c16 16 36 20 58 10-4 18-16 27-29 27s-25-12-29-37z" fill="#12B5A5"/>
+<path d="M226 146c-16 16-36 20-58 10 4 18 16 27 29 27s25-12 29-37z" fill="#F6B73C"/>
+<!-- ledger base -->
+<path d="M72 216c18-11 37-11 56 1 19-12 38-12 56-1v-20c-18-10-37-10-56 2-19-12-38-12-56-2z" fill="#FFFFFF"/>
+<path d="M128 198v19" stroke="#0B7C72" stroke-width="6" stroke-linecap="round"/>
+</svg>

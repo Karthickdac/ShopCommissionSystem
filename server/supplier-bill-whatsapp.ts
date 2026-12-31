@@ -10,6 +10,7 @@
 // if neither engine can produce a PDF this throws and the route fails
 // honestly instead of sending a plain WhatsApp text.
 import sharp from "sharp";
+import { brandMarkGroup } from "../shared/brand-mark";
 import { createHash } from "crypto";
 import {
   amountInWords, docText, escapeHtml, formatINR, formatQty, safeLogoSrc, letterheadNames,
@@ -595,7 +596,8 @@ function summarySvg(doc: BillDocument, y: number): { svg: string; height: number
     parts.push(text(PAGE_W / 2, footY, line, { size: 22, anchor: "middle", fill: GREY, maxWidth: CONTENT_W }));
     footY += 30;
   }
-  parts.push(text(PAGE_W / 2, footY + 4, "Powered by SandhaiBook",
+  parts.push(brandMarkGroup(PAGE_W / 2 - 122, footY - 22, 30));
+  parts.push(text(PAGE_W / 2 + 16, footY + 4, "Powered by SandhaiBook",
     { size: 19, anchor: "middle", fill: "#94a3b8" }));
   return { svg: parts.join(""), height: footY + 30 - y };
 }

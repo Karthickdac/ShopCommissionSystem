@@ -20,11 +20,24 @@ const fontsDir = path.join(
 );
 
 let decoded = 0;
-for (const entry of fs.readdirSync(fontsDir)) {
-  if (!entry.endsWith(".ttf.b64")) continue;
-  const target = path.join(fontsDir, entry.slice(0, -".b64".length));
+// Fonts in client/public/fonts/*.ttf.b64 and public images such as
+// client/public/og-image.png.b64 share the same base64-in-git mechanism.
+const publicDir = path.join(fontsDir, "..");
+const sources = [
+  ...fs
+    .readdirSync(fontsDir)
+    .filter((entry) => entry.endsWith(".ttf.b64"))
+    .map((entry) => path.join(fontsDir, entry)),
+  ...fs
+    .readdirSync(publicDir)
+    .filter((entry) => entry.endsWith(".png.b64"))
+    .map((entry) => path.join(publicDir, entry)),
+];
+for (const source of sources) {
+  const entry = path.basename(source);
+  const target = source.slice(0, -".b64".length);
   const bytes = Buffer.from(
-    fs.readFileSync(path.join(fontsDir, entry), "utf8"),
+    fs.readFileSync(source, "utf8"),
     "base64",
   );
   const existing = fs.existsSync(target) ? fs.readFileSync(target) : null;
