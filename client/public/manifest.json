@@ -2,7 +2,7 @@
   "name": "SandhaiBook",
   "short_name": "SandhaiBook",
   "description": "SandhaiBook — Commission Market Software / சந்தை கணக்கு மென்பொருள்",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "display": "standalone",
   "background_color": "#F4F7FA",
   "theme_color": "#0B1F3A",
@@ -10,10 +10,28 @@
   "scope": "/",
   "icons": [
     {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
     }
   ],
   "categories": [
@@ -21,7 +39,6 @@
     "finance",
     "productivity"
   ],
-  "screenshots": [],
   "prefer_related_applications": false,
   "display_override": [
     "standalone",
@@ -35,10 +52,12 @@
       "url": "/pos",
       "icons": [
         {
-          "src": "/icon.svg",
-          "sizes": "96x96"
+          "src": "/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
         }
       ]
     }
-  ]
+  ],
+  "id": "/"
 }

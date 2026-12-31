@@ -15,12 +15,99 @@
     <meta name="format-detection" content="telephone=no">
     
     <!-- PWA Settings -->
-    <link rel="apple-touch-icon" href="/icon.svg">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="manifest" href="/manifest.json">
     
-    <title>SandhaiBook — Commission Market Software</title>
-    <meta name="description" content="SandhaiBook — commission market software for fish, fruit, vegetable and every market trade. சந்தை கணக்கு மென்பொருள்" />
+    <!-- SEO: canonical domain is sandhaibook.com (never a preview/staging host).
+         Per-route title/canonical/OG are kept correct by client/src/lib/seo.ts.
+         hreflang: EN/தமிழ் is an in-page toggle on the SAME URLs (no /ta/ routes),
+         so no hreflang alternates are emitted — adding hreflang pointing at the
+         same URL would be wrong. If /ta/ routes ever ship, add en-IN + ta-IN +
+         x-default alternates here and in sitemap.xml together. -->
+    <title>SandhaiBook — Commission Market Software for Fish, Fruit &amp; Vegetable Traders</title>
+    <meta name="description" content="SandhaiBook is commission market software for fish, fruit and vegetable commission agents in Tamil Nadu — tile POS billing, WhatsApp bills in Tamil + English, customer balance, collections and supplier commission. Plans from ₹999/month, 14-day free trial." />
+    <meta name="keywords" content="commission market software, fish market billing software, sandhai software, commission agent software Tamil Nadu, vegetable market commission software, fruit market software, meen sandhai software, commission kadai software, sandhai billing software, commission shop software, market commission software India" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="SandhaiBook" />
+    <link rel="canonical" href="https://sandhaibook.com/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="preconnect" href="https://sandhaibook.com" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SandhaiBook" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:locale:alternate" content="ta_IN" />
+    <meta property="og:title" content="SandhaiBook — Commission Market Software for Fish, Fruit &amp; Vegetable Traders" />
+    <meta property="og:description" content="Tile POS billing, WhatsApp bills in Tamil + English, customer balance, collections and supplier commission for commission agents. Plans from ₹999/month, 14-day free trial." />
+    <meta property="og:url" content="https://sandhaibook.com/" />
+    <meta property="og:image" content="https://sandhaibook.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="SandhaiBook — commission market software for fish, fruit and vegetable traders" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="SandhaiBook — Commission Market Software for Fish, Fruit &amp; Vegetable Traders" />
+    <meta name="twitter:description" content="Tile POS billing, WhatsApp bills in Tamil + English, customer balance, collections and supplier commission for commission agents. Plans from ₹999/month, 14-day free trial." />
+    <meta name="twitter:image" content="https://sandhaibook.com/og-image.png" />
+    <meta name="twitter:image:alt" content="SandhaiBook — commission market software for fish, fruit and vegetable traders" />
+
+    <!-- Structured data. FAQPage text must stay identical to the visible
+         FAQ on the landing page (client/src/pages/landing-page.tsx). -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Organization",
+          "@id": "https://sandhaibook.com/#organization",
+          "name": "SandhaiBook",
+          "url": "https://sandhaibook.com/",
+          "logo": "https://sandhaibook.com/icon.svg",
+          "description": "Commission market software for fish, fruit, vegetable and every commission trade.",
+          "areaServed": { "@type": "Country", "name": "India" }
+        },
+        {
+          "@type": "WebSite",
+          "@id": "https://sandhaibook.com/#website",
+          "name": "SandhaiBook",
+          "url": "https://sandhaibook.com/",
+          "inLanguage": ["en-IN", "ta-IN"],
+          "publisher": { "@id": "https://sandhaibook.com/#organization" }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://sandhaibook.com/#software",
+          "name": "SandhaiBook",
+          "url": "https://sandhaibook.com/",
+          "applicationCategory": "BusinessApplication",
+          "operatingSystem": "Web, Android, iOS",
+          "inLanguage": ["en-IN", "ta-IN"],
+          "description": "Commission market software for fish, fruit and vegetable commission agents: tile POS billing, Tamil + English bills, WhatsApp bills from your own number, customer balance, collections, supplier commission bills, stock and reports.",
+          "publisher": { "@id": "https://sandhaibook.com/#organization" },
+          "offers": [
+            { "@type": "Offer", "name": "Basic", "price": "999", "priceCurrency": "INR", "url": "https://sandhaibook.com/pricing", "description": "Basic plan, per month. 14-day free trial, no card required." },
+            { "@type": "Offer", "name": "Pro", "price": "1999", "priceCurrency": "INR", "url": "https://sandhaibook.com/pricing", "description": "Pro plan, per month. 14-day free trial, no card required." },
+            { "@type": "Offer", "name": "Premium", "price": "2999", "priceCurrency": "INR", "url": "https://sandhaibook.com/pricing", "description": "Premium plan, per month. 14-day free trial, no card required." }
+          ]
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://sandhaibook.com/#faq",
+          "mainEntity": [
+            { "@type": "Question", "name": "What is SandhaiBook?", "acceptedAnswer": { "@type": "Answer", "text": "SandhaiBook is commission market software for commission agents and traders. It handles tile POS billing, supplier commission bills, customer balance and collections, WhatsApp bills, stock and reports in one shop account." } },
+            { "@type": "Question", "name": "Who is SandhaiBook for?", "acceptedAnswer": { "@type": "Answer", "text": "Fish market, fruit market and vegetable market commission agents and traders — meen sandhai, pazha sandhai and kaai kari sandhai commission kadai — plus every other commission trade in Tamil Nadu and across India." } },
+            { "@type": "Question", "name": "Does SandhaiBook support Tamil bills and WhatsApp bills?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Bills, PDFs and reports print in proper Tamil or English with your shop name and letterhead, and bills, receipts and reminders go on WhatsApp from your own shop number by scanning a QR code." } },
+            { "@type": "Question", "name": "How much does SandhaiBook cost?", "acceptedAnswer": { "@type": "Answer", "text": "Basic is ₹999 per month, Pro is ₹1,999 per month and Premium is ₹2,999 per month. Yearly plans cost 10 monthly payments, and every shop starts with a 14-day free trial with no card required." } },
+            { "@type": "Question", "name": "Can SandhaiBook track customer balance and partial collections?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. Customer-wise and place-wise net balance, partial collection entry, UPI and payment-link collection, and supplier payment tracking replace the notebook — so who owes how much is always clear." } },
+            { "@type": "Question", "name": "Does SandhaiBook work on a phone and for multiple branches?", "acceptedAnswer": { "@type": "Answer", "text": "Yes. SandhaiBook works on phone, tablet and counter PC, and one shop account runs all branches with staff roles for cashier, salesman, accountant and manager." } }
+          ]
+        }
+      ]
+    }
+    </script>
     
     <style>
       /* Mobile-first responsive design */
@@ -71,9 +158,47 @@
         }
       }
     </style>
-  </head>
+  <!-- meta-tags-comprehensive 2026-12-31 -->
+<meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+<meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="publisher" content="SandhaiBook">
+<meta name="application-name" content="SandhaiBook">
+<meta name="color-scheme" content="light">
+<meta name="rating" content="general">
+<meta name="revisit-after" content="7 days">
+<meta name="distribution" content="global">
+<meta name="target" content="all">
+<meta name="audience" content="Commission agents and market traders in India">
+<meta name="category" content="Commission market software for fish, fruit and vegetable traders">
+<meta name="coverage" content="India">
+<meta name="copyright" content="Copyright 2026 SandhaiBook. All rights reserved.">
+<meta name="language" content="English, Tamil">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="geo.region" content="IN-TN">
+<meta name="geo.placename" content="Tamil Nadu, India">
+<meta name="msapplication-TileColor" content="#0B1F3A">
+<meta name="msapplication-TileImage" content="/icon-192.png">
+<meta name="msapplication-starturl" content="/">
+<meta property="og:updated_time" content="2026-12-31T15:58:00+05:30">
+<meta property="og:image:secure_url" content="https://sandhaibook.com/og-image.png">
+<meta name="twitter:site" content="SandhaiBook">
+<meta name="twitter:creator" content="SandhaiBook">
+<meta name="twitter:url" content="https://sandhaibook.com/">
+<meta name="twitter:domain" content="sandhaibook.com">
+<meta name="subject" content="Commission market software for fish, fruit and vegetable traders">
+<meta name="abstract" content="SandhaiBook is commission market software for fish, fruit and vegetable commission agents in Tamil Nadu — tile POS billing, WhatsApp bills in Tamil + English, customer balance, collections and supplier commission. Plans from ₹999/month, 14-day free trial.">
+<meta name="owner" content="SandhaiBook">
+<meta name="HandheldFriendly" content="True">
+<meta name="MobileOptimized" content="320">
+</head>
   <body class="h-full bg-gray-50">
     <div id="root" class="h-full"></div>
+    <noscript>
+      <h1>SandhaiBook — Commission Market Software for Fish, Fruit &amp; Vegetable Traders</h1>
+      <p>SandhaiBook is commission agent software for fish market, fruit market and vegetable market traders in Tamil Nadu: tile POS billing, Tamil + English bills, WhatsApp bills from your own shop number, customer balance and collections, and supplier commission bills. Basic ₹999/month, Pro ₹1,999/month, Premium ₹2,999/month, with a 14-day free trial.</p>
+      <p><a href="/pricing">See pricing</a> · <a href="/signup">Start free trial</a> · <a href="/auth">Sign in</a></p>
+      <p>Please enable JavaScript to use SandhaiBook.</p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

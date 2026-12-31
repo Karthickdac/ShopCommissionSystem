@@ -7,7 +7,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { BrandLogo, BRAND_DESCRIPTOR_EN, BRAND_DESCRIPTOR_TA } from "@/components/brand-logo";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LoginForm } from "@/components/login-form";
+import { InstallAppButton } from "@/components/install-app";
 import { useLanguage } from "@/lib/language-context";
+import { useSeo } from "@/lib/seo";
 import { TRADE_TYPES, TRADE_TYPE_INFO } from "@shared/trade-types";
 
 export function PublicShell({ children }: { children: React.ReactNode }) {
@@ -27,6 +29,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             <Link href="/auth" className="flex min-h-[44px] items-center whitespace-nowrap rounded-lg px-2 py-2 hover:bg-white/10 sm:px-3">
               {t("Sign in", "உள் நுழை")}
             </Link>
+            <InstallAppButton className="hidden sm:inline-flex" />
             <LanguageToggle />
             <Button asChild className="touch-48 hidden bg-teal-500 font-bold text-white hover:bg-teal-400 md:inline-flex">
               <Link href="/signup">{t("Start free trial", "இலவச சோதனை தொடங்கு")}</Link>
@@ -40,6 +43,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           <span className="font-semibold text-slate-700">SandhaiBook · {t(BRAND_DESCRIPTOR_EN, BRAND_DESCRIPTOR_TA)}</span>
           <span>{t("Built for commission agents & traders in every market.", "அனைத்து சந்தைகளிலும் உள்ள கமிஷன் முகவர்கள் & வர்த்தகர்களுக்காக உருவாக்கப்பட்டது.")}</span>
           <span className="flex flex-wrap gap-x-4 gap-y-1 sm:ml-auto">
+            <Link href="/#features" className="hover:text-teal-700">{t("Features", "அம்சங்கள்")}</Link>
+            <Link href="/#faq" className="hover:text-teal-700">{t("FAQ", "கேள்விகள்")}</Link>
             <Link href="/pricing" className="hover:text-teal-700">{t("Pricing", "விலை")}</Link>
             <Link href="/auth" className="hover:text-teal-700">{t("Sign in", "உள் நுழை")}</Link>
             <Link href="/signup" className="hover:text-teal-700">{t("Start free trial", "இலவச சோதனை")}</Link>
@@ -53,6 +58,59 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 export default function LandingPage() {
   const { t } = useLanguage();
   const [, setLocation] = useLocation();
+  useSeo({
+    title: "SandhaiBook — Commission Market Software for Fish, Fruit & Vegetable Traders",
+    description:
+      "SandhaiBook is commission market software for fish, fruit and vegetable commission agents in Tamil Nadu — tile POS billing, WhatsApp bills in Tamil + English, customer balance, collections and supplier commission. Plans from ₹999/month, 14-day free trial.",
+    path: "/",
+  });
+
+  // Visible FAQ. The English text MUST stay identical to the FAQPage
+  // JSON-LD in client/index.html (Google requires schema = visible copy).
+  const faqs = [
+    {
+      q: t("What is SandhaiBook?", "SandhaiBook என்றால் என்ன?"),
+      a: t(
+        "SandhaiBook is commission market software for commission agents and traders. It handles tile POS billing, supplier commission bills, customer balance and collections, WhatsApp bills, stock and reports in one shop account.",
+        "SandhaiBook என்பது கமிஷன் முகவர்கள் மற்றும் வர்த்தகர்களுக்கான சந்தை கணக்கு மென்பொருள். டைல் POS பில்லிங், சப்ளையர் கமிஷன் பில்கள், வாடிக்கையாளர் இருப்பு மற்றும் வசூல், WhatsApp பில்கள், இருப்பு மற்றும் அறிக்கைகள் அனைத்தும் ஒரே கடைக் கணக்கில்.",
+      ),
+    },
+    {
+      q: t("Who is SandhaiBook for?", "SandhaiBook யாருக்கு?"),
+      a: t(
+        "Fish market, fruit market and vegetable market commission agents and traders — meen sandhai, pazha sandhai and kaai kari sandhai commission kadai — plus every other commission trade in Tamil Nadu and across India.",
+        "மீன் சந்தை, பழச் சந்தை மற்றும் காய்கறிச் சந்தை கமிஷன் முகவர்கள் மற்றும் வர்த்தகர்களுக்கு — தமிழ்நாடு மற்றும் இந்தியா முழுவதும் உள்ள அனைத்து கமிஷன் வர்த்தகங்களுக்கும்.",
+      ),
+    },
+    {
+      q: t("Does SandhaiBook support Tamil bills and WhatsApp bills?", "தமிழ் பில்களும் WhatsApp பில்களும் உண்டா?"),
+      a: t(
+        "Yes. Bills, PDFs and reports print in proper Tamil or English with your shop name and letterhead, and bills, receipts and reminders go on WhatsApp from your own shop number by scanning a QR code.",
+        "ஆம். பில்கள், PDF மற்றும் அறிக்கைகள் உங்கள் கடைப் பெயர் மற்றும் லெட்டர்ஹெட்டுடன் சரியான தமிழில் அல்லது ஆங்கிலத்தில் அச்சாகும்; QR குறியீட்டை ஸ்கேன் செய்து உங்கள் கடை எண்ணிலிருந்தே WhatsApp-இல் பில்கள், ரசீதுகள் மற்றும் நினைவூட்டல்கள் செல்லும்.",
+      ),
+    },
+    {
+      q: t("How much does SandhaiBook cost?", "SandhaiBook விலை எவ்வளவு?"),
+      a: t(
+        "Basic is ₹999 per month, Pro is ₹1,999 per month and Premium is ₹2,999 per month. Yearly plans cost 10 monthly payments, and every shop starts with a 14-day free trial with no card required.",
+        "அடிப்படை மாதம் ₹999, ப்ரோ மாதம் ₹1,999, பிரீமியம் மாதம் ₹2,999. ஆண்டுத் திட்டம் 10 மாதக் கட்டணம் மட்டுமே; ஒவ்வொரு கடையும் கார்டு இல்லாமல் 14 நாள் இலவச சோதனையில் தொடங்கும்.",
+      ),
+    },
+    {
+      q: t("Can SandhaiBook track customer balance and partial collections?", "வாடிக்கையாளர் இருப்பும் பகுதி வசூலும் பார்க்க முடியுமா?"),
+      a: t(
+        "Yes. Customer-wise and place-wise net balance, partial collection entry, UPI and payment-link collection, and supplier payment tracking replace the notebook — so who owes how much is always clear.",
+        "ஆம். வாடிக்கையாளர் வாரியாகவும் இடம் வாரியாகவும் நிகர இருப்பு, பகுதி வசூல் பதிவு, UPI மற்றும் கட்டண இணைப்பு வசூல், சப்ளையர் பணம் கண்காணிப்பு — நோட்டு புத்தகத்திற்கு பதிலாக, யார் எவ்வளவு தர வேண்டும் என்பது எப்போதும் தெளிவாக இருக்கும்.",
+      ),
+    },
+    {
+      q: t("Does SandhaiBook work on a phone and for multiple branches?", "மொபைலிலும் பல கிளைகளிலும் வேலை செய்யுமா?"),
+      a: t(
+        "Yes. SandhaiBook works on phone, tablet and counter PC, and one shop account runs all branches with staff roles for cashier, salesman, accountant and manager.",
+        "ஆம். மொபைல், டேப்லெட் மற்றும் கவுண்டர் PC-இல் வேலை செய்யும்; ஒரே கடைக் கணக்கில் அனைத்து கிளைகளும், காசாளர், விற்பனையாளர், கணக்காளர், மேலாளர் பதவிகளுடன் நிர்வகிக்கலாம்.",
+      ),
+    },
+  ];
 
   const features = [
     {
@@ -123,12 +181,12 @@ export default function LandingPage() {
               {t("For commission agents & traders — fish, fruit, vegetable & every market", "கமிஷன் முகவர்கள் & வர்த்தகர்களுக்கு — மீன், பழம், காய்கறி & அனைத்து சந்தைகளும்")}
             </p>
             <h1 className="mt-4 text-[28px] font-extrabold leading-[1.15] tracking-tight sm:text-4xl md:text-5xl">
-              {t("Billing, collections and commission — built for every market trade.",
-                 "பில்லிங், வசூல் மற்றும் கமிஷன் — அனைத்து சந்தை வர்த்தகத்திற்காகவும் உருவாக்கப்பட்டது.")}
+              {t("Commission market software for fish, fruit & vegetable traders.",
+                 "மீன், பழம் & காய்கறி வர்த்தகர்களுக்கான சந்தை கணக்கு மென்பொருள்.")}
             </h1>
             <p className="mt-4 max-w-xl text-base text-slate-200 md:text-lg">
-              {t("Tile POS, Tamil + English bills, WhatsApp bills from your own number, supplier commission, net balance and reports — one shop account for all branches.",
-                 "டைல் POS, தமிழ் + ஆங்கில பில்கள், உங்கள் எண்ணிலிருந்து WhatsApp பில்கள், சப்ளையர் கமிஷன், நிகர இருப்பு மற்றும் அறிக்கைகள் — அனைத்து கிளைகளுக்கும் ஒரே கடைக் கணக்கு.")}
+              {t("Sandhai billing, collections and supplier commission in one place — tile POS, Tamil + English bills, WhatsApp bills from your own number, net balance and reports. One shop account for all branches.",
+                 "சந்தை பில்லிங், வசூல் மற்றும் சப்ளையர் கமிஷன் ஒரே இடத்தில் — டைல் POS, தமிழ் + ஆங்கில பில்கள், உங்கள் எண்ணிலிருந்து WhatsApp பில்கள், நிகர இருப்பு மற்றும் அறிக்கைகள். அனைத்து கிளைகளுக்கும் ஒரே கடைக் கணக்கு.")}
             </p>
             <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm font-semibold text-teal-100">
               <span>{t("Basic ₹999/mo", "அடிப்படை ₹999/மாதம்")}</span>
@@ -176,7 +234,7 @@ export default function LandingPage() {
       </section>
 
       {/* Features */}
-      <section className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
+      <section id="features" className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
         <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
           {t("Everything the counter needs", "கவுண்டருக்குத் தேவையான அனைத்தும்")}
         </h2>
@@ -191,6 +249,52 @@ export default function LandingPage() {
                 <p className="text-sm text-muted-foreground">{f.body}</p>
               </CardContent>
             </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* SEO copy: who it is for, in the words traders search with */}
+      <section className="border-t bg-white">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
+          <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
+            {t("Sandhai software made for the commission kadai", "கமிஷன் கடைக்காகவே உருவாக்கப்பட்ட சந்தை மென்பொருள்")}
+          </h2>
+          <div className="mt-4 grid gap-6 text-[15px] leading-relaxed text-slate-600 md:grid-cols-2">
+            <p>
+              {t(
+                "Whether yours is a meen sandhai fish commission shop, a pazha sandhai fruit commission shop or a kaai kari sandhai vegetable commission shop, the day runs the same way: morning auction, bulk allotment, customer bills, part collections in the evening, and the supplier commission bill at the end. SandhaiBook is fish market billing software, fruit market software and vegetable market commission software in one — built for commission agents in Tamil Nadu first, and for every commission market in India.",
+                "உங்களுடையது மீன் சந்தை கமிஷன் கடையோ, பழச் சந்தை கமிஷன் கடையோ, காய்கறிச் சந்தை கமிஷன் கடையோ — நாள் ஒரே மாதிரிதான் ஓடும்: காலை ஏலம், மொத்த ஒதுக்கீடு, வாடிக்கையாளர் பில்கள், மாலை பகுதி வசூல், இறுதியில் சப்ளையர் கமிஷன் பில். SandhaiBook அனைத்து கமிஷன் சந்தைகளுக்குமான ஒரே மென்பொருள் — முதலில் தமிழ்நாட்டு கமிஷன் முகவர்களுக்காக, இந்தியா முழுவதும் உள்ள சந்தைகளுக்கும்.",
+              )}
+            </p>
+            <p>
+              {t(
+                "No more notebook balance hunting. Customer-wise and place-wise net balance shows who owes how much, partial collections and UPI payment links make collection easy, and every bill reaches the customer on WhatsApp from your own shop number — in proper Tamil or English, with your letterhead. See the ",
+                "இனி நோட்டு புத்தகத்தில் இருப்பு தேட வேண்டாம். வாடிக்கையாளர் வாரியாகவும் இடம் வாரியாகவும் நிகர இருப்பு யார் எவ்வளவு தர வேண்டும் என்பதைக் காட்டும்; பகுதி வசூலும் UPI கட்டண இணைப்பும் வசூலை எளிதாக்கும்; ஒவ்வொரு பில்லும் உங்கள் கடை எண்ணிலிருந்து, உங்கள் லெட்டர்ஹெட்டுடன், சரியான தமிழில் அல்லது ஆங்கிலத்தில் WhatsApp-இல் வாடிக்கையாளரைச் சென்றடையும். ",
+              )}
+              <Link href="/pricing" className="font-semibold text-teal-700 hover:underline">
+                {t("plans from ₹999/month", "மாதம் ₹999 முதல் உள்ள திட்டங்களைப் பாருங்கள்")}
+              </Link>
+              {t(" or ", " அல்லது ")}
+              <Link href="/signup" className="font-semibold text-teal-700 hover:underline">
+                {t("start the 14-day free trial", "14 நாள் இலவச சோதனையைத் தொடங்குங்கள்")}
+              </Link>
+              {t(".", ".")}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* FAQ — English text mirrors the FAQPage JSON-LD in index.html */}
+      <section id="faq" className="mx-auto max-w-6xl px-4 py-10 sm:py-12">
+        <h2 className="text-2xl font-extrabold tracking-tight" style={{ color: "#0B1F3A" }}>
+          {t("Frequently asked questions", "அடிக்கடி கேட்கப்படும் கேள்விகள்")}
+        </h2>
+        <div className="mt-6 grid gap-4 md:grid-cols-2">
+          {faqs.map((f) => (
+            <article key={f.q} className="rounded-2xl border bg-white p-5">
+              <h3 className="font-bold text-slate-800">{f.q}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
+            </article>
           ))}
         </div>
       </section>

@@ -44,6 +44,7 @@ import { SidebarLayout } from "@/components/sidebar-layout";
 import { LanguageProvider } from "./lib/language-context";
 import { ThemeProvider } from "./lib/theme-context";
 import { ProtectedRoute } from "./lib/protected-route";
+import { InstallAppBanner } from "@/components/install-app";
 
 export function PageLoading() {
   return (
@@ -171,6 +172,7 @@ function App() {
           <LanguageProvider>
             <TooltipProvider>
               <Toaster />
+        <InstallAppBanner />
               <Router />
             </TooltipProvider>
           </LanguageProvider>
