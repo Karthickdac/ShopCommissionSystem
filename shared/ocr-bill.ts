@@ -1,0 +1,233 @@
+// OCR purchase-bill extraction: normalization + money validation.
+//
+// Handwritten commission-market bills from any party have
+// columns Rate | Particulars | Box | Kg | Amount where Kg is often the
+// PER-BOX weight: Amount = Rate x Box x Kg (280 x 6 box x 25 kg = 42,000).
+// Other rows have no box and Amount = Rate x Kg. Crossed-out rows must be
+// excluded. A bill can span pages (941 + 942) with a page subtotal each,
+// a grand total, and a rounded/circled payable total (1,89,110 -> 1,89,000).
+//
+// Nothing here saves anything: the result is shown for review/edit and the
+// user applies it to the form manually. Validation only flags mismatches.
+
+export interface OcrBillItem {
+  productName: string;        // as written (Tamil or English)
+  productNameEnglish: string; // best-effort English/transliteration
+  rate: number;               // ₹ per kg
+  box: number | null;         // number of boxes/crates, if written
+  kg: number | null;          // Kg column as written (per-box or total)
+  totalKg: number;            // resolved total quantity in kg
+  amount: number;             // Amount column as written
+  confidence: number;         // 0..1
+  page: number;               // 1-based page the row came from
+  note: string;
+  amountMatches: boolean;     // rate x totalKg ~= amount (within ₹1 / 0.5%)
+}
+
+export interface OcrBill {
+  supplierName: string;
+  supplierPlace: string;
+  supplierMobile: string;
+  buyerName: string;
+  billNumbers: string[];
+  date: string;               // YYYY-MM-DD or ""
+  items: OcrBillItem[];
+  pageSubtotals: number[];    // subtotal written on each page (0 = none read)
+  grandTotal: number;         // written grand total, 0 if none
+  roundedTotal: number;       // circled/rounded payable, 0 if none
+  totalBoxes: number;
+  itemsTotal: number;         // sum of item amounts
+  warnings: string[];
+}
+
+const num = (v: unknown): number => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : 0;
+  if (typeof v === "string") {
+    const n = parseFloat(v.replace(/[,₹\s]/g, ""));
+    return Number.isFinite(n) ? n : 0;
+  }
+  return 0;
+};
+const str = (v: unknown): string => (typeof v === "string" ? v.trim() : v == null ? "" : String(v).trim());
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function normalizeOcrDate(raw: unknown): string {
+  const s = str(raw);
+  if (!s) return "";
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+  m = s.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/);
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+  }
+  return "";
+}
+
+/** Resolve total kg for a row: box x kg when that reproduces the amount. */
+export function resolveTotalKg(rate: number, box: number | null, kg: number | null, amount: number): number {
+  const candidates: number[] = [];
+  if (box && kg) candidates.push(box * kg);
+  if (kg) candidates.push(kg);
+  // amount/rate only as a last resort when no quantity was read at all;
+  // otherwise it would reverse-fit and hide a genuine mismatch.
+  if (!candidates.length && rate > 0 && amount > 0) candidates.push(amount / rate);
+  if (!candidates.length) return 0;
+  if (rate > 0 && amount > 0) {
+    // Pick the candidate whose rate x qty is closest to the written amount.
+    return round2(candidates.reduce((best, c) =>
+      Math.abs(rate * c - amount) < Math.abs(rate * best - amount) ? c : best, candidates[0]));
+  }
+  return round2(candidates[0]);
+}
+
+export function normalizeOcrBill(raw: any): OcrBill {
+  const warnings: string[] = [];
+  let rawItems: any[] = Array.isArray(raw?.items) ? raw.items : [];
+  // Notebook-format fallback: model returned raw text lines, no structured rows.
+  if (!rawItems.length && typeof raw?.rawText === "string") {
+    rawItems = parseNotebookText(raw.rawText);
+  }
+  const items: OcrBillItem[] = [];
+  for (const r of rawItems) {
+    if (r?.crossedOut === true || r?.crossed_out === true) continue; // struck rows never count
+    const productName = str(r?.productName ?? r?.product_name ?? r?.name);
+    const rate = num(r?.rate);
+    const amount = num(r?.amount);
+    if (!productName && !amount) continue;
+    const boxRaw = num(r?.box ?? r?.boxes);
+    const kgRaw = num(r?.kg ?? r?.quantity ?? r?.weight);
+    const box = boxRaw > 0 ? boxRaw : null;
+    const kg = kgRaw > 0 ? kgRaw : null;
+    const totalKg = resolveTotalKg(rate, box, kg, amount);
+    const expected = rate * totalKg;
+    const amountMatches = amount > 0 && Math.abs(expected - amount) <= Math.max(1, amount * 0.005);
+    const confidence = Math.min(1, Math.max(0, num(r?.confidence) || 0.5));
+    if (!amountMatches && amount > 0 && rate > 0) {
+      warnings.push(`"${productName}": rate ₹${rate} x ${totalKg} kg = ₹${round2(expected)}, but bill amount is ₹${amount} — please check.`);
+    }
+    if (confidence < 0.7) warnings.push(`"${productName}" was hard to read (confidence ${Math.round(confidence * 100)}%) — please verify.`);
+    items.push({
+      productName,
+      productNameEnglish: str(r?.productNameEnglish ?? r?.englishName ?? r?.product_name_english),
+      rate, box, kg, totalKg, amount: round2(amount), confidence,
+      page: Math.max(1, Math.round(num(r?.page)) || 1),
+      note: str(r?.note),
+      amountMatches,
+    });
+  }
+
+  const pageSubtotals: number[] = (Array.isArray(raw?.pageSubtotals) ? raw.pageSubtotals : [])
+    .map((v: unknown) => round2(num(v)));
+  const grandTotal = round2(num(raw?.grandTotal ?? raw?.totalAmount ?? raw?.total));
+  const roundedTotal = round2(num(raw?.roundedTotal ?? raw?.payableTotal));
+  const itemsTotal = round2(items.reduce((s, i) => s + i.amount, 0));
+  const totalBoxes = round2(items.reduce((s, i) => s + (i.box ?? 0), 0));
+
+  // Reconcile: items vs page subtotals vs grand total.
+  pageSubtotals.forEach((sub, idx) => {
+    if (sub <= 0) return;
+    const pageSum = round2(items.filter((i) => i.page === idx + 1).reduce((s, i) => s + i.amount, 0));
+    if (pageSum > 0 && Math.abs(pageSum - sub) > 1) {
+      warnings.push(`Page ${idx + 1}: items add to ₹${pageSum.toLocaleString("en-IN")} but the page subtotal reads ₹${sub.toLocaleString("en-IN")} — a row may be missed or misread.`);
+    }
+  });
+  const subtotalSum = round2(pageSubtotals.reduce((s, v) => s + v, 0));
+  if (grandTotal > 0 && subtotalSum > 0 && Math.abs(subtotalSum - grandTotal) > 1) {
+    warnings.push(`Page subtotals add to ₹${subtotalSum.toLocaleString("en-IN")} but grand total reads ₹${grandTotal.toLocaleString("en-IN")}.`);
+  }
+  if (grandTotal > 0 && itemsTotal > 0 && Math.abs(itemsTotal - grandTotal) > 1) {
+    warnings.push(`Items add to ₹${itemsTotal.toLocaleString("en-IN")} but the bill grand total is ₹${grandTotal.toLocaleString("en-IN")} (difference ₹${round2(Math.abs(itemsTotal - grandTotal)).toLocaleString("en-IN")}).`);
+  }
+  if (!items.length) warnings.push("No item rows could be read from the photo. Try a clearer, straight photo of the full bill.");
+
+  const billNumbers: string[] = (Array.isArray(raw?.billNumbers) ? raw.billNumbers : [raw?.billNumber])
+    .map(str).filter(Boolean);
+
+  return {
+    supplierName: str(raw?.supplierName ?? raw?.supplierInfo ?? raw?.supplier),
+    supplierPlace: str(raw?.supplierPlace ?? raw?.place),
+    supplierMobile: str(raw?.supplierMobile ?? raw?.mobile).replace(/[^\d+]/g, ""),
+    buyerName: str(raw?.buyerName ?? raw?.customerName ?? raw?.name),
+    billNumbers,
+    date: normalizeOcrDate(raw?.date),
+    items, pageSubtotals, grandTotal, roundedTotal, totalBoxes, itemsTotal, warnings,
+  };
+}
+
+/**
+ * Notebook format: no printed columns, one handwritten line per item, e.g.
+ *   கோழி 6 x 25 = 150kg @ 280 = 42000
+ *   VJ 1 box 26 kg rate 880 amount 22880
+ *   நண்டு 20kg x 750 = 15000
+ *   மத்தி 22.5 220 4950
+ * Conservative: a line is accepted only when its arithmetic checks out
+ * (rate x totalKg ~= amount), so totals/dates/notes are not misread as items.
+ */
+export function parseNotebookText(text: string): Array<Record<string, unknown>> {
+  const items: Array<Record<string, unknown>> = [];
+  for (const rawLine of String(text || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || /total|மொத்தம்|subtotal/i.test(line)) continue;
+    const nums = (line.match(/\d+(?:\.\d+)?/g) || []).map(Number);
+    if (nums.length < 3) continue;
+    const name = line.replace(/^[\d\s.)\-–—]+/, "").split(/\d/)[0].replace(/[-–—:=@x×*]+$/i, "").trim();
+    if (!name) continue;
+    const amount = nums[nums.length - 1];
+    let box: number | null = null, kg: number | null = null, rate = 0, totalKg = 0;
+
+    const boxKg = line.match(/(\d+(?:\.\d+)?)\s*(?:box|boxes|பெட்டி|crate)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:kg|கிலோ)?/i);
+    if (boxKg && nums.length >= 4) {
+      box = Number(boxKg[1]); kg = Number(boxKg[2]); totalKg = box * kg;
+      // rate = the number that makes rate x totalKg = amount (not box/kg/total)
+      rate = nums.find((n) => n !== box && n !== kg && n !== totalKg && n !== amount
+        && Math.abs(n * totalKg - amount) <= Math.max(1, amount * 0.005)) ?? 0;
+    }
+    if (!rate) {
+      // name qty rate amount  (qty may be total kg)
+      const [, q, r] = nums.length >= 3 ? [0, nums[nums.length - 3], nums[nums.length - 2]] : [0, 0, 0];
+      if (q > 0 && r > 0 && Math.abs(q * r - amount) <= Math.max(1, amount * 0.005)) {
+        kg = q; totalKg = q; rate = r; box = null;
+      }
+    }
+    if (!rate || totalKg <= 0) continue;
+    items.push({
+      productName: name, productNameEnglish: "", rate, box, kg,
+      amount, page: 1, confidence: 0.75, note: "notebook line",
+    });
+  }
+  return items;
+}
+
+/** Prompt shared by server OCR; kept here so tests pin the bill semantics. */
+export const OCR_PURCHASE_PROMPT = `You are reading handwritten commission-market purchase bills (fish/fruit/vegetable trade, Tamil Nadu). The photos may be multiple pages of ONE bill (same supplier, same date, buyer name written on each page).
+
+Two formats must both be supported:
+A) Printed bill: header with supplier name, place, mobile; handwritten bill number, date, buyer name. Columns: Rate | Particulars (item name, Tamil handwriting or English) | Box | Kg | Amount.
+B) Notebook page: no printed columns, one handwritten line per item, e.g. "கோழி 6 x 25 = 150kg @ 280 = 42000", "VJ 1 box 26kg 880 22880", "நண்டு 20kg x 750 = 15000", "மத்தி 22.5 220 4950". Supplier/date may be written at the top of the page. In box x kg lines the first number is boxes, second is kg per box.
+
+CRITICAL arithmetic rules:
+- Kg is often the PER-BOX weight: Amount = Rate x Box x Kg. Example: Rate 280, Box 6, Kg 25, Amount 42000.
+- Rows without a Box value: Amount = Rate x Kg. Example: Rate 880, Kg 26, Amount 22880.
+- Some rows note pack sizes like "(2.5kg x 3)" or "(6kg)" next to the name; the Kg column still holds the total kg for the row.
+- Crossed-out / struck-through rows or values are CANCELLED: mark crossedOut true (they are often re-written on the next page).
+- Each page may end with a page subtotal; the last page may show a grand total and a circled rounded payable total (e.g. grand 189110, circled 189000) and total boxes (e.g. "26 BOT").
+- Tamil item names: transcribe exactly as written in productName, and give a transliteration/English in productNameEnglish (e.g. கணவா = Kanava / squid, நெத்திலி = Nethili / anchovy, கண்ணி = Kanni, கிளிச்ச = Kilicha, இறால் = Prawn, நண்டு = Crab, மத்தி = Mathi / sardine, சங்கரா = Sankara, கோழி = Kozhi). Keep grade marks like "I இறால்", "II இறால்", "VJ" as part of the name.
+- Read every row; do not merge rows with the same item on different pages.
+- confidence 0..1 per row: lower it when handwriting is unclear. Never invent a row you cannot see.
+
+Return ONLY a JSON object, no markdown fences:
+{
+  "supplierName": "Supplier name as written",
+  "supplierPlace": "Place as written",
+  "supplierMobile": "Mobile as written",
+  "buyerName": "Buyer/shop name as written",
+  "billNumbers": ["941"],
+  "date": "2027-01-01",
+  "items": [
+    {"productName": "கோழி", "productNameEnglish": "Kozhi", "rate": 280, "box": 6, "kg": 25, "amount": 42000, "page": 1, "confidence": 0.95, "crossedOut": false, "note": ""}
+  ],
+  "pageSubtotals": [175675, 13435],
+  "grandTotal": 189110,
+  "roundedTotal": 189000
+}`;

@@ -38,6 +38,8 @@ import {
 import { registerSaasRoutes } from "./saas-routes";
 import { validatePassword, isOwnPasswordChangeRequest } from "@shared/saas";
 import { registerFinanceRoutes } from "./finance-routes";
+import { parseBusinessDate, istDateKey } from "@shared/ist-date";
+import { normalizeOcrBill, OCR_PURCHASE_PROMPT } from "@shared/ocr-bill";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
 import { registerPaymentLinkRoutes } from "./payment-links";
@@ -1622,11 +1624,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get today's collections for this customer (filter by date from all customer collections)
       const customerCollections = await storage.getCollectionsByCustomer(parseInt(customerId));
-      const todayCollections = customerCollections.filter(collection => {
-        const collectionDate = new Date(collection.collectionDate).toDateString();
-        const targetDate = new Date(date).toDateString();
-        return collectionDate === targetDate;
-      });
+      const todayCollections = customerCollections.filter(collection =>
+        istDateKey(collection.collectionDate) === istDateKey(parseBusinessDate(date)));
       const todayCollectionsAmount = todayCollections.reduce((sum, collection) => sum + parseFloat(collection.amount), 0);
       
       // Calculate previous balance (customer balance before today's sales and collections)
@@ -1735,7 +1734,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!(await storage.getCustomer(customerId))) {
         return res.status(400).json({ message: "Invalid customer for this shop" });
       }
-      const collectionDate = new Date(req.body.collectionDate || Date.now());
+      const collectionDate = parseBusinessDate(req.body.collectionDate || new Date());
       if (isNaN(collectionDate.getTime())) {
         return res.status(400).json({ message: "Invalid collectionDate" });
       }
@@ -1772,6 +1771,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const collectionId = parseInt(req.params.id);
       const { shopId: _s, idempotencyKey: _k, ...updates } = req.body || {};
       const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      if ((validatedUpdates as any).collectionDate) (validatedUpdates as any).collectionDate = parseBusinessDate((validatedUpdates as any).collectionDate);
       if (validatedUpdates.customerId && !(await storage.getCustomer(validatedUpdates.customerId))) {
         return res.status(400).json({ message: "Invalid customer for this shop" });
       }
@@ -1795,6 +1795,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const collectionId = parseInt(req.params.id);
       const { shopId: _s, idempotencyKey: _k, ...updates } = req.body || {};
       const validatedUpdates = insertCollectionSchema.partial().parse(updates);
+      if ((validatedUpdates as any).collectionDate) (validatedUpdates as any).collectionDate = parseBusinessDate((validatedUpdates as any).collectionDate);
       if (validatedUpdates.customerId && !(await storage.getCustomer(validatedUpdates.customerId))) {
         return res.status(400).json({ message: "Invalid customer for this shop" });
       }
@@ -2384,129 +2385,70 @@ Please respond with a JSON object in this exact format:
     }
   });
 
-  // OCR Purchase processing route
+  // OCR status: lets the UI say plainly whether scanning is activated.
+  app.get("/api/ocr/status", requireAuth, async (_req, res) => {
+    res.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY), provider: "anthropic" });
+  });
+
+  // OCR Purchase: handwritten bill photos (printed bill OR notebook page,
+  // any party, up to 4 pages of one bill) -> structured rows for REVIEW.
+  // Nothing is saved here; the user edits and applies to the form.
   app.post("/api/ocr/purchase", requireAuth, async (req, res) => {
     try {
       await assertFeature("ocr", "OCR");
       if (!process.env.ANTHROPIC_API_KEY) {
-        return res.status(501).json({ error: "OCR not configured: ANTHROPIC_API_KEY is not set" });
+        return res.status(501).json({
+          error: "OCR is not activated yet. Add ANTHROPIC_API_KEY in Vercel project settings, then redeploy.",
+          code: "OCR_NOT_CONFIGURED",
+        });
       }
-
-      const { image, language = "english" } = req.body;
-      if (!image || typeof image !== "string") {
-        return res.status(400).json({ error: "Image data is required" });
-      }
-      if (image.length > 14_000_000) {
-        return res.status(413).json({ error: "Image too large (max ~10MB)" });
+      const rawImages: any[] = Array.isArray(req.body?.images)
+        ? req.body.images
+        : req.body?.image ? [{ data: req.body.image, mediaType: req.body.mediaType }] : [];
+      const images = rawImages.slice(0, 4).map((i: any) => ({
+        data: typeof i === "string" ? i : i?.data,
+        mediaType: ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(i?.mediaType) ? i.mediaType : "image/jpeg",
+      })).filter((i: any) => typeof i.data === "string" && i.data.length > 100);
+      if (!images.length) return res.status(400).json({ error: "No bill photo provided" });
+      if (images.some((i: any) => i.data.length > 14_000_000)) {
+        return res.status(413).json({ error: "Photo too large (max ~10MB per page)" });
       }
 
       const Anthropic = (await import('@anthropic-ai/sdk')).default;
-      const anthropic = new Anthropic({
-        apiKey: process.env.ANTHROPIC_API_KEY,
-      });
-
-      const prompt = language === "tamil" 
-        ? `இந்த படத்தில் உள்ள கொள்முதல் ரசீது தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
-1. தயாரிப்பு பெயர்கள் (தமிழ் மற்றும் ஆங்கிலத்தில்)
-2. அளவுகள் (கிலோ, கிராம் போன்றவை)
-3. விலைகள் (ரூபாய்)
-4. மொத்த தொகைகள்
-5. விநியோகஸ்தர் தகவல்
-6. பில் எண் மற்றும் தேதி
-7. நம்பிக்கை மதிப்பீடு (0-1)
-
-கமிஷன் சந்தை கொள்முதல் தொடர்பான தகவல்களில் கவனம் செலுத்தவும் (மீன், பழம், காய்கறி, பூ அல்லது பிற வர்த்தகம்).`
-        : `Analyze this commission-market purchase receipt/bill and extract information in JSON format. This appears to be from a commission agent / trader (any market trade).
-
-**Bill Structure Pattern:**
-- Header: Company name, customer name, bill number, date
-- Columns: Lot, Rate, Particulars (product name), Box/Crate/Bag, Quantity, Total, Amount
-- Items: Each row has: Rate (price per unit), Product name, Quantity with unit (kg/box/crate/bag/dozen/bundle/quintal), Total amount
-
-**Example Product Name Mappings (Tamil to English, fish trade):**
-- RAAL = Red Snapper
-- OOLEY/OOLI = Pomfret varieties
-- NANDU = Crab varieties  
-- SANKARA = Sankara
-- PAARAI = Trevally
-- ARANNA = King fish (வஞ்சிரம்)
-- NETHILI = Anchovy
-- VAAVAL = Pomfret (வாவல்)
-- KILAATHI = Kilaathi
-
-**Extract:**
-1. Supplier: Customer name
-2. Bill number and date 
-3. For each product item row:
-   - Product name from "Particulars" column
-   - Rate from "Rate" column (price per kg)
-   - Weight from "Total Wgt" column
-   - Amount from "Amount" column
-4. Overall totals if mentioned
-
-**Important:** Focus only on product item rows, skip headers/footers/summary sections.`;
-
+      const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
       const response = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 2000,
+        model: process.env.OCR_MODEL || "claude-sonnet-4-20250514",
+        max_tokens: 4000,
         messages: [{
           role: "user",
           content: [
-            {
-              type: "text",
-              text: `${prompt}
-
-Please respond with a JSON object in this format:
-{
-  "items": [
-    {
-      "productName": "Product name",
-      "quantity": "2.5",
-      "rate": "150.00",
-      "amount": "375.00",
-      "confidence": 0.95
-    }
-  ],
-  "supplierInfo": "Supplier name and details",
-  "billNumber": "Bill/Invoice number",
-  "date": "Date if found",
-  "totalAmount": "Total amount",
-  "rawText": "All text found in the image"
-}`
-            },
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/jpeg",
-                data: image
-              }
-            }
-          ]
-        }]
+            { type: "text", text: OCR_PURCHASE_PROMPT },
+            ...images.map((i: any) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: i.mediaType, data: i.data },
+            })),
+          ],
+        }],
       });
 
-      let result;
-      try {
-        result = JSON.parse((response.content[0] as any)?.text || "{}");
-      } catch (parseError) {
-        // If JSON parsing fails, create a basic response
-        result = {
-          items: [],
-          rawText: (response.content[0] as any)?.text || "",
-          error: "Could not parse structured data from OCR response"
-        };
+      const text = (response.content as any[]).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+      let parsed: any = null;
+      try { parsed = JSON.parse(text.replace(/^```(?:json)?/m, "").replace(/```$/m, "").trim()); }
+      catch {
+        const m = text.match(/\{[\s\S]*\}/);
+        if (m) { try { parsed = JSON.parse(m[0]); } catch { /* fall through */ } }
       }
-
+      if (!parsed) parsed = { items: [], rawText: text };
+      const bill = normalizeOcrBill(parsed);
       const tid = getContext()?.tenantId;
       if (tid) await incrementUsage(tid, "ocr_count").catch(() => undefined);
-      res.json(result);
+      res.json(bill);
     } catch (error) {
       if (error instanceof HttpError && error.code) return res.status(error.status).json(saasErrorBody(error));
       console.error("OCR purchase analysis error:", error);
-      res.status(500).json({ 
-        error: "OCR purchase analysis failed",
-        details: error instanceof Error ? error.message : "Unknown error"
+      res.status(500).json({
+        error: "Could not read the bill photo. Try a clearer, straight photo.",
+        details: error instanceof Error ? error.message : "Unknown error",
       });
     }
   });

@@ -161,7 +161,7 @@ export function CollectionSection() {
       
       // Format date for form input
       const collectionDate = new Date(editingCollection.collectionDate);
-      const formattedDate = collectionDate.toISOString().split('T')[0];
+      const formattedDate = collectionDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       
       // Reset form with all values at once - add longer delay to ensure state updates
       setTimeout(() => {
@@ -210,6 +210,7 @@ export function CollectionSection() {
   }, [isEditing, form]);
 
   const attemptKeyRef = useRef<string | null>(null);
+  const dateTouchedRef = useRef(false);
   const createCollectionMutation = useMutation({
     mutationFn: async (data: any) => {
       try {
@@ -332,6 +333,10 @@ export function CollectionSection() {
   });
 
   const onSubmit = (data: z.infer<typeof formSchema>) => {
+    // Shop desktops stay open overnight: an untouched default date must
+    // roll to IST today, else today's collection lands on yesterday and
+    // "Collected Today" stays ₹0. Manually picked dates are respected.
+    if (!isEditing && !dateTouchedRef.current) data = { ...data, collectionDate: istToday() };
     console.log("Form onSubmit called with data:", data);
     console.log("Form errors:", form.formState.errors);
     console.log("Selected customer ID:", selectedCustomerId);
@@ -346,7 +351,7 @@ export function CollectionSection() {
       placeId: data.placeId || null,
       amount: parseFloat(data.amount).toString(),
       paymentType: data.paymentType,
-      collectionDate: new Date(data.collectionDate).toISOString(),
+      collectionDate: data.collectionDate,
       notes: data.notes || "",
     };
     
@@ -471,7 +476,8 @@ export function CollectionSection() {
     return d.toLocaleDateString('en-GB', {
       day: '2-digit',
       month: 'short',
-      year: '2-digit'
+      year: '2-digit',
+      timeZone: 'Asia/Kolkata'
     });
   };
 
@@ -725,7 +731,7 @@ export function CollectionSection() {
                           {...field} 
                           type="date" 
                           value={typeof field.value === 'string' ? field.value : istToday()}
-                          onChange={(e) => field.onChange(e.target.value)}
+                          onChange={(e) => { dateTouchedRef.current = true; field.onChange(e.target.value); }}
                           className="h-11 min-h-[44px] w-full min-w-0 text-base md:text-base"
                         />
                       </FormControl>

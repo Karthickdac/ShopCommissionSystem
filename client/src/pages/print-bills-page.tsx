@@ -67,7 +67,7 @@ export default function PrintBillsPage() {
 
   const getFilteredSales = () => {
     return sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDate = new Date(sale.saleDate).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
       
       const customer = customers.find(c => c.id === sale.customerId);
@@ -87,7 +87,7 @@ export default function PrintBillsPage() {
         if (customer) {
           // Get collections for this customer in the date range
           const customerCollections = collections.filter(collection => {
-            const collectionDate = new Date(collection.collectionDate).toISOString().split('T')[0];
+            const collectionDate = new Date(collection.collectionDate).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
             return collection.customerId === customerId && 
                    collectionDate >= dateRange.startDate && 
                    collectionDate <= dateRange.endDate;
@@ -127,7 +127,7 @@ export default function PrintBillsPage() {
   const handlePrintCustomerBills = (customer: CustomerWithBalance) => {
     // Filter sales by customer AND date range
     const customerSales = sales.filter(sale => {
-      const saleDate = new Date(sale.saleDate).toISOString().split('T')[0];
+      const saleDate = new Date(sale.saleDate).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       const dateInRange = saleDate >= dateRange.startDate && saleDate <= dateRange.endDate;
       return sale.customerId === customer.id && dateInRange;
     });

@@ -10,7 +10,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
-import { Plus, Trash2, Save, FileText, RotateCcw } from "lucide-react";
+import { Plus, Trash2, Save, FileText } from "lucide-react";
+import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
 
 interface VoucherItem {
   id: string;
@@ -19,19 +20,6 @@ interface VoucherItem {
   estimatedPrice: string;
   estimatedTotal: string;
   product?: Product;
-}
-
-interface OCRVoucherResult {
-  supplierInfo?: string;
-  billNumber?: string;
-  date?: string;
-  items: Array<{
-    productName: string;
-    quantity: string;
-    rate: string;
-    amount: string;
-    confidence: number;
-  }>;
 }
 
 export default function PurchaseVoucherPage() {
@@ -43,8 +31,6 @@ export default function PurchaseVoucherPage() {
   const [items, setItems] = useState<VoucherItem[]>([
     { id: '1', productId: undefined, estimatedQuantity: '', estimatedPrice: '', estimatedTotal: '' }
   ]);
-  const [isProcessingOCR, setIsProcessingOCR] = useState(false);
-  const [ocrResult, setOcrResult] = useState<OCRVoucherResult | null>(null);
 
   const { data: products = [] } = useQuery<Product[]>({
     queryKey: ["/api/products"],
@@ -177,106 +163,20 @@ export default function PurchaseVoucherPage() {
     setItems([{ id: '1', productId: undefined, estimatedQuantity: '', estimatedPrice: '', estimatedTotal: '' }]);
     setSelectedPartyId(undefined);
     setVoucherDate(istToday());
-    setOcrResult(null);
   };
 
-  // OCR Processing for vouchers
-  const processImageMutation = useMutation({
-    mutationFn: async (imageData: string) => {
-      const response = await fetch("/api/ocr/purchase", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image: imageData }),
-      });
-      if (!response.ok) throw new Error("OCR processing failed");
-      return response.json();
-    },
-    onSuccess: (data: OCRVoucherResult) => {
-      console.log("OCR Voucher Result:", data);
-      setOcrResult(data);
-      
-      if (data.items && data.items.length > 0) {
-        const populatedItems = data.items.map((item, index) => {
-          const matchedProduct = findMatchingProduct(item.productName);
-          
-          return {
-            id: (index + 1).toString(),
-            productId: matchedProduct?.id,
-            estimatedQuantity: item.quantity || "0",
-            estimatedPrice: item.rate || matchedProduct?.price?.toString() || "0",
-            estimatedTotal: item.amount || "0",
-            product: matchedProduct,
-          };
-        }).filter(item => item.productId);
-
-        if (populatedItems.length > 0) {
-          setItems(populatedItems);
-        }
-      }
-
-      if (data.supplierInfo) {
-        const matchedParty = parties.find(party => 
-          party.name.toLowerCase().includes(data.supplierInfo!.toLowerCase()) ||
-          data.supplierInfo!.toLowerCase().includes(party.name.toLowerCase())
-        );
-        if (matchedParty) {
-          setSelectedPartyId(matchedParty.id);
-        }
-      }
-
-      if (data.date) {
-        setVoucherDate(data.date);
-      }
-    },
-    onError: (error: Error) => {
-      console.error("OCR Error:", error);
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Failed to process image", "படத்தை செயலாக்க முடியவில்லை"),
-        variant: "destructive",
-      });
-    },
-  });
-
-  const findMatchingProduct = (productName: string): Product | undefined => {
-    if (!productName || !products.length) return undefined;
-    
-    const searchName = productName.toLowerCase().trim();
-    
-    let matchedProduct = products.find(product => {
-      const tamilName = product.tamilName.toLowerCase();
-      const englishName = product.englishName.toLowerCase();
-      
-      return tamilName.includes(searchName) || 
-             englishName.includes(searchName) ||
-             searchName.includes(tamilName) ||
-             searchName.includes(englishName);
-    });
-    
-    return matchedProduct;
-  };
-
-  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast({
-        title: t("Error", "பிழை"),
-        description: t("Please select an image file", "தயவுசெய்து ஒரு படக் கோப்பைத் தேர்ந்தெடுக்கவும்"),
-        variant: "destructive",
-      });
-      return;
-    }
-
-    setIsProcessingOCR(true);
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const base64 = e.target?.result as string;
-      const base64Data = base64.split(',')[1];
-      processImageMutation.mutate(base64Data);
-    };
-    reader.readAsDataURL(file);
+  // OCR apply: fill the form only — user checks and presses Save Voucher.
+  const applyOcr = (applied: OcrApplied) => {
+    if (applied.partyId) setSelectedPartyId(applied.partyId);
+    if (applied.date) setVoucherDate(applied.date);
+    setItems(applied.items.map((i, idx) => ({
+      id: String(idx + 1),
+      productId: i.productId,
+      estimatedQuantity: String(i.totalKg),
+      estimatedPrice: String(i.rate),
+      estimatedTotal: String(i.amount),
+      product: i.product,
+    })));
   };
 
   // Calculate summary statistics  
@@ -297,44 +197,7 @@ export default function PurchaseVoucherPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {/* OCR Upload Section */}
-          <div className="mb-6 p-4 bg-blue-50 rounded-lg border border-blue-200">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-semibold text-blue-800">
-                {t("OCR Auto-Fill", "OCR தானியங்கி நிரப்புதல்")}
-              </h3>
-              {isProcessingOCR && (
-                <div className="flex items-center space-x-2 text-blue-600">
-                  <RotateCcw className="h-4 w-4 animate-spin" />
-                  <span className="text-sm">{t("Processing...", "செயலாக்கப்படுகிறது...")}</span>
-                </div>
-              )}
-            </div>
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
-              <div className="flex-1">
-                <Input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  disabled={isProcessingOCR}
-                  className="file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100"
-                />
-              </div>
-              <p className="text-sm text-blue-600">
-                {t("Upload supplier bill to auto-fill voucher", "வௌச்சரை தானியாக நிரப்ப விநியோகஸ்தர் பில் பதிவேற்றவும்")}
-              </p>
-            </div>
-            {ocrResult && (
-              <div className="mt-3 p-3 bg-white rounded border">
-                <div className="text-sm">
-                  <span className="font-medium">{t("Extracted", "பிரித்தெடுக்கப்பட்டது")}: </span>
-                  {ocrResult.supplierInfo && <span className="text-green-600 mr-4">{ocrResult.supplierInfo}</span>}
-                  {ocrResult.billNumber && <span className="text-blue-600 mr-4">#{ocrResult.billNumber}</span>}
-                  {ocrResult.date && <span className="text-purple-600">{ocrResult.date}</span>}
-                </div>
-              </div>
-            )}
-          </div>
+          <OcrBillUpload products={products} parties={parties} onApply={applyOcr} />
 
           {/* Form Fields */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">

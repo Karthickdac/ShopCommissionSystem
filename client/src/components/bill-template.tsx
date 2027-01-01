@@ -46,10 +46,10 @@ export function BillTemplate(props: BillTemplateProps) {
   const { data: places = [] } = useQuery<Place[]>({ queryKey: ["/api/places"] });
 
   const billDate = props.billDate ? new Date(props.billDate) : new Date();
-  const todayStr = billDate.toISOString().split("T")[0];
+  const todayStr = billDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
   const todayCollection = props.todayCollection ?? (customer
     ? collections
-        .filter((c) => new Date(c.collectionDate).toISOString().split("T")[0] === todayStr && c.customerId === customer.id)
+        .filter((c) => new Date(c.collectionDate).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) === todayStr && c.customerId === customer.id)
         .reduce((sum, c) => sum + parseFloat(c.amount || "0"), 0)
     : 0);
   const closing = props.closingBalance ?? parseFloat(String(customer?.currentBalance ?? total));

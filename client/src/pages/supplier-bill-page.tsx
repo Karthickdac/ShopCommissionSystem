@@ -17,6 +17,7 @@ import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges } from "@shared/supplier-bill";
+import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
 
 interface SupplierBillItem {
   id: string;
@@ -142,6 +143,9 @@ export default function SupplierBillPage() {
   });
 
   const checkSeqRef = useRef(0);
+  // OCR-applied items must not be wiped by party/date auto-populate effects.
+  const ocrGuardRef = useRef<{ partyId?: number; date: string; until: number } | null>(null);
+  const ocrGuarded = () => !!ocrGuardRef.current && Date.now() < ocrGuardRef.current.until;
   const productsRef = useRef<Product[]>([]);
   productsRef.current = products;
   const salesRef = useRef<Sale[]>([]);
@@ -155,6 +159,13 @@ export default function SupplierBillPage() {
         const data = await response.json();
         if (seq !== checkSeqRef.current) return; // stale party/date response
         if (data.exists && data.bill) {
+          if (ocrGuarded()) {
+            toast({
+              title: t("Existing bill for this supplier/date", "இந்த விநியோகஸ்தர்/தேதிக்கு பில் உள்ளது"),
+              description: t("OCR items kept on screen. Saving will merge with the existing bill — check carefully.", "OCR பொருட்கள் திரையில் உள்ளன. சேமித்தால் இருக்கும் பில்லுடன் இணையும் — கவனமாகச் சரிபார்க்கவும்."),
+            });
+            return;
+          }
           setExistingBill(data.bill);
           setIsEditingBill(true);
           
@@ -178,6 +189,9 @@ export default function SupplierBillPage() {
             title: t("Existing Bill Found", "இருக்கும் பில் கண்டறியப்பட்டது"),
             description: t("Opening existing bill for editing. New sales have been added.", "இருக்கும் பில் திருத்தப்படுகிறது. புதிய விற்பனைகள் சேர்க்கப்பட்டுள்ளன."),
           });
+        } else if (ocrGuarded()) {
+          setExistingBill(null);
+          setIsEditingBill(false);
         } else {
           // No bill for this party/date: clear previous supplier's items so
           // they can never be saved against the newly selected supplier.
@@ -207,7 +221,7 @@ export default function SupplierBillPage() {
 
   // Auto-populate bill items when party changes (only if no existing bill)
   useEffect(() => {
-    if (selectedPartyId && salesData.length > 0 && !isEditingBill) {
+    if (selectedPartyId && salesData.length > 0 && !isEditingBill && !ocrGuarded()) {
       populateBillFromSales();
     }
   }, [selectedPartyId, salesData, products]);
@@ -509,6 +523,25 @@ export default function SupplierBillPage() {
     setIsEditingBill(false);
   };
 
+  // OCR apply: fill supplier/date/items only — user checks and saves.
+  const applyOcr = (applied: OcrApplied) => {
+    ocrGuardRef.current = { partyId: applied.partyId, date: applied.date || billDate, until: Date.now() + 60_000 };
+    if (applied.partyId) setSelectedPartyId(applied.partyId);
+    if (applied.date) setBillDate(applied.date);
+    const items: SupplierBillItem[] = applied.items.map((i, idx) => ({
+      id: `ocr-${Date.now()}-${idx}`,
+      productId: i.productId,
+      product: i.product,
+      soldQuantity: i.totalKg,
+      averagePrice: i.rate,
+      editedQuantity: i.totalKg.toFixed(3),
+      editedPrice: i.rate.toFixed(2),
+      total: i.amount,
+    }));
+    setBillItems(items);
+    calculateCharges(items);
+  };
+
   const addManualItem = () => {
     if (!newItem.productId || !newItem.quantity || !newItem.price) {
       toast({
@@ -688,6 +721,8 @@ export default function SupplierBillPage() {
           </CardTitle>
         </CardHeader>
         <CardContent>
+          <OcrBillUpload products={products} parties={parties} onApply={applyOcr} />
+
           {/* Form Controls */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
             <div>
