@@ -56,7 +56,8 @@ export async function transcribeVoiceNote(audio: Buffer, mimetype: string): Prom
     try {
       const form = new FormData();
       form.append("file", new Blob([new Uint8Array(audio)], { type: mimetype || "audio/ogg" }), "voice.ogg");
-      form.append("model", process.env.SARVAM_STT_MODEL || "saarika:v2.5");
+      form.append("model", process.env.SARVAM_STT_MODEL || "saaras:v4");
+    form.append("mode", "transcribe");
       form.append("language_code", "ta-IN");
       const res = await fetch("https://api.sarvam.ai/speech-to-text", {
         method: "POST", headers: { "api-subscription-key": key }, body: form,

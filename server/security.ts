@@ -234,9 +234,9 @@ export function loginRateLimit(req: Request, res: Response, next: NextFunction) 
 export function csrfOriginCheck(req: Request, res: Response, next: NextFunction) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
   // Razorpay webhook is authenticated by HMAC signature over the raw body,
-  // not by cookie — it is the ONLY CSRF-exempt mutating path.
+  // not by cookie. Bot hold is Bearer-secret authenticated likewise.
   const pathOnly = (req.originalUrl || req.url || "").split("?")[0];
-  if (req.method === "POST" && (pathOnly === "/api/billing/webhook" || pathOnly.startsWith("/api/payment-links/webhook/") || pathOnly.startsWith("/api/collection-calls/voice/") || pathOnly.startsWith("/api/collection-calls/dtmf/") || pathOnly.startsWith("/api/collection-calls/status/") || pathOnly.startsWith("/api/collection-calls/agent-"))) return next();
+  if (req.method === "POST" && (pathOnly === "/api/billing/webhook" || pathOnly.startsWith("/api/payment-links/webhook/") || pathOnly.startsWith("/api/collection-calls/voice/") || pathOnly.startsWith("/api/collection-calls/dtmf/") || pathOnly.startsWith("/api/collection-calls/status/") || pathOnly.startsWith("/api/collection-calls/agent-") || pathOnly === "/api/whatsapp/bot/hold")) return next();
   const origin = req.get("origin");
   const referer = req.get("referer");
   const host = req.get("host");

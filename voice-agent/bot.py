@@ -414,17 +414,22 @@ async def transcribe(request: Request):
         return JSONResponse({"error": "audio is not valid base64"}, status_code=400)
     if not raw or len(raw) > 8 * 1024 * 1024:
         return JSONResponse({"error": "audio missing or too large"}, status_code=400)
-    mimetype = str(body.get("mimetype") or "audio/ogg")
+    # WhatsApp sends "audio/ogg; codecs=opus"; Sarvam wants a clean type.
+    mimetype = str(body.get("mimetype") or "audio/ogg").split(";")[0].strip() or "audio/ogg"
     async with httpx.AsyncClient(timeout=60) as client:
         r = await client.post(
             "https://api.sarvam.ai/speech-to-text",
             headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
             files={"file": ("voice.ogg", raw, mimetype)},
-            data={"model": os.getenv("SARVAM_STT_MODEL", "saarika:v2.5"),
+            # saarika:v2.5 is deprecated (400); saaras:v4 is current.
+            data={"model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
+                  "mode": "transcribe",
                   "language_code": "ta-IN"})
     if r.status_code != 200:
         logger.warning(f"sarvam stt failed {r.status_code}: {r.text[:200]}")
-        return JSONResponse({"error": f"Sarvam STT failed ({r.status_code})"}, status_code=502)
+        return JSONResponse(
+            {"error": f"Sarvam STT failed ({r.status_code}): {r.text[:200]}"},
+            status_code=502)
     return {"transcript": (r.json() or {}).get("transcript") or ""}
 
 @app.post("/ocr-bill")
