@@ -171,6 +171,15 @@ export function normalizeAdminMobiles(input: unknown): string[] {
   return out;
 }
 
+/** Hourly incoming-message cap per sender. Admins test/query far more
+ *  than customers; a shared 20/hr cap silently swallowed the owner's
+ *  own messages after ~20 tests in an hour (2027-01-01). */
+export const BOT_CUSTOMER_HOURLY_LIMIT = 20;
+export const BOT_ADMIN_HOURLY_LIMIT = 200;
+export function botHourlyLimit(isAdmin: boolean): number {
+  return isAdmin ? BOT_ADMIN_HOURLY_LIMIT : BOT_CUSTOMER_HOURLY_LIMIT;
+}
+
 const normName = (s: string) =>
   String(s ?? "").toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF\s]/g, " ").replace(/\s+/g, " ").trim();
 
@@ -243,8 +252,14 @@ function canonToken(raw: string): string {
     see: "c", ef: "f", el: "l", oo: "u", yu: "u", ex: "x", zed: "z",
   };
   if (INITIALS[t]) return INITIALS[t];
-  t = t.replace(/(kku|ku|oda|udaya|aaga|aga|la|le)$/, (m) =>
-    t.length - m.length >= 3 ? "" : m);
+  // Tamil case suffixes: -kku/-ku/-oda/-la/-le and locative -il/-l
+  // (வக்கம்பட்டியில் / STT யாப்பம்பட்டில் -> vakkampatti).
+  t = t.replace(/(kku|ku|oda|udaya|aaga|aga|il|la|le|l)$/, (m) =>
+    t.length - m.length >= 4 ? "" : m);
+  // STT hears வக்கம்பட்டி as யாப்பம்பட்டி: initial y/v swap, and the
+  // locative -il leaves -patt where the stored name has -patti.
+  if (t.length >= 5) t = t.replace(/^y/, "v");
+  if (t.length >= 6) t = t.replace(/i$/, "");
   t = t.replace(/ph/g, "f").replace(/zh/g, "l").replace(/sh/g, "s")
        .replace(/ch/g, "s").replace(/th/g, "t").replace(/dh/g, "d")
        .replace(/bh/g, "b").replace(/gh/g, "g").replace(/kh/g, "k")
@@ -331,8 +346,8 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
 
 export function botAdminHelpText(shopName: string, lang: BotLang): string {
   return lang === "ta"
-    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\n• "Ellaroda balance list anuppu" (ella customer + total)\n• "Top 10 outstanding yaaru?"\n• "Yappampatti traders details" (andha oor vyabarigal + balance)\nBalance, recent bills, collections ellaam varum.`
-    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\n• "Send all customers balance list" (everyone + total)\n• "Top 10 outstanding?"\n• "Yappampatti traders details" (traders in that place + balances)\nYou will get balance, recent bills and collections.`;
+    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\n• "Ellaroda balance list anuppu" (ella customer + total)\n• "Top 10 outstanding yaaru?"\n• "Vakkampatti traders details" (andha oor vyabarigal + balance)\nBalance, recent bills, collections ellaam varum.`
+    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\n• "Send all customers balance list" (everyone + total)\n• "Top 10 outstanding?"\n• "Vakkampatti traders details" (traders in that place + balances)\nYou will get balance, recent bills and collections.`;
 }
 
 // --- Admin: ALL customers balance list ------------------------------------
@@ -414,7 +429,7 @@ export function botAdminAllBalancesTexts(args: {
 }
 
 // --- Admin: traders/customers in a PLACE ---------------------------------
-// "Yappampatti-la irukkura vyabarigaloda details ellam venum" arrives from
+// "Vakkampatti-la irukkura vyabarigaloda details ellam venum" arrives from
 // STT garbled ("யாப்பம்பட்டில் இருக்கேன் வியாபரியில்லோடு டிட்டில்லை...").
 // The place name still phonetically matches a stored place; the server
 // then lists every customer in that place with balances.

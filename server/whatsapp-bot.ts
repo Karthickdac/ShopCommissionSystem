@@ -15,7 +15,7 @@ import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
   matchCustomersByName, normalizeAdminMobiles, botAdminHelpText,
   parseAdminAllBalances, botAdminAllBalancesTexts,
-  matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts, matchCustomersByAddress,
+  matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts, matchCustomersByAddress, botHourlyLimit,
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
@@ -24,12 +24,12 @@ const last10 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-10);
 
 // Per-sender rate limit (in-memory; socket owner instance only).
 const hits = new Map<string, number[]>();
-function rateLimited(key: string): boolean {
+function rateLimited(key: string, limit: number): boolean {
   const now = Date.now();
   const arr = (hits.get(key) ?? []).filter((t) => now - t < 3600_000);
   arr.push(now);
   hits.set(key, arr);
-  return arr.length > 20;
+  return arr.length > limit;
 }
 
 /** Voice note -> text via the voice-agent service (Sarvam STT, key stays
@@ -101,15 +101,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
       console.log(`[whatsapp-bot] shop ${shopId} duplicate incoming ignored`);
       return;
     }
-    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` })
-      .from(whatsappBotIncoming)
-      .where(and(
-        eq(whatsappBotIncoming.shopId, shopId),
-        eq(whatsappBotIncoming.senderHash, senderHash),
-        gte(whatsappBotIncoming.createdAt, new Date(Date.now() - 3600_000)),
-      )).catch(() => [{ n: 0 }]);
-    if (Number(n) > 20) return;
-  } else if (rateLimited(`${shopId}:${sender}`)) return;
+  }
 
   const [settings] = await db.select().from(whatsappSettings)
     .where(eq(whatsappSettings.shopId, shopId)).limit(1);
@@ -120,6 +112,44 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
 
   const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
   if (!shop) return;
+
+  // Admin mode: configured admin mobiles + this shop tenant's admin
+  // logins (mobile or 10-digit username) + platform admin. Determined
+  // BEFORE the rate limit: admins get a far higher hourly cap, so the
+  // owner's own testing can never silently swallow his messages.
+  const configuredAdmins = normalizeAdminMobiles((settings as any).botAdminMobiles ?? []);
+  let isAdmin = configuredAdmins.includes(sender);
+  if (!isAdmin) {
+    const adminUsers = await db.select().from(users).where(and(
+      eq(users.isActive, true),
+    )).catch(() => [] as any[]);
+    isAdmin = adminUsers.some((u: any) =>
+      (u.isPlatformAdmin || (u.tenantId === shop.tenantId &&
+        ["admin", "super_admin", "superadmin"].includes(u.role) &&
+        (u.shopId === shopId || u.role !== "admin" || !(u.accessibleShopIds?.length) ||
+          u.accessibleShopIds.includes(shopId)))) &&
+      (last10(u.mobile) === sender || last10(u.username) === sender));
+  }
+  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} admin=${isAdmin}`);
+
+  const hourlyLimit = botHourlyLimit(isAdmin);
+  if (msg.messageId) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` })
+      .from(whatsappBotIncoming)
+      .where(and(
+        eq(whatsappBotIncoming.shopId, shopId),
+        eq(whatsappBotIncoming.senderHash, senderHash),
+        gte(whatsappBotIncoming.createdAt, new Date(Date.now() - 3600_000)),
+      )).catch(() => [{ n: 0 }]);
+    if (Number(n) > hourlyLimit) {
+      console.log(`[whatsapp-bot] shop ${shopId} rate-limited …${sender.slice(-4)} admin=${isAdmin} count=${n} limit=${hourlyLimit}`);
+      return;
+    }
+  } else if (rateLimited(`${shopId}:${sender}`, hourlyLimit)) {
+    console.log(`[whatsapp-bot] shop ${shopId} rate-limited …${sender.slice(-4)} admin=${isAdmin} limit=${hourlyLimit}`);
+    return;
+  }
+
   const { resolveShopBranding } = await import("./shop-logo");
   const branding = await resolveShopBranding(shopId).catch(() => null);
   const shopName = branding?.businessName || shop.name;
@@ -143,24 +173,8 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   }
   if (!text) return;
 
-  // Admin mode: configured admin mobiles + this shop tenant's admin
-  // logins (mobile or 10-digit username) + platform admin. Admins name
-  // ANY customer and get that customer's full details. Everyone else
-  // below can only ever see their own account.
-  const configuredAdmins = normalizeAdminMobiles((settings as any).botAdminMobiles ?? []);
-  let isAdmin = configuredAdmins.includes(sender);
-  if (!isAdmin) {
-    const adminUsers = await db.select().from(users).where(and(
-      eq(users.isActive, true),
-    )).catch(() => [] as any[]);
-    isAdmin = adminUsers.some((u: any) =>
-      (u.isPlatformAdmin || (u.tenantId === shop.tenantId &&
-        ["admin", "super_admin", "superadmin"].includes(u.role) &&
-        (u.shopId === shopId || u.role !== "admin" || !(u.accessibleShopIds?.length) ||
-          u.accessibleShopIds.includes(shopId)))) &&
-      (last10(u.mobile) === sender || last10(u.username) === sender));
-  }
-  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} admin=${isAdmin}`);
+  // Admins name ANY customer and get that customer's full details.
+  // Everyone else below can only ever see their own account.
   if (isAdmin) {
     await handleAdminQuery({ shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager });
     return;
@@ -305,7 +319,7 @@ async function handleAdminQuery(args: {
     for (let i = 0; i < texts.length; i++) await reply(texts[i], `:all:${i}`);
     return;
   }
-  // Place traders: "Yappampatti vyabarigal details" (voice, often STT-
+  // Place traders: "Vakkampatti vyabarigal details" (voice, often STT-
   // garbled) -> every customer in that place with balances. A single
   // named customer still wins unless plural trader/list wording is used.
   const shopPlaces = await db.select().from(places)
