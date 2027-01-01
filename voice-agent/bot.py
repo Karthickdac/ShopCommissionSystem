@@ -296,7 +296,7 @@ async def health():
             "stack": "pipecat+plivo-websocket", "missingEnv": missing,
             "ttsProvider": tts_provider(), "warmed": _diag["warmed"],
             "openingCache": sorted(_opening_cache.keys()),
-            "sttProvider": stt_provider(), "koyalVoices": sorted(_koyal_voices.keys()),
+            "sttProvider": stt_provider(), "transcribeModel": "saaras:v4", "koyalVoices": sorted(_koyal_voices.keys()),
             "lastCall": _diag["lastCall"]}
 
 
@@ -416,21 +416,32 @@ async def transcribe(request: Request):
         return JSONResponse({"error": "audio missing or too large"}, status_code=400)
     # WhatsApp sends "audio/ogg; codecs=opus"; Sarvam wants a clean type.
     mimetype = str(body.get("mimetype") or "audio/ogg").split(";")[0].strip() or "audio/ogg"
+    # saarika:v2.5 is deprecated and now returns 400; ignore it if an old
+    # env still sets it. Try current models in order.
+    env_model = os.getenv("SARVAM_STT_MODEL", "")
+    models = [env_model] if env_model and "saarika" not in env_model else []
+    for m in ("saaras:v4", "saaras:v3"):
+        if m not in models:
+            models.append(m)
+    ext = "ogg" if "ogg" in mimetype or "opus" in mimetype else \
+        "mp3" if "mpeg" in mimetype else "m4a" if "mp4" in mimetype else "wav"
+    last = None
     async with httpx.AsyncClient(timeout=60) as client:
-        r = await client.post(
-            "https://api.sarvam.ai/speech-to-text",
-            headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
-            files={"file": ("voice.ogg", raw, mimetype)},
-            # saarika:v2.5 is deprecated (400); saaras:v4 is current.
-            data={"model": os.getenv("SARVAM_STT_MODEL", "saaras:v4"),
-                  "mode": "transcribe",
-                  "language_code": "ta-IN"})
-    if r.status_code != 200:
-        logger.warning(f"sarvam stt failed {r.status_code}: {r.text[:200]}")
-        return JSONResponse(
-            {"error": f"Sarvam STT failed ({r.status_code}): {r.text[:200]}"},
-            status_code=502)
-    return {"transcript": (r.json() or {}).get("transcript") or ""}
+        for model in models:
+            r = await client.post(
+                "https://api.sarvam.ai/speech-to-text",
+                headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
+                files={"file": (f"voice.{ext}", raw, mimetype)},
+                data={"model": model, "mode": "transcribe",
+                      "language_code": "ta-IN"})
+            if r.status_code == 200:
+                return {"transcript": (r.json() or {}).get("transcript") or "",
+                        "model": model}
+            last = r
+            logger.warning(f"sarvam stt {model} failed {r.status_code}: {r.text[:200]}")
+    return JSONResponse(
+        {"error": f"Sarvam STT failed ({last.status_code}): {last.text[:200]}"},
+        status_code=502)
 
 @app.post("/ocr-bill")
 async def ocr_bill(request: Request):
