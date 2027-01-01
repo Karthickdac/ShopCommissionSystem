@@ -15,7 +15,7 @@ import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
 import { FileText, Edit, XCircle, Filter, Calendar, Package, ShoppingCart, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { format } from "date-fns";
-import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
+import { cleanQty, cleanMoney, cleanINR, inputQty, inputMoney } from "@shared/number-format";
 
 export default function PurchaseVoucherManagementPage() {
   const { t } = useLanguage();
@@ -179,7 +179,7 @@ export default function PurchaseVoucherManagementPage() {
       if (field === 'estimatedQuantity' || field === 'estimatedPrice') {
         const quantity = parseFloat(field === 'estimatedQuantity' ? value : updated.estimatedQuantity) || 0;
         const price = parseFloat(field === 'estimatedPrice' ? value : updated.estimatedPrice) || 0;
-        updated.estimatedTotal = cleanMoney(quantity * price);
+        updated.estimatedTotal = inputMoney(quantity * price);
       }
       
       // Auto-populate price when product is selected
@@ -188,7 +188,7 @@ export default function PurchaseVoucherManagementPage() {
         if (product) {
           updated.estimatedPrice = product.price.toString();
           const quantity = parseFloat(updated.estimatedQuantity) || 0;
-          updated.estimatedTotal = cleanMoney(quantity * parseFloat(product.price));
+          updated.estimatedTotal = inputMoney(quantity * parseFloat(product.price));
         }
       }
       

@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  validateSaleBillEdit, saleBillEditTotal, saleBillEditStockDeltas,
+  validateSaleBillEdit, saleBillEditTotal, saleBillEditLineTotal, saleBillEditStockDeltas,
 } from "../shared/sale-bill-edit";
 
 const originals = [
@@ -71,4 +71,14 @@ test("multi-supplier bill: per-item party validated, totals foot", async () => {
   assert.equal(bills.length, 1, "one customer bill across suppliers");
   assert.deepEqual(bills[0].items.map((i) => i.partyId), [10, 20]);
   assert.equal(grandTotal, 1000);
+});
+
+test("total: comma-formatted rate/qty and rounded lines foot exactly", () => {
+  const items = [
+    { id: 11, productId: 1, partyId: 3, quantity: "25" as any, price: "1,000" as any },
+    { id: 12, productId: 2, partyId: 3, quantity: 2.25, price: 333.33 },
+    { id: null, productId: 4, partyId: 3, quantity: 1.5, price: 200 },
+  ];
+  assert.equal(saleBillEditLineTotal(items[0]), 25000);
+  assert.equal(saleBillEditTotal(items), 25000 + 749.99 + 300);
 });

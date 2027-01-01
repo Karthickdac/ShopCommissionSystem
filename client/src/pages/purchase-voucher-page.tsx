@@ -13,7 +13,7 @@ import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
 import { Plus, Trash2, Save, FileText } from "lucide-react";
 import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
-import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
+import { cleanQty, cleanMoney, cleanINR, inputQty, inputMoney } from "@shared/number-format";
 
 interface VoucherItem {
   id: string;
@@ -104,7 +104,7 @@ export default function PurchaseVoucherPage() {
         if (field === 'productId' && value) {
           const selectedProduct = products.find(p => p.id === parseInt(value.toString()));
           if (selectedProduct) {
-            updatedItem.estimatedPrice = cleanMoney(selectedProduct.price);
+            updatedItem.estimatedPrice = inputMoney(selectedProduct.price);
             updatedItem.product = selectedProduct;
           }
         }
@@ -115,7 +115,7 @@ export default function PurchaseVoucherPage() {
           const price = parseFloat(field === 'estimatedPrice' ? value.toString() : updatedItem.estimatedPrice);
           
           if (!isNaN(quantity) && !isNaN(price)) {
-            updatedItem.estimatedTotal = cleanMoney(quantity * price);
+            updatedItem.estimatedTotal = inputMoney(quantity * price);
           }
         }
         

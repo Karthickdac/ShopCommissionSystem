@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cleanQty, cleanMoney, cleanINR, cleanPercent } from "../shared/number-format";
+import { cleanQty, cleanMoney, cleanINR, cleanPercent, inputQty, inputMoney, parseClean } from "../shared/number-format";
 import { originalSupplierPrice, supplierMargin } from "../shared/supplier-bill";
 
 test("clean numbers: no padded decimals", () => {
@@ -40,4 +40,12 @@ test("margin per unit, total and percent; null without supplier price", () => {
   assert.deepEqual(supplierMargin({ supplierPrice: 220, soldPrice: 200, quantity: 2 }),
     { perUnit: -20, total: -40, percent: -9.1 });
   assert.equal(supplierMargin({ supplierPrice: null, soldPrice: 250, quantity: 1 }), null);
+});
+
+test("input values are ungrouped and comma-safe (rate 1000 bug)", () => {
+  assert.equal(inputMoney(1000), "1000");
+  assert.equal(inputMoney("1,89,110"), "189110");
+  assert.equal(inputQty("1,000.500"), "1000.5");
+  assert.equal(parseClean("1,000"), 1000);
+  assert.equal(parseClean(cleanMoney(189110)), 189110);
 });

@@ -21,7 +21,7 @@ export interface SaleBillOriginalLine {
 }
 
 const num = (v: unknown) => {
-  const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
+  const n = typeof v === "number" ? v : parseFloat(String(v ?? "").replace(/,/g, ""));
   return Number.isFinite(n) ? n : NaN;
 };
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -56,8 +56,13 @@ export function validateSaleBillEdit(
   return null;
 }
 
+export function saleBillEditLineTotal(item: Pick<SaleBillEditItem, "quantity" | "price">): number {
+  const q = num(item.quantity), pr = num(item.price);
+  return Number.isFinite(q) && Number.isFinite(pr) ? round2(q * pr) : 0;
+}
+
 export function saleBillEditTotal(items: SaleBillEditItem[]): number {
-  return round2(items.reduce((s, i) => s + num(i.quantity) * num(i.price), 0));
+  return round2(items.reduce((s, i) => s + saleBillEditLineTotal(i), 0));
 }
 
 /**

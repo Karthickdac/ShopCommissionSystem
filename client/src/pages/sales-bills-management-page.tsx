@@ -11,12 +11,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient } from "@/lib/queryClient";
 import { type Sale, type Product, type Customer, type Party } from "@shared/schema";
-import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus, MessageCircle, Printer } from "lucide-react";
+import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, MessageCircle, Printer, ArrowLeft, Save } from "lucide-react";
 import { BillTemplate } from "@/components/bill-template";
 import { ProductSelect } from "@/components/product-select";
-import { validateSaleBillEdit, saleBillEditTotal } from "@shared/sale-bill-edit";
+import { validateSaleBillEdit, saleBillEditTotal, saleBillEditLineTotal } from "@shared/sale-bill-edit";
 import { format } from "date-fns";
-import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
+import { cleanINR, inputQty, inputMoney, parseClean } from "@shared/number-format";
 
 interface SaleBillGroup {
   billNo: string;
@@ -213,7 +213,7 @@ export default function SalesBillsManagementPage() {
 
   const handleEditBill = (bill: SaleBillGroup) => {
     setSelectedBillForEdit(bill);
-    setEditedSales(bill.sales.map((sale) => ({ ...sale, quantity: cleanQty(sale.quantity), price: cleanMoney(sale.price), total: cleanMoney(sale.total) })));
+    setEditedSales(bill.sales.map((sale) => ({ ...sale, quantity: inputQty(sale.quantity), price: inputMoney(sale.price), total: inputMoney(sale.total) })));
     setShowEditDialog(true);
   };
 
@@ -229,9 +229,7 @@ export default function SalesBillsManagementPage() {
   const updateSaleItem = (index: number, field: keyof Sale, value: any) => {
     const updated = [...editedSales];
     updated[index] = { ...updated[index], [field]: value };
-    const quantity = parseFloat(String(updated[index].quantity)) || 0;
-    const price = parseFloat(String(updated[index].price)) || 0;
-    updated[index].total = cleanMoney(quantity * price);
+    updated[index].total = inputMoney(saleBillEditLineTotal({ quantity: parseClean(updated[index].quantity), price: parseClean(updated[index].price) }));
     setEditedSales(updated);
   };
 
@@ -263,8 +261,8 @@ export default function SalesBillsManagementPage() {
       id: sale.id > 0 ? sale.id : null,
       productId: sale.productId,
       partyId: sale.partyId,
-      quantity: parseFloat(String(sale.quantity)),
-      price: parseFloat(String(sale.price)),
+      quantity: parseClean(sale.quantity),
+      price: parseClean(sale.price),
     }));
     const invalid = validateSaleBillEdit(selectedBillForEdit.sales.map((s) => s.id), items);
     if (invalid) {
@@ -324,6 +322,103 @@ export default function SalesBillsManagementPage() {
       total: parseFloat(sale.total)
     }));
   };
+
+
+  // Edit opens as a full sales-bill form (same layout as Individual Sale
+  // Entry), not a small dialog: header card, item rows, sticky total footer.
+  if (showEditDialog && selectedBillForEdit) {
+    const editItems = editedSales.map((sale) => ({
+      productId: sale.productId, partyId: sale.partyId,
+      quantity: parseClean(sale.quantity), price: parseClean(sale.price),
+    }));
+    const editTotal = saleBillEditTotal(editItems);
+    const numCls = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-right text-base tabular-nums outline-none focus:ring-2 focus:ring-teal-600";
+    return (
+      <div className="mx-auto w-full max-w-5xl space-y-3 p-2 pb-28 sm:space-y-4 sm:p-6 lg:pb-6">
+        <div className="flex items-center gap-3">
+          <Button type="button" variant="outline" size="icon" className="h-11 w-11 shrink-0"
+            aria-label={t("Back to sale bills", "விற்பனை பில்களுக்குத் திரும்பு")}
+            onClick={() => { setShowEditDialog(false); setSelectedBillForEdit(null); }}>
+            <ArrowLeft className="h-5 w-5" />
+          </Button>
+          <div>
+            <h1 className="text-xl font-bold sm:text-2xl">{t("Edit Bill", "பில்லைத் திருத்தவும்")} - {selectedBillForEdit.billNo}</h1>
+            <p className="text-sm text-muted-foreground">{t("One customer, many items, one bill.", "ஒரு வாடிக்கையாளர், பல பொருட்கள், ஒரு பில்.")}</p>
+          </div>
+        </div>
+
+        <Card>
+          <CardContent className="grid grid-cols-2 gap-3 pt-6 sm:grid-cols-4">
+            <div><span className="mb-1 block text-sm font-medium">{t("Customer", "வாடிக்கையாளர்")}</span>
+              <div className="flex h-11 items-center rounded-md border border-input bg-muted/40 px-3 font-medium">{selectedBillForEdit.customer.name}</div></div>
+            <div><span className="mb-1 block text-sm font-medium">{t("Date", "தேதி")}</span>
+              <div className="flex h-11 items-center rounded-md border border-input bg-muted/40 px-3 tabular-nums">{selectedBillForEdit.saleDate}</div></div>
+            <div><span className="mb-1 block text-sm font-medium">{t("Bill No", "பில் எண்")}</span>
+              <div className="flex h-11 items-center rounded-md border border-input bg-muted/40 px-3 font-medium">{selectedBillForEdit.billNo}</div></div>
+            <div><span className="mb-1 block text-sm font-medium">{t("Items", "பொருட்கள்")}</span>
+              <div className="flex h-11 items-center rounded-md border border-input bg-muted/40 px-3 tabular-nums">{editedSales.length}</div></div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base">{t("Items", "பொருட்கள்")}</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <div className="hidden grid-cols-[1fr_170px_110px_110px_120px_44px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
+              <span>{t("Product", "பொருள்")}</span><span>{t("Supplier", "சப்ளையர்")}</span>
+              <span className="text-right">{t("Qty", "அளவு")}</span><span className="text-right">{t("Rate", "விலை")}</span>
+              <span className="text-right">{t("Amount", "தொகை")}</span><span />
+            </div>
+            {editedSales.map((sale, index) => (
+              <div key={sale.tempKey ?? sale.id} className="grid grid-cols-[minmax(0,1fr)_76px_76px_40px] items-center gap-1.5 sm:gap-2 sm:grid-cols-[1fr_170px_110px_110px_120px_44px]">
+                <div className="min-w-0">
+                  <ProductSelect
+                    products={products.filter((pr) => (pr as any).isActive !== false || pr.id === sale.productId)}
+                    value={sale.productId > 0 ? String(sale.productId) : ""}
+                    onValueChange={(v) => updateSaleItem(index, 'productId', parseInt(v))}
+                    placeholder={t("Select product", "பொருளைத் தேர்ந்தெடுக்கவும்")} />
+                  {sale.id === 0 && <div className="mt-0.5 text-xs font-medium text-green-700">{t("New item", "புதிய பொருள்")}</div>}
+                </div>
+                <select aria-label={t("Supplier", "சப்ளையர்")}
+                  className="order-5 col-span-4 h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-teal-600 sm:order-none sm:col-span-1"
+                  value={String(sale.partyId)}
+                  onChange={(e) => updateSaleItem(index, 'partyId', parseInt(e.target.value))}>
+                  {parties.map((party) => <option key={party.id} value={party.id}>{party.name}</option>)}
+                </select>
+                <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Quantity", "அளவு")}
+                  value={sale.quantity} onChange={(e) => updateSaleItem(index, 'quantity', e.target.value)} />
+                <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Rate", "விலை")}
+                  value={sale.price} onChange={(e) => updateSaleItem(index, 'price', e.target.value)} />
+                <div className="order-5 col-span-4 -mt-1 text-right text-sm font-semibold tabular-nums sm:order-none sm:col-span-1 sm:mt-0">
+                  {cleanINR(saleBillEditLineTotal(editItems[index]))}
+                </div>
+                <Button type="button" variant="ghost" size="icon" className="order-4 h-11 w-10 min-w-0 text-red-600 sm:order-none sm:w-11"
+                  aria-label={t("Remove item", "பொருளை நீக்கவும்")} onClick={() => removeSaleItem(index)}>
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            <Button type="button" variant="outline" className="h-11" onClick={addSaleItem}>
+              <Plus className="mr-2 h-4 w-4" />{t("Add item", "பொருள் சேர்")}
+            </Button>
+            <div className="flex items-center justify-between border-t pt-4 text-base tabular-nums">
+              <span className="font-medium">{t("Total Amount", "மொத்த தொகை")}</span>
+              <strong className="text-lg">{cleanINR(editTotal)}</strong>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="flex flex-wrap gap-2">
+          <Button className="h-12 flex-1 text-base sm:flex-none sm:px-10" disabled={savingEdit} onClick={saveChanges}>
+            <Save className="mr-2 h-5 w-5" />{savingEdit ? t("Saving...", "சேமிக்கிறது...") : t("Save Changes", "மாற்றங்களைச் சேமிக்கவும்")}
+          </Button>
+          <Button type="button" variant="outline" className="h-12 px-8"
+            onClick={() => { setShowEditDialog(false); setSelectedBillForEdit(null); }}>
+            {t("Cancel", "ரத்துசெய்")}
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="sales-management-container">
@@ -543,119 +638,6 @@ export default function SalesBillsManagementPage() {
           )}
         </CardContent>
       </Card>
-
-      {/* Edit Dialog */}
-      <Dialog open={showEditDialog} onOpenChange={setShowEditDialog}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {t("Edit Bill", "பில்லைத் திருத்தவும்")} - {selectedBillForEdit?.billNo}
-            </DialogTitle>
-          </DialogHeader>
-          
-          {selectedBillForEdit && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
-                <div>
-                  <strong>{t("Customer", "வாடிக்கையாளர்")}:</strong> {selectedBillForEdit.customer.name}
-                </div>
-                <div>
-                  <strong>{t("Party", "கட்சி")}:</strong> {selectedBillForEdit.party.name}
-                </div>
-                <div>
-                  <strong>{t("Date", "தேதி")}:</strong> {selectedBillForEdit.saleDate}
-                </div>
-                <div>
-                  <strong>{t("Bill No", "பில் எண்")}:</strong> {selectedBillForEdit.billNo}
-                </div>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-semibold">{t("Bill Items", "பில் பொருட்கள்")}</h4>
-                  <Button type="button" size="sm" onClick={addSaleItem}>
-                    <Plus className="mr-1 h-4 w-4" />{t("Add Item", "பொருள் சேர்க்கவும்")}
-                  </Button>
-                </div>
-                {editedSales.map((sale, index) => (
-                  <div key={sale.tempKey ?? sale.id} className="border rounded-lg p-4 space-y-3">
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <label className="block text-sm font-medium mb-1">{t("Product", "பொருள்")}</label>
-                        <ProductSelect
-                          products={products.filter((p) => (p as any).isActive !== false || p.id === sale.productId)}
-                          value={sale.productId > 0 ? String(sale.productId) : ""}
-                          onValueChange={(v) => updateSaleItem(index, 'productId', parseInt(v))}
-                          placeholder={t("Select product", "பொருளைத் தேர்ந்தெடுக்கவும்")}
-                        />
-                        {sale.id === 0 && (
-                          <div className="mt-1 text-xs font-medium text-green-700">{t("New item", "புதிய பொருள்")}</div>
-                        )}
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => removeSaleItem(index)}
-                        className="mt-6 shrink-0 text-red-600 border-red-600 hover:bg-red-50"
-                        aria-label={t("Remove item", "பொருளை நீக்கவும்")}
-                      >
-                        <Minus className="h-4 w-4" />
-                      </Button>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium mb-1">{t("Party", "கட்சி")}</label>
-                      <Select value={String(sale.partyId)} onValueChange={(v) => updateSaleItem(index, 'partyId', parseInt(v))}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {parties.map((party) => (
-                            <SelectItem key={party.id} value={String(party.id)}>{party.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block text-sm font-medium mb-1">{t("Quantity", "அளவு")}</label>
-                        <Input type="number" step="0.001" min="0" value={sale.quantity}
-                          onChange={(e) => updateSaleItem(index, 'quantity', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-1">{t("Price", "விலை")}</label>
-                        <Input type="number" step="0.01" min="0" value={sale.price}
-                          onChange={(e) => updateSaleItem(index, 'price', e.target.value)} />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium mb-1">{t("Total", "மொத்தம்")}</label>
-                        <Input type="number" step="0.01" value={sale.total} readOnly className="bg-gray-50" />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                <Button type="button" variant="outline" className="w-full" onClick={addSaleItem}>
-                  <Plus className="mr-1 h-4 w-4" />{t("Add Item", "பொருள் சேர்க்கவும்")}
-                </Button>
-              </div>
-
-              <div className="border-t pt-4">
-                <div className="flex justify-between items-center">
-                  <div className="text-lg font-semibold">
-                    {t("Total Amount", "மொத்த தொகை")}: {cleanINR(saleBillEditTotal(editedSales.map((sale) => ({ productId: sale.productId, partyId: sale.partyId, quantity: parseFloat(String(sale.quantity)) || 0, price: parseFloat(String(sale.price)) || 0 }))))}
-                  </div>
-                  <div className="space-x-3">
-                    <Button variant="outline" onClick={() => setShowEditDialog(false)}>
-                      {t("Cancel", "ரத்துசெய்")}
-                    </Button>
-                    <Button onClick={saveChanges} disabled={savingEdit}>
-                      {savingEdit ? t("Saving...", "சேமிக்கிறது...") : t("Save Changes", "மாற்றங்களைச் சேமிக்கவும்")}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
 
       {/* Consolidated Bill Preview Dialog */}
       <Dialog open={showPreviewDialog} onOpenChange={setShowPreviewDialog}>

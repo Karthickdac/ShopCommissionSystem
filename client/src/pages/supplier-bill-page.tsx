@@ -18,7 +18,7 @@ import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges, originalSupplierPrice, supplierMargin } from "@shared/supplier-bill";
-import { cleanQty, cleanMoney, cleanINR, cleanPercent } from "@shared/number-format";
+import { cleanQty, cleanMoney, cleanINR, inputQty, inputMoney, cleanPercent } from "@shared/number-format";
 import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
 
 interface SupplierBillItem {
@@ -274,8 +274,8 @@ export default function SupplierBillPage() {
         soldQuantity: data.totalQuantity,
         averagePrice,
         supplierPrice: supplierPriceFor(productId),
-        editedQuantity: cleanQty(data.totalQuantity),
-        editedPrice: cleanMoney(averagePrice),
+        editedQuantity: inputQty(data.totalQuantity),
+        editedPrice: inputMoney(averagePrice),
         total: data.totalAmount
       };
     }).filter(Boolean) as SupplierBillItem[];
@@ -337,8 +337,8 @@ export default function SupplierBillPage() {
         soldQuantity: data.totalQuantity,
         averagePrice,
         supplierPrice: supplierPriceFor(productId),
-        editedQuantity: cleanQty(data.totalQuantity),
-        editedPrice: cleanMoney(averagePrice),
+        editedQuantity: inputQty(data.totalQuantity),
+        editedPrice: inputMoney(averagePrice),
         total: data.totalAmount
       };
     }).filter(Boolean) as SupplierBillItem[];
@@ -565,8 +565,8 @@ export default function SupplierBillPage() {
       soldQuantity: i.totalKg,
       averagePrice: i.rate,
       supplierPrice: i.rate,
-      editedQuantity: cleanQty(i.totalKg),
-      editedPrice: cleanMoney(i.rate),
+      editedQuantity: inputQty(i.totalKg),
+      editedPrice: inputMoney(i.rate),
       total: i.amount,
     }));
     setBillItems(items);
@@ -597,8 +597,8 @@ export default function SupplierBillPage() {
       soldQuantity: quantity,
       averagePrice: price,
       supplierPrice: supplierPriceFor(product.id),
-      editedQuantity: cleanQty(quantity),
-      editedPrice: cleanMoney(price),
+      editedQuantity: inputQty(quantity),
+      editedPrice: inputMoney(price),
       total
     };
 
