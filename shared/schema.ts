@@ -986,6 +986,20 @@ export const whatsappBotIncoming = pgTable("whatsapp_bot_incoming", {
   index("whatsapp_bot_incoming_sender_idx").on(table.shopId, table.senderHash, table.createdAt),
 ]);
 
+// Admin WhatsApp entry awaiting confirm ("yes / சரி") before saving.
+// One pending entry per shop+admin sender; expires in 15 minutes so a
+// stray "ok" later can never post stale money. Sender stored as hash.
+export const whatsappBotPending = pgTable("whatsapp_bot_pending", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  senderHash: text("sender_hash").notNull(),
+  payload: jsonb("payload").notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("whatsapp_bot_pending_shop_sender_unique").on(table.shopId, table.senderHash),
+]);
+
 // Shop-specific WhatsApp templates
 export const whatsappTemplates = pgTable("whatsapp_templates", {
   id: serial("id").primaryKey(),

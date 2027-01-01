@@ -9,7 +9,7 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "crypto";
 import { db } from "./db";
-import { collections, customerOpeningBalances, customers, places, products, sales, shops, users, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
+import { collections, customerOpeningBalances, customers, parties, places, products, purchaseVouchers, sales, shops, users, whatsappBotIncoming, whatsappBotPending, whatsappSettings } from "../shared/schema";
 import { voiceAgentHttpsBase } from "./sarvam-tts";
 import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
@@ -19,6 +19,8 @@ import {
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
+import { parseBotEntry, parseConfirmReply, ENTRY_EXAMPLES } from "../shared/whatsapp-bot-entries";
+import { cleanQty } from "../shared/number-format";
 
 const last10 = (v: unknown) => String(v ?? "").replace(/\D/g, "").slice(-10);
 
@@ -176,7 +178,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   // Admins name ANY customer and get that customer's full details.
   // Everyone else below can only ever see their own account.
   if (isAdmin) {
-    await handleAdminQuery({ shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager });
+    await handleAdminQuery({ shopId, shopName, sender, senderHash, text, shopCustomers, reply, whatsAppManager });
     return;
   }
 
@@ -281,13 +283,18 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
  *  collections (and bill PDF / payment link when asked). Admin sender
  *  is verified by the caller; this never runs for customers. */
 async function handleAdminQuery(args: {
-  shopId: number; shopName: string; sender: string; text: string;
+  shopId: number; shopName: string; sender: string; senderHash: string; text: string;
   shopCustomers: any[]; reply: (t: string, suffix?: string) => Promise<unknown>; whatsAppManager: any;
 }): Promise<void> {
-  const { shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager } = args;
+  const { shopId, shopName, sender, senderHash, text, shopCustomers, reply, whatsAppManager } = args;
   const q = parseBotQuery(text);
   const lang: BotLang = q.lang;
   console.log(`[whatsapp-bot] shop ${shopId} ADMIN intent=${q.intent} lang=${lang} text="${text.slice(0, 120)}"`);
+  // Entries (collection / sale / voucher) + confirm-before-save. Runs
+  // before query handling so "GM 5000 kuduthaanga" posts a collection
+  // instead of answering a balance; questions never reach here as
+  // entries (parser rejects question forms).
+  if (await handleAdminEntry({ shopId, shopName, sender, senderHash, text, shopCustomers, reply, whatsAppManager })) return;
   // All customers balance list / top outstanding / total (admin only).
   // Balance map for list replies (opening + sales - collections).
   const balanceMap = async (): Promise<Map<number, number>> => {
@@ -483,6 +490,203 @@ async function handleAdminQuery(args: {
   lines.push("", lang === "ta" ? "💵 சமீபத்திய வசூல்:" : "💵 Recent collections:",
     ...(recentColls.length ? recentColls : ["• -"]));
   await reply(lines.join("\n"));
+}
+
+/** Admin ENTRY flow: dictate collection / sale / purchase-voucher by
+ *  voice or text -> resolved summary -> admin confirms ("yes/சரி/ok")
+ *  -> saved via the same storage paths as the app (bill numbers, plan
+ *  limits, idempotency). Cancel / 15-min expiry posts nothing. */
+async function handleAdminEntry(args: {
+  shopId: number; shopName: string; sender: string; senderHash: string; text: string;
+  shopCustomers: any[]; reply: (t: string, suffix?: string) => Promise<unknown>; whatsAppManager: any;
+}): Promise<boolean> {
+  const { shopId, shopName, sender, senderHash, text, shopCustomers, reply, whatsAppManager } = args;
+  const ta = /[\u0B80-\u0BFF]/.test(text) || !/^[a-z0-9\s.,@/-]+$/i.test(text);
+  const confirm = parseConfirmReply(text);
+
+  const [pending] = await db.select().from(whatsappBotPending)
+    .where(and(eq(whatsappBotPending.shopId, shopId),
+      eq(whatsappBotPending.senderHash, senderHash))).limit(1).catch(() => [] as any[]);
+  const pendingLive = pending && new Date(pending.expiresAt).getTime() > Date.now();
+
+  if (confirm && pendingLive) {
+    // Claim atomically: delete first so a repeated "yes" can't double-post.
+    const claimed = await db.delete(whatsappBotPending)
+      .where(eq(whatsappBotPending.id, pending.id)).returning({ id: whatsappBotPending.id });
+    if (!claimed.length) return true;
+    if (confirm === "cancel") {
+      await reply(`*${shopName}* (Admin)\n${ta ? "சரி, entry ரத்து செய்யப்பட்டது. எதுவும் save ஆகவில்லை." : "Cancelled. Nothing was saved."}`);
+      return true;
+    }
+    const payload: any = pending.payload;
+    try {
+      const { storage } = await import("./storage");
+      const date = new Date(`${payload.date}T12:00:00+05:30`);
+      const key = `wa-bot-pending:${pending.id}`;
+      if (payload.kind === "collection") {
+        await storage.createCollection({
+          shopId, customerId: payload.customerId, placeId: payload.placeId ?? null,
+          amount: String(payload.amount), paymentType: payload.paymentType || "cash",
+          collectionDate: date, notes: "WhatsApp bot entry", idempotencyKey: key,
+        } as any);
+        const { customerBalancePaise } = await import("./payment-links");
+        const bal = (await customerBalancePaise(shopId, payload.customerId)) / 100;
+        await reply(`*${shopName}* (Admin)\n✅ ${ta ? "வசூல் பதிவு ஆனது" : "Collection saved"}: ${payload.customerName} - *${money(payload.amount)}* (${payload.paymentType})\n${ta ? "இப்போதைய நிலுவை" : "Balance now"}: *${money(bal)}*`);
+      } else if (payload.kind === "sale") {
+        let billNo: string | undefined;
+        for (let i = 0; i < payload.items.length; i++) {
+          const it = payload.items[i];
+          const sale: any = await storage.createSale({
+            shopId, billNo: billNo ?? "", customerId: payload.customerId,
+            partyId: it.partyId, productId: it.productId, voucherId: it.voucherId ?? null,
+            quantity: String(it.quantity), price: String(it.price), total: "0",
+            unit: it.unit || "kg", saleDate: date, idempotencyKey: `${key}:${i}`,
+          } as any);
+          billNo = sale.billNo;
+        }
+        const total = payload.items.reduce((sum: number, it: any) => sum + it.quantity * it.price, 0);
+        const { customerBalancePaise } = await import("./payment-links");
+        const bal = (await customerBalancePaise(shopId, payload.customerId)) / 100;
+        await reply(`*${shopName}* (Admin)\n✅ ${ta ? "விற்பனை பில் பதிவு ஆனது" : "Sale bill saved"}: *${billNo}* - ${payload.customerName} - *${money(total)}*\n${ta ? "இப்போதைய நிலுவை" : "Balance now"}: *${money(bal)}*`);
+        // Bill PDF to the admin (customer copy only on explicit send).
+        await whatsAppManager.sendBillNotification(shopId, sender, {
+          billNo, date,
+          customer: { id: payload.customerId, name: payload.customerRawName, englishName: payload.customerEnglishName, mobile: payload.customerMobile, address: payload.customerAddress },
+          billItems: payload.items.map((it: any) => ({
+            quantity: it.quantity, price: it.price, total: it.quantity * it.price, unit: it.unit || "kg",
+            product: { tamilName: it.productTamil, englishName: it.productEnglish, unit: it.unit || "kg" },
+          })),
+          total, previousBalance: bal - total, totalCollected: 0,
+        }, { language: ta ? "tamil" : "english" }).catch(() => undefined);
+      } else {
+        for (const it of payload.items) {
+          await storage.createPurchaseVoucher({
+            shopId, partyId: payload.partyId, productId: it.productId,
+            estimatedQuantity: String(it.quantity), estimatedPrice: String(it.price),
+            estimatedTotal: "0", voucherDate: date, isActive: true,
+          } as any);
+        }
+        const total = payload.items.reduce((sum: number, it: any) => sum + it.quantity * it.price, 0);
+        await reply(`*${shopName}* (Admin)\n✅ ${ta ? "Purchase voucher பதிவு ஆனது" : "Purchase voucher saved"}: ${payload.partyName} - *${money(total)}* (${payload.items.length} ${ta ? "பொருள்" : "items"})`);
+      }
+    } catch (e: any) {
+      console.error(`[whatsapp-bot] entry save failed shop ${shopId}: ${e?.message ?? e}`);
+      await reply(`*${shopName}* (Admin)\n⚠️ ${ta ? "Save ஆகவில்லை" : "Could not save"}: ${String(e?.message ?? e).slice(0, 160)}\n${ta ? "மீண்டும் entry அனுப்புங்கள்." : "Please send the entry again."}`);
+    }
+    return true;
+  }
+  if (confirm && !pendingLive) return false; // stray ok/yes -> normal query/help
+
+  const entry = parseBotEntry(text);
+  if (!entry) return false;
+  console.log(`[whatsapp-bot] shop ${shopId} ADMIN entry=${entry.kind} items=${entry.items.length} amount=${entry.amount ?? "-"}`);
+
+  const ambiguous = async (label: string, rows: any[], nameOf: (r: any) => string) => {
+    const list = rows.slice(0, 5).map((r, i) => `${i + 1}. ${nameOf(r)}`).join("\n");
+    await reply(`*${shopName}* (Admin)\n${ta ? `${label} பலர்/பல இருக்கிறது. முழுப் பெயருடன் மீண்டும் அனுப்புங்கள்:` : `Multiple ${label} match. Resend with the full name:`}\n${list}`);
+    return true;
+  };
+  const notFound = async (what: string) => {
+    await reply(`*${shopName}* (Admin)\n${ta ? `${what} கிடைக்கவில்லை. இப்படி அனுப்புங்கள்:` : `${what} not found. Send like:`}\n${ENTRY_EXAMPLES.map((e) => `• ${e}`).join("\n")}`);
+    return true;
+  };
+
+  const shopProducts = await db.select().from(products)
+    .where(and(eq(products.shopId, shopId), eq(products.isActive, true)));
+  const shopParties = await db.select().from(parties).where(eq(parties.shopId, shopId));
+  const matchProduct = (segment: string) => matchCustomersByName(
+    shopProducts.map((p) => ({ ...p, name: p.tamilName, mobile: null })), segment) as any[];
+  const matchParty = (txt: string) => matchCustomersByName(
+    shopParties.map((p) => ({ ...p, englishName: null, mobile: p.mobile })), txt) as any[];
+
+  let payload: any = null;
+  let summary = "";
+  const dateLabel = `${entry.date.slice(8)}/${entry.date.slice(5, 7)}/${entry.date.slice(0, 4)}`;
+
+  if (entry.kind === "collection") {
+    const found = matchCustomersByName(shopCustomers, text);
+    if (!found.length) return notFound(ta ? "Customer" : "Customer");
+    if (found.length > 1) return ambiguous("customer", found, (c) => botDisplayName(c.name, c.englishName));
+    const c = found[0];
+    const customerName = botDisplayName(c.name, c.englishName);
+    payload = { kind: "collection", date: entry.date, customerId: c.id, customerName,
+      placeId: c.placeId ?? null, amount: entry.amount, paymentType: entry.paymentType };
+    summary = `${ta ? "💵 வசூல் entry" : "💵 Collection entry"}\n👤 ${customerName}\n💰 *${money(entry.amount!)}* (${entry.paymentType}) • ${dateLabel}`;
+  } else {
+    // Resolve every item's product first; any miss/ambiguity stops here.
+    const resolved: any[] = [];
+    for (const it of entry.items) {
+      const found = matchProduct(it.segment);
+      if (!found.length) return notFound(ta ? `பொருள் (${it.segment.slice(0, 40)})` : `Product (${it.segment.slice(0, 40)})`);
+      if (found.length > 1) return ambiguous(ta ? "பொருள்" : "products", found,
+        (p) => botDisplayName(p.tamilName, p.englishName));
+      const p = found[0];
+      resolved.push({ ...it, productId: p.id, productTamil: p.tamilName,
+        productEnglish: p.englishName, unit: p.unit || "kg",
+        productName: botDisplayName(p.tamilName, p.englishName) });
+    }
+    const itemLines = resolved.map((it, i) =>
+      `${i + 1}. ${it.productName} - ${cleanQty(it.quantity)} ${it.unit} @ ${money(it.price)} = *${money(it.quantity * it.price)}*`);
+    const total = resolved.reduce((sum, it) => sum + it.quantity * it.price, 0);
+
+    if (entry.kind === "voucher") {
+      const found = matchParty(text);
+      if (!found.length) return notFound(ta ? "Supplier" : "Supplier");
+      if (found.length > 1) return ambiguous("supplier", found, (p) => botDisplayName(p.name));
+      const party = found[0];
+      payload = { kind: "voucher", date: entry.date, partyId: party.id,
+        partyName: botDisplayName(party.name), items: resolved };
+      summary = `${ta ? "🧾 Purchase voucher entry" : "🧾 Purchase voucher entry"}\n🏭 ${payload.partyName} • ${dateLabel}\n${itemLines.join("\n")}\n${ta ? "மொத்தம்" : "Total"}: *${money(total)}*`;
+    } else {
+      const found = matchCustomersByName(shopCustomers, text);
+      if (!found.length) return notFound("Customer");
+      if (found.length > 1) return ambiguous("customer", found, (c) => botDisplayName(c.name, c.englishName));
+      const c = found[0];
+      const customerName = botDisplayName(c.name, c.englishName);
+      // Supplier per item: named party > latest active voucher for that
+      // product > own supplier > the shop's only party. Else ask.
+      const namedParties = matchParty(text);
+      const activeVouchers = await db.select().from(purchaseVouchers)
+        .where(and(eq(purchaseVouchers.shopId, shopId), eq(purchaseVouchers.isActive, true)))
+        .orderBy(desc(purchaseVouchers.voucherDate)).catch(() => [] as any[]);
+      for (const it of resolved) {
+        if (namedParties.length === 1) it.partyId = namedParties[0].id;
+        else {
+          const v = activeVouchers.find((x: any) => x.productId === it.productId);
+          if (v) { it.partyId = v.partyId; it.voucherId = v.id; }
+          else {
+            const own = shopParties.find((p: any) => p.isOwnSupplier);
+            it.partyId = own?.id ?? (shopParties.length === 1 ? shopParties[0].id : null);
+          }
+        }
+        const party = shopParties.find((p: any) => p.id === it.partyId);
+        it.partyName = party ? botDisplayName(party.name) : null;
+      }
+      if (resolved.some((it) => !it.partyId)) {
+        await reply(`*${shopName}* (Admin)\n${ta
+          ? "Supplier பெயரும் சொல்லுங்கள் (எ.கா. \"RVA Kanni Ayilai ... sale podu\"). Supplier இல்லாமல் sale save ஆகாது."
+          : "Please include the supplier name too (e.g. \"RVA Kanni Ayilai ... sale\"). A sale cannot save without a supplier."}`);
+        return true;
+      }
+      payload = { kind: "sale", date: entry.date, customerId: c.id, customerName,
+        customerRawName: c.name, customerEnglishName: c.englishName,
+        customerMobile: c.mobile, customerAddress: c.address, items: resolved };
+      const supplierNote = Array.from(new Set(resolved.map((it) => it.partyName))).join(", ");
+      summary = `${ta ? "🧾 விற்பனை entry" : "🧾 Sale entry"}\n👤 ${customerName} • ${dateLabel}\n🏭 Supplier: ${supplierNote}\n${itemLines.join("\n")}\n${ta ? "மொத்தம்" : "Total"}: *${money(total)}*`;
+    }
+  }
+
+  await db.insert(whatsappBotPending).values({
+    shopId, senderHash, payload,
+    expiresAt: new Date(Date.now() + 15 * 60_000),
+  }).onConflictDoUpdate({
+    target: [whatsappBotPending.shopId, whatsappBotPending.senderHash],
+    set: { payload, expiresAt: new Date(Date.now() + 15 * 60_000), createdAt: new Date() },
+  });
+  await reply(`*${shopName}* (Admin)\n${summary}\n\n${ta
+    ? "சரியா? *\"சரி\" / \"yes\"* அனுப்பினால் save ஆகும். *\"வேண்டாம்\" / \"cancel\"* என்றால் ரத்து. (15 நிமிடம்)"
+    : "Correct? Send *\"yes\"* to save, *\"cancel\"* to discard. (15 minutes)"}`);
+  return true;
 }
 
 /** Timing-safe check for the always-on hold endpoint (VPS loop caller). */
