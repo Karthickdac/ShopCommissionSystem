@@ -40,6 +40,7 @@ import { validatePassword, isOwnPasswordChangeRequest } from "@shared/saas";
 import { registerFinanceRoutes } from "./finance-routes";
 import { parseBusinessDate, istDateKey } from "@shared/ist-date";
 import { normalizeOcrBill, OCR_PURCHASE_PROMPT } from "@shared/ocr-bill";
+import { ocrConfigured, ocrProvider, runVisionOcr } from "./ocr-vision";
 import { registerStaffRoutes } from "./staff-routes";
 import { registerVehicleRoutes } from "./vehicle-routes";
 import { registerPaymentLinkRoutes } from "./payment-links";
@@ -2285,8 +2286,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/ocr/analyze-sales", requireAuth, async (req, res) => {
     try {
       await assertFeature("ocr", "OCR");
-      if (!process.env.ANTHROPIC_API_KEY) {
-        return res.status(501).json({ error: "OCR not configured: ANTHROPIC_API_KEY is not set" });
+      if (!ocrConfigured()) {
+        return res.status(501).json({ error: "OCR is not activated yet on the server.", code: "OCR_NOT_CONFIGURED" });
       }
       const { image, language } = req.body;
       
@@ -2296,11 +2297,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (image.length > 14_000_000) {
         return res.status(413).json({ error: "Image too large (max ~10MB)" });
       }
-
-      const Anthropic = (await import('@anthropic-ai/sdk')).default;
-      const anthropic = new Anthropic({
-        apiKey: process.env.ANTHROPIC_API_KEY,
-      });
 
       const prompt = language === "tamil" 
         ? `இந்த படத்தில் உள்ள விற்பனை தகவல்களை பகுப்பாய்வு செய்து JSON வடிவத்தில் பதிலளிக்கவும். பின்வரும் தகவல்களை பிரித்தெடுக்கவும்:
@@ -2320,54 +2316,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
 Focus on commission-market trading information (fish, fruit, vegetable, flower or any other trade). Product names may be in Tamil or English.`;
 
-      const response = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 2000,
-        messages: [{
-          role: "user",
-          content: [
-            {
-              type: "text",
-              text: `${prompt}
-
-Please respond with a JSON object in this exact format:
-{
-  "supplierInfo": "Customer/supplier name",
-  "billNumber": "Bill number",
-  "date": "Date in DD-MM-YYYY format", 
-  "totalAmount": "Overall bill amount",
-  "items": [
-    {
-      "productName": "Product name from Particulars column",
-      "quantity": "Weight from Total Wgt column", 
-      "rate": "Rate from Rate column (price per kg)",
-      "amount": "Amount from Amount column",
-      "confidence": 0.95
-    }
-  ],
-  "rawText": "All text extracted from image"
-}`
-            },
-            {
-              type: "image",
-              source: {
-                type: "base64",
-                media_type: "image/jpeg",
-                data: image
-              }
-            }
-          ]
-        }]
-      });
+      const ocrText = await runVisionOcr(
+        `${prompt}\n\nPlease respond with a JSON object in this exact format:\n{\n  "supplierInfo": "Customer/supplier name",\n  "billNumber": "Bill number",\n  "date": "Date in DD-MM-YYYY format",\n  "totalAmount": "Overall bill amount",\n  "items": [\n    {\n      "productName": "Product name from Particulars column",\n      "quantity": "Weight from Total Wgt column",\n      "rate": "Rate from Rate column (price per kg)",\n      "amount": "Amount from Amount column",\n      "confidence": 0.95\n    }\n  ],\n  "rawText": "All text extracted from image"\n}`,
+        [{ data: image.replace(/^data:image\/[a-z]+;base64,/, ""), mediaType: "image/jpeg" }],
+        2000,
+      );
 
       let result;
       try {
-        result = JSON.parse((response.content[0] as any)?.text || "{}");
+        result = JSON.parse(ocrText || "{}");
       } catch (parseError) {
         // If JSON parsing fails, create a basic response
         result = {
           items: [],
-          rawText: (response.content[0] as any)?.text || "",
+          rawText: ocrText || "",
           error: "Could not parse structured data from OCR response"
         };
       }
@@ -2387,7 +2349,7 @@ Please respond with a JSON object in this exact format:
 
   // OCR status: lets the UI say plainly whether scanning is activated.
   app.get("/api/ocr/status", requireAuth, async (_req, res) => {
-    res.json({ configured: Boolean(process.env.ANTHROPIC_API_KEY), provider: "anthropic" });
+    res.json({ configured: ocrConfigured(), provider: ocrProvider() });
   });
 
   // OCR Purchase: handwritten bill photos (printed bill OR notebook page,
@@ -2396,9 +2358,9 @@ Please respond with a JSON object in this exact format:
   app.post("/api/ocr/purchase", requireAuth, async (req, res) => {
     try {
       await assertFeature("ocr", "OCR");
-      if (!process.env.ANTHROPIC_API_KEY) {
+      if (!ocrConfigured()) {
         return res.status(501).json({
-          error: "OCR is not activated yet. Add ANTHROPIC_API_KEY in Vercel project settings, then redeploy.",
+          error: "OCR is not activated yet on the server.",
           code: "OCR_NOT_CONFIGURED",
         });
       }
@@ -2406,7 +2368,7 @@ Please respond with a JSON object in this exact format:
         ? req.body.images
         : req.body?.image ? [{ data: req.body.image, mediaType: req.body.mediaType }] : [];
       const images = rawImages.slice(0, 4).map((i: any) => ({
-        data: typeof i === "string" ? i : i?.data,
+        data: (typeof i === "string" ? i : i?.data)?.replace?.(/^data:image\/[a-z]+;base64,/, ""),
         mediaType: ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(i?.mediaType) ? i.mediaType : "image/jpeg",
       })).filter((i: any) => typeof i.data === "string" && i.data.length > 100);
       if (!images.length) return res.status(400).json({ error: "No bill photo provided" });
@@ -2414,24 +2376,8 @@ Please respond with a JSON object in this exact format:
         return res.status(413).json({ error: "Photo too large (max ~10MB per page)" });
       }
 
-      const Anthropic = (await import('@anthropic-ai/sdk')).default;
-      const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-      const response = await anthropic.messages.create({
-        model: process.env.OCR_MODEL || "claude-sonnet-4-20250514",
-        max_tokens: 4000,
-        messages: [{
-          role: "user",
-          content: [
-            { type: "text", text: OCR_PURCHASE_PROMPT },
-            ...images.map((i: any) => ({
-              type: "image" as const,
-              source: { type: "base64" as const, media_type: i.mediaType, data: i.data },
-            })),
-          ],
-        }],
-      });
+      const text = await runVisionOcr(OCR_PURCHASE_PROMPT, images, 4000);
 
-      const text = (response.content as any[]).filter((c) => c.type === "text").map((c) => c.text).join("\n");
       let parsed: any = null;
       try { parsed = JSON.parse(text.replace(/^```(?:json)?/m, "").replace(/```$/m, "").trim()); }
       catch {

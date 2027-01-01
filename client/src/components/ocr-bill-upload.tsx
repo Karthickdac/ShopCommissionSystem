@@ -131,7 +131,7 @@ export function OcrBillUpload({ products, parties, onApply }: {
         body: JSON.stringify({ images: images.map(({ data, mediaType }) => ({ data, mediaType })) }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || t("Could not read the bill photo", "பில் புகைப்படத்தைப் படிக்க முடியவில்லை"));
+      if (!res.ok) throw new Error([data.error, data.details].filter(Boolean).join(" — ") || t("Could not read the bill photo", "பில் புகைப்படத்தைப் படிக்க முடியவில்லை"));
       const parsed = data as OcrBill;
       setBill(parsed);
       setRows(parsed.items.map((i, idx) => ({
@@ -261,8 +261,8 @@ export function OcrBillUpload({ products, parties, onApply }: {
           {status && !status.configured && (
             <p className="mt-1 flex items-center gap-1 text-sm font-medium text-amber-700">
               <AlertTriangle className="h-4 w-4" />
-              {t("OCR is not activated yet — ANTHROPIC_API_KEY must be added in Vercel settings.",
-                 "OCR இன்னும் செயல்படவில்லை — Vercel அமைப்புகளில் ANTHROPIC_API_KEY சேர்க்க வேண்டும்.")}
+              {t("OCR is not activated yet on the server.",
+                 "OCR இன்னும் சர்வரில் செயல்படவில்லை.")}
             </p>
           )}
         </div>
