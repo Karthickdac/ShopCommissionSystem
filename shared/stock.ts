@@ -1,11 +1,13 @@
 // Stock / Inventory engine (pure, shared server+tests).
 //
 // Commission-market model:
-//  - Active purchase voucher = supplier lot received (estimated qty) -> IN
-//    (stockType "supplier_lot"). When the lot is billed the voucher closes,
-//    so it stops counting and the supplier bill takes over — no double count.
-//  - Supplier bill / purchase row = actual qty received -> IN (supplier_lot
-//    when a supplier is attached, which it always is in this app).
+//  - Purchase voucher = supplier lot received (estimated qty) -> IN
+//    (stockType "supplier_lot"), active or closed. Retained stock is
+//    voucher qty minus sales per supplier+product, so closing the voucher
+//    on billing must not erase the unsold remainder.
+//  - Supplier bill / purchase row: sold/stock qty first consumes the
+//    voucher pool for the same supplier+product (already counted IN);
+//    only qty beyond the voucher is extra IN — no double count.
 //  - Sale row (POS / Individual / Bulk all write sales) -> OUT, plus its
 //    wastage quantity -> OUT as wastage.
 //  - Manual movements (stock_movements): opening, wastage, shortage,
@@ -123,8 +125,8 @@ export function unsoldRemaining(purchases: any[], transfers: any[] = [], losses:
 export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
   const entries: StockEntry[] = [];
   const unitOf = (pid: number, rowUnit?: any) => String(rowUnit || rows.productUnit?.(pid) || "kg");
+  const voucherPool = new Map<string, number>();
   for (const v of rows.vouchers ?? []) {
-    if (v.isActive === false) continue; // closed lot: supplier bill counts instead
     const qty = n(v.estimatedQuantity);
     if (!qty) continue;
     entries.push({
@@ -133,7 +135,15 @@ export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
       quantity: r3(qty), unit: unitOf(v.productId), rate: n(v.estimatedPrice),
       date: new Date(v.voucherDate).toISOString(), refNo: `VOU-${v.id}`, notes: "",
     });
+    const vk = `${v.shopId}|${v.partyId}|${v.productId}`;
+    voucherPool.set(vk, r3((voucherPool.get(vk) ?? 0) + qty));
   }
+  const consumeVoucherPool = (key: string, qty: number) => {
+    const left = voucherPool.get(key) ?? 0;
+    const take = Math.min(left, qty);
+    voucherPool.set(key, r3(left - take));
+    return r3(qty - take);
+  };
   const ownPartyIds = new Set(rows.ownPartyIds ?? []);
   // Sold bill lines first consume the unsold pool (stock lines) for the
   // same shop+supplier+product, so carry-over stock sold next day is not
@@ -155,7 +165,8 @@ export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
     const qty = n(p.quantity);
     let stockInQty = 0;
     if (p.lineType === "stock") {
-      stockInQty = qty;
+      // Retained remainder of a voucher lot is already IN via the voucher.
+      stockInQty = consumeVoucherPool(poolKey, qty);
       const lot = { bill, remaining: Math.max(0, r3(qty - (lossByStockId.get(p.id) ?? 0))) };
       const arr = poolByKey.get(poolKey); if (arr) arr.push(lot); else poolByKey.set(poolKey, [lot]);
     } else if (p.lineType === "waste_adjustment") {
@@ -182,7 +193,7 @@ export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
         lot.remaining = r3(lot.remaining - take);
         remaining = r3(remaining - take);
       }
-      stockInQty = remaining;
+      stockInQty = consumeVoucherPool(poolKey, remaining);
     }
     if (stockInQty) entries.push({
       key: `purchase-${p.id}`, shopId: p.shopId, productId: p.productId,
@@ -309,3 +320,58 @@ export const MANUAL_MOVEMENT_SIGNS: Record<string, 1 | -1> = {
   wastage: -1, shortage: -1, adjustment_out: -1, transfer_out: -1,
   return_to_supplier: -1,
 };
+
+export interface RetainedStockRow {
+  shopId: number; partyId: number; productId: number;
+  received: number; sold: number; retained: number;
+  /** Retained not already shown as an explicit supplier-bill stock line. */
+  derivedRemaining: number;
+  rate: number; unit: string; lastVoucherDate: string;
+}
+
+/** Retained stock per supplier+product: purchase voucher qty received
+ *  minus sales (qty + wastage). Explicit stock lines on supplier bills
+ *  are part of that remainder, so derivedRemaining subtracts their
+ *  still-remaining qty to avoid showing the same goods twice. */
+export function retainedFromVouchers(input: {
+  vouchers?: any[]; sales?: any[]; purchases?: any[];
+  transfers?: any[]; losses?: any[];
+}): RetainedStockRow[] {
+  const groups = new Map<string, RetainedStockRow & { value: number }>();
+  const key = (r: any) => `${r.shopId}|${r.partyId}|${r.productId}`;
+  for (const v of input.vouchers ?? []) {
+    const qty = n(v.estimatedQuantity);
+    if (!qty || v.partyId == null) continue;
+    const g = groups.get(key(v)) ?? {
+      shopId: v.shopId, partyId: v.partyId, productId: v.productId,
+      received: 0, sold: 0, retained: 0, derivedRemaining: 0,
+      rate: 0, unit: "kg", lastVoucherDate: "", value: 0,
+    };
+    g.received = r3(g.received + qty);
+    g.value = r2(g.value + qty * n(v.estimatedPrice));
+    const d = new Date(v.voucherDate).toISOString();
+    if (d > g.lastVoucherDate) g.lastVoucherDate = d;
+    groups.set(key(v), g);
+  }
+  for (const s of input.sales ?? []) {
+    const g = groups.get(key(s));
+    if (g) g.sold = r3(g.sold + n(s.quantity) + n(s.wastageQuantity));
+  }
+  const explicit = unsoldRemaining(input.purchases ?? [], input.transfers ?? [], input.losses ?? []);
+  const explicitByKey = new Map<string, number>();
+  for (const p of input.purchases ?? []) {
+    if (p.lineType !== "stock") continue;
+    explicitByKey.set(key(p), r3((explicitByKey.get(key(p)) ?? 0) + (explicit.get(p.id) ?? 0)));
+  }
+  return Array.from(groups.entries()).map(([k, g]) => {
+    const retained = Math.max(0, r3(g.received - g.sold));
+    return {
+      shopId: g.shopId, partyId: g.partyId, productId: g.productId,
+      received: g.received, sold: g.sold, retained,
+      derivedRemaining: Math.max(0, r3(retained - (explicitByKey.get(k) ?? 0))),
+      rate: g.received > 0 ? r2(g.value / g.received) : 0,
+      unit: g.unit, lastVoucherDate: g.lastVoucherDate,
+    };
+  }).filter((g) => g.retained > 0)
+    .sort((a, b) => b.lastVoucherDate.localeCompare(a.lastVoucherDate));
+}

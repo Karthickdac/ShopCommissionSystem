@@ -24,7 +24,6 @@ import { format } from "date-fns";
 import { generateReportPDF, printReportDocument } from "@/utils/document-print";
 import { useShop } from "@/hooks/use-shop";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { CustomerPosBill } from "@/components/customer-pos-bill";
 
 interface Sale {
   id: number;
@@ -104,7 +103,6 @@ export default function CustomerWiseSalesPage() {
 
   const [previewData, setPreviewData] = useState<CustomerSalesGroup[]>([]);
   const [showPreview, setShowPreview] = useState(false);
-  const [selectedCustomerBill, setSelectedCustomerBill] = useState<CustomerSalesGroup | null>(null);
 
   // Reset customer selection when place changes
   useEffect(() => {
@@ -305,9 +303,6 @@ export default function CustomerWiseSalesPage() {
     setShowPreview(true);
   };
 
-  const handlePrintCustomerBill = (group: CustomerSalesGroup) => {
-    setSelectedCustomerBill(group);
-  };
 
   return (
     <div className="w-full min-w-0 max-w-full overflow-x-clip bg-gray-50 px-0 pb-[calc(88px+env(safe-area-inset-bottom))] pt-1 lg:pb-6">
@@ -452,16 +447,6 @@ export default function CustomerWiseSalesPage() {
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                    <Button
-                      onClick={() => handlePrintCustomerBill(group)}
-                      variant="outline"
-                      size="sm"
-                      className="min-h-[44px] whitespace-normal"
-                      data-testid={`button-print-customer-${group.customer.id}`}
-                    >
-                      <Printer className="h-4 w-4" />
-                      {t("Print", "அச்சிடு")}
-                    </Button>
                     <Badge variant="secondary" className="max-w-full whitespace-normal break-words px-3 py-2 text-base tabular-nums [overflow-wrap:anywhere] sm:px-4 sm:text-lg">
                       ₹{Number(group.totalAmount || 0).toFixed(2)}
                     </Badge>
@@ -552,21 +537,6 @@ export default function CustomerWiseSalesPage() {
           </Card>
         )}
 
-        {/* Customer POS Bill Modal */}
-        {selectedCustomerBill && (
-          <CustomerPosBill
-            isOpen={!!selectedCustomerBill}
-            onClose={() => setSelectedCustomerBill(null)}
-            customer={selectedCustomerBill.customer}
-            sales={selectedCustomerBill.sales}
-            collections={selectedCustomerBill.collections}
-            previousBalance={selectedCustomerBill.previousBalance}
-            totalSales={selectedCustomerBill.totalAmount}
-            totalCollections={selectedCustomerBill.totalCollections}
-            closingBalance={selectedCustomerBill.closingBalance}
-            dateRange={dateRange}
-          />
-        )}
 
         {/* Preview Modal */}
         <Dialog open={showPreview} onOpenChange={setShowPreview}>

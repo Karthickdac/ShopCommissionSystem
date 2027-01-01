@@ -18,6 +18,7 @@ import { encryptionService } from "./encryption";
 import { getContext, HttpError, errMessage } from "./security";
 import { writeAudit } from "./entitlements";
 import { cleanMoney } from "@shared/number-format";
+import QRCode from "qrcode";
 
 const MANAGER = ["admin", "manager"];
 /** Captured money on a cancelled link is held here, never settled into the
@@ -221,6 +222,54 @@ export async function createPaymentLink(args: {
     entityType: "payment_link", entityId: link.id,
     metadata: { provider, customerId: args.customerId, amountDuePaise: balancePaise, testMode: link.testMode } });
   return serializeLink(link, args.req);
+}
+
+export interface BillPaymentQr {
+  qrDataUrl: string;
+  /** Balance due encoded in the QR, in rupees. */
+  amount: number;
+  amountPaise: number;
+  upiId: string | null;
+  upiUri: string | null;
+  payUrl: string;
+  testMode: boolean;
+}
+
+/** Payment QR for the bottom of a bill PDF: shop UPI URI with the
+ *  customer's balance amount when Free UPI is set up, otherwise the
+ *  pay link itself. Reuses the customer's active payment link (same
+ *  link as the WhatsApp caption). Null when payments are not set up
+ *  or nothing is due — the bill then prints without a QR. */
+export async function paymentQrForCustomer(
+  shopId: number, customerId: number, shopName?: string,
+): Promise<BillPaymentQr | null> {
+  const settings = await getSettings(shopId);
+  if (!settings?.upiEnabled && !settings?.razorpayEnabled) return null;
+  try {
+    const link = await createPaymentLink({
+      shopId, customerId, provider: settings.upiEnabled ? "upi" : "razorpay",
+    });
+    if (link.remainingPaise <= 0) return null;
+    const upiId = settings.upiEnabled && isValidUpiId(settings.upiId) ? settings.upiId! : null;
+    const upiUri = upiId ? buildUpiUri({
+      upiId, payeeName: settings.payeeName || shopName || "Shop",
+      reference: link.reference, amountPaise: link.remainingPaise,
+      note: `Payment ${link.reference}`,
+    }) : null;
+    const qrDataUrl = await QRCode.toDataURL(upiUri || link.payUrl, { width: 360, margin: 1 });
+    return {
+      qrDataUrl, amount: link.remainingPaise / 100, amountPaise: link.remainingPaise,
+      upiId, upiUri, payUrl: link.payUrl, testMode: Boolean(link.testMode),
+    };
+  } catch { return null; }
+}
+
+/** Caption block for an already-created bill payment QR/link. */
+export function paymentBlockFromQr(qr: BillPaymentQr, language: string): string {
+  const test = qr.testMode ? "\n(TEST link — no real money)\n(சோதனை இணைப்பு — உண்மையான பணம் இல்லை)" : "";
+  return language === "english"
+    ? `\n\nPay online (any part amount): ${qr.payUrl}\nBalance: ${rupees(qr.amountPaise)}${test}`
+    : `\n\nஆன்லைனில் செலுத்தவும் (எந்த பகுதி தொகையும்): ${qr.payUrl}\nஇருப்பு: ${rupees(qr.amountPaise)}${test}`;
 }
 
 /** Bilingual payment block appended to WhatsApp bill/reminder, or null. */
@@ -483,6 +532,18 @@ export function registerPaymentLinkRoutes(app: Express) {
         res.status(500).json({ error: "Payment link operation failed" });
       }
     };
+
+  // Bill PDF payment QR (print preview + reprints): shop UPI / pay link
+  // with the customer's balance amount. Any signed-in shop user who can
+  // print a bill can fetch it; customer must belong to their shop.
+  app.post("/api/payment-links/bill-qr", wrap(async (req, res) => {
+    const shopId = shopIdOf(req);
+    const customerId = Number(req.body?.customerId);
+    if (!customerId) throw new HttpError(400, "customerId is required");
+    const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
+    const qr = await paymentQrForCustomer(shopId, customerId, shop?.name);
+    res.json({ qr });
+  }));
 
   app.get("/api/payment-links/settings", wrap(async (req, res) => {
     requireShopAdminForSettings();

@@ -45,6 +45,7 @@ export default function ProfitLossReportPage() {
   const statement: Array<[string, number, boolean?, string?]> = c ? [
     ["Sales revenue / விற்பனை வருமானம்", c.salesRevenue, false, t("Sales revenue", "விற்பனை வருமானம்")],
     ["Gross purchases (Edit price) / மொத்த கொள்முதல்", -c.grossPurchases, false, t("Gross purchases (Edit price)", "மொத்த கொள்முதல் (திருத்த விலை)")],
+    ...(c.estimatedPurchases > 0 ? [["of which estimated (supplier bill not saved yet) / மதிப்பீடு (சப்ளையர் பில் சேமிக்கப்படவில்லை)", -c.estimatedPurchases, false, t("of which estimated — supplier bill not saved yet, voucher price used", "மதிப்பீடு — சப்ளையர் பில் சேமிக்கப்படவில்லை, வவுச்சர் விலை")] as [string, number, boolean, string]] : []),
     ["Margin (Sold - Edit) / மார்ஜின்", c.margin, true, t("Margin (Sold - Edit)", "மார்ஜின் (விற்றது - திருத்த விலை)")],
     ["Add: Total commission / கமிஷன்", c.commission, false, t("Add: Total commission", "கூட்டு: மொத்த கமிஷன்")],
     ["Add: Market fee / சந்தை கட்டணம்", c.charges.marketFee, false, t("Add: Market fee", "கூட்டு: சந்தை கட்டணம்")],
@@ -112,7 +113,7 @@ export default function ProfitLossReportPage() {
         <div className="min-w-0"><Label className="mb-1 block">{t("To", "வரை")}</Label><Input type="date" className="min-h-[44px] w-full min-w-0" value={range.to} onChange={(e) => { setPreset("custom"); setRange({ ...range, to: e.target.value }); }} /></div>
         <div className="min-w-0"><Label className="mb-1 block">{t("Branch", "கிளை")}</Label>
           <Select value={branch} onValueChange={setBranch}><SelectTrigger className="min-h-[44px] w-full min-w-0"><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">{t("Consolidated shop", "அனைத்து கிளைகள்")}</SelectItem>
+            <SelectContent><SelectItem value="all">{t("All branches", "அனைத்து கிளைகள்")}</SelectItem>
               {branches.map((b: any) => <SelectItem key={b.id} value={String(b.id)}>{language === "ta" ? b.name : (b.englishName || b.name)}</SelectItem>)}
             </SelectContent></Select></div>
       </CardContent></Card>

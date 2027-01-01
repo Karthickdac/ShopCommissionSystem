@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildStockEntries, summariseStock, closingQty } from "../shared/stock";
+import { buildStockEntries, summariseStock, closingQty, retainedFromVouchers } from "../shared/stock";
 
 const base = {
   vouchers: [
@@ -26,7 +26,7 @@ test("stock reconciles: opening + voucher/purchase in - sale - wastage - shortag
   const entries = buildStockEntries(base);
   // Product 100: opening 10 + voucher 50 - sale 20 - wastage 1 - shortage 3 - transfer 5 = 31
   assert.equal(closingQty(entries, 1, 100), 31);
-  // Product 101: closed voucher excluded (no double count), purchase 40 - wastage 2 - sale 30 = 8
+  // Product 101: voucher 40 in, supplier bill 40 consumes voucher pool (no double count), - wastage 2 - sale 30 = 8 retained
   assert.equal(closingQty(entries, 1, 101), 8);
   // Transfer destination branch
   assert.equal(closingQty(entries, 2, 200), 5);
@@ -45,7 +45,7 @@ test("summary: own vs supplier lot, valuation, low stock", () => {
   const p101 = rows.find((r) => r.productId === 101)!;
   assert.equal(p101.wastage, 2);
   assert.equal(p101.lowStock, true); // closing 8 <= reorder 10
-  assert.equal(p101.value, 880); // 8 x 110 purchase rate
+  assert.equal(p101.value, 800); // 8 x 100 voucher rate
 });
 
 test("daily closing: opening before range, movements in range", () => {
@@ -68,4 +68,26 @@ test("negative stock is visible for the guard", () => {
   const [row] = summariseStock(entries);
   assert.equal(row.lowStock, true);
   assert.equal(row.value, 0); // negative stock never inflates valuation
+});
+
+test("retained stock = voucher qty - sales per supplier+product", () => {
+  const rows = retainedFromVouchers({
+    vouchers: [
+      { id: 1, shopId: 1, partyId: 10, productId: 100, estimatedQuantity: "50", estimatedPrice: "200", voucherDate: "2027-01-01T04:00:00Z", isActive: false },
+      { id: 2, shopId: 1, partyId: 11, productId: 100, estimatedQuantity: "10", estimatedPrice: "210", voucherDate: "2027-01-01T04:00:00Z", isActive: true },
+    ],
+    sales: [
+      { id: 1, shopId: 1, partyId: 10, productId: 100, quantity: "25", wastageQuantity: "0" },
+      { id: 2, shopId: 1, partyId: 11, productId: 100, quantity: "10", wastageQuantity: "0" },
+    ],
+    purchases: [
+      { id: 9, shopId: 1, partyId: 10, productId: 100, quantity: "5", lineType: "stock", billNumber: "SB-1", purchaseDate: "2027-01-01T05:00:00Z" },
+    ],
+  });
+  assert.equal(rows.length, 1); // party 11 fully sold
+  assert.equal(rows[0].received, 50);
+  assert.equal(rows[0].sold, 25);
+  assert.equal(rows[0].retained, 25);
+  assert.equal(rows[0].derivedRemaining, 20); // 25 - explicit stock line 5
+  assert.equal(rows[0].rate, 200);
 });

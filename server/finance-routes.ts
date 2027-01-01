@@ -11,6 +11,8 @@ import { getContext, errMessage, HttpError } from "./security";
 import { writeAudit } from "./entitlements";
 import { objectStorageService } from "./objectStorage";
 import { expenseCategoryKeysForTrade } from "@shared/trade-types";
+import { unbilledCostRows } from "@shared/supplier-bill";
+import { purchaseVouchers } from "@shared/schema";
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 const MANAGER = ["admin", "manager", "super_admin", "superadmin"];
@@ -98,12 +100,35 @@ async function profitLossFor(shopIds: number[], start: Date, end: Date) {
       db.select({ id: parties.id, name: parties.name, englishName: parties.name, isOwnSupplier: parties.isOwnSupplier }).from(parties).where(inArray(parties.shopId, shopIds)),
       db.select({ id: shops.id, name: shops.tamilName, englishName: shops.name }).from(shops).where(inArray(shops.id, shopIds)),
     ]);
+  // Supplier bills linked to sales in this period count even when the
+  // bill date falls outside the range (e.g. sale dated next market day,
+  // bill saved today) — otherwise purchases show ₹0 and margin becomes
+  // the whole sales amount.
+  const linkedKeys = new Set(saleRows.filter((s: any) => s.isIncludedInSupplierBill && s.supplierBillDate)
+    .map((s: any) => `${s.partyId}|${new Date(s.supplierBillDate).getTime()}`));
+  let allPurchaseRows: any[] = purchaseRows;
+  if (linkedKeys.size) {
+    const partyIds = Array.from(new Set(saleRows.map((s: any) => s.partyId)));
+    const linked = await db.select().from(purchases)
+      .where(and(inArray(purchases.shopId, shopIds), inArray(purchases.partyId, partyIds)));
+    const seen = new Set(purchaseRows.map((r: any) => r.id));
+    allPurchaseRows = [...purchaseRows, ...linked.filter((r: any) =>
+      !seen.has(r.id) && linkedKeys.has(`${r.partyId}|${new Date(r.purchaseDate).getTime()}`))];
+  }
+  // Sales whose supplier bill is not saved yet: estimate edit cost from
+  // the purchase voucher price so margin is Sold − Edit, not all sales.
+  const voucherRows = await db.select().from(purchaseVouchers)
+    .where(inArray(purchaseVouchers.shopId, shopIds));
+  const estimatedRows = unbilledCostRows({
+    sales: saleRows, purchases: allPurchaseRows, vouchers: voucherRows,
+    products: productRows.map((p: any) => ({ id: p.id, tamilName: p.name, englishName: p.englishName })),
+  });
   const nameMap = (rows: Array<{ id: number; name: string; englishName?: string | null }>) =>
     Object.fromEntries(rows.map((r) => [r.id, r.englishName ? `${r.name} / ${r.englishName}` : r.name]));
   const ownPartyIds = new Set(partyRows.filter((r: any) => r.isOwnSupplier).map((r: any) => r.id));
   return computeProfitLoss({
     sales: saleRows,
-    purchases: purchaseRows.map((r: any) => ({ ...r, isOwnSupplier: ownPartyIds.has(r.partyId) })), expenses: expenseRows,
+    purchases: [...allPurchaseRows, ...estimatedRows].map((r: any) => ({ ...r, isOwnSupplier: ownPartyIds.has(r.partyId) })), expenses: expenseRows,
     collections: collectionRows, supplierPayments: paymentRows, stockLosses: lossRows,
     names: {
       customers: nameMap(customerRows), products: nameMap(productRows),

@@ -312,6 +312,7 @@ export default function SupplierBillPage() {
       });
     }
     
+    const existingProductIds = new Set(productSalesMap.keys());
     // Then, add only new unbilled sales
     salesRef.current.forEach(sale => {
       const productId = sale.productId;
@@ -339,9 +340,12 @@ export default function SupplierBillPage() {
       
       const averagePrice = data.totalAmount / data.totalQuantity;
       const supplierPrice = supplierPriceFor(productId, data.totalQuantity);
-      // Edit price starts at the supplier's original price;
-      // margin = Sold Avg - Edit Price.
-      const initialPrice = supplierPrice ?? averagePrice;
+      // Saved bill lines keep their saved Edit Price (averagePrice here
+      // is the saved edit total / qty) — never reset it to the voucher
+      // price on reopen. New unbilled items start at supplier price.
+      const initialPrice = existingProductIds.has(productId)
+        ? averagePrice
+        : (supplierPrice ?? averagePrice);
       return {
         id: productId.toString(),
         productId,

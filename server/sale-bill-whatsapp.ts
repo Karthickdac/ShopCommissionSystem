@@ -1,4 +1,4 @@
-// Sale / consolidated bill WhatsApp PDF: letterhead document + summary
+// Sale bill WhatsApp PDF: letterhead document + summary
 // caption. Item details live ONLY in the attached PDF — the WhatsApp
 // caption carries bill no, date, customer and balances (plus the payment
 // link block appended by the caller). PDF rendering reuses the supplier
@@ -72,7 +72,8 @@ export function buildSaleBillDocument(args: {
   billData: any;
   shop: PrintShop;
   lang: SaleBillLang;
-  consolidated?: boolean;
+  /** Payment QR for the bottom of the bill PDF (shop UPI / pay link). */
+  paymentQr?: BillDocument["paymentQr"];
 }): BillDocument {
   const { billData, shop, lang } = args;
   const t = saleBillTotals(billData);
@@ -90,8 +91,8 @@ export function buildSaleBillDocument(args: {
   ];
   return {
     shop,
-    titleEn: args.consolidated ? "Consolidated Bill" : "Sales Bill",
-    titleTa: args.consolidated ? "ஒருங்கிணைந்த பில்" : "விற்பனை பில்",
+    titleEn: "Sales Bill",
+    titleTa: "விற்பனை பில்",
     billNo: billData.billNo || undefined,
     dateTime: saleBillDateLabel(billData.date || billData.saleDate),
     partyLabelEn: "Customer",
@@ -104,6 +105,7 @@ export function buildSaleBillDocument(args: {
     })),
     summary,
     amountInWordsFor: Math.abs(t.total),
+    paymentQr: args.paymentQr ?? null,
     signatureLabelEn: "Customer Signature",
     signatureLabelTa: "வாடிக்கையாளர் கையொப்பம்",
     paper: "A4",
@@ -116,7 +118,6 @@ export function buildSaleBillCaption(args: {
   billData: any;
   shopName: string;
   lang: SaleBillLang;
-  consolidated?: boolean;
 }): string {
   const { billData, lang } = args;
   const t = saleBillTotals(billData);
@@ -126,7 +127,7 @@ export function buildSaleBillCaption(args: {
   if (lang === "ta") {
     return [
       `*${args.shopName}*`,
-      `🧾 *${args.consolidated ? "ஒருங்கிணைந்த பில்" : "பில் உறுதிப்படுத்தல்"}*`,
+      `🧾 *பில் உறுதிப்படுத்தல்*`,
       `அன்புள்ள *${customer.name || customer.englishName || "வாடிக்கையாளர்"}*,`,
       `பில் எண்: ${billData.billNo || "N/A"} | தேதி: ${date}`,
       `பில் தொகை: ${money(t.total)}`,
@@ -139,7 +140,7 @@ export function buildSaleBillCaption(args: {
   }
   return [
     `*${args.shopName}*`,
-    `🧾 *${args.consolidated ? "Consolidated Bill" : "Bill Confirmation"}*`,
+    `🧾 *Bill Confirmation*`,
     `Dear *${customer.englishName || customer.name || "Customer"}*,`,
     `Bill No: ${billData.billNo || "N/A"} | Date: ${date}`,
     `Bill Amount: ${money(t.total)}`,

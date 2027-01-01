@@ -27,11 +27,10 @@ interface BillTemplateProps {
   billNo?: string;
   /** Bill date (reprints); defaults to now. */
   billDate?: string | Date;
-  /** Explicit balances for consolidated/range bills. */
+  /** Explicit balances when the caller already computed them. */
   previousBalance?: number;
   todayCollection?: number;
   closingBalance?: number;
-  periodLabel?: string;
 }
 
 const fmtDateTime = (d: Date) =>
@@ -44,6 +43,22 @@ export function BillTemplate(props: BillTemplateProps) {
   const { shop } = useShop();
   const { data: collections = [] } = useQuery<Collection[]>({ queryKey: ["/api/collections"] });
   const { data: places = [] } = useQuery<Place[]>({ queryKey: ["/api/places"] });
+  // Payment QR for the bottom of the bill: shop UPI / pay link with the
+  // customer's balance amount (null when payments are not set up).
+  const { data: billQr } = useQuery<any>({
+    queryKey: ["/api/payment-links/bill-qr", customer?.id],
+    queryFn: async () => {
+      const res = await fetch("/api/payment-links/bill-qr", {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ customerId: customer!.id }),
+      });
+      if (!res.ok) return { qr: null };
+      return res.json();
+    },
+    enabled: isOpen && !!customer?.id,
+    staleTime: 60_000,
+  });
 
   const billDate = props.billDate ? new Date(props.billDate) : new Date();
   const todayStr = billDate.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -62,10 +77,10 @@ export function BillTemplate(props: BillTemplateProps) {
 
   const doc: BillDocument = {
     shop: (shop as any) ?? {},
-    titleEn: props.periodLabel ? "Consolidated Bill" : "Sales Bill",
-    titleTa: props.periodLabel ? "மொத்த பில்" : "விற்பனை பில்",
+    titleEn: "Sales Bill",
+    titleTa: "விற்பனை பில்",
     billNo: billNo || undefined,
-    dateTime: props.periodLabel ?? fmtDateTime(billDate),
+    dateTime: fmtDateTime(billDate),
     partyLabelEn: "Customer",
     partyLabelTa: "வாடிக்கையாளர்",
     partyName,
@@ -88,6 +103,7 @@ export function BillTemplate(props: BillTemplateProps) {
       { labelEn: "Total Balance", labelTa: "மொத்த பாக்கி", amount: closing, bold: true },
     ],
     amountInWordsFor: Math.abs(closing),
+    paymentQr: closing > 0 ? (billQr?.qr ?? null) : null,
     signatureLabelEn: "Customer Signature",
     signatureLabelTa: "வாடிக்கையாளர் கையொப்பம்",
     paper: "thermal80",

@@ -576,6 +576,31 @@ function summarySvg(doc: BillDocument, y: number): { svg: string; height: number
     });
     cursor += boxH + 24;
   }
+  // Payment QR at the bottom of the bill (shop UPI / pay link + amount).
+  if (doc.paymentQr && doc.paymentQr.amount > 0
+    && /^data:image\/png;base64,[A-Za-z0-9+/=\s]+$/.test(doc.paymentQr.qrDataUrl)) {
+    const qrSize = 240;
+    parts.push(`<rect x="${MARGIN}" y="${cursor + 10}" width="${CONTENT_W}" height="${qrSize + 28}" fill="none" stroke="${NAVY}" stroke-width="3" rx="10"/>`);
+    parts.push(`<image href="${doc.paymentQr.qrDataUrl}" x="${MARGIN + 16}" y="${cursor + 24}" width="${qrSize}" height="${qrSize}"/>`);
+    const tx = MARGIN + qrSize + 44;
+    parts.push(text(tx, cursor + 66, docText(lang, "Scan to Pay", "ஸ்கேன் செய்து செலுத்தவும்"),
+      { size: 34, weight: 800, fill: NAVY, maxWidth: CONTENT_W - qrSize - 70 }));
+    parts.push(text(tx, cursor + 122, formatINR(doc.paymentQr.amount),
+      { size: 40, weight: 800, fill: TEAL, maxWidth: CONTENT_W - qrSize - 70 }));
+    let ty = cursor + 168;
+    if (doc.paymentQr.upiId) {
+      parts.push(text(tx, ty, `UPI: ${doc.paymentQr.upiId}`,
+        { size: 25, fill: "#334155", maxWidth: CONTENT_W - qrSize - 70 }));
+      ty += 38;
+    }
+    if (doc.paymentQr.payUrl) {
+      parts.push(text(tx, ty, `${docText(lang, "Pay online (any part amount)", "ஆன்லைனில் செலுத்தவும் (எந்த பகுதி தொகையும்)")}:`,
+        { size: 24, fill: "#334155", maxWidth: CONTENT_W - qrSize - 70 }));
+      parts.push(text(tx, ty + 36, doc.paymentQr.payUrl,
+        { size: 24, weight: 600, fill: NAVY, maxWidth: CONTENT_W - qrSize - 70 }));
+    }
+    cursor += qrSize + 42;
+  }
   // Signatures + footer.
   cursor += 66;
   const sig = lang === "ta" ? doc.signatureLabelTa || doc.signatureLabelEn || "" : doc.signatureLabelEn || "";

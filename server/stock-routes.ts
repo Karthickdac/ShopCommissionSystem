@@ -5,7 +5,7 @@ import {
   parties, products, purchases, purchaseVouchers, sales, shops,
   stockLosses, stockMovements, stockSettings, stockTransfers,
 } from "@shared/schema";
-import { buildStockEntries, closingQty, summariseStock, unsoldRemaining, MANUAL_MOVEMENT_SIGNS } from "@shared/stock";
+import { buildStockEntries, closingQty, retainedFromVouchers, summariseStock, unsoldRemaining, MANUAL_MOVEMENT_SIGNS } from "@shared/stock";
 import { computePurchaseAmounts } from "./money";
 import { getContext, errMessage, HttpError, idempotencyKeyFrom } from "./security";
 import { writeAudit } from "./entitlements";
@@ -72,7 +72,7 @@ async function loadEntries(shopIds: number[], productId?: number) {
         .from(stockLosses).where(where(inArray(stockLosses.shopId, shopIds), prod(stockLosses.productId))),
       db.select({ id: products.id, shopId: products.shopId, tamilName: products.tamilName,
           englishName: products.englishName, price: products.price, unit: products.unit,
-          reorderLevel: products.reorderLevel })
+          reorderLevel: products.reorderLevel, isActive: products.isActive })
         .from(products).where(inArray(products.shopId, shopIds)),
       db.select({ id: parties.id, name: parties.name, shopId: parties.shopId, isOwnSupplier: parties.isOwnSupplier })
         .from(parties).where(inArray(parties.shopId, shopIds)),
@@ -159,6 +159,9 @@ export function registerStockRoutes(app: Express) {
           rate: parseFloat(String(p.price)) || 0, value: 0, lowStock: reorder > 0,
         });
       }
+      // Archived/replaced products never show in stock (e.g. old Ayilai
+      // 1 kg) — their history stays in bills, not in closing stock.
+      rows = rows.filter((r) => (productById.get(r.productId) as any)?.isActive !== false);
       rows = rows.map((r) => ({
         ...r,
         productName: productById.get(r.productId)?.englishName ?? "",
@@ -345,12 +348,14 @@ export function registerStockRoutes(app: Express) {
   });
   // ---- Unsold stock on supplier bills + transfer to own supplier --------
   async function unsoldData(shopIds: number[]) {
-    const [purchaseRows, transferRows, lossRows, productRows, partyRows] = await Promise.all([
+    const [purchaseRows, transferRows, lossRows, productRows, partyRows, voucherRows, saleRows] = await Promise.all([
       db.select().from(purchases).where(inArray(purchases.shopId, shopIds)),
       db.select().from(stockTransfers).where(inArray(stockTransfers.shopId, shopIds)),
       db.select().from(stockLosses).where(inArray(stockLosses.shopId, shopIds)),
       db.select().from(products).where(inArray(products.shopId, shopIds)),
       db.select().from(parties).where(inArray(parties.shopId, shopIds)),
+      db.select().from(purchaseVouchers).where(inArray(purchaseVouchers.shopId, shopIds)),
+      db.select().from(sales).where(inArray(sales.shopId, shopIds)),
     ]);
     const remaining = unsoldRemaining(purchaseRows as any, transferRows as any, lossRows as any);
     const productById = new Map(productRows.map((p) => [p.id, p]));
@@ -371,6 +376,29 @@ export function registerStockRoutes(app: Express) {
         return sold.length ? parseFloat(sold[0].price) : 0;
       })(),
     })).sort((a, b) => b.billDate.localeCompare(a.billDate));
+    // Retained stock derived from purchase vouchers minus sales, per
+    // supplier+product — shows even before a supplier bill stock line
+    // exists. Explicit stock lines above are part of the same remainder,
+    // so only the derived extra is appended (no double count).
+    const activeProductIds = new Set(productRows.filter((p: any) => p.isActive !== false).map((p: any) => p.id));
+    const retained = retainedFromVouchers({
+      vouchers: voucherRows, sales: saleRows, purchases: purchaseRows,
+      transfers: transferRows, losses: lossRows,
+    }).filter((g) => g.derivedRemaining > 0 && activeProductIds.has(g.productId));
+    retained.forEach((g, i) => {
+      unsold.push({
+        id: -(i + 1), shopId: g.shopId, partyId: g.partyId,
+        partyName: partyById.get(g.partyId)?.name ?? "",
+        productId: g.productId,
+        productName: productById.get(g.productId)?.englishName ?? "",
+        productNameTa: productById.get(g.productId)?.tamilName ?? "",
+        quantity: g.derivedRemaining, remaining: g.derivedRemaining,
+        unit: productById.get(g.productId)?.unit || "kg",
+        billNumber: null, billDate: g.lastVoucherDate,
+        suggestedRate: g.rate, source: "voucher",
+        received: g.received, sold: g.sold,
+      } as any);
+    });
     const losses = lossRows.map((l: any) => ({
       ...l, quantity: parseFloat(l.quantity), rate: parseFloat(l.rate), amount: parseFloat(l.amount),
       partyName: partyById.get(l.partyId)?.name ?? "",

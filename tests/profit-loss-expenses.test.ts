@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeProfitLoss, EXPENSE_CATEGORIES } from "../shared/profit-loss";
+import { unbilledCostRows } from "../shared/supplier-bill";
 import { normalizeMasterPayload, friendlyValidationError } from "../server/master-payload";
 
 const day = "2026-12-26T10:00:00+05:30";
@@ -104,4 +105,29 @@ test("stock loss: shop bearer reduces P&L, supplier bearer no shop loss", () => 
   assert.equal(shop.netProfit, 135); // 385 - 50 expenses - 200 shop loss
   assert.equal(shop.dayWise[0].shopStockLoss, 200);
   assert.equal(shop.dayWise[0].netProfit, 135);
+});
+
+test("P&L: supplier bill unsaved — margin uses voucher edit cost, not all sales", () => {
+  // Karthick case: sales 93,720, gross purchases 0 (bill not saved).
+  const sales = [{ id: 1, shopId: 1, partyId: 7, productId: 3, customerId: 1,
+    quantity: "25", total: "93720", saleDate: day, isIncludedInSupplierBill: false }];
+  const est = unbilledCostRows({
+    sales, purchases: [],
+    vouchers: [{ id: 1, shopId: 1, partyId: 7, productId: 3,
+      estimatedQuantity: "25", estimatedPrice: "280", isActive: true }],
+    products: [{ id: 3, englishName: "Kilaathi", tamilName: "கிளாத்தி" }],
+  });
+  assert.equal(est.length, 1);
+  assert.equal(est[0].total, 7000); // 25 x voucher/edit price 280
+  const pl = computeProfitLoss({ sales, purchases: est, expenses: [], collections: [], supplierPayments: [] });
+  assert.equal(pl.grossPurchases, 7000);
+  assert.equal(pl.estimatedPurchases, 7000);
+  assert.equal(pl.margin, 93720 - 7000);
+  // Once the bill is saved and sales marked billed, no estimate row.
+  const est2 = unbilledCostRows({
+    sales: [{ ...sales[0], isIncludedInSupplierBill: true }],
+    purchases: [{ shopId: 1, partyId: 7, productId: 3, quantity: "25", price: "280", lineType: "sold" }],
+    vouchers: [], products: [],
+  });
+  assert.equal(est2.length, 0);
 });

@@ -206,3 +206,62 @@ export function supplierMargin(input: {
     percent: Math.round((perUnit / input.editPrice) * 1000) / 10,
   };
 }
+
+/** Cost rows for sales whose supplier bill is NOT saved yet.
+ *  P&L margin = Sold − Edit; when the bill is unsaved there is no edit
+ *  total, so margin must not become the whole sales amount. Estimate the
+ *  edit cost from the supplier's original price (purchase voucher rate,
+ *  else last bill rate — same source the supplier-bill screen preloads
+ *  Edit Price from) × unbilled sold qty, per shop+supplier+product.
+ *  Qty already covered by saved purchase lines for the same
+ *  supplier+product is excluded so a saved bill never double-counts. */
+export function unbilledCostRows(input: {
+  sales: any[]; purchases?: any[]; vouchers?: any[]; products?: any[];
+}): Array<{ shopId: number; partyId: number; productId: number; total: number;
+  commission: number; marketFee: number; transport: number; iceCharges: number;
+  boxCharges: number; netAmount: number; purchaseDate: any; lineType: string;
+  estimated: true }> {
+  const covered = new Map<string, number>();
+  for (const p of input.purchases ?? []) {
+    if (p.lineType && p.lineType !== "sold") continue;
+    const k = `${p.shopId}|${p.partyId}|${p.productId}`;
+    covered.set(k, (covered.get(k) ?? 0) + n(p.quantity));
+  }
+  const billedQty = new Map<string, number>();
+  for (const s of input.sales ?? []) {
+    if (!s.isIncludedInSupplierBill) continue;
+    const k = `${s.shopId}|${s.partyId}|${s.productId}`;
+    billedQty.set(k, (billedQty.get(k) ?? 0) + n(s.quantity));
+  }
+  const groups = new Map<string, { shopId: number; partyId: number; productId: number; qty: number; date: any }>();
+  for (const s of input.sales ?? []) {
+    if (s.isIncludedInSupplierBill) continue;
+    const k = `${s.shopId}|${s.partyId}|${s.productId}`;
+    const g = groups.get(k) ?? { shopId: s.shopId, partyId: s.partyId, productId: s.productId, qty: 0, date: s.saleDate };
+    g.qty = Math.round((g.qty + n(s.quantity)) * 1000) / 1000;
+    if (String(s.saleDate) > String(g.date)) g.date = s.saleDate;
+    groups.set(k, g);
+  }
+  const rows: ReturnType<typeof unbilledCostRows> = [];
+  for (const [k, g] of Array.from(groups.entries())) {
+    // Saved purchase qty beyond the billed sales qty already costs part
+    // of these unbilled sales (bill saved, marking incomplete).
+    const excessCover = Math.max(0, (covered.get(k) ?? 0) - (billedQty.get(k) ?? 0));
+    const qty = Math.round((g.qty - excessCover) * 1000) / 1000;
+    if (qty <= 0) continue;
+    const price = originalSupplierPrice({
+      partyId: g.partyId, productId: g.productId,
+      vouchers: (input.vouchers ?? []).filter((v) => Number(v.shopId) === Number(g.shopId)),
+      billLines: (input.purchases ?? []).filter((p) => Number(p.shopId) === Number(g.shopId)),
+      products: input.products, soldQuantity: qty,
+    });
+    if (!price || price <= 0) continue; // never invent a cost
+    const total = r2(qty * price);
+    rows.push({
+      shopId: g.shopId, partyId: g.partyId, productId: g.productId, total,
+      commission: 0, marketFee: 0, transport: 0, iceCharges: 0, boxCharges: 0,
+      netAmount: total, purchaseDate: g.date, lineType: "sold", estimated: true,
+    });
+  }
+  return rows;
+}

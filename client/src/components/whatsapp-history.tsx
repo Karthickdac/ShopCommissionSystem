@@ -22,7 +22,7 @@ export interface WhatsAppMessageLogRow {
 
 const ACTIVITY_LABELS: Record<string, [string, string]> = {
   sale_bill: ["Sale bill", "விற்பனை பில்"],
-  consolidated_bill: ["Consolidated bill", "ஒருங்கிணைந்த பில்"],
+  consolidated_bill: ["Bill", "பில்"],
   collection_receipt: ["Collection receipt", "வசூல் ரசீது"],
   customer_reminder: ["Customer reminder", "வாடிக்கையாளர் நினைவூட்டல்"],
   supplier_bill: ["Supplier bill", "சப்ளையர் பில்"],

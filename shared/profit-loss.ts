@@ -49,6 +49,8 @@ export interface ProfitLossResult {
   expensesByCategory: Array<{ category: string; amount: number }>;
   expensesByPaymentMode: Array<{ paymentMode: string; amount: number }>;
   netProfit: number; marginPercent: number;
+  /** Gross purchases estimated from voucher price (supplier bill unsaved). */
+  estimatedPurchases: number;
   cash: { collectionsReceived: number; supplierPaymentsPaid: number; expensesPaid: number; netCashFlow: number };
   dayWise: Array<{ date: string; sales: number; margin: number; commission: number; otherCharges: number; profit: number; netPayable: number; expenses: number; shopStockLoss: number; grossProfit: number; netProfit: number }>;
   byBranch: Array<{ shopId: number; name: string; salesRevenue: number; margin: number; commission: number; otherCharges: number; profit: number; netPayable: number; operatingExpenses: number; shopStockLoss: number; netProfit: number }>;
@@ -69,7 +71,7 @@ export interface ProfitLossInput {
     total: unknown; commission?: unknown; marketFee?: unknown; transport?: unknown;
     iceCharges?: unknown; boxCharges?: unknown; netAmount?: unknown;
     purchaseDate: string | Date; partyId?: number; productId?: number; shopId?: number;
-    lineType?: string | null; isOwnSupplier?: boolean | null;
+    lineType?: string | null; isOwnSupplier?: boolean | null; estimated?: boolean;
   }>;
   expenses: Array<{ amount: unknown; category: string; expenseDate: string | Date; paymentMode?: string; shopId?: number; status?: string }>;
   collections: Array<{ amount: unknown; collectionDate: string | Date; shopId?: number }>;
@@ -221,6 +223,7 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   return {
     salesRevenue, salesCount: new Set(input.sales.map((s) => s.billNo || `${s.saleDate}-${s.customerId}`)).size,
     grossPurchases, purchaseCount: input.purchases.length,
+    estimatedPurchases: r2(input.purchases.filter((r) => r.estimated).reduce((s, r) => s + n(r.total), 0)),
     commission, charges, chargesTotal, otherCharges, margin, profit, netPayable,
     grossProfit, grossMarginPercent,
     operatingExpenses, totalExpenses: operatingExpenses, shopStockLoss, supplierStockLoss,

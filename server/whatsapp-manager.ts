@@ -479,9 +479,13 @@ export class WhatsAppManager {
     // item details are in the PDF only, never as WhatsApp text lines.
     // A caller-supplied PDF is honoured; otherwise generate the
     // letterhead bill PDF here so every sale flow (POS, Bulk,
-    // Individual, consolidated, manual resend) attaches it.
+    // Individual, manual resend) attaches it.
     let mediaUrl = opts.mediaUrl;
     let mediaFilename = opts.mediaFilename;
+    const billCustomerId = billData.customer?.id ?? billData.customerId;
+    const paymentQr = billCustomerId
+      ? await (await import("./payment-links")).paymentQrForCustomer(shopId, Number(billCustomerId))
+      : null;
     const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
     const { resolveShopBranding } = await import("./shop-logo");
     const branding = await resolveShopBranding(shopId).catch(() => null);
@@ -490,7 +494,7 @@ export class WhatsAppManager {
       const doc = buildSaleBillDocument({
         billData,
         lang: lang === "tamil" ? "ta" : "en",
-        consolidated: activity === "consolidated_bill",
+        paymentQr,
         shop: {
           name: shopName,
           tamilName: (shop as any)?.tamilName,
@@ -520,13 +524,10 @@ export class WhatsAppManager {
     let message = buildSaleBillCaption({
       billData, shopName,
       lang: lang === "tamil" ? "ta" : "en",
-      consolidated: activity === "consolidated_bill",
     });
-    const billCustomerId = billData.customer?.id ?? billData.customerId;
-    if (billCustomerId) {
-      const { paymentBlockForCustomer } = await import("./payment-links");
-      const block = await paymentBlockForCustomer(shopId, Number(billCustomerId), lang).catch(() => null);
-      if (block) message += block;
+    if (paymentQr) {
+      const { paymentBlockFromQr } = await import("./payment-links");
+      message += paymentBlockFromQr(paymentQr, lang);
     }
     return this.enqueueMessage(shopId, activity, mobile, message, {
       mediaUrl, mediaFilename,

@@ -145,7 +145,7 @@ export default function ExpensesPage() {
         <div><Label>To</Label><Input type="date" value={range.to} onChange={(e) => { setPreset("custom"); setRange({ ...range, to: e.target.value }); }} /></div>
         <div><Label>Branch / கிளை</Label>
           <Select value={branch} onValueChange={setBranch}><SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent><SelectItem value="all">Consolidated / அனைத்தும்</SelectItem>
+            <SelectContent><SelectItem value="all">All branches / அனைத்து கிளைகள்</SelectItem>
               {branches.map((b: any) => <SelectItem key={b.id} value={String(b.id)}>{branchName(b.id)}</SelectItem>)}</SelectContent></Select></div>
         <div><Label>Category</Label>
           <Select value={category} onValueChange={setCategory}><SelectTrigger><SelectValue /></SelectTrigger>

@@ -55,14 +55,6 @@ export const WHATSAPP_ACTIVITY_META: WhatsAppActivityMeta[] = [
     settingField: "billNotificationEnabled",
   },
   {
-    key: "consolidated_bill",
-    labelEn: "Consolidated daily bill",
-    labelTa: "ஒருங்கிணைந்த தினசரி பில்",
-    descriptionEn: "One combined bill for all of a customer's sales on a day.",
-    descriptionTa: "ஒரு நாளில் வாடிக்கையாளரின் அனைத்து விற்பனைகளுக்கும் ஒரே பில்.",
-    settingField: "consolidatedBillEnabled",
-  },
-  {
     key: "collection_receipt",
     labelEn: "Collection receipt",
     labelTa: "வசூல் ரசீது",

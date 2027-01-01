@@ -301,7 +301,7 @@ export default function StockPage() {
       <Card className="min-w-0 overflow-hidden"><CardContent className="min-w-0 p-3 sm:p-3.5">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="min-w-0 break-words font-extrabold leading-snug" style={{ color: "#0B1F3A" }}>
-            {t("Unsold Stock (Supplier Bills)", "விற்பனையாகாத இருப்பு (சப்ளையர் பில்கள்)")}
+            {t("Unsold / Retained Stock", "விற்பனையாகாத / மீத இருப்பு")}
           </h2>
           {(unsoldData?.ownSuppliers ?? []).map((o: any) => (
             <Badge key={o.id} variant="secondary" className="bg-purple-100 text-purple-800">
@@ -325,11 +325,16 @@ export default function StockPage() {
                 <tr key={u.id} className="border-b last:border-0 hover:bg-slate-50">
                   <td className="px-3 py-2.5 font-semibold">{u.partyName}</td>
                   <td className="px-3 py-2.5">{language === "ta" ? u.productNameTa || u.productName : u.productName}</td>
-                  <td className="px-3 py-2.5 text-slate-600">{u.billNumber || "—"} · {new Date(u.billDate).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })}</td>
+                  <td className="px-3 py-2.5 text-slate-600">{u.source === "voucher"
+                    ? `${t("Voucher − Sales", "வவுச்சர் − விற்பனை")}: ${qtyFmt(u.received)} − ${qtyFmt(u.sold)} ${u.unit}`
+                    : `${u.billNumber || "—"} · ${new Date(u.billDate).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })}`}</td>
                   <td className="px-3 py-2.5 tabular-nums">{qtyFmt(u.quantity)} {u.unit}</td>
                   <td className="px-3 py-2.5 font-extrabold tabular-nums">{qtyFmt(u.remaining)} {u.unit}</td>
                   <td className="px-3 py-2.5 text-right">
-                    {canManage && (
+                    {u.source === "voucher" && (
+                      <span className="text-xs text-slate-500">{t("Save supplier bill with Stock Items to transfer / mark waste", "மாற்ற / வீண் குறிக்க சப்ளையர் பில்லில் இருப்பு பொருளாக சேமிக்கவும்")}</span>
+                    )}
+                    {canManage && u.id > 0 && (
                       <span className="inline-flex flex-wrap justify-end gap-1">
                       <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal text-red-600" onClick={() => {
                         setLoss({
@@ -361,7 +366,7 @@ export default function StockPage() {
               ))}
               {(unsoldData?.unsold ?? []).filter((u: any) => u.remaining > 0).length === 0 && (
                 <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-500">
-                  {t("No unsold stock. Add Stock Items in a supplier bill.", "விற்பனையாகாத இருப்பு இல்லை. சப்ளையர் பில்லில் இருப்பு பொருட்கள் சேர்க்கவும்.")}
+                  {t("No unsold stock. Retained stock = purchase voucher qty − sales.", "விற்பனையாகாத இருப்பு இல்லை. மீத இருப்பு = வவுச்சர் அளவு − விற்பனை.")}
                 </td></tr>
               )}
             </tbody>

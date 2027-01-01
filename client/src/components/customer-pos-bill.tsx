@@ -25,7 +25,7 @@ export function CustomerPosBill(props: CustomerPosBillProps) {
   const { customer, sales, collections, previousBalance, totalSales, totalCollections, closingBalance, dateRange } = props;
   const doc: BillDocument = {
     shop: (shop as any) ?? {},
-    titleEn: "Consolidated Bill", titleTa: "மொத்த பில்",
+    titleEn: "Customer Bill", titleTa: "வாடிக்கையாளர் பில்",
     dateTime: `${fmt(dateRange.startDate)} - ${fmt(dateRange.endDate)}`,
     partyLabelEn: "Customer", partyLabelTa: "வாடிக்கையாளர்",
     partyName: language === "ta" ? customer.name : (customer.englishName || customer.name),
@@ -56,6 +56,6 @@ export function CustomerPosBill(props: CustomerPosBillProps) {
   return (
     <BillPreviewDialog isOpen={props.isOpen} onClose={props.onClose}
       title={t("Customer Bill", "வாடிக்கையாளர் பில்")} doc={doc}
-      filename={`consolidated-bill-${customer.id}`} />
+      filename={`customer-bill-${customer.id}`} />
   );
 }

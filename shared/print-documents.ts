@@ -100,6 +100,14 @@ export interface BillDocument {
   footerNoteTa?: string;
   signatureLabelEn?: string;
   signatureLabelTa?: string;
+  /** Payment QR at the bottom of the bill (shop UPI / pay link + amount). */
+  paymentQr?: {
+    qrDataUrl: string;
+    /** Amount encoded in the QR (customer balance due). */
+    amount: number;
+    upiId?: string | null;
+    payUrl?: string | null;
+  } | null;
   paper?: PaperSize;
   lang?: PrintLang;
 }
@@ -381,6 +389,11 @@ th.num{text-align:right;}
 .summary .row.bold{font-weight:700;color:${NAVY};border-top:1.5px solid ${NAVY};border-bottom:3px double ${NAVY};
   padding:6px 2px;font-size:${thermal ? "11.5pt" : "11.5pt"};margin-top:4px;}
 .summary .detail{color:#64748b;font-size:8.5pt;}
+.pay-qr{display:flex;gap:14px;align-items:center;border:1.5px solid ${NAVY};border-radius:6px;padding:10px 14px;margin:8px 0;break-inside:avoid;}
+.pay-qr img{width:30mm;height:30mm;flex-shrink:0;}
+.pay-qr .pq-title{font-size:12pt;font-weight:800;color:${NAVY};}
+.pay-qr .pq-amt{font-size:14pt;font-weight:800;color:${TEAL};font-variant-numeric:tabular-nums;}
+.pay-qr .pq-sub{font-size:9pt;color:#334155;overflow-wrap:anywhere;margin-top:2px;}
 .words{font-size:9pt;color:#334155;border:1px dashed #94a3b8;border-radius:4px;padding:5px 8px;margin-bottom:6px;}
 .words b{color:${NAVY};}
 .report-summary{border:1px solid #cbd5e1;border-left:4px solid ${TEAL};border-radius:4px;
@@ -507,7 +520,7 @@ function summaryHtml(lines: BillSummaryLine[], lang: PrintLang = "both"): string
     </div>`).join("")}</div>`;
 }
 
-/** Sale bill, consolidated bill, supplier/commission bill, receipts. */
+/** Sale bill, supplier/commission bill, receipts. */
 export function buildBillHtml(doc: BillDocument, fontCss: string): string {
   const paper = doc.paper ?? "thermal80";
   const lang: PrintLang = doc.lang ?? "both";
@@ -555,6 +568,15 @@ export function buildBillHtml(doc: BillDocument, fontCss: string): string {
     ${summaryHtml(doc.summary, lang)}
     ${doc.amountInWordsFor !== undefined
       ? `<div class="words"><b>${docText(lang, "Amount in Words", "தொகை எழுத்தில்")}:</b> ${escapeHtml(lang === "both" ? `${amountInWords(doc.amountInWordsFor, "en")} / ${amountInWords(doc.amountInWordsFor, "ta")}` : amountInWords(doc.amountInWordsFor, lang))}</div>` : ""}
+    ${doc.paymentQr && /^data:image\/png;base64,[A-Za-z0-9+/=\s]+$/.test(doc.paymentQr.qrDataUrl) && doc.paymentQr.amount > 0 ? `<div class="pay-qr">
+      <img src="${doc.paymentQr.qrDataUrl}" alt="Payment QR" />
+      <div>
+        <div class="pq-title">${docText(lang, "Scan to Pay", "ஸ்கேன் செய்து செலுத்தவும்")}</div>
+        <div class="pq-amt">${formatINR(doc.paymentQr.amount)}</div>
+        ${doc.paymentQr.upiId ? `<div class="pq-sub">UPI: ${escapeHtml(doc.paymentQr.upiId)}</div>` : ""}
+        ${doc.paymentQr.payUrl ? `<div class="pq-sub">${docText(lang, "Pay online (any part amount)", "ஆன்லைனில் செலுத்தவும் (எந்த பகுதி தொகையும்)")}: ${escapeHtml(doc.paymentQr.payUrl)}</div>` : ""}
+      </div>
+    </div>` : ""}
     ${doc.signatureLabelEn || doc.signatureLabelTa ? `<div class="sig-row"><span class="sig">${escapeHtml(lang === "ta" ? (doc.signatureLabelTa || doc.signatureLabelEn || "") : (doc.signatureLabelEn || ""))}</span><span class="sig">${docText(lang, "For Shop", "கடை சார்பில்")}</span></div>` : ""}
     ${footHtml(doc.shop, lang === "ta" && doc.footerNoteTa ? doc.footerNoteTa : doc.footerNote, lang)}`;
   return wrap(`${lang === "ta" ? (doc.titleTa || doc.titleEn) : doc.titleEn}${doc.billNo ? ` ${doc.billNo}` : ""}`, paper, fontCss, body, lang);

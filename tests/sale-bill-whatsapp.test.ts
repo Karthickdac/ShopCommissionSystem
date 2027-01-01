@@ -82,3 +82,39 @@ test("real PDF generated; filename and dedupe stable per bill version", async ()
     billData: { ...billData, total: 90000 },
   }));
 });
+
+test("payment QR at bottom of bill PDF; no consolidated title", async () => {
+  const QRCode = (await import("qrcode")).default;
+  const upiUri = "upi://pay?pa=shop@okhdfcbank&pn=KMM&am=89560.00&cu=INR";
+  const qrDataUrl = await QRCode.toDataURL(upiUri, { width: 360, margin: 1 });
+  const doc = buildSaleBillDocument({
+    billData, shop, lang: "en",
+    paymentQr: { qrDataUrl, amount: 89560, upiId: "shop@okhdfcbank", payUrl: "https://sandhaibook.com/pay/abc" },
+  });
+  assert.equal(doc.titleEn, "Sales Bill");
+  assert.equal(doc.paymentQr?.amount, 89560);
+  const { buildBillHtml } = await import("../shared/print-documents");
+  const html = buildBillHtml(doc, "");
+  assert.ok(html.includes("Scan to Pay"));
+  assert.ok(html.includes("₹89,560"));
+  assert.ok(html.includes("UPI: shop@okhdfcbank"));
+  assert.ok(html.includes("https://sandhaibook.com/pay/abc"));
+  assert.ok(html.includes(qrDataUrl.slice(0, 60)));
+  assert.ok(!html.includes("Consolidated"));
+  const svg = buildSupplierBillSvgPages(doc).join("");
+  assert.ok(svg.includes("Scan to Pay"));
+  assert.ok(svg.includes("<image"));
+  assert.ok(svg.includes("shop@okhdfcbank"));
+  // QR sits below the summary/words, above the signature row.
+  assert.ok(html.indexOf('class="pay-qr"') > html.indexOf("Amount in Words"));
+  assert.ok(html.indexOf('class="pay-qr"') < html.indexOf('class="sig-row"'));
+  const ta = buildBillHtml(buildSaleBillDocument({
+    billData, shop, lang: "ta",
+    paymentQr: { qrDataUrl, amount: 89560, upiId: "shop@okhdfcbank", payUrl: null },
+  }), "");
+  assert.ok(ta.includes("ஸ்கேன் செய்து செலுத்தவும்"));
+  assert.ok(!ta.includes("ஒருங்கிணைந்த"));
+  // No QR when payments not set up / nothing due.
+  const noQr = buildBillHtml(buildSaleBillDocument({ billData, shop, lang: "en" }), "");
+  assert.ok(!noQr.includes("Scan to Pay"));
+});

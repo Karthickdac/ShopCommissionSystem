@@ -23,7 +23,7 @@ import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitle
 import { computePurchaseAmounts, ledgerBalance } from "./money";
 import { unsoldRemaining, istDayKey } from "@shared/stock";
 import { sortProducts } from "@shared/product-sort";
-import { splitBillCharges, validateBillCharges, coveredSaleIds } from "@shared/supplier-bill";
+import { splitBillCharges, validateBillCharges, coveredSaleIds, unbilledCostRows } from "@shared/supplier-bill";
 import {
   allocatePaymentAmount, fromPaise, groupPurchaseBills, planAllocations,
   summarizePurchaseBills, toPaise, type ExplicitAllocationRequest,
@@ -1220,13 +1220,36 @@ export class DatabaseStorage {
     const r = (rows as any[])[0] ?? {};
     const num = (v: any) => parseFloat(String(v ?? 0)) || 0;
     const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+    // Supplier bill not saved yet: estimate edit cost from voucher price
+    // for unbilled sales, else margin becomes the whole sales amount.
+    let todayEstimated = 0, monthEstimated = 0;
+    try {
+      const [unbilled, voucherRows, monthPurchases, productRows] = await Promise.all([
+        db.select().from(sales).where(and(inArray(sales.shopId, ids),
+          eq(sales.isIncludedInSupplierBill, false),
+          gte(sales.saleDate, new Date(monthStart)), lt(sales.saleDate, new Date(monthEnd)))),
+        db.select().from(purchaseVouchers).where(inArray(purchaseVouchers.shopId, ids)),
+        db.select().from(purchases).where(and(inArray(purchases.shopId, ids),
+          gte(purchases.purchaseDate, new Date(monthStart)), lt(purchases.purchaseDate, new Date(monthEnd)))),
+        db.select({ id: products.id, tamilName: products.tamilName, englishName: products.englishName })
+          .from(products).where(inArray(products.shopId, ids)),
+      ]);
+      if (unbilled.length) {
+        const est = unbilledCostRows({ sales: unbilled, purchases: monthPurchases, vouchers: voucherRows, products: productRows });
+        monthEstimated = r2(est.reduce((s, x) => s + x.total, 0));
+        todayEstimated = r2(est.filter((x) => {
+          const t = new Date(x.purchaseDate).getTime();
+          return t >= dayStartD.getTime() && t < dayStartD.getTime() + 86400000;
+        }).reduce((s, x) => s + x.total, 0));
+      }
+    } catch { /* estimate is best-effort; saved-bill math still stands */ }
     // Owner formula: Profit = Margin + Commission + Other charges, where
     // Margin = Sold total - Edit-price (gross purchase) total.
     // Overall P&L (net) = Profit - approved Expenses. Components counted
     // once only (not added again over Sales - Net payable).
-    const todayMargin = r2(num(r.today_sales) - num(r.today_gross_purchases));
+    const todayMargin = r2(num(r.today_sales) - num(r.today_gross_purchases) - todayEstimated);
     const todayProfit = r2(todayMargin + num(r.today_commission) + num(r.today_other_charges));
-    const monthMargin = r2(num(r.month_sales) - num(r.month_gross_purchases));
+    const monthMargin = r2(num(r.month_sales) - num(r.month_gross_purchases) - monthEstimated);
     const monthProfit = r2(monthMargin + num(r.month_commission) + num(r.month_other_charges));
     return {
       todayMargin, todayCommission: num(r.today_commission),
