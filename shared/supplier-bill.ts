@@ -107,3 +107,51 @@ export function billTotals(lines: any[]) {
   const net = r2(sold.reduce((s, l) => s + n(l.netAmount), 0));
   return { gross, commission, charges, net, foots: Math.abs(gross - commission - charges - net) < 0.02 };
 }
+
+/**
+ * Original supplier purchase price for a product: what the supplier
+ * quoted/charged before sale. Source order:
+ * 1. This party's purchase vouchers for the product (active first),
+ *    quantity-weighted average estimatedPrice.
+ * 2. Most recent earlier purchase-bill line price for party+product.
+ * Returns null when neither exists (show "—", never invent a price).
+ */
+export function originalSupplierPrice(input: {
+  partyId: number;
+  productId: number;
+  vouchers?: any[];
+  billLines?: any[]; // earlier purchase lines, any order
+}): number | null {
+  const { partyId, productId } = input;
+  const mine = (input.vouchers ?? []).filter(
+    (v) => Number(v.partyId) === partyId && Number(v.productId) === productId && n(v.estimatedPrice) > 0,
+  );
+  const active = mine.filter((v) => v.isActive !== false);
+  const pool = active.length ? active : mine;
+  if (pool.length) {
+    const qty = pool.reduce((s, v) => s + Math.max(n(v.estimatedQuantity), 0), 0);
+    if (qty > 0) return r2(pool.reduce((s, v) => s + n(v.estimatedQuantity) * n(v.estimatedPrice), 0) / qty);
+    return r2(pool.reduce((s, v) => s + n(v.estimatedPrice), 0) / pool.length);
+  }
+  const lines = (input.billLines ?? [])
+    .filter((l) => Number(l.partyId) === partyId && Number(l.productId) === productId
+      && l.lineType !== "stock" && n(l.price) > 0)
+    .sort((a, b) => String(b.purchaseDate ?? b.billDate ?? "").localeCompare(String(a.purchaseDate ?? a.billDate ?? "")));
+  return lines.length ? r2(n(lines[0].price)) : null;
+}
+
+/** Margin of sold/edit price over original supplier price. */
+export function supplierMargin(input: {
+  supplierPrice: number | null | undefined;
+  soldPrice: number; // edited price per unit
+  quantity: number;
+}): { perUnit: number; total: number; percent: number } | null {
+  const sp = input.supplierPrice;
+  if (sp == null || !(sp > 0) || !(input.soldPrice > 0)) return null;
+  const perUnit = r2(input.soldPrice - sp);
+  return {
+    perUnit,
+    total: r2(perUnit * Math.max(input.quantity, 0)),
+    percent: Math.round((perUnit / sp) * 1000) / 10,
+  };
+}

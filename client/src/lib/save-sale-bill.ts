@@ -18,7 +18,7 @@ export interface SaveBillInput {
   customerMobile?: string | null;
   partyId: number;
   date: string; // yyyy-mm-dd
-  items: { productId: number; quantity: number; price: number; unit?: string; wastageQuantity?: number }[];
+  items: { productId: number; quantity: number; price: number; unit?: string; wastageQuantity?: number; partyId?: number }[];
   collectionAmount?: number;
   collectionType?: string;
   sendWhatsApp?: boolean;
@@ -63,7 +63,7 @@ export async function saveSaleBill(input: SaveBillInput): Promise<SaveBillResult
       billNo,
       deferWhatsApp: true,
       customerId: input.customerId,
-      partyId: input.partyId,
+      partyId: item.partyId ?? input.partyId,
       productId: item.productId,
       quantity: String(item.quantity),
       unit: item.unit,

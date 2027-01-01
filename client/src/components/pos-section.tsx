@@ -12,6 +12,7 @@ import { useToast } from "@/hooks/use-toast";
 import { BillTemplate } from "./bill-template";
 import type { Place, Customer, Party, Product, Sale, Purchase } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 /** Vibrant tile gradients (original colorful POS look). Deterministic per
  *  tile so a place/customer/product always keeps its colour. */
@@ -69,6 +70,8 @@ interface BillItem {
   price: number;
   total: number;
   voucherId?: number; // Track which voucher this item comes from
+  partyId?: number; // Supplier for THIS line (multi-supplier bill)
+  partyName?: string;
 }
 
 export function POSSection() {
@@ -169,7 +172,7 @@ export function POSSection() {
         throw new Error("Please select a customer");
       }
       
-      if (!selectedParty || billItems.length === 0) {
+      if (billItems.length === 0 || billItems.some((i) => !(i.partyId ?? selectedParty?.id))) {
         throw new Error("Please complete all bill details");
       }
 
@@ -239,7 +242,7 @@ export function POSSection() {
           // is sent below after every line is saved.
           deferWhatsApp: true,
           customerId: customerId!,
-          partyId: selectedParty.id,
+          partyId: item.partyId ?? selectedParty!.id,
           productId: item.productId,
           voucherId: item.voucherId, // Include voucher ID
           quantity: item.quantity.toString(),
@@ -371,6 +374,8 @@ export function POSSection() {
         price: parseFloat(product.price),
         total: parseFloat(product.price),
         voucherId: voucher.id,
+        partyId: selectedParty?.id,
+        partyName: selectedParty?.name,
       };
       setBillItems([...billItems, newItem]);
     }
@@ -407,6 +412,8 @@ export function POSSection() {
         price: parseFloat(product.price),
         total: parseFloat(product.price) * quantity,
         voucherId: voucher.id,
+        partyId: selectedParty?.id,
+        partyName: selectedParty?.name,
       };
       setBillItems([...billItems, newItem]);
     }
@@ -605,9 +612,26 @@ export function POSSection() {
   };
 
   const handlePartySelect = (party: Party) => {
+    // Keep the cart: one customer bill can hold items from several
+    // suppliers; each line remembers its own party/voucher.
     setSelectedParty(party);
-    setBillItems([]);
     setCurrentStep(4);
+  };
+
+  const changeItemParty = (item: BillItem, partyId: number) => {
+    const party = allParties.find((p) => p.id === partyId);
+    const voucher = purchaseVouchers.find((v: any) =>
+      v.partyId === partyId && v.productId === item.productId && v.isActive);
+    if (!party || !voucher) {
+      toast({ title: t("Error", "பிழை"),
+        description: t("That supplier has no active stock of this item", "அந்த சப்ளையரிடம் இந்த பொருள் இருப்பு இல்லை"),
+        variant: "destructive" });
+      return;
+    }
+    setBillItems((items) => items.map((i) =>
+      i.productId === item.productId && i.voucherId === item.voucherId
+        ? { ...i, partyId: party.id, partyName: party.name, voucherId: voucher.id }
+        : i));
   };
 
   const getTotalAmount = () => {
@@ -897,9 +921,15 @@ export function POSSection() {
                   {billItems.map((item) => (
                     <div key={`${item.productId}-${item.voucherId}`} className="rounded-xl border bg-slate-50/60 p-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="truncate font-bold">{item.product.tamilName}</div>
                           <div className="truncate text-sm text-slate-500">{item.product.englishName}</div>
+                          <select aria-label={t("Supplier", "சப்ளையர்")}
+                            className="mt-1 h-9 w-full min-w-0 rounded-md border border-slate-300 bg-white px-1.5 text-sm"
+                            value={item.partyId ?? selectedParty?.id ?? ""}
+                            onChange={(e) => changeItemParty(item, parseInt(e.target.value))}>
+                            {availableParties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                          </select>
                         </div>
                         <Button variant="ghost" onClick={() => removeItem(item.productId, item.voucherId)}
                           className="touch-48 -mr-2 -mt-2 shrink-0 text-red-500 hover:text-red-700"
@@ -924,16 +954,21 @@ export function POSSection() {
                           placeholder="0" data-testid={`input-quantity-${item.productId}`} />
                         <span className="text-sm text-slate-500">{item.product.unit || t("kg", "கிலோ")}</span>
                         <span className="ml-auto text-sm tabular-nums text-slate-600">
-                          ₹{item.price} × {item.quantity} = <span className="font-extrabold" style={{ color: "#0B1F3A" }}>₹{item.total.toFixed(2)}</span>
+                          ₹{item.price} × {item.quantity} = <span className="font-extrabold" style={{ color: "#0B1F3A" }}>{cleanINR(item.total)}</span>
                         </span>
                       </div>
                     </div>
                   ))}
                 </div>
+                <Button type="button" variant="outline" className="mt-3 h-11 w-full"
+                  onClick={() => setCurrentStep(3)}>
+                  <Plus className="mr-1 h-4 w-4" />
+                  {t("Add items from another supplier", "வேறு சப்ளையரிடமிருந்து பொருட்கள் சேர்")}
+                </Button>
                 <div className="mt-4 border-t pt-3">
                   <div className="mb-3 flex items-center justify-between text-lg font-extrabold tabular-nums">
                     <span>{t("Total:", "மொத்தம்:")}</span>
-                    <span style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</span>
+                    <span style={{ color: "#0B1F3A" }}>{cleanINR(getTotalAmount())}</span>
                   </div>
                   <div className="flex gap-2">
                     <Button onClick={() => saveBillMutation.mutate()}
@@ -962,7 +997,7 @@ export function POSSection() {
         <div className="sticky bottom-[calc(72px+env(safe-area-inset-bottom))] z-30 -mx-3 mb-3 flex items-center gap-3 border-t bg-white/95 px-4 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-4px_16px_rgba(11,31,58,0.12)] backdrop-blur lg:hidden">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-semibold text-slate-500">{billItems.length} {t("items", "பொருட்கள்")}</div>
-            <div className="truncate text-lg font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>₹{getTotalAmount().toFixed(2)}</div>
+            <div className="truncate text-lg font-extrabold tabular-nums" style={{ color: "#0B1F3A" }}>{cleanINR(getTotalAmount())}</div>
           </div>
           <Button onClick={() => saveBillMutation.mutate()} disabled={saveBillMutation.isPending}
             className="touch-48 h-12 bg-teal-600 px-6 font-bold text-white hover:bg-teal-700">

@@ -15,8 +15,9 @@ import {
 import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/save-sale-bill";
 import { validateIndividualSale, individualTotal, lineTotal, type SaleEntryLine } from "@shared/sale-entry";
 import type { CustomerWithBalance } from "@/types/api";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
-const emptyLine = (): SaleEntryLine => ({ productId: null, quantity: 0, price: 0 });
+const emptyLine = (partyId: number | null = null): SaleEntryLine => ({ productId: null, quantity: 0, price: 0, partyId });
 const numCls = "h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-right text-base tabular-nums outline-none focus:ring-2 focus:ring-teal-600";
 
 export default function IndividualSalePage() {
@@ -75,7 +76,7 @@ export default function IndividualSalePage() {
       if (!attemptRef.current) attemptRef.current = newSaveBillAttempt();
       const cleanItems = items.filter((i) => i.productId && i.quantity > 0);
       const result = await saveSaleBill({
-        customerId: customerId!, customerMobile: customer?.mobile, partyId: partyId!,
+        customerId: customerId!, customerMobile: customer?.mobile, partyId: partyId ?? cleanItems[0]?.partyId!,
         date, items: cleanItems as any, collectionAmount: collected,
         sendWhatsApp, attempt: attemptRef.current,
       });
@@ -111,7 +112,10 @@ export default function IndividualSalePage() {
 
       <Card>
         <CardContent className="space-y-4 pt-6">
-          <PartyDateBar date={date} setDate={setDate} partyId={partyId} setPartyId={setPartyId}
+          <PartyDateBar date={date} setDate={setDate} partyId={partyId} setPartyId={(v) => {
+              setItems((prev) => prev.map((it) => (!it.partyId || it.partyId === partyId) ? { ...it, partyId: v } : it));
+              setPartyId(v);
+            }}
             parties={parties} placeId={placeId} setPlaceId={setPlaceId} places={places} />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label className="block">
@@ -136,16 +140,23 @@ export default function IndividualSalePage() {
       <Card>
         <CardHeader className="pb-2"><CardTitle className="text-base">{t("Items", "பொருட்கள்")}</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          <div className="hidden grid-cols-[1fr_110px_110px_120px_44px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
-            <span>{productName}</span><span className="text-right">{t("Qty", "அளவு")}</span>
+          <div className="hidden grid-cols-[1fr_170px_110px_110px_120px_44px] gap-2 text-xs font-medium text-muted-foreground sm:grid">
+            <span>{productName}</span><span>{t("Supplier", "சப்ளையர்")}</span><span className="text-right">{t("Qty", "அளவு")}</span>
             <span className="text-right">{t("Rate", "விலை")}</span><span className="text-right">{t("Amount", "தொகை")}</span><span />
           </div>
           {items.map((item, idx) => (
-            <div key={idx} className="grid grid-cols-[minmax(0,1fr)_76px_76px_40px] items-center gap-1.5 sm:gap-2 sm:grid-cols-[1fr_110px_110px_120px_44px]">
+            <div key={idx} className="grid grid-cols-[minmax(0,1fr)_76px_76px_40px] items-center gap-1.5 sm:gap-2 sm:grid-cols-[1fr_170px_110px_110px_120px_44px]">
               <SearchSelect id={`ind-item-${idx}`} value={item.productId}
                 onChange={(id) => setItem(idx, { productId: id })}
                 placeholder={t(`Search ${productName}`, `${productName} தேடவும்`)}
                 options={products.map((p) => ({ id: p.id, label: productLabel(p, language), hint: `${p.unit} · ${formatINR(p.price)}` }))} />
+              <select aria-label={t("Supplier", "சப்ளையர்")}
+                className="order-5 col-span-4 h-11 w-full min-w-0 rounded-md border border-input bg-background px-2 text-sm outline-none focus:ring-2 focus:ring-teal-600 sm:order-none sm:col-span-1"
+                value={item.partyId ?? partyId ?? ""}
+                onChange={(e) => setItem(idx, { partyId: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">{t("Select supplier", "சப்ளையரைத் தேர்ந்தெடுக்கவும்")}</option>
+                {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
               <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Quantity", "அளவு")}
                 value={item.quantity || ""} onChange={(e) => setItem(idx, { quantity: Number(e.target.value) || 0 })} />
               <input className={numCls} inputMode="decimal" type="number" min="0" step="any" aria-label={t("Rate", "விலை")}
@@ -158,7 +169,7 @@ export default function IndividualSalePage() {
               </Button>
             </div>
           ))}
-          <Button type="button" variant="outline" className="h-11" onClick={() => setItems((p) => [...p, emptyLine()])}>
+          <Button type="button" variant="outline" className="h-11" onClick={() => setItems((p) => [...p, emptyLine(partyId)])}>
             <Plus className="mr-2 h-4 w-4" />{t("Add item", "பொருள் சேர்")}
           </Button>
 

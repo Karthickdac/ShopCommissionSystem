@@ -14,6 +14,7 @@ import { openPrintDocument, currentPrintLang } from "@/utils/document-print";
 import { PrintLanguageSelector } from "@/components/print-language-selector";
 import { useShop } from "@/hooks/use-shop";
 import { saveSaleBill, newSaveBillAttempt, type SaveBillAttempt } from "@/lib/save-sale-bill";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 /**
  * Bulk Sale Entry — previous "Sales Allotment Entry" style restored exactly
@@ -125,22 +126,20 @@ export default function BulkSalePage() {
       const byCustomer = new Map<number, SaleLineItem[]>();
       billItems.forEach(i => byCustomer.set(i.customerId, [...(byCustomer.get(i.customerId) ?? []), i]));
       const billNos: string[] = []; let whatsAppErrors = 0;
+      // ONE bill per customer even when items come from different
+      // suppliers: each line keeps its own partyId, so stock lots and
+      // supplier bills allocate per supplier underneath.
       for (const [customerId, items] of Array.from(byCustomer.entries())) {
-        const byParty = new Map<number, SaleLineItem[]>();
-        items.forEach(i => byParty.set(i.partyId, [...(byParty.get(i.partyId) ?? []), i]));
-        for (const [partyId, partyItems] of Array.from(byParty.entries())) {
-          const key = customerId * 100000 + partyId;
-          if (!attemptsRef.current.has(key)) attemptsRef.current.set(key, newSaveBillAttempt());
-          const customer: any = customers.find(c => c.id === customerId);
-          const res = await saveSaleBill({
-            customerId, customerMobile: customer?.mobile ?? customer?.phone ?? null,
-            partyId, date: saleDate,
-            items: partyItems.map((i: SaleLineItem) => ({ productId: i.productId, quantity: parseFloat(i.quantity), price: parseFloat(i.price), unit: i.unit })),
-            sendWhatsApp, attempt: attemptsRef.current.get(key)!,
-          });
-          billNos.push(res.billNo);
-          if (res.whatsAppError) whatsAppErrors++;
-        }
+        if (!attemptsRef.current.has(customerId)) attemptsRef.current.set(customerId, newSaveBillAttempt());
+        const customer: any = customers.find(c => c.id === customerId);
+        const res = await saveSaleBill({
+          customerId, customerMobile: customer?.mobile ?? customer?.phone ?? null,
+          partyId: items[0].partyId, date: saleDate,
+          items: items.map((i: SaleLineItem) => ({ productId: i.productId, partyId: i.partyId, quantity: parseFloat(i.quantity), price: parseFloat(i.price), unit: i.unit })),
+          sendWhatsApp, attempt: attemptsRef.current.get(customerId)!,
+        });
+        billNos.push(res.billNo);
+        if (res.whatsAppError) whatsAppErrors++;
       }
       toast({
         title: t("Bills Saved", "பில்கள் சேமிக்கப்பட்டன"),
@@ -177,9 +176,9 @@ export default function BulkSalePage() {
       <div class="header">${logo}${shopName ? `<div style="font-size:18px;font-weight:800">${esc(shopName)}</div>` : ""}<h2>${pt("Sales Allotment Entry","விற்பனை ஒதுக்கீடு நுழைவு")}</h2><p>${pt("Combined Sales Preview","மொத்த விற்பனை முன்னோட்டம்")}</p><p>${pt("Date","தேதி")}: ${esc(saleDate)}</p></div>
       ${Array.from(grouped.values()).map(g => `<div class="customer-section"><div class="customer-header">${pt("Customer","வாடிக்கையாளர்")}: ${esc(g.customerName)}</div>
         <table class="items-table"><thead><tr><th>${pt("Product","பொருள்")}</th><th>${pt("Supplier","சப்ளையர்")}</th><th>${pt("Qty","அளவு")}</th><th>${pt("Rate","விலை")} (₹)</th><th>${pt("Amount","தொகை")} (₹)</th></tr></thead>
-        <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${esc(i.productName)}</td><td>${esc(i.partyName)}</td><td>${esc(i.quantity)}</td><td>₹${esc(i.price)}</td><td>₹${i.total.toFixed(2)}</td></tr>`).join('')}</tbody></table>
-        <div class="customer-total">${pt("Customer Total","வாடிக்கையாளர் மொத்தம்")}: ₹${g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0).toFixed(2)}</div></div>`).join('')}
-      <div class="grand-total">${pt("Grand Total","மொத்தம்")}: ₹${billTotal.toFixed(2)} | ${pt("Total Items","மொத்த பொருட்கள்")}: ${billItems.length}</div>
+        <tbody>${g.items.map((i: SaleLineItem) => `<tr><td>${esc(i.productName)}</td><td>${esc(i.partyName)}</td><td>${esc(i.quantity)}</td><td>₹${esc(i.price)}</td><td>${cleanINR(i.total)}</td></tr>`).join('')}</tbody></table>
+        <div class="customer-total">${pt("Customer Total","வாடிக்கையாளர் மொத்தம்")}: ${cleanINR(g.items.reduce((s: number, i: SaleLineItem) => s + i.total, 0))}</div></div>`).join('')}
+      <div class="grand-total">${pt("Grand Total","மொத்தம்")}: ${cleanINR(billTotal)} | ${pt("Total Items","மொத்த பொருட்கள்")}: ${billItems.length}</div>
       <div style="text-align:center;margin-top:20px;font-size:10px">${pt('Generated on','உருவாக்கிய நேரம்')} ${new Date().toLocaleString(pl === 'ta' ? 'ta-IN' : 'en-IN')}</div></body></html>`;
   };
   const previewBill = () => { openPrintDocument(generateBillHTML()); };
@@ -250,7 +249,7 @@ export default function BulkSalePage() {
           </div>
           <div>
             <Label className="mb-0.5 block text-xs leading-tight">{t("Amount", "தொகை")}</Label>
-            <Input value={currentQuantity && basePrice ? (parseFloat(currentQuantity) * parseFloat(basePrice)).toFixed(2) : "0.00"} readOnly className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400 bg-gray-100" />
+            <Input value={currentQuantity && basePrice ? cleanMoney(parseFloat(currentQuantity) * parseFloat(basePrice)) : "0"} readOnly className="h-11 min-h-[44px] rounded-md px-2 py-1.5 text-sm border-gray-400 bg-gray-100" />
           </div>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-4 sm:justify-end">
@@ -284,12 +283,21 @@ export default function BulkSalePage() {
               <tr><td colSpan={7} className="p-8 text-center text-sm text-gray-500">{t("No items added", "பொருட்கள் சேர்க்கப்படவில்லை")}</td></tr>
             ) : billItems.map((item, index) => { const [cname, ...placeParts] = item.customerName.split(" - "); const place = placeParts.join(" - "); return (
               <tr key={index} className={`border-b border-gray-200 align-top hover:bg-gray-50 ${index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
-                <td className="break-words px-1 py-2 font-medium sm:px-2">{item.partyName}</td>
+                <td className="px-1 py-2 sm:px-2">
+                  <select aria-label={t("Supplier", "சப்ளையர்")} value={item.partyId}
+                    className="h-9 w-full min-w-0 rounded border border-gray-300 bg-white px-1 text-[11px] sm:text-sm"
+                    onChange={(e) => {
+                      const party = parties.find((p) => p.id === parseInt(e.target.value));
+                      if (party) setBillItems(billItems.map((it, i) => i === index ? { ...it, partyId: party.id, partyName: party.name } : it));
+                    }}>
+                    {parties.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </td>
                 <td className="break-words px-1 py-2 font-medium sm:px-2">{item.productName}</td>
                 <td className="break-all px-1 py-2 text-right tabular-nums sm:px-2">₹{item.price}</td>
                 <td className="break-words px-1 py-2 sm:px-2"><span className="font-medium">{cname}</span>{place && <span className="block text-[10px] text-blue-700 sm:text-xs">{place}</span>}</td>
                 <td className="break-words px-1 py-2 text-right tabular-nums sm:px-2">{item.quantity} {(item as any).unit || "kg"}</td>
-                <td className="whitespace-nowrap px-0.5 py-2 text-right font-medium tabular-nums sm:px-2">₹{item.total.toFixed(2)}</td>
+                <td className="whitespace-nowrap px-0.5 py-2 text-right font-medium tabular-nums sm:px-2">{cleanINR(item.total)}</td>
                 <td className="px-0.5 py-1.5 text-center"><Button size="sm" aria-label={t("Delete item", "பொருள் அழி")} onClick={() => removeItemFromBill(index)} className="h-8 min-h-[32px] w-6 min-w-0 border border-gray-400 bg-red-200 p-0 text-base leading-none text-black hover:bg-red-300" title={t("Delete item", "பொருள் அழி")}>×</Button></td>
               </tr>); })}
             </tbody>
@@ -303,7 +311,7 @@ export default function BulkSalePage() {
                 <span className="ml-3 font-medium">{t("Party", "கட்சி")}:</span> {selectedPartyData?.name}
                 <span className="ml-3 font-medium">{t("Items", "பொருட்கள்")}:</span> {billItems.length}
               </div>
-              <div className="text-lg font-bold tabular-nums text-blue-700">{t("Total", "மொத்தம்")}: ₹{billTotal.toFixed(2)}</div>
+              <div className="text-lg font-bold tabular-nums text-blue-700">{t("Total", "மொத்தம்")}: {cleanINR(billTotal)}</div>
             </div>
           </div>
         )}

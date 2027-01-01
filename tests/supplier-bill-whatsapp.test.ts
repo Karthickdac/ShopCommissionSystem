@@ -83,8 +83,8 @@ test("document + caption in chosen language only (EN and TA)", () => {
   assert.deepEqual(en.items?.map((i) => i.name), ["Seer Fish", "Crab", "Prawn"]);
   assert.equal(en.items?.[2].unit, "box");
   const enCaption = buildSupplierBillCaption({ bill, party, shopName: shop.name, lang: "en" });
-  for (const v of ["YAZN Fisheries", "SB-0042", "28/12/2026", "₹9,500.00", "₹950.00",
-    "₹500.00", "₹8,050.00", "₹5,000.00", "₹3,050.00", "Bill PDF attached."]) {
+  for (const v of ["YAZN Fisheries", "SB-0042", "28/12/2026", "₹9,500", "₹950",
+    "₹500", "₹8,050", "₹5,000", "₹3,050", "Bill PDF attached."]) {
     assert.ok(enCaption.includes(v), v);
   }
   assert.ok(enCaption.length <= 1024, "within WhatsApp caption limit");
@@ -95,19 +95,19 @@ test("document + caption in chosen language only (EN and TA)", () => {
   const taCaption = buildSupplierBillCaption({
     bill, party, shopName: shop.tamilName, lang: "ta",
   });
-  for (const v of ["யாஸ்ன் மீன் வியாபாரம்", "சப்ளையர் பில் SB-0042", "மொத்த தொகை: ₹9,500.00",
-    "கமிஷன்: ₹950.00", "நிலுவை: ₹3,050.00", "பில் PDF இணைக்கப்பட்டுள்ளது."]) {
+  for (const v of ["யாஸ்ன் மீன் வியாபாரம்", "சப்ளையர் பில் SB-0042", "மொத்த தொகை: ₹9,500",
+    "கமிஷன்: ₹950", "நிலுவை: ₹3,050", "பில் PDF இணைக்கப்பட்டுள்ளது."]) {
     assert.ok(taCaption.includes(v), v);
   }
   const taSvg = buildSupplierBillSvgPages(ta).join("");
   for (const v of ["சப்ளையர் பில்", "வஞ்சிரம்", "கமிஷன்", "சந்தை கட்டணம்",
-    "நிகர செலுத்த வேண்டிய தொகை", "செலுத்திய தொகை", "₹3,050.00", "நன்றி!"]) {
+    "நிகர செலுத்த வேண்டிய தொகை", "செலுத்திய தொகை", "₹3,050", "நன்றி!"]) {
     assert.ok(taSvg.includes(v), v);
   }
   assert.ok(!taSvg.includes("Supplier Bill"), "no English title in Tamil PDF");
   const enSvg = buildSupplierBillSvgPages(en).join("");
   for (const v of ["SUPPLIER BILL", "Seer Fish", "Commission", "Market Fee",
-    "Net Payable", "Paid Amount", "Balance Payable", "₹8,050.00", "Thank You!"]) {
+    "Net Payable", "Paid Amount", "Balance Payable", "₹8,050", "Thank You!"]) {
     assert.ok(enSvg.includes(v), v);
   }
 });

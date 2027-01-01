@@ -1,4 +1,5 @@
 import { brandMarkInline } from "./brand-mark";
+import { cleanINR, cleanQty } from "./number-format";
 // Shared print/PDF document engine for bills, receipts and reports.
 //
 // One HTML builder is used by every output path so formatting and Tamil
@@ -137,19 +138,14 @@ const num = (value: number | string | null | undefined): number => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/** ₹ with Indian digit grouping: ₹1,23,456.78 (negatives as -₹…). */
+/** ₹ clean: ₹1,23,456.78, ₹220 (no .00), -₹1,000. */
 export function formatINR(value: number | string | null | undefined): string {
-  const n = num(value);
-  const formatted = Math.abs(n).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-  return `${n < 0 ? "-" : ""}₹${formatted}`;
+  return cleanINR(value);
 }
 
+/** Qty clean: 1.5, 2.25, 10 — never 1.500 / 10.000. */
 export function formatQty(value: number | string | null | undefined): string {
-  const n = num(value);
-  return n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+  return cleanQty(value);
 }
 
 const ONES = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",

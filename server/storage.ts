@@ -1315,6 +1315,93 @@ export class DatabaseStorage {
       return updated || undefined;
     });
   }
+  /**
+   * Atomic sale-bill edit: update kept lines, delete removed lines and
+   * INSERT newly added lines on the same bill, all in one transaction.
+   * Totals are recomputed server-side (qty x price); customer balance and
+   * stock are derived from sale lines, so both follow automatically.
+   * New lines inherit billNo/saleDate/customer from a template line of the
+   * same party when one exists (else the first original line), start
+   * unbilled for the supplier bill, and never trigger WhatsApp here —
+   * resending a corrected bill needs the shop's explicit decision.
+   */
+  async editSaleBill(
+    originalIds: number[],
+    items: Array<{ id?: number | null; productId: number; partyId: number; quantity: number; price: number }>,
+  ): Promise<Sale[]> {
+    return db.transaction(async (tx) => {
+      const originals = await tx.select().from(sales)
+        .where(whereAll(inArray(sales.id, originalIds), scopeCond(sales.shopId)));
+      if (originals.length !== originalIds.length)
+        throw new HttpError(404, "Bill not found");
+      const shopId = originals[0].shopId;
+      const customerId = originals[0].customerId;
+      if (originals.some((o) => o.shopId !== shopId || o.customerId !== customerId))
+        throw new HttpError(400, "Bill lines do not belong to one customer");
+      const byId = new Map(originals.map((o) => [o.id, o]));
+      // Same-shop product/party refs for every line, new or edited.
+      for (const item of items) {
+        const [product] = await tx.select({ id: products.id, unit: products.unit }).from(products)
+          .where(and(eq(products.id, item.productId), eq(products.shopId, shopId))).limit(1);
+        if (!product) throw new HttpError(400, "Invalid product for this shop");
+        const [party] = await tx.select({ id: parties.id }).from(parties)
+          .where(and(eq(parties.id, item.partyId), eq(parties.shopId, shopId))).limit(1);
+        if (!party) throw new HttpError(400, "Invalid party for this shop");
+        (item as any).unit = product.unit;
+      }
+      const keptIds = new Set(items.filter((i) => i.id != null).map((i) => i.id as number));
+      const removedIds = originalIds.filter((id) => !keptIds.has(id));
+      if (removedIds.length)
+        await tx.delete(sales).where(and(inArray(sales.id, removedIds), eq(sales.shopId, shopId)));
+      const result: Sale[] = [];
+      for (const item of items) {
+        if (item.id != null) {
+          const existing = byId.get(item.id)!;
+          const refChanged = existing.productId !== item.productId || existing.partyId !== item.partyId;
+          const merged = this.computeSale({
+            ...existing,
+            productId: item.productId,
+            partyId: item.partyId,
+            quantity: String(item.quantity),
+            price: String(item.price),
+            unit: (item as any).unit ?? existing.unit,
+            // A changed product/party no longer belongs to its voucher lot.
+            voucherId: refChanged ? null : existing.voucherId,
+            wastageQuantity: String(Math.min(
+              parseFloat(String(existing.wastageQuantity ?? 0)) || 0, item.quantity)),
+          });
+          delete merged.id; delete merged.createdAt;
+          const [updated] = await tx.update(sales).set(merged)
+            .where(and(eq(sales.id, item.id), eq(sales.shopId, shopId))).returning();
+          result.push(updated);
+        } else {
+          const template = originals.find((o) => o.partyId === item.partyId) ?? originals[0];
+          const data = this.computeSale({
+            shopId,
+            billNo: template.billNo,
+            customerId,
+            partyId: item.partyId,
+            productId: item.productId,
+            voucherId: null,
+            quantity: String(item.quantity),
+            wastageQuantity: "0",
+            unit: (item as any).unit ?? null,
+            price: String(item.price),
+            total: "0",
+            saleDate: template.saleDate,
+            isPrinted: false,
+            isIncludedInSupplierBill: false,
+            supplierBillDate: null,
+            idempotencyKey: null,
+            createdBy: getContext()?.userId ?? null,
+          });
+          const [inserted] = await tx.insert(sales).values(data).returning();
+          result.push(inserted);
+        }
+      }
+      return result;
+    });
+  }
   async deleteSale(id: number): Promise<boolean> {
     const deleted = await db
       .delete(sales)

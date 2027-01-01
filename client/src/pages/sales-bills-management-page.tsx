@@ -13,7 +13,10 @@ import { queryClient } from "@/lib/queryClient";
 import { type Sale, type Product, type Customer, type Party } from "@shared/schema";
 import { Receipt, Edit, Trash2, Eye, Calendar, Filter, FileText, Plus, Minus, MessageCircle, Printer } from "lucide-react";
 import { BillTemplate } from "@/components/bill-template";
+import { ProductSelect } from "@/components/product-select";
+import { validateSaleBillEdit, saleBillEditTotal } from "@shared/sale-bill-edit";
 import { format } from "date-fns";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 interface SaleBillGroup {
   billNo: string;
@@ -36,7 +39,8 @@ export default function SalesBillsManagementPage() {
   const [showCustomerDropdown, setShowCustomerDropdown] = useState<boolean>(false);
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [selectedBillForEdit, setSelectedBillForEdit] = useState<SaleBillGroup | null>(null);
-  const [editedSales, setEditedSales] = useState<Sale[]>([]);
+  const [editedSales, setEditedSales] = useState<Array<Sale & { tempKey?: string }>>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [selectedBillForPreview, setSelectedBillForPreview] = useState<SaleBillGroup | null>(null);
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
@@ -69,30 +73,7 @@ export default function SalesBillsManagementPage() {
   });
 
   const { data: products = [] } = useQuery<Product[]>({
-    queryKey: ["/api/products"],
-  });
-
-  // Update sale mutation
-  const updateSaleMutation = useMutation({
-    mutationFn: async ({ id, updates }: { id: number; updates: Partial<Sale> }) => {
-      const response = await fetch(`/api/sales/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`Failed to update sale ${id}:`, errorText);
-        throw new Error(`Failed to update sale: ${response.status} ${errorText}`);
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
-    },
-    onError: (error) => {
-      console.error("Update sale mutation error:", error);
-    },
+    queryKey: ["/api/products?includeInactive=1"],
   });
 
   // Delete sale mutation
@@ -232,7 +213,7 @@ export default function SalesBillsManagementPage() {
 
   const handleEditBill = (bill: SaleBillGroup) => {
     setSelectedBillForEdit(bill);
-    setEditedSales([...bill.sales]);
+    setEditedSales(bill.sales.map((sale) => ({ ...sale, quantity: cleanQty(sale.quantity), price: cleanMoney(sale.price), total: cleanMoney(sale.total) })));
     setShowEditDialog(true);
   };
 
@@ -248,85 +229,79 @@ export default function SalesBillsManagementPage() {
   const updateSaleItem = (index: number, field: keyof Sale, value: any) => {
     const updated = [...editedSales];
     updated[index] = { ...updated[index], [field]: value };
-    
-    // Recalculate total if quantity or price changed
-    if (field === 'quantity' || field === 'price') {
-      const quantity = field === 'quantity' ? parseFloat(value) : parseFloat(updated[index].quantity);
-      const price = field === 'price' ? parseFloat(value) : parseFloat(updated[index].price);
-      updated[index].total = (quantity * price).toFixed(2);
-    }
-    
+    const quantity = parseFloat(String(updated[index].quantity)) || 0;
+    const price = parseFloat(String(updated[index].price)) || 0;
+    updated[index].total = cleanMoney(quantity * price);
     setEditedSales(updated);
   };
 
   const removeSaleItem = (index: number) => {
-    const updated = [...editedSales];
-    updated.splice(index, 1);
-    setEditedSales(updated);
+    setEditedSales(editedSales.filter((_, i) => i !== index));
+  };
+
+  // Add a NEW item line to this bill (same customer/date/bill number).
+  const addSaleItem = () => {
+    if (!selectedBillForEdit) return;
+    const template = selectedBillForEdit.sales[0];
+    setEditedSales([...editedSales, {
+      ...template,
+      id: 0,
+      tempKey: `new-${Date.now()}-${editedSales.length}`,
+      productId: 0,
+      partyId: selectedBillForEdit.partyId,
+      quantity: "",
+      price: "",
+      total: "0",
+      wastageQuantity: "0",
+      voucherId: null,
+    } as Sale & { tempKey?: string }]);
   };
 
   const saveChanges = async () => {
-    if (!selectedBillForEdit) return;
-
+    if (!selectedBillForEdit || savingEdit) return;
+    const items = editedSales.map((sale) => ({
+      id: sale.id > 0 ? sale.id : null,
+      productId: sale.productId,
+      partyId: sale.partyId,
+      quantity: parseFloat(String(sale.quantity)),
+      price: parseFloat(String(sale.price)),
+    }));
+    const invalid = validateSaleBillEdit(selectedBillForEdit.sales.map((s) => s.id), items);
+    if (invalid) {
+      toast({ title: t("Check bill items", "பில் பொருட்களைச் சரிபார்க்கவும்"), description: invalid, variant: "destructive" });
+      return;
+    }
+    setSavingEdit(true);
     try {
-      // Handle deleted sales first
-      const remainingSaleIds = editedSales.map(s => s.id);
-      const deletedSales = selectedBillForEdit.sales.filter(
-        originalSale => !remainingSaleIds.includes(originalSale.id)
-      );
-
-      // Delete removed sales (ignore errors if sale already deleted)
-      for (const deletedSale of deletedSales) {
-        try {
-          await new Promise((resolve, reject) => {
-            deleteSaleMutation.mutate(deletedSale.id, {
-              onSuccess: resolve,
-              onError: reject
-            });
-          });
-        } catch (error) {
-          console.warn(`Failed to delete sale ${deletedSale.id}, may already be deleted:`, error);
-          // Continue with other deletions even if one fails
-        }
-      }
-
-      // Update each remaining sale
-      for (const sale of editedSales) {
-        await new Promise((resolve, reject) => {
-          updateSaleMutation.mutate({
-            id: sale.id,
-            updates: {
-              quantity: sale.quantity.toString(),
-              price: sale.price.toString(),
-              total: sale.total.toString(),
-            }
-          }, {
-            onSuccess: resolve,
-            onError: reject
-          });
-        });
-      }
-
-      // Invalidate queries to ensure fresh data
+      // One atomic save: updates + removals + new items together.
+      const response = await fetch("/api/sales/bill-edit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          originalIds: selectedBillForEdit.sales.map((s) => s.id),
+          items,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || `Failed to update bill (${response.status})`);
       await queryClient.invalidateQueries({ queryKey: ["/api/sales"] });
       await queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
-      
+      await queryClient.invalidateQueries({ queryKey: ["/api/stock/summary"] });
       toast({
         title: t("Success", "வெற்றி"),
         description: t("Bill updated successfully", "பில் வெற்றிகரமாக புதுப்பிக்கப்பட்டது"),
       });
-
-      // Close dialog - data will refresh automatically
       setShowEditDialog(false);
       setSelectedBillForEdit(null);
-
     } catch (error) {
-      console.error("Error saving changes:", error);
       toast({
         title: t("Error", "பிழை"),
-        description: t("Failed to update bill", "பில்லை புதுப்பிக்க முடியவில்லை"),
+        description: error instanceof Error ? error.message : t("Failed to update bill", "பில்லை புதுப்பிக்க முடியவில்லை"),
         variant: "destructive",
       });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -343,7 +318,7 @@ export default function SalesBillsManagementPage() {
   const getConsolidatedBillItems = (bill: SaleBillGroup) => {
     return bill.sales.map(sale => ({
       productId: sale.productId,
-      product: products.find(p => p.id === sale.productId) || products[0],
+      product: products.find(p => p.id === sale.productId) || ({ id: sale.productId, tamilName: "பொருள்", englishName: "Item", unit: sale.unit || "kg" } as Product),
       quantity: parseFloat(sale.quantity),
       price: parseFloat(sale.price),
       total: parseFloat(sale.total)
@@ -435,7 +410,7 @@ export default function SalesBillsManagementPage() {
             <CardContent className="p-3 sm:p-4">
               <div className="text-sm text-gray-600">{t("Total Amount", "மொத்த தொகை")}</div>
               <div className="text-xl font-bold tabular-nums sm:text-2xl text-green-600">
-                ₹{filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0).toFixed(2)}
+                {cleanINR(filteredBills.reduce((sum, bill) => sum + bill.totalAmount, 0))}
               </div>
             </CardContent>
           </Card>
@@ -473,7 +448,7 @@ export default function SalesBillsManagementPage() {
                       <div className="text-xs text-slate-500">{bill.saleDate} · {bill.party.name} · {bill.sales.length} {t("items", "பொருட்கள்")}</div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="text-base font-bold tabular-nums">₹{bill.totalAmount.toFixed(2)}</div>
+                      <div className="text-base font-bold tabular-nums">{cleanINR(bill.totalAmount)}</div>
                       <Badge variant={bill.isPrinted ? "default" : "secondary"}>{bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Saved", "சேமிக்கப்பட்டது")}</Badge>
                     </div>
                   </div>
@@ -512,7 +487,7 @@ export default function SalesBillsManagementPage() {
                       {bill.sales.length} {t("items", "பொருட்கள்")}
                     </Badge>
                   </TableCell>
-                    <TableCell className="font-bold">₹{bill.totalAmount.toFixed(2)}</TableCell>
+                    <TableCell className="font-bold">{cleanINR(bill.totalAmount)}</TableCell>
                     <TableCell>
                       <Badge variant={bill.isPrinted ? "default" : "secondary"}>
                         {bill.isPrinted ? t("Printed", "அச்சிடப்பட்டது") : t("Saved", "சேமிக்கப்பட்டது")}
@@ -596,75 +571,83 @@ export default function SalesBillsManagementPage() {
               </div>
 
               <div className="space-y-3">
-                <h4 className="font-semibold">{t("Bill Items", "பில் பொருட்கள்")}</h4>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="font-semibold">{t("Bill Items", "பில் பொருட்கள்")}</h4>
+                  <Button type="button" size="sm" onClick={addSaleItem}>
+                    <Plus className="mr-1 h-4 w-4" />{t("Add Item", "பொருள் சேர்க்கவும்")}
+                  </Button>
+                </div>
                 {editedSales.map((sale, index) => (
-                  <div key={sale.id} className="border rounded-lg p-4 space-y-3">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <div className="font-medium">{getProductName(sale.productId)}</div>
-                        <div className="text-sm text-gray-500">ID: {sale.id}</div>
+                  <div key={sale.tempKey ?? sale.id} className="border rounded-lg p-4 space-y-3">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <label className="block text-sm font-medium mb-1">{t("Product", "பொருள்")}</label>
+                        <ProductSelect
+                          products={products.filter((p) => (p as any).isActive !== false || p.id === sale.productId)}
+                          value={sale.productId > 0 ? String(sale.productId) : ""}
+                          onValueChange={(v) => updateSaleItem(index, 'productId', parseInt(v))}
+                          placeholder={t("Select product", "பொருளைத் தேர்ந்தெடுக்கவும்")}
+                        />
+                        {sale.id === 0 && (
+                          <div className="mt-1 text-xs font-medium text-green-700">{t("New item", "புதிய பொருள்")}</div>
+                        )}
                       </div>
                       <Button
+                        type="button"
                         variant="outline"
                         size="sm"
                         onClick={() => removeSaleItem(index)}
-                        className="text-red-600 border-red-600 hover:bg-red-50"
+                        className="mt-6 shrink-0 text-red-600 border-red-600 hover:bg-red-50"
+                        aria-label={t("Remove item", "பொருளை நீக்கவும்")}
                       >
                         <Minus className="h-4 w-4" />
                       </Button>
                     </div>
-                    
+                    <div>
+                      <label className="block text-sm font-medium mb-1">{t("Party", "கட்சி")}</label>
+                      <Select value={String(sale.partyId)} onValueChange={(v) => updateSaleItem(index, 'partyId', parseInt(v))}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          {parties.map((party) => (
+                            <SelectItem key={party.id} value={String(party.id)}>{party.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div>
-                        <label className="block text-sm font-medium mb-1">
-                          {t("Quantity", "அளவு")}
-                        </label>
-                        <Input
-                          type="number"
-                          step="0.001"
-                          value={sale.quantity}
-                          onChange={(e) => updateSaleItem(index, 'quantity', e.target.value)}
-                        />
+                        <label className="block text-sm font-medium mb-1">{t("Quantity", "அளவு")}</label>
+                        <Input type="number" step="0.001" min="0" value={sale.quantity}
+                          onChange={(e) => updateSaleItem(index, 'quantity', e.target.value)} />
                       </div>
                       <div>
-                        <label className="block text-sm font-medium mb-1">
-                          {t("Price", "விலை")}
-                        </label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          value={sale.price}
-                          onChange={(e) => updateSaleItem(index, 'price', e.target.value)}
-                        />
+                        <label className="block text-sm font-medium mb-1">{t("Price", "விலை")}</label>
+                        <Input type="number" step="0.01" min="0" value={sale.price}
+                          onChange={(e) => updateSaleItem(index, 'price', e.target.value)} />
                       </div>
                       <div>
-                        <label className="block text-sm font-medium mb-1">
-                          {t("Total", "மொத்தம்")}
-                        </label>
-                        <Input
-                          type="number"
-                          step="0.01"
-                          value={sale.total}
-                          readOnly
-                          className="bg-gray-50"
-                        />
+                        <label className="block text-sm font-medium mb-1">{t("Total", "மொத்தம்")}</label>
+                        <Input type="number" step="0.01" value={sale.total} readOnly className="bg-gray-50" />
                       </div>
                     </div>
                   </div>
                 ))}
+                <Button type="button" variant="outline" className="w-full" onClick={addSaleItem}>
+                  <Plus className="mr-1 h-4 w-4" />{t("Add Item", "பொருள் சேர்க்கவும்")}
+                </Button>
               </div>
 
               <div className="border-t pt-4">
                 <div className="flex justify-between items-center">
                   <div className="text-lg font-semibold">
-                    {t("Total Amount", "மொத்த தொகை")}: ₹{editedSales.reduce((sum, sale) => sum + parseFloat(sale.total), 0).toFixed(2)}
+                    {t("Total Amount", "மொத்த தொகை")}: {cleanINR(saleBillEditTotal(editedSales.map((sale) => ({ productId: sale.productId, partyId: sale.partyId, quantity: parseFloat(String(sale.quantity)) || 0, price: parseFloat(String(sale.price)) || 0 }))))}
                   </div>
                   <div className="space-x-3">
                     <Button variant="outline" onClick={() => setShowEditDialog(false)}>
                       {t("Cancel", "ரத்துசெய்")}
                     </Button>
-                    <Button onClick={saveChanges} disabled={updateSaleMutation.isPending}>
-                      {updateSaleMutation.isPending ? t("Saving...", "சேமிக்கிறது...") : t("Save Changes", "மாற்றங்களைச் சேமிக்கவும்")}
+                    <Button onClick={saveChanges} disabled={savingEdit}>
+                      {savingEdit ? t("Saving...", "சேமிக்கிறது...") : t("Save Changes", "மாற்றங்களைச் சேமிக்கவும்")}
                     </Button>
                   </div>
                 </div>
@@ -699,7 +682,7 @@ export default function SalesBillsManagementPage() {
                     <strong>{t("Total Items", "மொத்த பொருட்கள்")}:</strong> {selectedBillForPreview.sales.length}
                   </div>
                   <div>
-                    <strong>{t("Total Amount", "மொத்த தொகை")}:</strong> ₹{selectedBillForPreview.totalAmount.toFixed(2)}
+                    <strong>{t("Total Amount", "மொத்த தொகை")}:</strong> {cleanINR(selectedBillForPreview.totalAmount)}
                   </div>
                 </div>
               </div>

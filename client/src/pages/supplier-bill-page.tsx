@@ -17,7 +17,8 @@ import { Receipt, Save, Calculator, FileText, Plus, Trash2, CreditCard } from "l
 import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges } from "@shared/supplier-bill";
+import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges, originalSupplierPrice, supplierMargin } from "@shared/supplier-bill";
+import { cleanQty, cleanMoney, cleanINR, cleanPercent } from "@shared/number-format";
 import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
 
 interface SupplierBillItem {
@@ -26,6 +27,7 @@ interface SupplierBillItem {
   product: Product;
   soldQuantity: number;
   averagePrice: number;
+  supplierPrice: number | null; // original supplier purchase price/unit
   editedQuantity: string;
   editedPrice: string;
   total: number;
@@ -143,6 +145,14 @@ export default function SupplierBillPage() {
     enabled: !!selectedPartyId,
   });
 
+  // Original supplier price: purchase voucher rate first, else last bill rate.
+  const supplierPriceFor = (productId: number): number | null => {
+    if (!selectedPartyId) return null;
+    const earlierLines = (partyPurchaseBills?.bills ?? [])
+      .filter((b: any) => String(b.billDate ?? "").slice(0, 10) < billDate)
+      .flatMap((b: any) => (b.lines ?? []).map((l: any) => ({ ...l, partyId: selectedPartyId, billDate: b.billDate })));
+    return originalSupplierPrice({ partyId: selectedPartyId, productId, vouchers: purchaseVouchers, billLines: earlierLines });
+  };
   const checkSeqRef = useRef(0);
   // OCR-applied items must not be wiped by party/date auto-populate effects.
   const ocrGuardRef = useRef<{ partyId?: number; date: string; until: number } | null>(null);
@@ -263,8 +273,9 @@ export default function SupplierBillPage() {
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        editedQuantity: data.totalQuantity.toFixed(3),
-        editedPrice: averagePrice.toFixed(2),
+        supplierPrice: supplierPriceFor(productId),
+        editedQuantity: cleanQty(data.totalQuantity),
+        editedPrice: cleanMoney(averagePrice),
         total: data.totalAmount
       };
     }).filter(Boolean) as SupplierBillItem[];
@@ -325,8 +336,9 @@ export default function SupplierBillPage() {
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        editedQuantity: data.totalQuantity.toFixed(3),
-        editedPrice: averagePrice.toFixed(2),
+        supplierPrice: supplierPriceFor(productId),
+        editedQuantity: cleanQty(data.totalQuantity),
+        editedPrice: cleanMoney(averagePrice),
         total: data.totalAmount
       };
     }).filter(Boolean) as SupplierBillItem[];
@@ -397,6 +409,23 @@ export default function SupplierBillPage() {
       return updated;
     });
   };
+
+  // Backfill original supplier price once vouchers/earlier bills arrive.
+  useEffect(() => {
+    if (!selectedPartyId) return;
+    setBillItems((prev) => {
+      if (!prev.some((i) => i.supplierPrice == null)) return prev;
+      let changed = false;
+      const next = prev.map((i) => {
+        if (i.supplierPrice != null) return i;
+        const sp = supplierPriceFor(i.productId);
+        if (sp != null) changed = true;
+        return sp != null ? { ...i, supplierPrice: sp } : i;
+      });
+      return changed ? next : prev;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPartyId, purchaseVouchers, partyPurchaseBills]);
 
   // Recalculate charges when bill items change
   useEffect(() => {
@@ -535,8 +564,9 @@ export default function SupplierBillPage() {
       product: i.product,
       soldQuantity: i.totalKg,
       averagePrice: i.rate,
-      editedQuantity: i.totalKg.toFixed(3),
-      editedPrice: i.rate.toFixed(2),
+      supplierPrice: i.rate,
+      editedQuantity: cleanQty(i.totalKg),
+      editedPrice: cleanMoney(i.rate),
       total: i.amount,
     }));
     setBillItems(items);
@@ -566,8 +596,9 @@ export default function SupplierBillPage() {
       product,
       soldQuantity: quantity,
       averagePrice: price,
-      editedQuantity: quantity.toFixed(3),
-      editedPrice: price.toFixed(2),
+      supplierPrice: supplierPriceFor(product.id),
+      editedQuantity: cleanQty(quantity),
+      editedPrice: cleanMoney(price),
       total
     };
 
@@ -778,7 +809,7 @@ export default function SupplierBillPage() {
                     </div>
                     <div>
                       <span className="text-blue-600">{t("Total Amount", "மொத்த தொகை")}: </span>
-                      <span className="font-semibold">₹{salesData.reduce((sum, s) => sum + parseFloat(s.total), 0).toFixed(2)}</span>
+                      <span className="font-semibold">{cleanINR(salesData.reduce((sum, s) => sum + parseFloat(s.total), 0))}</span>
                     </div>
                   </div>
                 </div>
@@ -876,7 +907,9 @@ export default function SupplierBillPage() {
                         <TableHead className="w-12">#</TableHead>
                         <TableHead className="min-w-[200px]">{t("Product", "தயாரிப்பு")}</TableHead>
                         <TableHead className="w-32">{t("Sold Qty", "விற்ற அளவு")}</TableHead>
-                        <TableHead className="w-32">{t("Avg Price", "சராசரி விலை")}</TableHead>
+                        <TableHead className="w-32">{t("Supplier Price", "சப்ளையர் விலை")}</TableHead>
+                        <TableHead className="w-32">{t("Sold Avg", "விற்ற சராசரி")}</TableHead>
+                        <TableHead className="w-36">{t("Margin", "லாபம்")}</TableHead>
                         <TableHead className="w-32">{t("Edit Qty", "அளவு திருத்து")}</TableHead>
                         <TableHead className="w-32">{t("Edit Price", "விலை திருத்து")}</TableHead>
                         <TableHead className="w-32">{t("Total", "மொத்தம்")}</TableHead>
@@ -894,10 +927,17 @@ export default function SupplierBillPage() {
                             </div>
                           </TableCell>
                           <TableCell className="font-mono text-sm">
-                            {item.soldQuantity.toFixed(3)} kg
+                            {cleanQty(item.soldQuantity)} kg
                           </TableCell>
                           <TableCell className="font-mono text-sm">
-                            ₹{item.averagePrice.toFixed(2)}
+                            {item.supplierPrice != null ? cleanINR(item.supplierPrice) : "—"}
+                          </TableCell>
+                          <TableCell className="font-mono text-sm">
+                            {cleanINR(item.averagePrice)}
+                          </TableCell>
+                          <TableCell className="font-mono text-sm">
+                            {(() => { const m = supplierMargin({ supplierPrice: item.supplierPrice, soldPrice: parseFloat(item.editedPrice) || 0, quantity: parseFloat(item.editedQuantity) || 0 });
+                              return m ? <span className={m.perUnit >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>{m.perUnit >= 0 ? "+" : ""}{cleanINR(m.perUnit)}/kg ({cleanPercent(m.percent)}%)<span className="block text-xs font-normal">{cleanINR(m.total)}</span></span> : "—"; })()}
                           </TableCell>
                           <TableCell>
                             <Input
@@ -920,7 +960,7 @@ export default function SupplierBillPage() {
                             />
                           </TableCell>
                           <TableCell className={`font-mono font-semibold ${item.total <= 0 ? 'text-red-600' : ''}`}>
-                            ₹{item.total.toFixed(2)}
+                            {cleanINR(item.total)}
                           </TableCell>
                           <TableCell>
                             {true && (
@@ -941,6 +981,15 @@ export default function SupplierBillPage() {
                 </div>
               </CardContent>
             </Card>
+          )}
+
+          {billItems.length > 0 && billItems.some((i) => i.supplierPrice != null) && (
+            <div className="mb-6 flex flex-wrap gap-4 rounded-lg border bg-gray-50 px-4 py-3 text-sm">
+              <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * (parseFloat(i.editedQuantity) || 0), 0))}</strong></span>
+              <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.total, 0))}</strong></span>
+              {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ supplierPrice: i.supplierPrice, soldPrice: parseFloat(i.editedPrice) || 0, quantity: parseFloat(i.editedQuantity) || 0 })?.total ?? 0), 0);
+                return <span>{t("Total margin", "மொத்த லாபம்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>; })()}
+            </div>
           )}
 
           {/* Stock Items (unsold) — payment not due now */}
@@ -1047,7 +1096,7 @@ export default function SupplierBillPage() {
                       className="bg-white"
                     />
                     <div className="text-xs text-gray-500 mt-1">
-                      = ₹{charges.commission.toFixed(2)}
+                      = {cleanINR(charges.commission)}
                     </div>
                   </div>
                   <div>
@@ -1108,16 +1157,16 @@ export default function SupplierBillPage() {
                     <div className="space-y-2">
                       <div className="flex justify-between">
                         <span>{t("Sales Total", "விற்பனை மொத்தம்")}:</span>
-                        <span className="font-semibold">₹{subtotal.toFixed(2)}</span>
+                        <span className="font-semibold">{cleanINR(subtotal)}</span>
                       </div>
                       <div className="flex justify-between text-red-600">
                         <span>{t("(-) Commission & Charges", "(-) கமிஷன் & கட்டணங்கள்")}:</span>
-                        <span className="font-semibold">₹{totalCharges.toFixed(2)}</span>
+                        <span className="font-semibold">{cleanINR(totalCharges)}</span>
                       </div>
                     </div>
                     <div className="text-right">
                       <div className="text-lg font-bold text-green-600">
-                        {t("Supplier Payment", "விநியோகஸ்தர் பணம்")}: ₹{supplierPayment.toFixed(2)}
+                        {t("Supplier Payment", "விநியோகஸ்தர் பணம்")}: {cleanINR(supplierPayment)}
                       </div>
                     </div>
                   </div>
@@ -1128,16 +1177,16 @@ export default function SupplierBillPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
                         <div className="space-y-1">
                           <div className="text-xs text-gray-500 uppercase">{t("Total Payable", "மொத்த செலுத்த வேண்டிய தொகை")}</div>
-                          <div className="font-bold text-lg text-blue-600">₹{supplierPayment.toFixed(2)}</div>
+                          <div className="font-bold text-lg text-blue-600">{cleanINR(supplierPayment)}</div>
                         </div>
                         <div className="space-y-1">
                           <div className="text-xs text-gray-500 uppercase">{t("Payments Made", "செலுத்திய தொகை")}</div>
-                          <div className="font-bold text-lg text-green-600">₹{totalPaymentsMade.toFixed(2)}</div>
+                          <div className="font-bold text-lg text-green-600">{cleanINR(totalPaymentsMade)}</div>
                         </div>
                         <div className="space-y-1">
                           <div className="text-xs text-gray-500 uppercase">{t("Outstanding Balance", "நிலுவைத் தொகை")}</div>
                           <div className={`font-bold text-lg ${outstandingBalance > 0 ? 'text-red-600' : outstandingBalance < 0 ? 'text-orange-600' : 'text-green-600'}`}>
-                            ₹{outstandingBalance.toFixed(2)}
+                            {cleanINR(outstandingBalance)}
                           </div>
                         </div>
                       </div>
@@ -1158,7 +1207,7 @@ export default function SupplierBillPage() {
                                   </span>
                                 </div>
                                 <div className="font-semibold text-green-600">
-                                  ₹{parseFloat(payment.amount).toFixed(2)}
+                                  {cleanINR(parseFloat(payment.amount))}
                                 </div>
                               </div>
                             ))}
@@ -1322,11 +1371,11 @@ export default function SupplierBillPage() {
           return {
             shopId: shop?.id ?? 0, id: idx + 1, partyId: selectedPartyId,
             productId: item.productId, quantity: item.editedQuantity,
-            price: item.editedPrice, total: item.total.toFixed(2),
+            price: item.editedPrice, total: cleanMoney(item.total),
             billNumber: realBillNumber || "DRAFT",
             commissionPercent: charges.commissionPercent,
-            commission: commission.toFixed(2),
-            netAmount: (item.total - commission - lineCharges).toFixed(2),
+            commission: cleanMoney(commission),
+            netAmount: cleanMoney(item.total - commission - lineCharges),
             purchaseDate: new Date(billDate), voucherId: null,
             idempotencyKey: null, createdBy: null,
             ...splits[idx], otherCharges: "0", createdAt: new Date(),

@@ -56,6 +56,7 @@ import {
 } from "./supplier-bill-whatsapp";
 import { pdfDataUrl } from "./whatsapp/media";
 import { normalizePhone } from "./whatsapp/phone";
+import { validateSaleBillEdit, saleBillEditStockDeltas, saleBillEditTotal } from "@shared/sale-bill-edit";
 
 // Function to extract transactions from text (works for both PDF and CSV)
 function extractTransactionsFromText(text: string) {
@@ -1510,6 +1511,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Atomic sale-bill edit (Edit Bill dialog): kept lines updated, removed
+  // lines deleted, NEW lines added to the same bill — one transaction, so
+  // a failed save never half-applies. Net stock increase is checked
+  // against available stock first; removals return stock automatically.
+  // No WhatsApp is sent here: resending a corrected bill is the shop's call.
+  app.post("/api/sales/bill-edit", requireAuth, async (req, res) => {
+    try {
+      const shopId = requireShopId(req);
+      const originalIds = (Array.isArray(req.body?.originalIds) ? req.body.originalIds : [])
+        .map((v: any) => parseInt(v)).filter((v: number) => Number.isInteger(v) && v > 0);
+      const items = (Array.isArray(req.body?.items) ? req.body.items : []).map((i: any) => ({
+        id: i?.id == null ? null : parseInt(i.id),
+        productId: parseInt(i?.productId),
+        partyId: parseInt(i?.partyId),
+        quantity: parseFloat(i?.quantity),
+        price: parseFloat(i?.price),
+      }));
+      const invalid = validateSaleBillEdit(originalIds, items);
+      if (invalid) return res.status(400).json({ message: invalid });
+      const originals = await storage.getSalesByIds(originalIds);
+      if (originals.length !== originalIds.length || originals.some((o) => o.shopId !== shopId))
+        return res.status(404).json({ message: "Bill not found" });
+      // Wastage on kept lines stays as recorded (clamped to new qty in
+      // storage); include it so the stock delta matches what will save.
+      const itemsWithWastage = items.map((i: any) => ({
+        ...i,
+        wastageQuantity: i.id == null ? 0 : Math.min(
+          parseFloat(String(originals.find((o) => o.id === i.id)?.wastageQuantity ?? 0)) || 0,
+          i.quantity),
+      }));
+      const stockDeltas = saleBillEditStockDeltas(originals, itemsWithWastage);
+      for (const productId of Array.from(stockDeltas.keys()))
+        await assertStockForSale(shopId, productId, stockDeltas.get(productId)!);
+      const saved = await storage.editSaleBill(originalIds, items);
+      res.json({ sales: saved, total: saleBillEditTotal(items) });
+    } catch (error) {
+      console.error("Sale bill edit error:", errMessage(error));
+      res.status(error instanceof HttpError ? error.status : 400).json({
+        message: errMessage(error) || "Failed to update bill",
+      });
+    }
+  });
+
   // Send WhatsApp bill confirmation manually (one message for the whole
   // multi-item bill; clients defer per-line auto-notify and call this once
   // after every line is saved). Authenticated + scoped to the caller's shop:
@@ -2651,6 +2695,19 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
           || voucher!.partyId !== (updates.partyId ?? existing.partyId)
           || voucher!.productId !== (updates.productId ?? existing.productId))
           return res.status(400).json({ error: "Invalid voucher for this sale" });
+      }
+      // Stock guard: an edit that takes MORE of a product out of stock
+      // (qty/wastage up, or product changed) must have stock available,
+      // same as a new sale. Reductions return stock automatically.
+      {
+        const newProductId = updates.productId ?? existing.productId;
+        const newQty = parseFloat(updates.quantity ?? existing.quantity)
+          + parseFloat(updates.wastageQuantity ?? String(existing.wastageQuantity ?? 0));
+        const alreadyOut = newProductId === existing.productId
+          ? parseFloat(existing.quantity) + (parseFloat(String(existing.wastageQuantity ?? 0)) || 0)
+          : 0;
+        if (newQty > alreadyOut)
+          await assertStockForSale(existing.shopId, newProductId, newQty - alreadyOut);
       }
       const updatedSale = await storage.updateSale(id, updates);
       if (!updatedSale) return res.status(404).json({ message: "Sale not found" });

@@ -13,6 +13,7 @@ import { Receipt, Edit, Eye, Printer, Search, FileText, MessageSquare, Calendar,
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { SupplierBillWhatsAppButton } from "@/components/supplier-bill-whatsapp-button";
 import { Link } from "wouter";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 interface BillPaymentRow {
   paymentId: number;
@@ -313,16 +314,16 @@ export default function SupplierBillsManagementPage() {
                           {bill.items.length}
                         </TableCell>
                         <TableCell className="text-right font-medium">
-                          ₹{bill.salesTotal.toFixed(2)}
+                          {cleanINR(bill.salesTotal)}
                         </TableCell>
                         <TableCell className="text-right font-medium text-green-600">
-                          ₹{bill.netAmount.toFixed(2)}
+                          {cleanINR(bill.netAmount)}
                         </TableCell>
                         <TableCell className="text-right font-medium">
-                          ₹{bill.paidAmount.toFixed(2)}
+                          {cleanINR(bill.paidAmount)}
                         </TableCell>
                         <TableCell className={`text-right font-bold ${bill.balancePayable > 0 ? "text-red-600" : "text-green-600"}`}>
-                          ₹{bill.balancePayable.toFixed(2)}
+                          {cleanINR(bill.balancePayable)}
                         </TableCell>
                         <TableCell className="text-center">{statusBadge(bill)}</TableCell>
                         <TableCell>
@@ -401,38 +402,38 @@ export default function SupplierBillsManagementPage() {
                   <div>
                     <span className="text-blue-600">{t("Total Sales", "மொத்த விற்பனை")}: </span>
                     <span className="font-semibold">
-                      ₹{filteredBills.reduce((sum, b) => sum + b.salesTotal, 0).toFixed(2)}
+                      {cleanINR(filteredBills.reduce((sum, b) => sum + b.salesTotal, 0))}
                     </span>
                   </div>
                   <div>
                     <span className="text-blue-600">{t("Total Commission", "மொத்த கமிஷன்")}: </span>
                     <span className="font-semibold">
-                      ₹{filteredBills.reduce((sum, b) => sum + b.commission, 0).toFixed(2)}
+                      {cleanINR(filteredBills.reduce((sum, b) => sum + b.commission, 0))}
                     </span>
                   </div>
                   <div>
                     <span className="text-green-600">{t("Total Net Amount", "மொத்த நிகர தொகை")}: </span>
                     <span className="font-semibold text-green-600">
-                      ₹{filteredBills.reduce((sum, b) => sum + b.netAmount, 0).toFixed(2)}
+                      {cleanINR(filteredBills.reduce((sum, b) => sum + b.netAmount, 0))}
                     </span>
                   </div>
                   <div>
                     <span className="text-blue-600">{t("Total Paid", "மொத்த செலுத்தியது")}: </span>
                     <span className="font-semibold">
-                      ₹{filteredBills.reduce((sum, b) => sum + b.paidAmount, 0).toFixed(2)}
+                      {cleanINR(filteredBills.reduce((sum, b) => sum + b.paidAmount, 0))}
                     </span>
                   </div>
                   <div>
                     <span className="text-red-600">{t("Total Balance", "மொத்த நிலுவை")}: </span>
                     <span className="font-semibold text-red-600">
-                      ₹{filteredBills.reduce((sum, b) => sum + b.balancePayable, 0).toFixed(2)}
+                      {cleanINR(filteredBills.reduce((sum, b) => sum + b.balancePayable, 0))}
                     </span>
                   </div>
                   {(purchaseBills?.totals.advanceAmount ?? 0) > 0 && (
                     <div>
                       <span className="text-amber-600">{t("Advance (unallocated)", "முன்பணம்")}: </span>
                       <span className="font-semibold text-amber-600">
-                        ₹{(purchaseBills?.totals.advanceAmount ?? 0).toFixed(2)}
+                        {cleanINR((purchaseBills?.totals.advanceAmount ?? 0))}
                       </span>
                     </div>
                   )}
@@ -454,14 +455,14 @@ export default function SupplierBillsManagementPage() {
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div>{t("Date", "தேதி")}: <strong>{new Date(selectedBill.purchaseDate).toLocaleDateString('en-GB')}</strong></div>
                   <div>{t("Status", "நிலை")}: {statusBadge(selectedBill)}</div>
-                  <div>{t("Sales Total", "விற்பனை")}: <strong>₹{selectedBill.salesTotal.toFixed(2)}</strong></div>
-                  <div>{t("Commission", "கமிஷன்")}: <strong>₹{selectedBill.commission.toFixed(2)}</strong></div>
-                  <div>{t("Net Amount", "நிகர தொகை")}: <strong>₹{selectedBill.netAmount.toFixed(2)}</strong></div>
-                  <div>{t("Paid", "செலுத்தியது")}: <strong>₹{selectedBill.paidAmount.toFixed(2)}</strong></div>
+                  <div>{t("Sales Total", "விற்பனை")}: <strong>{cleanINR(selectedBill.salesTotal)}</strong></div>
+                  <div>{t("Commission", "கமிஷன்")}: <strong>{cleanINR(selectedBill.commission)}</strong></div>
+                  <div>{t("Net Amount", "நிகர தொகை")}: <strong>{cleanINR(selectedBill.netAmount)}</strong></div>
+                  <div>{t("Paid", "செலுத்தியது")}: <strong>{cleanINR(selectedBill.paidAmount)}</strong></div>
                   <div className="col-span-2">
                     {t("Balance Payable", "செலுத்த வேண்டிய நிலுவை")}:{" "}
                     <strong className={selectedBill.balancePayable > 0 ? "text-red-600" : "text-green-600"}>
-                      ₹{selectedBill.balancePayable.toFixed(2)}
+                      {cleanINR(selectedBill.balancePayable)}
                     </strong>
                   </div>
                 </div>
@@ -498,7 +499,7 @@ export default function SupplierBillsManagementPage() {
                             <TableCell>{new Date(payment.paymentDate).toLocaleDateString('en-GB')}</TableCell>
                             <TableCell className="capitalize">{payment.paymentMethod}</TableCell>
                             <TableCell>{payment.reference || '-'}</TableCell>
-                            <TableCell className="text-right font-medium">₹{payment.amount.toFixed(2)}</TableCell>
+                            <TableCell className="text-right font-medium">{cleanINR(payment.amount)}</TableCell>
                           </TableRow>
                         ))}
                       </TableBody>

@@ -11,6 +11,7 @@ const {
   buildBillMessage, buildCollectionMessage, buildPaymentReminderMessage,
   buildSupplierBillMessage, buildSupplierPaymentReminderMessage, buildDailySummaryMessage,
 } = await import("../server/whatsapp/messages");
+const { cleanMoney } = await import("../shared/number-format");
 const { templateStorage } = await import("../server/template-storage");
 const {
   buildBillHtml, buildReportHtml, buildNetBalanceHtml, buildNetBalanceGroups, fontFaceCss,
@@ -58,12 +59,12 @@ for (const lang of ["english", "tamil"] as const) {
       const name = lang === "tamil" ? i.tamilName : i.englishName;
       assert.ok(msg.includes(`${idx + 1}. ${name}`), `row ${idx + 1} name`);
       assert.ok(msg.includes(`${i.quantity} ${i.unit}`), `row ${idx + 1} qty/unit`);
-      assert.ok(msg.includes(`₹${i.price.toFixed(2)}`), `row ${idx + 1} rate`);
-      assert.ok(msg.includes(`₹${i.total.toFixed(2)}`), `row ${idx + 1} amount`);
+      assert.ok(msg.includes(`₹${cleanMoney(i.price)}`), `row ${idx + 1} rate`);
+      assert.ok(msg.includes(`₹${cleanMoney(i.total)}`), `row ${idx + 1} amount`);
     }
-    assert.ok(msg.includes("6500.00")); // bill total = items sum
-    assert.ok(msg.includes("2000.00")); // previous
-    assert.ok(msg.includes("7500.00")); // 2000 + 6500 - 1000 current
+    assert.ok(msg.includes("6,500")); // bill total = items sum
+    assert.ok(msg.includes("2,000")); // previous
+    assert.ok(msg.includes("7,500")); // 2000 + 6500 - 1000 current
     assert.ok(msg.includes("BILL-000123") && msg.includes("20/12/2026"), "bill no + bill date (not today)");
     assert.ok(msg.includes("Seaarusi Sea Foods") && msg.includes("9876543210") && msg.includes("Harbour Road"));
     noPlaceholders(msg, `sale bill ${lang}`);
@@ -80,7 +81,7 @@ test("whatsapp consolidated bill: repeated-product sale rows all kept, sum foots
   }, "tamil", shop);
   assert.equal(occurrences(msg, ITEMS[0].tamilName), 2, "both Seer Fish sale rows present");
   for (const i of ITEMS.slice(0, 3)) assert.ok(msg.includes(i.tamilName));
-  assert.ok(msg.includes("7400.00") && msg.includes("7000.00")); // total, 0+7400-400
+  assert.ok(msg.includes("7,400") && msg.includes("7,000")); // total, 0+7400-400
   noPlaceholders(msg, "consolidated");
 });
 
@@ -91,8 +92,8 @@ test("whatsapp sale bill: flat item fields + missing total/date fallbacks foot",
     billNo: "BILL-9", previousBalance: "500", totalCollected: 0,
   }, "english", shop);
   for (const i of ITEMS) assert.ok(msg.includes(i.englishName), i.englishName);
-  assert.ok(msg.includes("6500.00"), "total derived from item qty*rate sum");
-  assert.ok(msg.includes("7000.00"), "500 + 6500 current");
+  assert.ok(msg.includes("6,500"), "total derived from item qty*rate sum");
+  assert.ok(msg.includes("7,000"), "500 + 6500 current");
   noPlaceholders(msg, "flat bill");
 });
 
@@ -100,7 +101,7 @@ for (const lang of ["english", "tamil"] as const) {
   test(`whatsapp supplier/commission bill (${lang}): all item lines + charges foot to net`, () => {
     // Same itemsList shape the routes.ts caller builds (one line per purchase item).
     const itemsList = ITEMS.map((i) =>
-      `• ${lang === "tamil" ? i.tamilName : i.englishName}: ${i.quantity} ${i.unit} x ₹${i.price.toFixed(2)} = ₹${i.total.toFixed(2)}`).join("\n");
+      `• ${lang === "tamil" ? i.tamilName : i.englishName}: ${i.quantity} ${i.unit} x ₹${cleanMoney(i.price)} = ₹${cleanMoney(i.total)}`).join("\n");
     const charges = { commissionAmount: 650, marketFee: 100, transport: 200, iceCharges: 50, boxCharges: 50 };
     const net = ITEMS_TOTAL - Object.values(charges).reduce((s, v) => s + v, 0); // 5450
     const msg = buildSupplierBillMessage({
@@ -109,9 +110,9 @@ for (const lang of ["english", "tamil"] as const) {
     }, lang, shop);
     for (const i of ITEMS) {
       assert.ok(msg.includes(lang === "tamil" ? i.tamilName : i.englishName));
-      assert.ok(msg.includes(`₹${i.total.toFixed(2)}`));
+      assert.ok(msg.includes(`₹${cleanMoney(i.total)}`));
     }
-    for (const v of ["6500.00", "650.00", "100.00", "200.00", "50.00", "5450.00", "SUP-77", "20/12/2026", "அலி முகமது", "Seaarusi Sea Foods"])
+    for (const v of ["6,500", "650", "100", "200", "50", "5,450", "SUP-77", "20/12/2026", "அலி முகமது", "Seaarusi Sea Foods"])
       assert.ok(msg.includes(v), v);
     assert.ok(msg.includes("10%") || msg.includes("(10"), "commission percent");
     if (lang === "tamil") assert.ok(msg.includes("சப்ளையர் பில்") && msg.includes("விற்பனை மொத்தம்"), "Tamil template is actually Tamil");
@@ -123,7 +124,7 @@ for (const lang of ["english", "tamil"] as const) {
       customer: { name: "முருகன்" }, amount: 1000, paymentType: "UPI",
       remainingBalance: 7500, receiptNo: "R-501",
     }, lang, shop);
-    for (const v of ["1000.00", "UPI", "R-501", "7500.00", "முருகன்", "Seaarusi Sea Foods"])
+    for (const v of ["1,000", "UPI", "R-501", "7,500", "முருகன்", "Seaarusi Sea Foods"])
       assert.ok(msg.includes(v), v);
     noPlaceholders(msg, `collection ${lang}`);
   });
@@ -133,7 +134,7 @@ for (const lang of ["english", "tamil"] as const) {
       supplierName: "அலி முகமது", totalPurchases: 20000, paymentsMade: 12550,
       balanceDue: 7450, lastBillDate: "19/12/2026", lastBillNumber: "SUP-76",
     }, lang, shop);
-    for (const v of ["20000.00", "12550.00", "7450.00", "19/12/2026", "SUP-76", "அலி முகமது"])
+    for (const v of ["20,000", "12,550", "7,450", "19/12/2026", "SUP-76", "அலி முகமது"])
       assert.ok(msg.includes(v), v);
     assert.ok(msg.includes("Seaarusi Sea Foods"), "shop name from shop, not hardcoded");
     assert.ok(!msg.includes("KMM"), "no hardcoded legacy shop name");
@@ -145,7 +146,7 @@ for (const lang of ["english", "tamil"] as const) {
       customerName: "முருகன்", customerEnglishName: "Murugan",
       placeEnglishName: "Dindigul", outstandingAmount: 7500,
     }, lang, shop);
-    assert.ok(msg.includes("7500.00") && msg.includes("முருகன்") && msg.includes("Seaarusi Sea Foods"));
+    assert.ok(msg.includes("7,500") && msg.includes("முருகன்") && msg.includes("Seaarusi Sea Foods"));
     assert.ok(!msg.includes("upi://pay?pa=&"), "empty-UPI payment link must not be sent");
     noPlaceholders(msg, `customer reminder ${lang}`);
   });
@@ -155,7 +156,7 @@ for (const lang of ["english", "tamil"] as const) {
       salesCount: 42, totalSales: 98765.5, collectionsCount: 17,
       totalCollections: 54321, totalOutstanding: 123456.78, totalExpenses: 2500, expensesCount: 6,
     }, lang, shop);
-    for (const v of ["42", "98765.50", "17", "54321.00", "123456.78", "2500.00", "6", "Seaarusi Sea Foods"])
+    for (const v of ["42", "98,765.5", "17", "54,321", "1,23,456.78", "2,500", "6", "Seaarusi Sea Foods"])
       assert.ok(msg.includes(v), v);
     noPlaceholders(msg, `daily summary ${lang}`);
   });
@@ -214,9 +215,9 @@ for (const lang of ["en", "ta", "both"] as const) {
     for (const i of ITEMS) {
       const name = lang === "en" ? i.englishName : i.tamilName;
       assert.ok(html.includes(name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")), name);
-      assert.ok(html.includes(`₹${i.total.toLocaleString("en-IN", { minimumFractionDigits: 2 })}`), `amount ${i.total}`);
+      assert.ok(html.includes(`₹${cleanMoney(i.total)}`), `amount ${i.total}`);
     }
-    for (const v of ["₹2,000.00", "₹6,500.00", "-₹1,000.00", "₹7,500.00", "-₹650.00", "-₹200.00", "BILL-000123", "20/12/2026"])
+    for (const v of ["₹2,000", "₹6,500", "-₹1,000", "₹7,500", "-₹650", "-₹200", "BILL-000123", "20/12/2026"])
       assert.ok(html.includes(v), v);
     assert.ok(!html.includes("<script>alert(1)</script>"), "party name escaped");
     assert.ok(html.includes("&lt;script&gt;"));
@@ -232,13 +233,13 @@ test("print report HTML: all rows/cells incl. wider-than-headers row, totals, es
     period: "01/12/2026 to 21/12/2026",
     headers: ["Date", "Bill No", "Customer / வாடிக்கையாளர்", "Product / பொருள்", "Quantity (kg)", "Rate", "Amount"],
     rows, totalsRow: ["", "", "Total / மொத்தம்", "", 19.25, "", 7100],
-    summaryLines: ["Total Amount / மொத்த தொகை: ₹7,100.00"],
+    summaryLines: ["Total Amount / மொத்த தொகை: ₹7,100"],
   }, fontCss);
   const tbody = html.split("<tbody>")[1].split("</tbody>")[0];
   assert.equal(occurrences(tbody, "<tr>"), 5, "all report rows");
   for (const i of ITEMS) assert.ok(html.includes(i.tamilName.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")));
   assert.ok(html.includes("EXTRA-CELL"), "cell beyond header count not truncated");
-  assert.ok(html.includes("₹7,100.00") && html.includes("<tfoot>") && html.includes("Records / பதிவுகள்:</b> 5"));
+  assert.ok(html.includes("₹7,100") && html.includes("<tfoot>") && html.includes("Records / பதிவுகள்:</b> 5"));
   assert.ok(!html.includes("ராஜா <b>x</b>") && html.includes("&lt;b&gt;"));
   noPlaceholders(html, "report");
 });
@@ -292,7 +293,7 @@ test("document-print supplier bill: items/charges/net/paid/outstanding foot", ()
   assert.equal(byLabel["Outstanding Balance"], 450); // 5450-5000
   const html = billPrintHtml({ ...doc, lang: "both" });
   for (const i of ITEMS) assert.ok(html.includes(i.englishName.replace(/</g, "&lt;").replace(/>/g, "&gt;")));
-  assert.ok(html.includes("₹5,450.00"));
+  assert.ok(html.includes("₹5,450"));
 });
 
 test("document-print receipts: collection + supplier payment fields", () => {
@@ -301,20 +302,20 @@ test("document-print receipts: collection + supplier payment fields", () => {
     amount: 1000, method: "UPI", balanceAfter: 7500, notes: "Part payment",
   });
   const cHtml = billPrintHtml({ ...c, lang: "both" });
-  for (const v of ["R-501", "₹1,000.00", "UPI", "₹7,500.00", "Part payment"]) assert.ok(cHtml.includes(v), v);
+  for (const v of ["R-501", "₹1,000", "UPI", "₹7,500", "Part payment"]) assert.ok(cHtml.includes(v), v);
   const s = supplierPaymentReceiptDocument({
     shop: printShop, receiptNo: "SP-9", dateTime: "20/12/2026", supplierName: "அலி",
     amount: 5000, method: "Bank", outstandingAfter: 450,
   });
   const sHtml = billPrintHtml({ ...s, lang: "ta" });
-  for (const v of ["SP-9", "₹5,000.00", "Bank", "₹450.00"]) assert.ok(sHtml.includes(v), v);
+  for (const v of ["SP-9", "₹5,000", "Bank", "₹450"]) assert.ok(sHtml.includes(v), v);
   const rHtml = reportPrintHtml({
     shop: printShop, lang: "en", titleEn: "Wage Register",
     headers: ["Labourer", "Earned", "Pending"],
     rows: [["முருகன்", 3000, 500], ["ராஜா", 2800, 0], ["செல்வம்", 3200, 1200]],
     totalsRow: ["Total", 9000, 1700],
   });
-  for (const v of ["முருகன்", "ராஜா", "செல்வம்", "₹9,000.00", "₹1,700.00"]) assert.ok(rHtml.includes(v), v);
+  for (const v of ["முருகன்", "ராஜா", "செல்வம்", "₹9,000", "₹1,700"]) assert.ok(rHtml.includes(v), v);
 });
 
 // ------------------------------------------------------------ bill image
@@ -347,7 +348,7 @@ test("bill image SVG fallback: every item + sub-name + summary line, height grow
     assert.ok(svg.includes(i.tamilName.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")), i.tamilName);
     assert.ok(svg.includes(i.englishName.replace(/</g, "&lt;").replace(/>/g, "&gt;")), `sub ${i.englishName}`);
   }
-  for (const v of ["BILL-000123", "₹6,500.00", "₹2,000.00", "₹7,500.00", "Seaarusi Sea Foods"])
+  for (const v of ["BILL-000123", "₹6,500", "₹2,000", "₹7,500", "Seaarusi Sea Foods"])
     assert.ok(svg.includes(v), v);
   const one = buildSvgBillImage({ ...data, billItems: billItems.slice(0, 1) });
   const height = (s: string) => Number(s.match(/<svg width="\d+" height="(\d+)"/)?.[1]);
@@ -371,7 +372,7 @@ test("pdf supplier bill HTML: all items, every charge, net = gross - charges", (
   });
   const tbody = html.split("<tbody>")[1].split("</tbody>")[0];
   assert.equal(occurrences(tbody, "<tr>"), 4);
-  for (const v of ["₹6,500.00", "-₹650.00", "-₹100.00", "-₹200.00", "-₹50.00", "₹5,450.00", "SUP-77"])
+  for (const v of ["₹6,500", "-₹650", "-₹100", "-₹200", "-₹50", "₹5,450", "SUP-77"])
     assert.ok(html.includes(v), v);
   noPlaceholders(html, "pdf supplier bill");
 });
@@ -391,7 +392,7 @@ test("pdf customer-wise sales HTML: every sale row + per-customer subtotals", ()
     ],
     summary: { totalCustomers: 2, totalSales: 4, totalAmount: 6500 },
   });
-  for (const v of ["B-1", "B-2", "B-3", "B-4", "₹3,300.00", "₹3,200.00", "₹6,500.00", "முருகன்", "ராஜா"])
+  for (const v of ["B-1", "B-2", "B-3", "B-4", "₹3,300", "₹3,200", "₹6,500", "முருகன்", "ராஜா"])
     assert.ok(html.includes(v), v);
   noPlaceholders(html, "customer-wise");
 });
@@ -405,6 +406,6 @@ test("pdf net-balance HTML: all customers mapped through back-compat shape", () 
       { id: 3, name: "செல்வம்", englishName: "Selvam", mobile: "9876543212", place: "Dindigul", balance: 3000 },
     ],
   });
-  for (const v of ["முருகன் - 9876543210", "ராஜா", "செல்வம் - 9876543212", "4,500.00", "200.00"])
+  for (const v of ["முருகன் - 9876543210", "ராஜா", "செல்வம் - 9876543212", "4,500", "200"])
     assert.ok(html.includes(v), v);
 });

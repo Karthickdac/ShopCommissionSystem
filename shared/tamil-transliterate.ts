@@ -8,7 +8,7 @@ export const TAMIL_DICTIONARY: Record<string, string> = {
   mathi: "மத்தி", keluthi: "கெளுத்தி", vavaal: "வவ்வால்", vellai: "வெள்ளை",
   soorai: "சூரை", ayila: "அயிலை", ayirai: "ஆயிரை", koduva: "கொடுவா",
   viral: "விரால்", paarai: "பாரை", para: "பாரை", sankara: "சங்கரா",
-  kanni: "கண்ணி", kozhi: "கோழி", koli: "கோலி", kooli: "கோலி", samba: "சாம்பா", kizhisa: "கிழிசா", kilisa: "கிழிசா", kanava: "கணவா", iraal: "இறால்",
+  kanni: "கண்ணி", kozhi: "கோழி", koli: "கோலி", kooli: "கோலி", kilaathi: "கிளாத்தி", samba: "சாம்பா", kizhisa: "கிழிசா", kilisa: "கிழிசா", kanava: "கணவா", iraal: "இறால்",
   nandu: "நண்டு", seela: "சீலா", kilicha: "கிளிச்சை", koravai: "கோரவை",
   oosi: "ஊசி", paambu: "பாம்பு", thirukkai: "திருக்கை", vaalai: "வாளை",
   karimeen: "கரிமீன்", rohu: "ரோகு", katla: "கட்லா", jalebi: "ஜலேபி",

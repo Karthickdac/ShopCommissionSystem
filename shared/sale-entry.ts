@@ -5,6 +5,8 @@ export interface SaleEntryLine {
   productId: number | null;
   quantity: number;
   price: number;
+  /** Supplier for THIS line; falls back to the bill-level supplier. */
+  partyId?: number | null;
 }
 
 export interface BulkSaleRow extends SaleEntryLine {
@@ -35,8 +37,9 @@ export function validateIndividualSale(input: {
 }): string[] {
   const errors: string[] = [];
   if (!input.customerId) errors.push("customer_required");
-  if (!input.partyId) errors.push("party_required");
   const filled = input.items.filter((i) => !isEmptyLine(i));
+  // Every filled line needs a supplier: its own, or the bill-level one.
+  if (filled.some((i) => !(i.partyId ?? input.partyId))) errors.push("party_required");
   if (!filled.length) errors.push("items_required");
   if (filled.some((i) => !isCompleteLine(i))) errors.push("item_incomplete");
   if ((input.collectionAmount ?? 0) < 0) errors.push("collection_negative");
@@ -65,7 +68,7 @@ export function groupBulkRows(rows: BulkSaleRow[]): {
       return;
     }
     const list = byCustomer.get(row.customerId) ?? [];
-    list.push({ productId: row.productId, quantity: row.quantity, price: row.price });
+    list.push({ productId: row.productId, quantity: row.quantity, price: row.price, partyId: row.partyId ?? null });
     byCustomer.set(row.customerId, list);
   });
   const bills: BulkBill[] = Array.from(byCustomer.entries()).map(
@@ -127,6 +130,7 @@ export function parseBulkDraft(raw: string | null): BulkDraft | null {
       rows: d.rows.filter((r: any) => r && typeof r === "object").map((r: any) => ({
         customerId: r.customerId ?? null,
         productId: r.productId ?? null,
+        ...(r.partyId != null ? { partyId: r.partyId } : {}),
         quantity: Number(r.quantity) || 0,
         price: Number(r.price) || 0,
       })),

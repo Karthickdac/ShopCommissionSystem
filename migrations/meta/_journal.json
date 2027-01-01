@@ -155,6 +155,13 @@
       "when": 1798805000000,
       "tag": "0021_viraal_meen_products",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0022_kilaathi_koli_tamil",
+      "breakpoints": true
     }
   ]
 }

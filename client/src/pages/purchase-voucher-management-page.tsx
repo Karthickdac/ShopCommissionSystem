@@ -15,6 +15,7 @@ import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
 import { FileText, Edit, XCircle, Filter, Calendar, Package, ShoppingCart, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { format } from "date-fns";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 export default function PurchaseVoucherManagementPage() {
   const { t } = useLanguage();
@@ -178,7 +179,7 @@ export default function PurchaseVoucherManagementPage() {
       if (field === 'estimatedQuantity' || field === 'estimatedPrice') {
         const quantity = parseFloat(field === 'estimatedQuantity' ? value : updated.estimatedQuantity) || 0;
         const price = parseFloat(field === 'estimatedPrice' ? value : updated.estimatedPrice) || 0;
-        updated.estimatedTotal = (quantity * price).toFixed(2);
+        updated.estimatedTotal = cleanMoney(quantity * price);
       }
       
       // Auto-populate price when product is selected
@@ -187,7 +188,7 @@ export default function PurchaseVoucherManagementPage() {
         if (product) {
           updated.estimatedPrice = product.price.toString();
           const quantity = parseFloat(updated.estimatedQuantity) || 0;
-          updated.estimatedTotal = (quantity * parseFloat(product.price)).toFixed(2);
+          updated.estimatedTotal = cleanMoney(quantity * parseFloat(product.price));
         }
       }
       
@@ -275,7 +276,7 @@ export default function PurchaseVoucherManagementPage() {
                 <ShoppingCart className="h-5 w-5 text-green-600" />
                 <div>
                   <p className="text-sm text-green-600">{t("Total Value", "மொத்த மதிப்பு")}</p>
-                  <p className="text-xl font-bold text-green-800">₹{totalValue.toFixed(2)}</p>
+                  <p className="text-xl font-bold text-green-800">{cleanINR(totalValue)}</p>
                 </div>
               </div>
             </div>
@@ -343,7 +344,7 @@ export default function PurchaseVoucherManagementPage() {
                             <p className="text-sm text-gray-600">
                               {partyVouchers.length} {t("vouchers", "வௌச்சர்கள்")} • 
                               {activeVouchersCount} {t("active", "செயலில்")} • 
-                              ₹{totalValue.toFixed(2)} {t("total", "மொத்தம்")}
+                              {cleanINR(totalValue)} {t("total", "மொத்தம்")}
                             </p>
                           </div>
                         </div>
@@ -389,15 +390,15 @@ export default function PurchaseVoucherManagementPage() {
                                 </div>
                                 <div>
                                   <p className="text-sm text-gray-600">{t("Quantity", "அளவு")}</p>
-                                  <p className="font-medium">{parseFloat(voucher.estimatedQuantity.toString()).toFixed(3)} kg</p>
+                                  <p className="font-medium">{cleanQty(voucher.estimatedQuantity)} kg</p>
                                 </div>
                                 <div>
                                   <p className="text-sm text-gray-600">{t("Price", "விலை")}</p>
-                                  <p className="font-medium">₹{parseFloat(voucher.estimatedPrice.toString()).toFixed(2)}</p>
+                                  <p className="font-medium">{cleanINR(parseFloat(voucher.estimatedPrice.toString()))}</p>
                                 </div>
                                 <div>
                                   <p className="text-sm text-gray-600">{t("Total", "மொத்தம்")}</p>
-                                  <p className="font-bold text-green-600">₹{parseFloat(voucher.estimatedTotal.toString()).toFixed(2)}</p>
+                                  <p className="font-bold text-green-600">{cleanINR(parseFloat(voucher.estimatedTotal.toString()))}</p>
                                 </div>
                                 <div className="flex space-x-2">
                                   <Button

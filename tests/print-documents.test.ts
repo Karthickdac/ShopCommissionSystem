@@ -9,8 +9,8 @@ const fontCss = fontFaceCss((f) => `/fonts/${f}`);
 
 test("INR uses Indian grouping", () => {
   assert.equal(formatINR(123456.78), "₹1,23,456.78");
-  assert.equal(formatINR(-1000), "-₹1,000.00");
-  assert.equal(formatINR("28972.5"), "₹28,972.50");
+  assert.equal(formatINR(-1000), "-₹1,000");
+  assert.equal(formatINR("28972.5"), "₹28,972.5");
 });
 
 test("amount in words uses lakh/crore", () => {
@@ -31,7 +31,7 @@ test("bill HTML escapes data, keeps Tamil, shows charges breakup + words", () =>
   assert.ok(!html.includes("<script>alert(1)</script>"));
   assert.ok(html.includes("கருப்பையா &lt;b&gt;x&lt;/b&gt;"));
   assert.ok(html.includes("வஞ்சிரம்") && html.includes("கமிஷன்") && html.includes("(10%)"));
-  assert.ok(html.includes("-₹100.00") && html.includes("Rupees Eight Hundred Fifteen Only"));
+  assert.ok(html.includes("-₹100") && html.includes("Rupees Eight Hundred Fifteen Only"));
   assert.ok(html.includes("NotoSansTamil-Regular.ttf") && html.includes("@page{size:A4 portrait"));
   assert.ok(html.includes("thead{display:table-header-group"));
 });
@@ -51,7 +51,7 @@ test("thermal bill uses 80mm page; report auto-landscape + totals + page numbers
   }, fontCss);
   assert.ok(report.includes("A4 landscape"));
   assert.ok(report.includes('counter(page)'));
-  assert.ok(report.includes("₹1,485.00"));
+  assert.ok(report.includes("₹1,485"));
   assert.ok(report.includes("<tfoot>"));
 });
 

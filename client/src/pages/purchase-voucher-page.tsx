@@ -13,6 +13,7 @@ import { queryClient } from "@/lib/queryClient";
 import { type Product, type Party, type PurchaseVoucher } from "@shared/schema";
 import { Plus, Trash2, Save, FileText } from "lucide-react";
 import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 interface VoucherItem {
   id: string;
@@ -103,7 +104,7 @@ export default function PurchaseVoucherPage() {
         if (field === 'productId' && value) {
           const selectedProduct = products.find(p => p.id === parseInt(value.toString()));
           if (selectedProduct) {
-            updatedItem.estimatedPrice = selectedProduct.price.toString();
+            updatedItem.estimatedPrice = cleanMoney(selectedProduct.price);
             updatedItem.product = selectedProduct;
           }
         }
@@ -114,7 +115,7 @@ export default function PurchaseVoucherPage() {
           const price = parseFloat(field === 'estimatedPrice' ? value.toString() : updatedItem.estimatedPrice);
           
           if (!isNaN(quantity) && !isNaN(price)) {
-            updatedItem.estimatedTotal = (quantity * price).toFixed(2);
+            updatedItem.estimatedTotal = cleanMoney(quantity * price);
           }
         }
         
@@ -252,13 +253,13 @@ export default function PurchaseVoucherPage() {
             <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-purple-600">{t("Total Quantity", "மொத்த அளவு")}</div>
-                <div className="text-2xl font-bold text-purple-800">{totalQuantity.toFixed(3)}</div>
+                <div className="text-2xl font-bold text-purple-800">{cleanQty(totalQuantity)}</div>
               </CardContent>
             </Card>
             <Card className="bg-white border-slate-200">
               <CardContent className="p-4 text-center">
                 <div className="text-sm text-orange-600">{t("Estimated Total", "மதிப்பிடப்பட்ட மொத்தம்")}</div>
-                <div className="text-2xl font-bold text-orange-800">₹{totalAmount.toFixed(2)}</div>
+                <div className="text-2xl font-bold text-orange-800">{cleanINR(totalAmount)}</div>
               </CardContent>
             </Card>
           </div>

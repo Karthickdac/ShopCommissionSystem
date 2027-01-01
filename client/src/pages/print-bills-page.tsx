@@ -14,6 +14,7 @@ import {
 import { BillTemplate } from "@/components/bill-template";
 import type { Customer, Sale, Product, Party, Place, Collection } from "@shared/schema";
 import type { CustomerWithBalance } from "@/types/api";
+import { cleanQty, cleanMoney, cleanINR } from "@shared/number-format";
 
 interface GroupedSale {
   customer: CustomerWithBalance;
@@ -245,19 +246,19 @@ export default function PrintBillsPage() {
                   <span className="text-sm text-gray-600">
                     {t("Total Amount", "மொத்த தொகை")}:
                   </span>
-                  <span className="font-bold">₹{group.totalAmount.toFixed(2)}</span>
+                  <span className="font-bold">{cleanINR(group.totalAmount)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-sm text-gray-600">
                     {t("Previous Balance", "முந்தைய இருப்பு")}:
                   </span>
-                  <span>₹{group.previousBalance.toFixed(2)}</span>
+                  <span>{cleanINR(group.previousBalance)}</span>
                 </div>
                 <div className="flex justify-between font-bold">
                   <span className="text-sm">
                     {t("Grand Total", "மொத்த தொகை")}:
                   </span>
-                  <span>₹{parseFloat(group.customer.currentBalance || "0").toFixed(2)}</span>
+                  <span>{cleanINR(parseFloat(group.customer.currentBalance || "0"))}</span>
                 </div>
                 <Button 
                   onClick={() => handlePrintCustomerBills(group.customer)}

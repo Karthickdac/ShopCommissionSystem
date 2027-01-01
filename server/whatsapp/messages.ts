@@ -2,6 +2,7 @@
 // WhatsApp Web). Uses the existing EN/Tamil templates in template-storage so the
 // wording Karthick already uses is preserved exactly.
 import { templateStorage } from "../template-storage";
+import { cleanMoney, cleanQty } from "@shared/number-format";
 
 export type WhatsAppLanguage = "tamil" | "english";
 
@@ -28,7 +29,7 @@ function shopVars(shop?: ShopMessageInfo | null) {
 }
 
 const today = () => new Date().toLocaleDateString("en-GB"); // dd/mm/yyyy
-const money = (n: unknown) => (Number(n) || 0).toFixed(2);
+const money = (n: unknown) => cleanMoney(Number(n) || 0); // 220 not 220.00
 
 export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop?: ShopMessageInfo | null, templateOverride?: string): string {
   // Every bill item renders — nested product shape (sale/consolidated
@@ -50,7 +51,7 @@ export function buildBillMessage(billData: any, language: WhatsAppLanguage, shop
     };
   });
   const itemsList = lines
-    .map((l, index) => `${index + 1}. ${l.productName} - ${l.quantity} ${l.unit} @ ₹${money(l.price)} = ₹${money(l.total)}`)
+    .map((l, index) => `${index + 1}. ${l.productName} - ${cleanQty(l.quantity)} ${l.unit} @ ₹${money(l.price)} = ₹${money(l.total)}`)
     .join("\n");
   const previousBalance = Number(billData.previousBalance) || 0;
   const billTotal = billData.total === undefined || billData.total === null
