@@ -27,11 +27,47 @@ function shiftDate(ymd: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+const TAMIL_MONTHS: Record<string, number> = {
+  "ஜனவரி": 1, "பிப்ரவரி": 2, "மார்ச்": 3, "ஏப்ரல்": 4, "மே": 5, "ஜூன்": 6,
+  "ஜூலை": 7, "ஆகஸ்ட்": 8, "செப்டம்பர்": 9, "அக்டோபர்": 10, "நவம்பர்": 11, "டிசம்பர்": 12,
+  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7,
+  august: 8, september: 9, october: 10, november: 11, december: 12,
+  jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+const TAMIL_DAY_WORDS: Record<string, number> = {
+  "ஒன்று": 1, "ஒண்ணு": 1, "ஒன்னு": 1, "இரண்டு": 2, "ரெண்டு": 2, "மூன்று": 3, "மூணு": 3,
+  "நான்கு": 4, "நாலு": 4, "ஐந்து": 5, "அஞ்சு": 5, "ஆறு": 6, "ஏழு": 7, "எட்டு": 8,
+  "ஒன்பது": 9, "பத்து": 10, "பதினொன்று": 11, "பன்னிரண்டு": 12, "பன்னெண்டு": 12,
+  "பதிமூன்று": 13, "பதினான்கு": 14, "பதினைந்து": 15, "பதினாறு": 16, "பதினேழு": 17,
+  "பதினெட்டு": 18, "பத்தொன்பது": 19, "இருபது": 20, "இருபத்தொன்று": 21, "முப்பது": 30,
+  "முப்பத்தொன்று": 31,
+};
+
 export function parseBotDate(text: string, now = new Date()): string | null {
   const s = text.toLowerCase();
   const today = istToday(now);
-  if (/(நேற்று|நேத்து|yesterday|nethu|netru)/.test(s)) return shiftDate(today, -1);
-  if (/(இன்று|இன்னைக்கு|today|inniku|inraiku)/.test(s)) return today;
+  if (/(முந்தாநாள்|முந்தா நாள்|day before yesterday|mundha)/.test(s)) return shiftDate(today, -2);
+  if (/(நேற்று|நேத்து|yesterday|nethu|netru|nethiki)/.test(s)) return shiftDate(today, -1);
+  if (/(இன்று|இன்னைக்கு|இன்னைக்கி|today|inniku|inraiku|innaiku)/.test(s)) return today;
+  // Spoken date: "ஜனவரி ஒன்று", "ஒண்ணாம் தேதி", "january 1", "1st january".
+  for (const [name, month] of Object.entries(TAMIL_MONTHS)) {
+    if (!s.includes(name)) continue;
+    const rest = s.replace(name, " ");
+    const num = rest.match(/\b(\d{1,2})(?:st|nd|rd|th)?\b/);
+    let day = num ? Number(num[1]) : 0;
+    if (!day) for (const [word, d] of Object.entries(TAMIL_DAY_WORDS)) if (rest.includes(word)) { day = d; break; }
+    if (day >= 1 && day <= 31)
+      return `${today.slice(0, 4)}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  const ordinal = s.match(/(\d{1,2})\s*(?:ஆம்|ஆந்தேதி|ஆம் தேதி|தேதி|st|nd|rd|th)/);
+  if (ordinal) {
+    const day = Number(ordinal[1]);
+    if (day >= 1 && day <= 31) return `${today.slice(0, 8)}${String(day).padStart(2, "0")}`;
+  }
+  for (const [word, d] of Object.entries(TAMIL_DAY_WORDS)) {
+    if (s.includes(`${word} தேதி`) || s.includes(`${word}ஆம்`))
+      return `${today.slice(0, 8)}${String(d).padStart(2, "0")}`;
+  }
   const iso = s.match(/(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})/);
   if (iso) return `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
   const dmy = s.match(/\b(\d{1,2})[-/.](\d{1,2})(?:[-/.](20\d{2}|\d{2}))?\b/);
@@ -50,16 +86,26 @@ export function parseBotQuery(raw: string, now = new Date()): BotQuery {
   const billMatch = text.match(/bill[-\s]?0*(\d{1,6})/i);
   const billNo = billMatch ? `BILL-${billMatch[1].padStart(6, "0")}` : null;
 
-  if (/(pay|payment link|upi|கட்டண|பணம் கட்ட|pay pann|selutha)/.test(s) && !/(balance|நிலுவை|bakki)/.test(s))
-    return { intent: "pay", lang, date, billNo };
-  if (billNo || /(bill pdf|bill anup|பில் அனுப்ப|பில் pdf|invoice)/.test(s))
-    return { intent: "bill", lang, date, billNo };
-  if (/(வாங்கின|வாங்கிய|purchase|bought|items|porul|பொருள்|enna vangin|list)/.test(s))
-    return { intent: "purchases", lang, date, billNo };
-  if (/(நிலுவை|பாக்கி|balance|outstanding|bakki|evlo|எவ்வளவு|due|kadam|கடன்)/.test(s))
-    return { intent: "balance", lang, date, billNo };
-  if (/(hi|hello|வணக்கம்|help|menu|vanakkam)/.test(s))
+  // Spoken Tamil (voice notes) rarely uses the textbook words: customers
+  // say "எவ்ளோ கொடுக்கணும்", "என் கணக்கு என்ன", "நேத்து என்ன மீன் எடுத்தேன்",
+  // "ரசீது அனுப்புங்க". Match those, plus Tanglish and STT spelling variants.
+  const asksPay = /(payment link|pay link|upi|qr|gpay|phonepe|paytm|online|ஆன்லைன்|க்யூஆர்|லிங்க்|link anup|link அனுப்ப|கட்ட லிங்க்)/.test(s)
+    || (/\bpay\b/.test(s) && /(link|online|anup|அனுப்ப)/.test(s));
+  const asksBalance = /(நிலுவை|நிலுவ|பாக்கி|பாக்கிய|மீதி|மீதம்|கணக்கு|கடன்|இருப்பு|பேலன்ஸ்|அவுட்ஸ்டாண்டிங்|எவ்வளவு|எவ்ளோ|எவ்வளோ|கொடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்கணுமா|தரணும்|தர வேண்டும்|கட்டணும்|கட்ட வேண்டும்|செலுத்த|தொகை|பணம்|காசு|balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|evlo|evlavo|yevlavu|evvalavu|due|kadam|kanakku|kanaku|amount|how much|kodukkanum|kudukkanum|tharanum|kattanum|meedhi|meethi)/.test(s);
+  const asksPurchases = /(வாங்கின|வாங்கிய|வாங்குன|எடுத்தேன்|எடுத்தது|எடுத்த|கொடுத்தீங்க|கொடுத்தது|அனுப்பினீங்க|பொருள்|பொருட்கள்|சரக்கு|மீன்|purchase|bought|items|item|porul|vangin|vaangin|vangiy|eduthen|eduthadhu|enna vangin|list|லிஸ்ட்|என்னென்ன)/.test(s);
+  const asksBill = Boolean(billNo) || /(bill|பில்|பில்லு|ரசீது|invoice|receipt|rasidhu|raseedhu)/.test(s);
+
+  if (asksPay && !asksPurchases) return { intent: "pay", lang, date, billNo };
+  if (asksBill && !asksPurchases) return { intent: "bill", lang, date, billNo };
+  const strongPurchases = /(வாங்கின|வாங்கிய|வாங்குன|எடுத்தேன்|எடுத்தது|கொடுத்தீங்க|purchase|bought|vangin|vaangin|vangiy|eduthen)/.test(s);
+  if (asksPurchases && (strongPurchases || date) && !/(நிலுவை|பாக்கி|balance|outstanding|bakki)/.test(s))
+    return { intent: "purchases", lang, date: date ?? istToday(now), billNo };
+  if (asksBalance) return { intent: "balance", lang, date, billNo };
+  if (asksPurchases) return { intent: "purchases", lang, date: date ?? istToday(now), billNo };
+  if (/(^|\s)(hi|hello|hey|வணக்கம்|help|menu|vanakkam|உதவி)(\s|$|[?.!])/.test(s))
     return { intent: "help", lang, date, billNo };
+  // A date alone ("நேத்து?") most likely means that day's purchases.
+  if (date) return { intent: "purchases", lang, date, billNo };
   return { intent: "unknown", lang, date, billNo };
 }
 

@@ -150,7 +150,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   if (!text) return;
 
   const q = parseBotQuery(text);
-  console.log(`[whatsapp-bot] shop ${shopId} intent=${q.intent} lang=${q.lang}`);
+  console.log(`[whatsapp-bot] shop ${shopId} intent=${q.intent} lang=${q.lang} text="${text.slice(0, 120)}"`);
   const lang: BotLang = q.lang;
   const { customerBalancePaise, createPaymentLink } = await import("./payment-links");
   const balance = (await customerBalancePaise(shopId, customer.id)) / 100;
@@ -229,7 +229,10 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
     }, { language: lang === "ta" ? "tamil" : "english" }).catch(() => undefined);
     return;
   }
-  await reply(botHelpText(shopName, lang));
+  // Unknown question from an identified customer: answer with their
+  // balance first (the most common ask), then the help menu — never
+  // reply with the menu alone.
+  await reply(`${botBalanceText({ shopName, customerName, balance, lang })}\n\n${botHelpText(shopName, lang)}`);
 }
 
 /** Timing-safe check for the always-on hold endpoint (VPS loop caller). */
