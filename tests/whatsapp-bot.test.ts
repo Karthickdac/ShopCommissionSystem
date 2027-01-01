@@ -87,3 +87,24 @@ test("admin customer name matching", () => {
   assert.equal(matchCustomersByName(customers, "9000000002 balance")[0].id, 2);
   assert.equal(matchCustomersByName(customers, "balance evlo?").length, 0);
 });
+
+test("admin spoken Tamil name matches English-stored customer (live transcripts)", () => {
+  const customers = [
+    { id: 1, name: "GM Round Road", englishName: "GM Round Road", mobile: "9000000001" },
+    { id: 2, name: "குமார்", englishName: "Kumar", mobile: "9000000002" },
+    { id: 3, name: "ரவுண்ட் ரோடு ராஜ்", englishName: "Round Road Raj", mobile: "9000000003" },
+  ];
+  // Exact transcripts from live logs 2027-01-01 20:39 IST.
+  assert.equal(matchCustomersByName(customers, "ஜிஎம் ரவுண்ட் ரோடு பேலன்ஸ் எவ்வளோ?")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "ஜி.எம். ரவுண்ட் ரோடுக்கு எவ்வளவு பேலன்ஸ் இருக்கு?")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "GM round road balance எவுள்ளும்")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "குமார் அவங்க பாக்கி எவ்வளோ இருக்கு சொல்லு")[0].id, 2);
+  assert.equal(matchCustomersByName(customers, "kumar oda details kaattu")[0].id, 2);
+});
+
+test("natural questions: bill amount is balance, third-person purchases", () => {
+  assert.equal(parseBotQuery("வர்ற சனிக்கிழமை என்னோட பில் அமௌன்ட் எவ்வளோ?", NOW).intent, "balance");
+  assert.equal(parseBotQuery("என்னோட லேட்டஸ்ட் பில் அனுப்புங்க.", NOW).intent, "bill");
+  assert.equal(parseBotQuery("GM Round Road nethu enna vaanginaanga?", NOW).intent, "purchases");
+  assert.equal(parseBotQuery("அவங்க நேத்து என்ன எடுத்தாங்க?", NOW).intent, "purchases");
+});

@@ -91,9 +91,10 @@ export function parseBotQuery(raw: string, now = new Date()): BotQuery {
   // "ரசீது அனுப்புங்க". Match those, plus Tanglish and STT spelling variants.
   const asksPay = /(payment link|pay link|upi|qr|gpay|phonepe|paytm|online|ஆன்லைன்|க்யூஆர்|லிங்க்|link anup|link அனுப்ப|கட்ட லிங்க்)/.test(s)
     || (/\bpay\b/.test(s) && /(link|online|anup|அனுப்ப)/.test(s));
-  const asksBalance = /(நிலுவை|நிலுவ|பாக்கி|பாக்கிய|மீதி|மீதம்|கணக்கு|கடன்|இருப்பு|பேலன்ஸ்|அவுட்ஸ்டாண்டிங்|எவ்வளவு|எவ்ளோ|எவ்வளோ|கொடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்கணுமா|தரணும்|தர வேண்டும்|கட்டணும்|கட்ட வேண்டும்|செலுத்த|தொகை|பணம்|காசு|balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|evlo|evlavo|yevlavu|evvalavu|due|kadam|kanakku|kanaku|amount|how much|kodukkanum|kudukkanum|tharanum|kattanum|meedhi|meethi)/.test(s);
-  const asksPurchases = /(வாங்கின|வாங்கிய|வாங்குன|எடுத்தேன்|எடுத்தது|எடுத்த|கொடுத்தீங்க|கொடுத்தது|அனுப்பினீங்க|பொருள்|பொருட்கள்|சரக்கு|மீன்|purchase|bought|items|item|porul|vangin|vaangin|vangiy|eduthen|eduthadhu|enna vangin|list|லிஸ்ட்|என்னென்ன)/.test(s);
-  const asksBill = Boolean(billNo) || /(bill|பில்|பில்லு|ரசீது|invoice|receipt|rasidhu|raseedhu)/.test(s);
+  const asksBalance = /(நிலுவை|நிலுவ|பாக்கி|பாக்கிய|மீதி|மீதம்|கணக்கு|கடன்|இருப்பு|பேலன்ஸ்|அவுட்ஸ்டாண்டிங்|எவ்வளவு|எவ்ளோ|எவ்வளோ|அமௌன்ட்|அமவுண்ட்|அமௌண்ட்|கொடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்கணுமா|தரணும்|தர வேண்டும்|கட்டணும்|கட்ட வேண்டும்|செலுத்த|தொகை|பணம்|காசு|balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|evlo|evlavo|yevlavu|evvalavu|due|kadam|kanakku|kanaku|amount|how much|kodukkanum|kudukkanum|tharanum|kattanum|meedhi|meethi)/.test(s);
+  const asksPurchases = /(வாங்கின|வாங்கிய|வாங்குன|வாங்கினாங்க|வாங்கினார்|எடுத்தேன்|எடுத்தது|எடுத்தாங்க|எடுத்த|கொடுத்தீங்க|கொடுத்தாங்க|கொடுத்தது|அனுப்பினீங்க|பொருள்|பொருட்கள்|சரக்கு|மீன்|purchase|bought|items|item|porul|vangin|vaangin|vangiy|vaanginaanga|eduthen|eduthaanga|eduthadhu|enna vangin|list|லிஸ்ட்|என்னென்ன)/.test(s);
+  const asksSend = /(pdf|send|anup|அனுப்ப|காட்டு|kaattu)/.test(s);
+  const asksBill = Boolean(billNo) || ((/(bill|பில்|பில்லு|ரசீது|invoice|receipt|rasidhu|raseedhu)/.test(s)) && (asksSend || !asksBalance));
 
   if (asksPay && !asksPurchases) return { intent: "pay", lang, date, billNo };
   if (asksBill && !asksPurchases) return { intent: "bill", lang, date, billNo };
@@ -179,23 +180,122 @@ const QUERY_STOPWORDS = new Set([
   "amount", "due", "kanakku", "details", "detail", "customer", "purchases", "purchase",
   "bills", "bill", "collections", "collection", "payment", "payments", "history",
   "today", "yesterday", "enna", "evvalavu", "how", "much", "what", "is", "the", "of",
-  "நிலுவை", "பாக்கி", "மீதி", "கணக்கு", "எவ்வளவு", "எவ்ளோ", "விவரம்", "விவரங்கள்",
-  "வாங்கியது", "வாங்கினது", "பில்", "வசூல்", "கலெக்ஷன்", "இன்று", "இன்னைக்கு",
-  "நேற்று", "நேத்து", "சொல்லுங்க", "சொல்லுங்கள்", "காட்டுங்க", "அனுப்புங்க", "அனுப்புங்கள்",
-  "ஓட", "உடைய", "customer", "oda", "udaya", "sollunga", "kaattunga", "anuppunga",
+  "irukku", "irukka", "sollu", "sollunga", "kaattu", "kaattunga", "anuppu", "anuppunga",
+  "ennoda", "enakku", "avanga", "avaru", "vaanginaanga", "eduthaanga", "koduthaanga",
+  "நிலுவை", "பாக்கி", "மீதி", "கணக்கு", "எவ்வளவு", "எவ்ளோ", "எவ்வளோ", "விவரம்", "விவரங்கள்",
+  "வாங்கியது", "வாங்கினது", "வாங்கினாங்க", "எடுத்தாங்க", "கொடுத்தாங்க", "பில்", "பில்லு", "வசூல்", "கலெக்ஷன்", "இன்று", "இன்னைக்கு",
+  "நேற்று", "நேத்து", "சொல்லுங்க", "சொல்லுங்கள்", "சொல்லு", "காட்டுங்க", "காட்டு", "அனுப்புங்க", "அனுப்புங்கள்", "அனுப்பு",
+  "பேலன்ஸ்", "அமௌன்ட்", "அமவுண்ட்", "இருக்கு", "இருக்கா", "என்னோட", "என்னுடைய", "அவங்க", "அவரு", "என்ன",
+  "ஓட", "உடைய", "oda", "udaya",
 ]);
 
 export interface BotCustomerCandidate { id: number; name: string; englishName?: string | null; mobile?: string | null }
 
+// --- Cross-script spoken-name matching -------------------------------------
+// Voice notes transcribe English names into Tamil script: "GM Round Road"
+// arrives as "ஜிஎம் ரவுண்ட் ரோடு" (or "ஜி.எம். ரவுண்ட் ரோடுக்கு ...").
+// Transliterate Tamil to Latin, canonicalise both sides phonetically and
+// fuzzy-match token by token so spoken names match however they are stored.
+const TA_CONS: Record<string, string> = {
+  "க": "k", "ங": "ng", "ச": "s", "ஞ": "ny", "ட": "t", "ண": "n", "த": "th", "ந": "n",
+  "ப": "p", "ம": "m", "ய": "y", "ர": "r", "ல": "l", "வ": "v", "ழ": "zh", "ள": "l",
+  "ற": "r", "ன": "n", "ஜ": "j", "ஷ": "sh", "ஸ": "s", "ஹ": "h",
+};
+const TA_VOWEL: Record<string, string> = {
+  "அ": "a", "ஆ": "aa", "இ": "i", "ஈ": "ee", "உ": "u", "ஊ": "oo", "எ": "e", "ஏ": "e",
+  "ஐ": "ai", "ஒ": "o", "ஓ": "o", "ஔ": "au",
+};
+const TA_SIGN: Record<string, string> = {
+  "ா": "aa", "ி": "i", "ீ": "ee", "ு": "u", "ூ": "oo", "ெ": "e", "ே": "e",
+  "ை": "ai", "ொ": "o", "ோ": "o", "ௌ": "au", "்": "",
+};
+export function tamilToLatin(text: string): string {
+  const chars = Array.from(String(text ?? ""));
+  let out = "";
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i];
+    if (TA_CONS[ch]) {
+      const next = chars[i + 1];
+      if (next && next in TA_SIGN) { out += TA_CONS[ch] + TA_SIGN[next]; i++; }
+      else out += TA_CONS[ch] + "a";
+    } else if (TA_VOWEL[ch]) out += TA_VOWEL[ch];
+    else if (ch in TA_SIGN) out += TA_SIGN[ch];
+    else if (ch === "ஃ") continue;
+    else out += ch;
+  }
+  return out;
+}
+
+/** Phonetic canonical form: initials (ji-em -> gm), digraphs, doubled
+ *  letters and Tamil case suffixes (rodukku -> rodu) all collapse. */
+function canonToken(raw: string): string {
+  let t = tamilToLatin(raw).toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!t) return "";
+  // Spoken initial letters: ஜிஎம் jiem -> gm, ஜி ji -> g, எம் em -> m ...
+  t = t.replace(/^jiem/, "gm").replace(/^jien/, "gn").replace(/^jies/, "gs")
+       .replace(/^ji(?=[a-z]{2,})/, "g");
+  const INITIALS: Record<string, string> = {
+    ji: "g", jee: "g", em: "m", en: "n", es: "s", ar: "r", ke: "k", pee: "p",
+    pi: "p", tee: "t", ti: "t", vee: "v", vi: "v", ai: "i", dee: "d", bee: "b",
+    see: "c", ef: "f", el: "l", oo: "u", yu: "u", ex: "x", zed: "z",
+  };
+  if (INITIALS[t]) return INITIALS[t];
+  t = t.replace(/(kku|ku|oda|udaya|aaga|aga|la|le)$/, (m) =>
+    t.length - m.length >= 3 ? "" : m);
+  t = t.replace(/ph/g, "f").replace(/zh/g, "l").replace(/sh/g, "s")
+       .replace(/ch/g, "s").replace(/th/g, "t").replace(/dh/g, "d")
+       .replace(/bh/g, "b").replace(/gh/g, "g").replace(/kh/g, "k")
+       .replace(/ck/g, "k").replace(/w/g, "v").replace(/z/g, "s")
+       .replace(/j/g, "g")
+       // Tamil script has one letter for k/g, t/d, p/b (ரோடு = road,
+       // கோபால் = Gopal): collapse each pair to one sound.
+       .replace(/k/g, "g").replace(/t/g, "d").replace(/p/g, "b")
+       .replace(/(.)\1+/g, "$1");
+  return t;
+}
+const skeleton = (t: string) =>
+  t.replace(/[aeiou]/g, (v, i) => (i === 0 ? v : "")).replace(/[vhy]/g, "");
+function editRatio(a: string, b: string): number {
+  if (a === b) return 1;
+  const m = a.length, n = b.length;
+  if (!m || !n) return 0;
+  const dp = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++)
+    dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1,
+      dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return 1 - dp[m][n] / Math.max(m, n);
+}
+function tokenSimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (Math.min(a.length, b.length) <= 2) return 0; // initials must match exactly
+  let sim = Math.max(editRatio(a, b), editRatio(skeleton(a), skeleton(b)));
+  if (a.startsWith(b) || b.startsWith(a)) sim = Math.max(sim, 0.8);
+  return sim;
+}
+
 /** Rank customers whose name appears in the admin's message (text/voice
  *  transcript, Tamil or English). Exact full-name match wins; otherwise
- *  token overlap after removing query stopwords. Returns best-first. */
+ *  cross-script phonetic token matching after removing query stopwords. */
 export function matchCustomersByName<T extends BotCustomerCandidate>(customers: T[], text: string): T[] {
   const query = normName(text);
   if (!query) return [];
-  // A 10-digit mobile in the message identifies the customer directly.
   const mobileInText = String(text).replace(/\D/g, "").match(/[6-9]\d{9}/)?.[0];
-  const queryTokens = query.split(" ").filter((t) => t.length >= 2 && !QUERY_STOPWORDS.has(t));
+  const rawTokens = query.split(" ").filter((t) => t.length >= 1 && !QUERY_STOPWORDS.has(t));
+  // Query token pool: each token + adjacent joins (ஜி எம் -> ஜிஎம், g m -> gm),
+  // all canonicalised so Tamil voice matches English-stored names.
+  const pool = new Set<string>();
+  for (let i = 0; i < rawTokens.length; i++) {
+    for (let len = 1; len <= 3 && i + len <= rawTokens.length; len++) {
+      const joined = rawTokens.slice(i, i + len).join("");
+      const c = canonToken(joined);
+      if (c && !QUERY_STOPWORDS.has(c)) pool.add(c);
+      const latin = tamilToLatin(joined).toLowerCase();
+      if (latin && !QUERY_STOPWORDS.has(latin)) pool.add(latin);
+    }
+  }
+  const queryTokens = Array.from(pool);
   const scored: { c: T; score: number }[] = [];
   for (const c of customers) {
     let score = 0;
@@ -204,17 +304,26 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
       const name = normName(variant ?? "");
       if (!name) continue;
       if (query.includes(name)) score = Math.max(score, 500 + name.length);
-      const nameTokens = name.split(" ").filter((t) => t.length >= 2);
+      const nameTokens = name.split(" ").map(canonToken).filter((t) => t.length >= 1);
       if (!nameTokens.length || !queryTokens.length) continue;
-      const hit = nameTokens.filter((t) => queryTokens.includes(t)).length;
-      if (hit === nameTokens.length) score = Math.max(score, 300 + hit * 10);
-      else if (hit >= 2) score = Math.max(score, 100 + hit * 10);
-      else if (hit === 1 && nameTokens.length === 1) score = Math.max(score, 200);
-      else if (hit === 1 && queryTokens.length === 1) score = Math.max(score, 50);
+      const sims = nameTokens.map((nt) =>
+        Math.max(0, ...queryTokens.map((qt) => tokenSimilarity(nt, qt))));
+      const matched = sims.filter((s) => s >= 0.62).length;
+      const avg = sims.reduce((a, b) => a + b, 0) / sims.length;
+      if (matched === nameTokens.length) score = Math.max(score, 400 + avg * 100);
+      else if (matched >= 2 && matched / nameTokens.length >= 0.66)
+        score = Math.max(score, 150 + avg * 100);
+      else if (matched === 1 && nameTokens.length === 1 && sims[0] >= 0.8)
+        score = Math.max(score, 250);
     }
     if (score > 0) scored.push({ c, score });
   }
-  return scored.sort((a, b) => b.score - a.score).map((s) => s.c);
+  scored.sort((a, b) => b.score - a.score);
+  // A clear winner (full spoken-name match) should not be reported as
+  // ambiguous just because weaker partial matches also scored.
+  const clear = scored.length > 1 && scored[0].score >= 400 &&
+    scored[0].score - scored[1].score >= 50 ? [scored[0]] : scored;
+  return clear.map((s) => s.c);
 }
 
 export function botAdminHelpText(shopName: string, lang: BotLang): string {
