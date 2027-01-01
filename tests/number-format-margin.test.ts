@@ -49,3 +49,32 @@ test("input values are ungrouped and comma-safe (rate 1000 bug)", () => {
   assert.equal(parseClean("1,000"), 1000);
   assert.equal(parseClean(cleanMoney(189110)), 189110);
 });
+
+test("supplier price family match: voucher classified differently from sale", () => {
+  const products = [
+    { id: 1, englishName: "Kilaathi(Koli,Leather)", tamilName: "கிளாத்தி(கோலி,லெதர்)" },
+    { id: 2, englishName: "Belt Mural (P.Koli)", tamilName: "பெல்ட் முரல்" },
+    { id: 3, englishName: "Prawn(40-50)", tamilName: "இறால்(40-50)" },
+    { id: 4, englishName: "Prawn(30-40)", tamilName: "இறால்(30-40)" },
+    { id: 5, englishName: "Blue Crab", tamilName: "நீல நண்டு" },
+    { id: 6, englishName: "Dot Crab", tamilName: "நண்டு" },
+    { id: 7, englishName: "Vanjaram-M(VJ-II)", tamilName: "வஞ்சிரம்-M" },
+    { id: 8, englishName: "Prawn(70-80)", tamilName: "இறால்(70-80)" },
+  ];
+  const vouchers = [
+    { partyId: 9, productId: 2, estimatedQuantity: "150", estimatedPrice: "280", isActive: true },
+    { partyId: 9, productId: 4, estimatedQuantity: "20.5", estimatedPrice: "680", isActive: true },
+    { partyId: 9, productId: 8, estimatedQuantity: "3", estimatedPrice: "420", isActive: true },
+    { partyId: 9, productId: 6, estimatedQuantity: "20", estimatedPrice: "750", isActive: true },
+    { partyId: 9, productId: 7, estimatedQuantity: "26", estimatedPrice: "880", isActive: true },
+  ];
+  // Kilaathi sale <- P.Koli voucher
+  assert.equal(originalSupplierPrice({ partyId: 9, productId: 1, vouchers, products, soldQuantity: 25 }), 280);
+  // Prawn(40-50) sold 3kg: qty-closest family voucher (3kg @420) beats 20.5kg @680
+  assert.equal(originalSupplierPrice({ partyId: 9, productId: 3, vouchers, products, soldQuantity: 3 }), 420);
+  // Blue Crab sale <- Dot Crab (Nandu) voucher
+  assert.equal(originalSupplierPrice({ partyId: 9, productId: 5, vouchers, products, soldQuantity: 20 }), 750);
+  // Vanjaram margin with comma edit price parses to 1000, margin +120 not -879
+  assert.deepEqual(supplierMargin({ supplierPrice: 880, soldPrice: parseClean("1,000"), quantity: 25 }),
+    { perUnit: 120, total: 3000, percent: 13.6 });
+});

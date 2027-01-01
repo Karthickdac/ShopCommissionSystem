@@ -18,7 +18,7 @@ import { PurchaseBillTemplate } from "@/components/purchase-bill-template";
 import { CompactPurchaseBill } from "@/components/compact-purchase-bill";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { splitBillCharges, chargesFromBillLines, aggregateBillLines, validateBillCharges, originalSupplierPrice, supplierMargin } from "@shared/supplier-bill";
-import { cleanQty, cleanMoney, cleanINR, inputQty, inputMoney, cleanPercent } from "@shared/number-format";
+import { cleanQty, cleanMoney, cleanINR, inputQty, inputMoney, cleanPercent, parseClean } from "@shared/number-format";
 import { OcrBillUpload, type OcrApplied } from "@/components/ocr-bill-upload";
 
 interface SupplierBillItem {
@@ -103,6 +103,12 @@ export default function SupplierBillPage() {
     queryKey: ["/api/parties"],
   });
 
+  // Incl. archived: voucher items may point at replaced products whose
+  // names are needed to match supplier price to the sale product.
+  const { data: allProducts = [] } = useQuery<Product[]>({
+    queryKey: ["/api/products?includeInactive=1"],
+  });
+
   const { data: purchaseVouchers = [] } = useQuery<any[]>({
     queryKey: ["/api/purchase-vouchers"],
     staleTime: 0, // Always fetch fresh data
@@ -146,12 +152,12 @@ export default function SupplierBillPage() {
   });
 
   // Original supplier price: purchase voucher rate first, else last bill rate.
-  const supplierPriceFor = (productId: number): number | null => {
+  const supplierPriceFor = (productId: number, soldQuantity?: number): number | null => {
     if (!selectedPartyId) return null;
     const earlierLines = (partyPurchaseBills?.bills ?? [])
       .filter((b: any) => String(b.billDate ?? "").slice(0, 10) < billDate)
       .flatMap((b: any) => (b.lines ?? []).map((l: any) => ({ ...l, partyId: selectedPartyId, billDate: b.billDate })));
-    return originalSupplierPrice({ partyId: selectedPartyId, productId, vouchers: purchaseVouchers, billLines: earlierLines });
+    return originalSupplierPrice({ partyId: selectedPartyId, productId, vouchers: purchaseVouchers, billLines: earlierLines, products: allProducts.length ? allProducts : products, soldQuantity });
   };
   const checkSeqRef = useRef(0);
   // OCR-applied items must not be wiped by party/date auto-populate effects.
@@ -273,7 +279,7 @@ export default function SupplierBillPage() {
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        supplierPrice: supplierPriceFor(productId),
+        supplierPrice: supplierPriceFor(productId, data.totalQuantity),
         editedQuantity: inputQty(data.totalQuantity),
         editedPrice: inputMoney(averagePrice),
         total: data.totalAmount
@@ -336,7 +342,7 @@ export default function SupplierBillPage() {
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        supplierPrice: supplierPriceFor(productId),
+        supplierPrice: supplierPriceFor(productId, data.totalQuantity),
         editedQuantity: inputQty(data.totalQuantity),
         editedPrice: inputMoney(averagePrice),
         total: data.totalAmount
@@ -418,14 +424,14 @@ export default function SupplierBillPage() {
       let changed = false;
       const next = prev.map((i) => {
         if (i.supplierPrice != null) return i;
-        const sp = supplierPriceFor(i.productId);
+        const sp = supplierPriceFor(i.productId, i.soldQuantity);
         if (sp != null) changed = true;
         return sp != null ? { ...i, supplierPrice: sp } : i;
       });
       return changed ? next : prev;
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedPartyId, purchaseVouchers, partyPurchaseBills]);
+  }, [selectedPartyId, purchaseVouchers, partyPurchaseBills, allProducts]);
 
   // Recalculate charges when bill items change
   useEffect(() => {
@@ -596,7 +602,7 @@ export default function SupplierBillPage() {
       product,
       soldQuantity: quantity,
       averagePrice: price,
-      supplierPrice: supplierPriceFor(product.id),
+      supplierPrice: supplierPriceFor(product.id, quantity),
       editedQuantity: inputQty(quantity),
       editedPrice: inputMoney(price),
       total
@@ -936,7 +942,7 @@ export default function SupplierBillPage() {
                             {cleanINR(item.averagePrice)}
                           </TableCell>
                           <TableCell className="font-mono text-sm">
-                            {(() => { const m = supplierMargin({ supplierPrice: item.supplierPrice, soldPrice: parseFloat(item.editedPrice) || 0, quantity: parseFloat(item.editedQuantity) || 0 });
+                            {(() => { const m = supplierMargin({ supplierPrice: item.supplierPrice, soldPrice: parseClean(item.editedPrice), quantity: parseClean(item.editedQuantity) });
                               return m ? <span className={m.perUnit >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>{m.perUnit >= 0 ? "+" : ""}{cleanINR(m.perUnit)}/kg ({cleanPercent(m.percent)}%)<span className="block text-xs font-normal">{cleanINR(m.total)}</span></span> : "—"; })()}
                           </TableCell>
                           <TableCell>
@@ -985,9 +991,9 @@ export default function SupplierBillPage() {
 
           {billItems.length > 0 && billItems.some((i) => i.supplierPrice != null) && (
             <div className="mb-6 flex flex-wrap gap-4 rounded-lg border bg-gray-50 px-4 py-3 text-sm">
-              <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * (parseFloat(i.editedQuantity) || 0), 0))}</strong></span>
+              <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * parseClean(i.editedQuantity), 0))}</strong></span>
               <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.total, 0))}</strong></span>
-              {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ supplierPrice: i.supplierPrice, soldPrice: parseFloat(i.editedPrice) || 0, quantity: parseFloat(i.editedQuantity) || 0 })?.total ?? 0), 0);
+              {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ supplierPrice: i.supplierPrice, soldPrice: parseClean(i.editedPrice), quantity: parseClean(i.editedQuantity) })?.total ?? 0), 0);
                 return <span>{t("Total margin", "மொத்த லாபம்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>; })()}
             </div>
           )}

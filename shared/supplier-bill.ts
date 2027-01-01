@@ -111,33 +111,84 @@ export function billTotals(lines: any[]) {
 /**
  * Original supplier purchase price for a product: what the supplier
  * quoted/charged before sale. Source order:
- * 1. This party's purchase vouchers for the product (active first),
+ * 1. This party's purchase vouchers for the exact product (active first),
  *    quantity-weighted average estimatedPrice.
- * 2. Most recent earlier purchase-bill line price for party+product.
- * Returns null when neither exists (show "—", never invent a price).
+ * 2. This party's vouchers for a name/family-equivalent product — voucher
+ *    entry often classifies differently from the sale line (II Iraal
+ *    voucher vs Prawn(40-50) sale, Nandu vs Blue Crab, P.Koli vs
+ *    Kilaathi(Koli,Leather)). Token overlap on English/Tamil names,
+ *    closest voucher quantity to the sold quantity wins.
+ * 3. Most recent earlier purchase-bill line price for party+product
+ *    (exact, then family-equivalent).
+ * Returns null when nothing matches (show "—", never invent a price).
  */
+const NAME_STOP = new Set(["b","m","s","i","ii","iii","p","r","damage","dead","kg","pc","pcs","up"]);
+function nameTokens(prod: any): Set<string> {
+  const raw = `${prod?.englishName ?? ""} ${prod?.tamilName ?? ""}`.toLowerCase();
+  return new Set(raw.split(/[^a-z0-9஀-௿]+/).filter((t) => t && !NAME_STOP.has(t) && !/^\d+$/.test(t)));
+}
+function familyMatch(a: Set<string>, b: Set<string>): number {
+  let hits = 0;
+  a.forEach((t) => { if (b.has(t)) hits++; });
+  return hits;
+}
+
 export function originalSupplierPrice(input: {
   partyId: number;
   productId: number;
   vouchers?: any[];
   billLines?: any[]; // earlier purchase lines, any order
+  products?: any[]; // incl. archived, for voucher product names
+  soldQuantity?: number;
 }): number | null {
   const { partyId, productId } = input;
-  const mine = (input.vouchers ?? []).filter(
-    (v) => Number(v.partyId) === partyId && Number(v.productId) === productId && n(v.estimatedPrice) > 0,
+  const partyVouchers = (input.vouchers ?? []).filter(
+    (v) => Number(v.partyId) === partyId && n(v.estimatedPrice) > 0,
   );
-  const active = mine.filter((v) => v.isActive !== false);
-  const pool = active.length ? active : mine;
-  if (pool.length) {
+  const weighted = (pool: any[]) => {
     const qty = pool.reduce((s, v) => s + Math.max(n(v.estimatedQuantity), 0), 0);
     if (qty > 0) return r2(pool.reduce((s, v) => s + n(v.estimatedQuantity) * n(v.estimatedPrice), 0) / qty);
     return r2(pool.reduce((s, v) => s + n(v.estimatedPrice), 0) / pool.length);
+  };
+  const mine = partyVouchers.filter((v) => Number(v.productId) === productId);
+  const active = mine.filter((v) => v.isActive !== false);
+  if (mine.length) return weighted(active.length ? active : mine);
+
+  const byId = new Map((input.products ?? []).map((p: any) => [Number(p.id), p]));
+  const myTokens = nameTokens(byId.get(productId));
+  if (myTokens.size) {
+    const scored = partyVouchers
+      .filter((v) => Number(v.productId) !== productId && byId.has(Number(v.productId)))
+      .map((v) => {
+        const hits = familyMatch(myTokens, nameTokens(byId.get(Number(v.productId))));
+        const vq = n(v.estimatedQuantity), sq = n(input.soldQuantity);
+        const qtyDiff = sq > 0 && vq > 0 ? Math.abs(Math.log(vq / sq)) : 9;
+        return { v, hits, qtyDiff };
+      })
+      .filter((x) => x.hits > 0)
+      .sort((a, b) => b.hits - a.hits || a.qtyDiff - b.qtyDiff
+        || String(b.v.voucherDate ?? "").localeCompare(String(a.v.voucherDate ?? "")));
+    if (scored.length) {
+      const top = scored[0];
+      // Same product + same closeness: average those vouchers.
+      const pool = scored.filter((x) => x.hits === top.hits
+        && Number(x.v.productId) === Number(top.v.productId)
+        && Math.abs(x.qtyDiff - top.qtyDiff) < 0.01).map((x) => x.v);
+      return weighted(pool);
+    }
   }
+
   const lines = (input.billLines ?? [])
-    .filter((l) => Number(l.partyId) === partyId && Number(l.productId) === productId
-      && l.lineType !== "stock" && n(l.price) > 0)
+    .filter((l) => Number(l.partyId) === partyId && l.lineType !== "stock" && n(l.price) > 0)
     .sort((a, b) => String(b.purchaseDate ?? b.billDate ?? "").localeCompare(String(a.purchaseDate ?? a.billDate ?? "")));
-  return lines.length ? r2(n(lines[0].price)) : null;
+  const exact = lines.find((l) => Number(l.productId) === productId);
+  if (exact) return r2(n(exact.price));
+  if (myTokens.size) {
+    const fam = lines.find((l) => byId.has(Number(l.productId))
+      && familyMatch(myTokens, nameTokens(byId.get(Number(l.productId)))) > 0);
+    if (fam) return r2(n(fam.price));
+  }
+  return null;
 }
 
 /** Margin of sold/edit price over original supplier price. */
