@@ -16,7 +16,7 @@ export interface OcrImage {
 
 export type OcrProvider = "anthropic" | "neon-ai-gateway" | "vercel-ai-gateway";
 
-export function ocrProviders(): OcrProvider[] {
+export function ocrProviders(oidcToken?: string): OcrProvider[] {
   const providers: OcrProvider[] = [];
   if (process.env.ANTHROPIC_API_KEY) providers.push("anthropic");
   if (process.env.NEON_AI_GATEWAY_TOKEN && process.env.NEON_AI_GATEWAY_BASE_URL) {
@@ -24,7 +24,7 @@ export function ocrProviders(): OcrProvider[] {
   }
   // Vercel deployments get an OIDC token automatically; the AI Gateway
   // free tier covers a subset of vision models with no key to add.
-  if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN) {
+  if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || oidcToken) {
     providers.push("vercel-ai-gateway");
   }
   return providers;
@@ -34,8 +34,8 @@ export function ocrProvider(): OcrProvider | null {
   return ocrProviders()[0] ?? null;
 }
 
-export function ocrConfigured(): boolean {
-  return ocrProvider() !== null;
+export function ocrConfigured(oidcToken?: string): boolean {
+  return ocrProviders(oidcToken).length > 0;
 }
 
 // Catalog model IDs on the Neon gateway (short form). Gemini Flash reads
@@ -173,8 +173,9 @@ export async function runVisionOcr(
   prompt: string,
   images: OcrImage[],
   maxTokens = 4000,
+  oidcToken?: string,
 ): Promise<string> {
-  const providers = ocrProviders();
+  const providers = ocrProviders(oidcToken);
   if (!providers.length) {
     throw new Error("OCR is not activated yet. No OCR provider is configured on the server.");
   }
@@ -193,7 +194,7 @@ export async function runVisionOcr(
       return await runOpenAiCompatible(
         "Vercel AI Gateway",
         "https://ai-gateway.vercel.sh/v1",
-        String(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN),
+        String(process.env.AI_GATEWAY_API_KEY || oidcToken || process.env.VERCEL_OIDC_TOKEN),
         vercelModels(), prompt, images, maxTokens,
       );
     } catch (error: any) {

@@ -2286,7 +2286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/ocr/analyze-sales", requireAuth, async (req, res) => {
     try {
       await assertFeature("ocr", "OCR");
-      if (!ocrConfigured()) {
+      if (!ocrConfigured(req.headers["x-vercel-oidc-token"] as string | undefined)) {
         return res.status(501).json({ error: "OCR is not activated yet on the server.", code: "OCR_NOT_CONFIGURED" });
       }
       const { image, language } = req.body;
@@ -2320,6 +2320,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
         `${prompt}\n\nPlease respond with a JSON object in this exact format:\n{\n  "supplierInfo": "Customer/supplier name",\n  "billNumber": "Bill number",\n  "date": "Date in DD-MM-YYYY format",\n  "totalAmount": "Overall bill amount",\n  "items": [\n    {\n      "productName": "Product name from Particulars column",\n      "quantity": "Weight from Total Wgt column",\n      "rate": "Rate from Rate column (price per kg)",\n      "amount": "Amount from Amount column",\n      "confidence": 0.95\n    }\n  ],\n  "rawText": "All text extracted from image"\n}`,
         [{ data: image.replace(/^data:image\/[a-z]+;base64,/, ""), mediaType: "image/jpeg" }],
         2000,
+        req.headers["x-vercel-oidc-token"] as string | undefined,
       );
 
       let result;
@@ -2348,8 +2349,9 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
   });
 
   // OCR status: lets the UI say plainly whether scanning is activated.
-  app.get("/api/ocr/status", requireAuth, async (_req, res) => {
-    res.json({ configured: ocrConfigured(), provider: ocrProvider() });
+  app.get("/api/ocr/status", requireAuth, async (req, res) => {
+    const oidc = req.headers["x-vercel-oidc-token"] as string | undefined;
+    res.json({ configured: ocrConfigured(oidc), provider: ocrProvider() });
   });
 
   // OCR Purchase: handwritten bill photos (printed bill OR notebook page,
@@ -2358,7 +2360,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
   app.post("/api/ocr/purchase", requireAuth, async (req, res) => {
     try {
       await assertFeature("ocr", "OCR");
-      if (!ocrConfigured()) {
+      if (!ocrConfigured(req.headers["x-vercel-oidc-token"] as string | undefined)) {
         return res.status(501).json({
           error: "OCR is not activated yet on the server.",
           code: "OCR_NOT_CONFIGURED",
@@ -2376,7 +2378,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
         return res.status(413).json({ error: "Photo too large (max ~10MB per page)" });
       }
 
-      const text = await runVisionOcr(OCR_PURCHASE_PROMPT, images, 4000);
+      const text = await runVisionOcr(OCR_PURCHASE_PROMPT, images, 4000, req.headers["x-vercel-oidc-token"] as string | undefined);
 
       let parsed: any = null;
       try { parsed = JSON.parse(text.replace(/^```(?:json)?/m, "").replace(/```$/m, "").trim()); }
