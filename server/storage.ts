@@ -610,8 +610,12 @@ export class DatabaseStorage {
   }
 
   // ---- Products ------------------------------------------------------------
-  async getAllProducts(shopId?: number): Promise<Product[]> {
-    const cond = whereAll(shopId ? eq(products.shopId, shopId) : undefined, scopeCond(products.shopId));
+  async getAllProducts(shopId?: number, includeInactive = false): Promise<Product[]> {
+    const cond = whereAll(
+      shopId ? eq(products.shopId, shopId) : undefined,
+      includeInactive ? undefined : eq(products.isActive, true),
+      scopeCond(products.shopId),
+    );
     const q = db.select().from(products);
     return cond ? q.where(cond) : q;
   }
@@ -625,12 +629,12 @@ export class DatabaseStorage {
   }
   async createProduct(insertProduct: InsertProduct): Promise<Product> {
     const data = forceShop({ ...insertProduct, unit: insertProduct.unit || "kg" });
-    numField(data.price, "price", { exclusiveMin: true });
+    numField(data.price, "price", { min: 0 });
     const [product] = await db.insert(products).values(data).returning();
     return product;
   }
   async updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product | undefined> {
-    if ((updates as any).price != null) numField((updates as any).price, "price", { exclusiveMin: true });
+    if ((updates as any).price != null) numField((updates as any).price, "price", { min: 0 });
     const [updated] = await db
       .update(products)
       .set(stripShopMove(updates))
@@ -639,11 +643,24 @@ export class DatabaseStorage {
     return updated || undefined;
   }
   async deleteProduct(id: number): Promise<boolean> {
-    const deleted = await db
-      .delete(products)
-      .where(whereAll(eq(products.id, id), scopeCond(products.shopId)))
-      .returning({ id: products.id });
-    return deleted.length > 0;
+    try {
+      const deleted = await db
+        .delete(products)
+        .where(whereAll(eq(products.id, id), scopeCond(products.shopId)))
+        .returning({ id: products.id });
+      return deleted.length > 0;
+    } catch (error: any) {
+      // Referenced by sales/purchases/vouchers/stock: archive instead of
+      // deleting so history keeps its product name; hidden from POS/Masters.
+      const code = error?.code ?? error?.cause?.code;
+      if (code !== "23503") throw error;
+      const archived = await db
+        .update(products)
+        .set({ isActive: false })
+        .where(whereAll(eq(products.id, id), scopeCond(products.shopId)))
+        .returning({ id: products.id });
+      return archived.length > 0;
+    }
   }
 
   // ---- Bill counters (atomic upsert + row lock inside the caller's tx) -----

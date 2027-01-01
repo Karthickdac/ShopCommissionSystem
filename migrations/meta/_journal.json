@@ -141,6 +141,13 @@
       "when": 1798660000000,
       "tag": "0019_billing_idempotency",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798670000000,
+      "tag": "0020_product_active",
+      "breakpoints": true
     }
   ]
 }

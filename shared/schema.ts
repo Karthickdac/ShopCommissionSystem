@@ -364,6 +364,9 @@ export const products = pgTable("products", {
   unit: text("unit").notNull().default("kg"),
   reorderLevel: numeric("reorder_level", { precision: 10, scale: 3 }).default("0").notNull(),
   category: text("category"),
+  // Archived (inactive) products stay for transaction history but are
+  // hidden from POS/Masters/dropdowns (see storage.getAllProducts).
+  isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow(),
 }, (table) => [
   index("products_shop_id_idx").on(table.shopId),

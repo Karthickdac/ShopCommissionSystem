@@ -1125,7 +1125,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       // Super admin sees all products, regular users see only their shop's products
       const shopId = effectiveShopId(req) ?? undefined;
-      const products = await storage.getAllProducts(shopId);
+      const includeInactive = req.query.includeInactive === "1" || req.query.includeInactive === "true";
+      const products = await storage.getAllProducts(shopId, includeInactive);
       res.json(products);
     } catch (error) {
       res.status(500).json({ message: "Failed to fetch products" });
@@ -3509,7 +3510,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
       const [shop, branding, products] = await Promise.all([
         storage.getShop(shopId),
         resolveShopBranding(shopId).catch(() => null),
-        storage.getAllProducts(shopId),
+        storage.getAllProducts(shopId, true),
       ]);
       if (!shop) return res.status(404).json({ error: "Shop not found" });
       const printShop = {
