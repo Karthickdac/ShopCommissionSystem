@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -425,27 +426,13 @@ export function OCRSalesEntry() {
                   {parsedItems.map((item, index) => (
                     <TableRow key={index}>
                       <TableCell>
-                        <Select
-                          value={item.productId?.toString() || ""}
-                          onValueChange={(value) => {
+                        <ProductSelect products={products} value={item.productId?.toString() || ""} onValueChange={(value) => {
                             const product = products.find(p => p.id === parseInt(value));
                             if (product) {
                               updateParsedItem(index, 'productId', product.id);
                               updateParsedItem(index, 'productName', product.englishName);
                             }
-                          }}
-                        >
-                          <SelectTrigger>
-                            <SelectValue placeholder={item.productName || t("Select product", "தயாரிப்பை தேர்ந்தெடு")} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {products.map((product) => (
-                              <SelectItem key={product.id} value={product.id.toString()}>
-                                {language === "ta" ? product.tamilName : product.englishName}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                          }} />
                       </TableCell>
                       <TableCell>
                         <Input

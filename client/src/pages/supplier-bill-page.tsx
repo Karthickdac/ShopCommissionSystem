@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ProductSelect } from "@/components/product-select";
 import { istToday } from "@/lib/date";
 import { useShop } from "@/hooks/use-shop";
 import { Button } from "@/components/ui/button";
@@ -815,21 +816,7 @@ export default function SupplierBillPage() {
                       <label className="block text-sm font-medium mb-2">
                         {t("Product", "தயாரிப்பு")}
                       </label>
-                      <Select value={newItem.productId} onValueChange={(value) => setNewItem(prev => ({ ...prev, productId: value }))}>
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {products.map((product) => (
-                            <SelectItem key={product.id} value={product.id.toString()}>
-                              <div className="flex flex-col">
-                                <span className="font-medium">{product.tamilName}</span>
-                                <span className="text-xs text-gray-500">{product.englishName}</span>
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <ProductSelect products={products} value={newItem.productId} onValueChange={(value) => setNewItem(prev => ({ ...prev, productId: value }))} />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
                       <div>
@@ -1015,17 +1002,7 @@ export default function SupplierBillPage() {
                   </div>
                 )}
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
-                  <Select value={newStockItem.productId}
-                    onValueChange={(v) => setNewStockItem(prev => ({ ...prev, productId: v }))}>
-                    <SelectTrigger><SelectValue placeholder={t("Select product", "பொருளைத் தேர்ந்தெடுக்கவும்")} /></SelectTrigger>
-                    <SelectContent>
-                      {products.map((product) => (
-                        <SelectItem key={product.id} value={product.id.toString()}>
-                          {product.tamilName} · {product.englishName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <ProductSelect products={products} value={newStockItem.productId} onValueChange={(v) => setNewStockItem(prev => ({ ...prev, productId: v }))} />
                   <Input type="number" step="0.001" min="0.001" placeholder={t("Stock quantity", "இருப்பு அளவு")}
                     value={newStockItem.quantity}
                     onChange={(e) => setNewStockItem(prev => ({ ...prev, quantity: e.target.value }))} />

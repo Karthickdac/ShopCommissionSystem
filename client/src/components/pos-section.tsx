@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { productMatchesQuery } from "@shared/product-aliases";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useTrade } from "@/hooks/use-trade";
@@ -817,7 +818,7 @@ export function POSSection() {
               {availableProducts
                 .filter((product) => {
                   const q = productSearchTerm.trim().toLowerCase();
-                  return !q || product.englishName.toLowerCase().includes(q) || product.tamilName.toLowerCase().includes(q);
+                  return !q || productMatchesQuery(product, q);
                 })
                 .map((product) => {
                   const inCart = billItems.filter((i) => i.productId === product.id)

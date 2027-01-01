@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ProductSelect } from "@/components/product-select";
 import { istToday } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -293,24 +294,7 @@ export default function PurchaseVoucherPage() {
                       <TableRow key={item.id} className="hover:bg-gray-50">
                         <TableCell className="font-medium">{index + 1}</TableCell>
                         <TableCell>
-                          <Select 
-                            value={item.productId?.toString() || ""} 
-                            onValueChange={(value) => updateItem(item.id, 'productId', parseInt(value))}
-                          >
-                            <SelectTrigger className="w-full">
-                              <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {products.map((product) => (
-                                <SelectItem key={product.id} value={product.id.toString()}>
-                                  <div className="flex flex-col">
-                                    <span className="font-medium">{product.tamilName}</span>
-                                    <span className="text-xs text-gray-500">{product.englishName}</span>
-                                  </div>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          <ProductSelect products={products} value={item.productId?.toString() || ""} onValueChange={(value) => updateItem(item.id, 'productId', parseInt(value))} />
                         </TableCell>
                         <TableCell>
                           <Input

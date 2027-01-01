@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -292,20 +293,7 @@ export function PurchaseSection() {
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>{t("Product", "தயாரிப்பு")}</FormLabel>
-                    <Select onValueChange={(value) => field.onChange(parseInt(value))} value={(field.value as number | undefined)?.toString()}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={t("Select Product", "தயாரிப்பு தேர்வு")} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {products.map((product) => (
-                          <SelectItem key={product.id} value={product.id.toString()}>
-                            {product.tamilName} / {product.englishName}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <ProductSelect products={products} value={(field.value as number | undefined)?.toString()} onValueChange={(value) => field.onChange(parseInt(value))} />
                     <FormMessage />
                   </FormItem>
                 )}

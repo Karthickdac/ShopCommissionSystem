@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -795,19 +796,7 @@ export function ReportsSection() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 {t("Product", "தயாரிப்பு")}
               </label>
-              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("All Products", "அனைத்து தயாரிப்புகள்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t("All Products", "அனைத்து தயாரிப்புகள்")}</SelectItem>
-                  {products.map((product) => (
-                    <SelectItem key={product.id} value={product.id.toString()}>
-                      {product.tamilName} ({product.englishName})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ProductSelect products={products} value={selectedProduct} onValueChange={setSelectedProduct} allowAll />
             </div>
             <div className="flex items-end">
               <Button variant="outline" className="w-full">

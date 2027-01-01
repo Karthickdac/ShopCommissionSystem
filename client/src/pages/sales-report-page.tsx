@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { istToday } from "@/lib/date";
 import { useQuery } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
@@ -281,19 +282,7 @@ export default function SalesReportPage() {
                 <Label className="mb-1 block break-words text-sm font-medium leading-snug text-gray-700">
                   {t("Product", "தயாரிப்பு")}
                 </Label>
-                <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                  <SelectTrigger>
-                    <SelectValue placeholder={t("All Products", "அனைத்து தயாரிப்புகள்")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t("All Products", "அனைத்து தயாரிப்புகள்")}</SelectItem>
-                    {products.map((product) => (
-                      <SelectItem key={product.id} value={product.id.toString()}>
-                        {language === "ta" ? product.tamilName : product.englishName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <ProductSelect products={products} value={selectedProduct} onValueChange={setSelectedProduct} allowAll />
               </div>
               <div className="flex min-w-0 items-end">
                 <Button variant="outline" onClick={clearFilters} className="min-h-[44px] w-full flex-1 whitespace-normal">

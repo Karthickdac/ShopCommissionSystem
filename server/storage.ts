@@ -22,6 +22,7 @@ import {
 import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
 import { computePurchaseAmounts, ledgerBalance } from "./money";
 import { unsoldRemaining, istDayKey } from "@shared/stock";
+import { sortProducts } from "@shared/product-sort";
 import { splitBillCharges, validateBillCharges, coveredSaleIds } from "@shared/supplier-bill";
 import {
   allocatePaymentAmount, fromPaise, groupPurchaseBills, planAllocations,
@@ -617,7 +618,8 @@ export class DatabaseStorage {
       scopeCond(products.shopId),
     );
     const q = db.select().from(products);
-    return cond ? q.where(cond) : q;
+    const rows = cond ? await q.where(cond) : await q;
+    return sortProducts(rows);
   }
   async getProduct(id: number): Promise<Product | undefined> {
     if (!Number.isInteger(id) || id <= 0) return undefined;

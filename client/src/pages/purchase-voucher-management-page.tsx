@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ProductSelect } from "@/components/product-select";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -461,18 +462,7 @@ export default function PurchaseVoucherManagementPage() {
               <label className="text-sm font-medium">
                 {t("Product", "தயாரிப்பு")}
               </label>
-              <Select value={editForm.productId} onValueChange={(value) => handleFormChange('productId', value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder={t("Select Product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {products.map(product => (
-                    <SelectItem key={product.id} value={product.id.toString()}>
-                      {product.tamilName} ({product.englishName})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ProductSelect products={products} value={editForm.productId} onValueChange={(value) => handleFormChange('productId', value)} />
             </div>
 
             <div>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { Button } from "@/components/ui/button";
@@ -535,41 +536,7 @@ export function OCRPurchaseEntry() {
                             />
                           </TableCell>
                           <TableCell>
-                            <Select
-                              value={item.productId?.toString() || "none"}
-                              onValueChange={(value) => updateItem(index, 'productId', value === "none" ? undefined : parseInt(value))}
-                            >
-                              <SelectTrigger className="min-w-40">
-                                <SelectValue placeholder={t("Select product", "தயாரிப்பைத் தேர்ந்தெடுக்கவும்")} />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="none">
-                                  <span className="text-gray-500">{t("-- Select Product --", "-- தயாரிப்பைத் தேர்ந்தெடுக்கவும் --")}</span>
-                                </SelectItem>
-                                {matchedProduct && (
-                                  <SelectItem value={matchedProduct.id.toString()}>
-                                    <div className="flex items-center space-x-2">
-                                      <span className="text-green-600 font-bold">★</span>
-                                      <div>
-                                        <div className="font-medium">{matchedProduct.tamilName} / {matchedProduct.englishName}</div>
-                                        <div className="text-xs text-gray-500">₹{matchedProduct.price}/{matchedProduct.unit} - {t("Auto-matched", "தானாக பொருத்தப்பட்டது")}</div>
-                                      </div>
-                                    </div>
-                                  </SelectItem>
-                                )}
-                                {products
-                                  .filter(p => !matchedProduct || p.id !== matchedProduct.id)
-                                  .sort((a, b) => a.tamilName.localeCompare(b.tamilName))
-                                  .map((product) => (
-                                    <SelectItem key={product.id} value={product.id.toString()}>
-                                      <div>
-                                        <div className="font-medium">{product.tamilName} / {product.englishName}</div>
-                                        <div className="text-xs text-gray-500">₹{product.price}/{product.unit}</div>
-                                      </div>
-                                    </SelectItem>
-                                  ))}
-                              </SelectContent>
-                            </Select>
+                            <ProductSelect products={products} value={item.productId?.toString() || "none"} onValueChange={(value) => updateItem(index, 'productId', value === "none" ? undefined : parseInt(value))} />
                           </TableCell>
                           <TableCell>
                             <Input

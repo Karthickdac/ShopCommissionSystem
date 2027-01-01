@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from "react";
+import { productAliasesFor } from "@shared/product-aliases";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -49,10 +50,18 @@ const num = (v: string) => parseFloat(v) || 0;
 
 function matchProduct(name: string, english: string, products: Product[]): Product | undefined {
   const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF]/gi, "");
-  const keys = [norm(name), norm(english)].filter((k) => k.length >= 2);
+  const aliasKeys = [...productAliasesFor(name), ...productAliasesFor(english)].map(norm);
+  const keys = [norm(name), norm(english), ...aliasKeys].filter((k) => k.length >= 2);
   if (!keys.length) return undefined;
   return products.find((p) => {
     const t = norm(p.tamilName || ""), e = norm(p.englishName || "");
+    // Koli (கோலி, fish) and Kozhi (கோழி) are different items — never cross-match.
+    const keyKoli = keys.some((k) => k.includes("koli") || k.includes("கோலி"));
+    const keyKozhi = keys.some((k) => k.includes("kozhi") || k.includes("கோழி"));
+    const prodKoli = e.includes("koli") || t.includes("கோலி");
+    const prodKozhi = e.includes("kozhi") || t.includes("கோழி");
+    if (keyKoli && prodKozhi && !prodKoli) return false;
+    if (keyKozhi && prodKoli && !prodKozhi) return false;
     return keys.some((k) => (t && (t.includes(k) || k.includes(t))) || (e && (e.includes(k) || k.includes(e))));
   });
 }

@@ -214,7 +214,7 @@ CRITICAL arithmetic rules:
 - Some rows note pack sizes like "(2.5kg x 3)" or "(6kg)" next to the name; the Kg column still holds the total kg for the row.
 - Crossed-out / struck-through rows or values are CANCELLED: mark crossedOut true (they are often re-written on the next page).
 - Each page may end with a page subtotal; the last page may show a grand total and a circled rounded payable total (e.g. grand 189110, circled 189000) and total boxes (e.g. "26 BOT").
-- Tamil item names: transcribe exactly as written in productName, and give a transliteration/English in productNameEnglish (e.g. கணவா = Kanava / squid, நெத்திலி = Nethili / anchovy, கண்ணி = Kanni, கிளிச்ச = Kilicha, இறால் = Prawn, நண்டு = Crab, மத்தி = Mathi / sardine, சங்கரா = Sankara, கோழி = Kozhi). Keep grade marks like "I இறால்", "II இறால்", "VJ" as part of the name.
+- Tamil item names: transcribe exactly as written in productName, and give a transliteration/English in productNameEnglish (e.g. கணவா = Kanava / squid, நெத்திலி = Nethili / anchovy, கண்ணி = Kanni, கிளிச்ச = Kilicha, இறால் = Prawn, நண்டு = Crab, மத்தி = Mathi / sardine, சங்கரா = Sankara, கோழி = Kozhi). IMPORTANT: Koli (கோலி, a fish — P.Koli, R.Koli, Kilaathi Koli) and Kozhi (கோழி) are DIFFERENT items — never convert one to the other; transcribe the Tamil exactly as written and keep Koli/Kozhi distinct in productNameEnglish. Samba is also called Kizhisa (கிழிசா) — same item. Keep grade marks like "I இறால்", "II இறால்", "VJ" as part of the name.
 - Read every row; do not merge rows with the same item on different pages.
 - confidence 0..1 per row: lower it when handwriting is unclear. Never invent a row you cannot see.
 

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { productMatchesQuery } from "@shared/product-aliases";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -120,7 +121,8 @@ export function MastersSection({ type }: MastersSectionProps) {
       item.name?.toLowerCase().includes(searchValue) ||
       item.tamilName?.toLowerCase().includes(searchValue) ||
       item.englishName?.toLowerCase().includes(searchValue) ||
-      item.mobile?.includes(searchValue)
+      item.mobile?.includes(searchValue) ||
+      (type === "products" && productMatchesQuery(item, searchValue))
     );
   });
 

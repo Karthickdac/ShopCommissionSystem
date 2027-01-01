@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { ProductSelect } from "@/components/product-select";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLanguage } from "@/lib/language-context";
 import { useToast } from "@/hooks/use-toast";
@@ -598,18 +599,7 @@ export default function CombinedSalesPage() {
             {/* Product */}
             <div>
               <Label className="text-xs">{t("Product", "பொருள்")}</Label>
-              <Select value={selectedProduct} onValueChange={setSelectedProduct}>
-                <SelectTrigger className="h-8 text-sm border-gray-400">
-                  <SelectValue placeholder={t("Product", "பொருள்")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {getAvailableProducts().map((product) => (
-                    <SelectItem key={product.id} value={product.id.toString()}>
-                      {product.tamilName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <ProductSelect products={getAvailableProducts()} value={selectedProduct} onValueChange={setSelectedProduct} />
             </div>
 
             {/* Price */}
