@@ -15,6 +15,7 @@ import makeWASocket, {
   Browsers,
   BufferJSON,
   DisconnectReason,
+  downloadMediaMessage,
   initAuthCreds,
   makeCacheableSignalKeyStore,
   proto,
@@ -814,6 +815,40 @@ class WhatsAppWebManager {
       session.credsChain = session.credsChain
         .then(() => saveCreds())
         .catch(() => console.error(`[whatsapp-web] shop ${shopId} failed to persist session`));
+    });
+
+
+    // Customer bot: incoming direct messages only (no groups/status/
+    // broadcast, never our own). Handler checks the per-shop opt-in and
+    // identifies the customer by mobile before revealing anything.
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify" || !isCurrent()) return;
+      for (const m of messages) {
+        try {
+          const jid = m.key?.remoteJid ?? "";
+          if (m.key?.fromMe || !jid.endsWith("@s.whatsapp.net")) continue;
+          const senderDigits = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
+          const content: any = m.message ?? {};
+          const text = content.conversation
+            || content.extendedTextMessage?.text
+            || content.imageMessage?.caption
+            || null;
+          let audio: Buffer | null = null;
+          let audioMimetype: string | null = null;
+          if (!text && content.audioMessage) {
+            audioMimetype = content.audioMessage.mimetype ?? "audio/ogg";
+            audio = (await downloadMediaMessage(m as any, "buffer", {}, {
+              logger, reuploadRequest: sock.updateMediaMessage,
+            })) as Buffer;
+            if (audio && audio.length > 8 * 1024 * 1024) continue;
+          }
+          if (!text && !audio) continue;
+          const { handleBotMessage } = await import("../whatsapp-bot");
+          await handleBotMessage({ shopId, senderDigits, text, audio, audioMimetype });
+        } catch {
+          console.error(`[whatsapp-bot] shop ${shopId} incoming message handling failed`);
+        }
+      }
     });
 
     sock.ev.on("connection.update", async (update) => {

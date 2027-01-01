@@ -11,6 +11,7 @@ export const WHATSAPP_ACTIVITIES = [
   "supplier_bill",
   "supplier_payment_reminder",
   "daily_summary",
+  "customer_bot",
   "test",
   "custom",
 ] as const;

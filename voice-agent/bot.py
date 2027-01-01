@@ -396,6 +396,37 @@ async def tts_preview(request: Request):
                     headers={**hdrs, "X-TTS-Cache": "miss"})
 
 
+
+@app.post("/transcribe")
+async def transcribe(request: Request):
+    """WhatsApp voice-note transcription via Sarvam STT (Tamil/English).
+    Server-to-server only: shared-secret header, Sarvam key never leaves
+    this service. Body: {"audio": base64, "mimetype": ...}."""
+    given = request.headers.get("x-voice-agent-secret", "")
+    if len(AGENT_SECRET) < 16 or not hmac.compare_digest(given, AGENT_SECRET):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not os.getenv("SARVAM_API_KEY"):
+        return JSONResponse({"error": "SARVAM_API_KEY not configured"}, status_code=503)
+    body = await request.json()
+    try:
+        raw = base64.b64decode(str(body.get("audio") or ""))
+    except Exception:
+        return JSONResponse({"error": "audio is not valid base64"}, status_code=400)
+    if not raw or len(raw) > 8 * 1024 * 1024:
+        return JSONResponse({"error": "audio missing or too large"}, status_code=400)
+    mimetype = str(body.get("mimetype") or "audio/ogg")
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post(
+            "https://api.sarvam.ai/speech-to-text",
+            headers={"api-subscription-key": os.getenv("SARVAM_API_KEY")},
+            files={"file": ("voice.ogg", raw, mimetype)},
+            data={"model": os.getenv("SARVAM_STT_MODEL", "saarika:v2.5"),
+                  "language_code": "ta-IN"})
+    if r.status_code != 200:
+        logger.warning(f"sarvam stt failed {r.status_code}: {r.text[:200]}")
+        return JSONResponse({"error": f"Sarvam STT failed ({r.status_code})"}, status_code=502)
+    return {"transcript": (r.json() or {}).get("transcript") or ""}
+
 @app.post("/ocr-bill")
 async def ocr_bill(request: Request):
     """Handwritten bill OCR via Sarvam Parse (Tamil handwriting, tables).

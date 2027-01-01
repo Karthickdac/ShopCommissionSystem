@@ -52,6 +52,7 @@ interface Settings {
   activities: WhatsAppActivityToggles;
   sendDelayMs: number;
   dailyCap: number;
+  botEnabled?: boolean;
   web: WebStatus;
 }
 
@@ -86,6 +87,7 @@ export default function WhatsAppSettings() {
   const [activities, setActivities] = useState<WhatsAppActivityToggles>({ ...DEFAULT_ACTIVITY_TOGGLES });
   const [sendDelaySec, setSendDelaySec] = useState(5);
   const [dailyCap, setDailyCap] = useState(200);
+  const [botEnabled, setBotEnabled] = useState(false);
   const [testMobile, setTestMobile] = useState("");
   const [testMessage, setTestMessage] = useState("");
   const [mockQrUrl, setMockQrUrl] = useState<string | null>(null);
@@ -110,6 +112,7 @@ export default function WhatsAppSettings() {
     setActivities({ ...DEFAULT_ACTIVITY_TOGGLES, ...s.activities });
     setSendDelaySec(Math.round((s.sendDelayMs || 5000) / 1000));
     setDailyCap(s.dailyCap || 200);
+    setBotEnabled(Boolean(s.botEnabled));
     setHydrated(true);
   }, [settingsQuery.data, hydrated]);
 
@@ -161,6 +164,7 @@ export default function WhatsAppSettings() {
         activities,
         sendDelayMs: Math.round(sendDelaySec * 1000),
         dailyCap,
+        botEnabled,
       });
       return res.json();
     },
@@ -499,6 +503,15 @@ export default function WhatsAppSettings() {
               />
             </div>
           ))}
+          <div className="flex items-start justify-between gap-3 rounded-xl border p-4 sm:col-span-2">
+            <div>
+              <p className="font-medium leading-snug">{t("Customer WhatsApp bot", "வாடிக்கையாளர் WhatsApp bot")}</p>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                {t("Customers can message this WhatsApp number (text or voice note, Tamil/English) to ask their outstanding, purchases on a date, bill PDF or payment link. Only the customer's own account is shown, matched by mobile number.", "வாடிக்கையாளர்கள் இந்த WhatsApp எண்ணுக்கு (text அல்லது voice note, தமிழ்/English) நிலுவை, தேதி வாரியாக வாங்கியவை, பில் PDF, payment link கேட்கலாம். Mobile எண்ணால் அடையாளம் கண்டு அவர்களின் கணக்கு மட்டும் காட்டப்படும்.")}
+              </p>
+            </div>
+            <Switch checked={botEnabled} onCheckedChange={setBotEnabled} aria-label="Customer WhatsApp bot" />
+          </div>
         </CardContent>
       </Card>
 

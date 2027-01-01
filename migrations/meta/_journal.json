@@ -169,6 +169,13 @@
       "when": 1799000000000,
       "tag": "0023_stock_losses",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1799100000000,
+      "tag": "0024_whatsapp_bot",
+      "breakpoints": true
     }
   ]
 }

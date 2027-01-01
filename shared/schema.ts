@@ -878,6 +878,8 @@ export const whatsappSettings = pgTable("whatsapp_settings", {
   supplierBillEnabled: boolean("supplier_bill_enabled").default(true),
   supplierPaymentReminderEnabled: boolean("supplier_payment_reminder_enabled").default(true),
   dailySummaryEnabled: boolean("daily_summary_enabled").default(true),
+  // Customer bot: reply to incoming customer WhatsApp (text/voice). Opt-in.
+  botEnabled: boolean("bot_enabled").default(false),
   // Sending safety: spacing between messages + daily cap (anti-ban pacing)
   sendDelayMs: integer("send_delay_ms").default(5000).notNull(),
   dailyCap: integer("daily_cap").default(200).notNull(),
@@ -940,7 +942,7 @@ export const whatsappMessageLog = pgTable("whatsapp_message_log", {
   activity: text("activity", {
     enum: [
       "sale_bill", "consolidated_bill", "collection_receipt", "customer_reminder",
-      "supplier_bill", "supplier_payment_reminder", "daily_summary", "test", "custom",
+      "supplier_bill", "supplier_payment_reminder", "daily_summary", "customer_bot", "test", "custom",
     ],
   }).notNull(),
   provider: text("provider", { enum: ["whatsapp_web", "none"] }).notNull(),

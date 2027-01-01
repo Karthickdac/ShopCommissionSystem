@@ -65,6 +65,7 @@ export interface WhatsAppConfig {
   activities: WhatsAppActivityToggles;
   sendDelayMs: number;
   dailyCap: number;
+  botEnabled: boolean;
   webPaired: boolean;
   webConnectedNumber: string | null;
   webConnectedName: string | null;
@@ -135,6 +136,7 @@ export class WhatsAppManager {
         activities: { ...DEFAULT_ACTIVITY_TOGGLES },
         sendDelayMs: DEFAULT_SEND_DELAY_MS,
         dailyCap: DEFAULT_DAILY_CAP,
+        botEnabled: false,
         webPaired,
         webConnectedNumber: null,
         webConnectedName: null,
@@ -153,6 +155,7 @@ export class WhatsAppManager {
       activities,
       sendDelayMs: clamp(row.sendDelayMs ?? DEFAULT_SEND_DELAY_MS, MIN_SEND_DELAY_MS, MAX_SEND_DELAY_MS),
       dailyCap: clamp(row.dailyCap ?? DEFAULT_DAILY_CAP, MIN_DAILY_CAP, MAX_DAILY_CAP),
+      botEnabled: Boolean((row as any).botEnabled),
       webPaired,
       webConnectedNumber: row.webConnectedNumber,
       webConnectedName: row.webConnectedName,
@@ -185,6 +188,7 @@ export class WhatsAppManager {
       defaultLanguage: settings.defaultLanguage ?? current.defaultLanguage,
       sendDelayMs: clamp(settings.sendDelayMs ?? current.sendDelayMs, MIN_SEND_DELAY_MS, MAX_SEND_DELAY_MS),
       dailyCap: clamp(settings.dailyCap ?? current.dailyCap, MIN_DAILY_CAP, MAX_DAILY_CAP),
+      botEnabled: settings.botEnabled ?? current.botEnabled,
       updatedAt: new Date(),
     };
     for (const meta of WHATSAPP_ACTIVITY_META) {
