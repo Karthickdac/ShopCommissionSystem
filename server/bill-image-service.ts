@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { brandMarkGroup } from "../shared/brand-mark";
 import { objectStorageService } from "./objectStorage";
 import { createBillHTML, generateBillPDF, renderHtmlToImage } from "./pdf-generator";
-import { printFontDataUris } from "./print-fonts";
+import { ensureRasterFonts, printFontDataUris } from "./print-fonts";
 import {
   escapeHtml, formatINR, formatQty, FONT_FAMILY,
   type BillDocument, type PrintShop, safeLogoSrc, letterheadNames,
@@ -110,6 +110,9 @@ export class BillImageService {
 
   /** sharp/librsvg fallback with the bundled fonts embedded in the SVG. */
   async generateSvgBillImage(data: BillImageData): Promise<Buffer> {
+    if (!ensureRasterFonts()) {
+      throw new Error("Bundled print fonts could not be registered, so the bill image cannot be generated");
+    }
     return sharp(Buffer.from(buildSvgBillImage(data), "utf-8")).jpeg({ quality: 92 }).toBuffer();
   }
 }

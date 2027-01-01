@@ -5,6 +5,7 @@
 // URIs so Chromium embeds (subsets of) them into generated PDFs/images
 // with no network fetch and no host font dependency.
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { fontFaceCss } from "../shared/print-documents";
 
@@ -71,3 +72,72 @@ export function printFontCss(): string {
     : "";
   return cachedCss;
 }
+
+// ---------------------------------------------------------------------------
+// Raster (sharp/librsvg) font registration
+//
+// librsvg/Pango IGNORES @font-face data URIs in SVG <style> — it resolves
+// font-family through fontconfig only. On Vercel there are no system fonts,
+// so every glyph rendered as a tofu box even though the SVG "embedded" the
+// fonts. Fix: point fontconfig at the bundled TTFs via a generated
+// fonts.conf in the temp dir. FONTCONFIG_FILE must be set before the first
+// sharp SVG render (fontconfig initialises lazily on first use and caches),
+// so this runs at module load — print-fonts is imported by every PDF/image
+// path before any render happens — and again (idempotent) before renders.
+// ---------------------------------------------------------------------------
+
+let rasterFontsReady = false;
+
+const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+
+export function ensureRasterFonts(): boolean {
+  if (rasterFontsReady) return true;
+  try {
+    const dir = fontDir();
+    if (!dir) return false;
+    const workDir = path.join(os.tmpdir(), "sandhaibook-fontconfig");
+    const cacheDir = path.join(workDir, "cache");
+    fs.mkdirSync(cacheDir, { recursive: true });
+
+    // fontconfig needs real .ttf files; materialise from .b64 when the
+    // bundle carries only the base64 sources.
+    let fontsDir = dir;
+    if (!FONT_FILES.every((f) => fs.existsSync(path.join(dir, f)))) {
+      fontsDir = path.join(workDir, "fonts");
+      fs.mkdirSync(fontsDir, { recursive: true });
+      for (const file of FONT_FILES) {
+        const base64 = readFontBase64(dir, file);
+        if (!base64) return false;
+        fs.writeFileSync(path.join(fontsDir, file), Buffer.from(base64, "base64"));
+      }
+    }
+
+    const confPath = path.join(workDir, "fonts.conf");
+    fs.writeFileSync(confPath, [
+      '<?xml version="1.0"?>',
+      '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">',
+      "<fontconfig>",
+      `  <dir>${xmlEscape(fontsDir)}</dir>`,
+      // Keep host fonts as fallback for scripts we don't bundle (no-op on
+      // serverless, where these directories don't exist).
+      "  <dir>/usr/share/fonts</dir>",
+      "  <dir>/usr/local/share/fonts</dir>",
+      `  <cachedir>${xmlEscape(cacheDir)}</cachedir>`,
+      '  <match target="pattern"><test qual="any" name="family"><string>sans-serif</string></test>'
+        + '<edit name="family" mode="prepend" binding="strong"><string>Noto Sans</string></edit></match>',
+      '  <match target="pattern"><test qual="any" name="family"><string>sans</string></test>'
+        + '<edit name="family" mode="prepend" binding="strong"><string>Noto Sans</string></edit></match>',
+      "</fontconfig>",
+      "",
+    ].join("\n"));
+    process.env.FONTCONFIG_FILE = confPath;
+    rasterFontsReady = true;
+    return true;
+  } catch (error) {
+    console.warn("[print] could not register bundled fonts with fontconfig:", error);
+    return false;
+  }
+}
+
+// Register before any sharp/librsvg render in this process.
+ensureRasterFonts();

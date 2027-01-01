@@ -17,7 +17,7 @@ import {
   FONT_FAMILY, type BillDocument, type PrintShop,
 } from "../shared/print-documents";
 import { generateBillPDF } from "./pdf-generator";
-import { printFontDataUris } from "./print-fonts";
+import { ensureRasterFonts, printFontDataUris } from "./print-fonts";
 
 export type SupplierBillLang = "en" | "ta";
 
@@ -740,6 +740,11 @@ export function wrapJpegsInPdf(images: Array<{ data: Buffer; width: number; heig
 }
 
 export async function generateSupplierBillPdfFallback(doc: BillDocument): Promise<Buffer> {
+  // librsvg ignores @font-face; bundled fonts must be registered with
+  // fontconfig or every glyph is a tofu box on font-less serverless hosts.
+  if (!ensureRasterFonts()) {
+    throw new Error("Bundled print fonts could not be registered, so the bill PDF cannot be generated");
+  }
   const pages = buildSupplierBillSvgPages(doc);
   const images = [];
   for (const svg of pages) {
