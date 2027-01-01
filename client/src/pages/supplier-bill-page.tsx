@@ -273,8 +273,8 @@ export default function SupplierBillPage() {
       
       const averagePrice = data.totalAmount / data.totalQuantity;
       const supplierPrice = supplierPriceFor(productId, data.totalQuantity);
-      // Edit price starts at the supplier's original price (margin zero);
-      // it only moves when the user edits it. Sold avg stays for reference.
+      // Edit price starts at the supplier's original price;
+      // margin = Sold Avg - Edit Price.
       const initialPrice = supplierPrice ?? averagePrice;
       return {
         id: productId.toString(),
@@ -339,8 +339,8 @@ export default function SupplierBillPage() {
       
       const averagePrice = data.totalAmount / data.totalQuantity;
       const supplierPrice = supplierPriceFor(productId, data.totalQuantity);
-      // Edit price starts at the supplier's original price (margin zero);
-      // it only moves when the user edits it. Sold avg stays for reference.
+      // Edit price starts at the supplier's original price;
+      // margin = Sold Avg - Edit Price.
       const initialPrice = supplierPrice ?? averagePrice;
       return {
         id: productId.toString(),
@@ -952,7 +952,7 @@ export default function SupplierBillPage() {
                             {cleanINR(item.averagePrice)}
                           </TableCell>
                           <TableCell className="font-mono text-sm">
-                            {(() => { const m = supplierMargin({ supplierPrice: item.supplierPrice, soldPrice: parseClean(item.editedPrice), quantity: parseClean(item.editedQuantity) });
+                            {(() => { const m = supplierMargin({ soldAvgPrice: item.averagePrice, editPrice: parseClean(item.editedPrice), quantity: parseClean(item.editedQuantity) });
                               return m ? <span className={m.perUnit >= 0 ? "text-green-700 font-semibold" : "text-red-600 font-semibold"}>{m.perUnit >= 0 ? "+" : ""}{cleanINR(m.perUnit)}/kg ({cleanPercent(m.percent)}%)<span className="block text-xs font-normal">{cleanINR(m.total)}</span></span> : "—"; })()}
                           </TableCell>
                           <TableCell>
@@ -999,11 +999,11 @@ export default function SupplierBillPage() {
             </Card>
           )}
 
-          {billItems.length > 0 && billItems.some((i) => i.supplierPrice != null) && (
+          {billItems.length > 0 && (
             <div className="mb-6 flex flex-wrap gap-4 rounded-lg border bg-gray-50 px-4 py-3 text-sm">
               <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * parseClean(i.editedQuantity), 0))}</strong></span>
               <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.averagePrice * i.soldQuantity, 0))}</strong></span>
-              {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ supplierPrice: i.supplierPrice, soldPrice: parseClean(i.editedPrice), quantity: parseClean(i.editedQuantity) })?.total ?? 0), 0);
+              {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ soldAvgPrice: i.averagePrice, editPrice: parseClean(i.editedPrice), quantity: parseClean(i.editedQuantity) })?.total ?? 0), 0);
                 return <span>{t("Total margin", "மொத்த லாபம்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>; })()}
             </div>
           )}

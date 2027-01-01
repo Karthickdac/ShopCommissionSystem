@@ -34,12 +34,13 @@ test("original supplier price falls back to latest earlier bill line, else null"
   assert.equal(originalSupplierPrice({ partyId: 7, productId: 9, billLines }), null);
 });
 
-test("margin per unit, total and percent; null without supplier price", () => {
-  assert.deepEqual(supplierMargin({ supplierPrice: 200, soldPrice: 250, quantity: 1.5 }),
-    { perUnit: 50, total: 75, percent: 25 });
-  assert.deepEqual(supplierMargin({ supplierPrice: 220, soldPrice: 200, quantity: 2 }),
+test("margin = Sold Avg - Edit Price per unit, total and percent", () => {
+  // Kilaathi: sold avg 320, edit (supplier) 280, 25kg
+  assert.deepEqual(supplierMargin({ soldAvgPrice: 320, editPrice: 280, quantity: 25 }),
+    { perUnit: 40, total: 1000, percent: 14.3 });
+  assert.deepEqual(supplierMargin({ soldAvgPrice: 200, editPrice: 220, quantity: 2 }),
     { perUnit: -20, total: -40, percent: -9.1 });
-  assert.equal(supplierMargin({ supplierPrice: null, soldPrice: 250, quantity: 1 }), null);
+  assert.equal(supplierMargin({ soldAvgPrice: null, editPrice: 250, quantity: 1 }), null);
 });
 
 test("input values are ungrouped and comma-safe (rate 1000 bug)", () => {
@@ -74,10 +75,7 @@ test("supplier price family match: voucher classified differently from sale", ()
   assert.equal(originalSupplierPrice({ partyId: 9, productId: 3, vouchers, products, soldQuantity: 3 }), 420);
   // Blue Crab sale <- Dot Crab (Nandu) voucher
   assert.equal(originalSupplierPrice({ partyId: 9, productId: 5, vouchers, products, soldQuantity: 20 }), 750);
-  // Vanjaram margin with comma edit price parses to 1000, margin +120 not -879
-  assert.deepEqual(supplierMargin({ supplierPrice: 880, soldPrice: parseClean("1,000"), quantity: 25 }),
+  // Vanjaram: Sold Avg 1000 - Edit Price 880 = +120/kg, total 3000
+  assert.deepEqual(supplierMargin({ soldAvgPrice: parseClean("1,000"), editPrice: 880, quantity: 25 }),
     { perUnit: 120, total: 3000, percent: 13.6 });
-  // Initial edit price preloads supplier price -> margin zero until edited
-  assert.deepEqual(supplierMargin({ supplierPrice: 880, soldPrice: 880, quantity: 25 }),
-    { perUnit: 0, total: 0, percent: 0 });
 });

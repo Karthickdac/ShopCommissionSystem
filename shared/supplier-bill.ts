@@ -191,18 +191,18 @@ export function originalSupplierPrice(input: {
   return null;
 }
 
-/** Margin of sold/edit price over original supplier price. */
+/** Margin = Sold Avg price - Edit Price (per unit, total, % of edit price). */
 export function supplierMargin(input: {
-  supplierPrice: number | null | undefined;
-  soldPrice: number; // edited price per unit
+  soldAvgPrice: number | null | undefined;
+  editPrice: number;
   quantity: number;
 }): { perUnit: number; total: number; percent: number } | null {
-  const sp = input.supplierPrice;
-  if (sp == null || !(sp > 0) || !(input.soldPrice > 0)) return null;
-  const perUnit = r2(input.soldPrice - sp);
+  const soldAvg = input.soldAvgPrice;
+  if (soldAvg == null || !(soldAvg > 0) || !(input.editPrice > 0)) return null;
+  const perUnit = r2(soldAvg - input.editPrice);
   return {
     perUnit,
     total: r2(perUnit * Math.max(input.quantity, 0)),
-    percent: Math.round((perUnit / sp) * 1000) / 10,
+    percent: Math.round((perUnit / input.editPrice) * 1000) / 10,
   };
 }
