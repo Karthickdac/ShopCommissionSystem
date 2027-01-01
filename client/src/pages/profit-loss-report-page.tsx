@@ -41,19 +41,22 @@ export default function ProfitLossReportPage() {
     return `${diff >= 0 ? "▲" : "▼"} ${inr(Math.abs(diff))} ${t("vs previous", "முந்தையதுடன்")}`;
   };
 
+  // Profit = Margin + Commission + Other charges; Overall P&L = Profit - Expenses.
   const statement: Array<[string, number, boolean?, string?]> = c ? [
-    ["Sales revenue / விற்பனை வருமானம்", c.salesRevenue, true, t("Sales revenue", "விற்பனை வருமானம்")],
-    ["Gross purchases / மொத்த கொள்முதல்", -c.grossPurchases, false, t("Gross purchases", "மொத்த கொள்முதல்")],
-    ["Less: Commission retained / கமிஷன்", c.commission, false, t("Less: Commission retained", "கழிவு: கமிஷன்")],
-    ["Less: Market fee deducted / சந்தை கட்டணம்", c.charges.marketFee, false, t("Less: Market fee deducted", "கழிவு: சந்தை கட்டணம்")],
-    ["Less: Transport deducted / போக்குவரத்து", c.charges.transport, false, t("Less: Transport deducted", "கழிவு: போக்குவரத்து")],
-    ["Less: Ice deducted / பனிக்கட்டி", c.charges.iceCharges, false, t("Less: Ice deducted", "கழிவு: பனிக்கட்டி")],
-    ["Less: Box deducted / பெட்டி", c.charges.boxCharges, false, t("Less: Box deducted", "கழிவு: பெட்டி")],
-    ["Net payable to suppliers / சப்ளையருக்கு நிகரம்", -c.netPayable, true, t("Net payable to suppliers", "சப்ளையருக்கு நிகரம்")],
-    ["Gross profit / மொத்த இலாபம்", c.grossProfit, true, t("Gross profit", "மொத்த இலாபம்")],
-    ...c.expensesByCategory.map((e: any): [string, number, boolean, string] => { const [ta, en] = categoryLabel(e.category).split(" / "); return [`Expense: ${categoryLabel(e.category)}`, -e.amount, false, t(`Expense: ${en ?? e.category}`, `செலவு: ${ta ?? e.category}`)]; }),
-    ["Operating expenses / இயக்க செலவுகள்", -c.operatingExpenses, true, t("Operating expenses", "இயக்க செலவுகள்")],
-    [c.netProfit >= 0 ? "Net profit / நிகர இலாபம்" : "Net loss / நிகர நட்டம்", c.netProfit, true, c.netProfit >= 0 ? t("Net profit", "நிகர இலாபம்") : t("Net loss", "நிகர நட்டம்")],
+    ["Sales revenue / விற்பனை வருமானம்", c.salesRevenue, false, t("Sales revenue", "விற்பனை வருமானம்")],
+    ["Gross purchases (Edit price) / மொத்த கொள்முதல்", -c.grossPurchases, false, t("Gross purchases (Edit price)", "மொத்த கொள்முதல் (திருத்த விலை)")],
+    ["Margin (Sold - Edit) / மார்ஜின்", c.margin, true, t("Margin (Sold - Edit)", "மார்ஜின் (விற்றது - திருத்த விலை)")],
+    ["Add: Total commission / கமிஷன்", c.commission, false, t("Add: Total commission", "கூட்டு: மொத்த கமிஷன்")],
+    ["Add: Market fee / சந்தை கட்டணம்", c.charges.marketFee, false, t("Add: Market fee", "கூட்டு: சந்தை கட்டணம்")],
+    ["Add: Transport / போக்குவரத்து", c.charges.transport, false, t("Add: Transport", "கூட்டு: போக்குவரத்து")],
+    ["Add: Ice / பனிக்கட்டி", c.charges.iceCharges, false, t("Add: Ice", "கூட்டு: பனிக்கட்டி")],
+    ["Add: Box / பெட்டி", c.charges.boxCharges, false, t("Add: Box", "கூட்டு: பெட்டி")],
+    ["Profit (Margin + Commission + Other charges) / இலாபம்", c.profit, true, t("Profit (Margin + Commission + Other charges)", "இலாபம் (மார்ஜின் + கமிஷன் + மற்ற கட்டணங்கள்)")],
+    ...c.expensesByCategory.map((e: any): [string, number, boolean, string] => { const [ta, en] = categoryLabel(e.category).split(" / "); return [`Less expense: ${categoryLabel(e.category)}`, -e.amount, false, t(`Less expense: ${en ?? e.category}`, `கழிவு செலவு: ${ta ?? e.category}`)]; }),
+    ["Total expenses / மொத்த செலவுகள்", -c.totalExpenses, true, t("Total expenses", "மொத்த செலவுகள்")],
+    ...(c.shopStockLoss > 0 ? [["Less: Shop stock loss (rotten/waste) / கடை இருப்பு நட்டம்", -c.shopStockLoss, false, t("Less: Shop stock loss (rotten/waste)", "கழிவு: கடை இருப்பு நட்டம் (அழுகல்/வீண்)")] as [string, number, boolean, string]] : []),
+    ...(c.supplierStockLoss > 0 ? [["Supplier stock loss (payable deducted, no shop loss) / சப்ளையர் இருப்பு நட்டம்", 0, false, t("Supplier stock loss (payable deducted, no shop loss)", "சப்ளையர் இருப்பு நட்டம் (செலுத்த வேண்டியதில் கழிவு, கடை நட்டம் இல்லை)")] as [string, number, boolean, string]] : []),
+    [c.netProfit >= 0 ? "Overall P&L (Net profit) / நிகர இலாபம்" : "Overall P&L (Net loss) / நிகர நட்டம்", c.netProfit, true, c.netProfit >= 0 ? t("Overall P&L (Net profit)", "மொத்த இலாப நட்டம் (நிகர இலாபம்)") : t("Overall P&L (Net loss)", "மொத்த இலாப நட்டம் (நிகர நட்டம்)")],
   ] : [];
   const headers = ["Particulars / விபரம்", "Amount / தொகை"];
   const rows = statement.map(([label, amount]) => [label, inr(amount)]);
@@ -68,8 +71,8 @@ export default function ProfitLossReportPage() {
       `இலாப விகிதம்: ${c.marginPercent}%  |  மொத்த இலாப விகிதம்: ${c.grossMarginPercent}%`,
       `பண நிலை (இலாபம் அல்ல): வசூல் ${inr(c.cash.collectionsReceived)} − சப்ளையர் பணம் ${inr(c.cash.supplierPaymentsPaid)} − செலவுகள் ${inr(c.cash.expensesPaid)} = நிகர பண ஓட்டம் ${inr(c.cash.netCashFlow)}`,
     ] : [],
-    footerNote: "Net profit = Sales − Net payable to suppliers (gross purchases − commission − charges) − Operating expenses. Opening balances excluded.",
-    footerNoteTa: "நிகர இலாபம் = விற்பனை − சப்ளையருக்கு நிகரம் (மொத்த கொள்முதல் − கமிஷன் − கட்டணங்கள்) − இயக்க செலவுகள். தொடக்க இருப்பு சேர்க்கப்படவில்லை.",
+    footerNote: "Profit = Margin (Sold - Edit) + Total commission + Other charges. Overall P&L = Profit - Expenses - Shop stock loss. Opening balances excluded.",
+    footerNoteTa: "இலாபம் = மார்ஜின் (விற்றது - திருத்த விலை) + மொத்த கமிஷன் + மற்ற கட்டணங்கள். மொத்த இலாப நட்டம் = இலாபம் - செலவுகள். தொடக்க இருப்பு சேர்க்கப்படவில்லை.",
     columnWidths: [72, 28],
   });
 
@@ -79,8 +82,8 @@ export default function ProfitLossReportPage() {
         <div className="min-w-0 flex-1 basis-64">
           <h1 className="break-words text-xl font-bold leading-snug sm:text-2xl">{t("Profit & Loss", "இலாப நட்ட அறிக்கை")}</h1>
           <p className="max-w-3xl break-words text-sm leading-snug text-muted-foreground">
-            {t("Sales − net payable to suppliers (gross purchases − commission − market/transport/ice/box charges) − operating expenses. No double counting; opening balances excluded.",
-               "விற்பனை − சப்ளையருக்கு நிகரம் (மொத்த கொள்முதல் − கமிஷன் − சந்தை/போக்குவரத்து/பனிக்கட்டி/பெட்டி கட்டணங்கள்) − இயக்க செலவுகள். இரட்டை கணக்கு இல்லை; தொடக்க இருப்பு சேர்க்கப்படவில்லை.")}
+            {t("Profit = Margin (Sold - Edit) + Total commission + Other charges (market/transport/ice/box). Overall P&L = Profit - Expenses - Shop stock loss. Supplier-borne stock loss deducts supplier payable, no shop loss. No double counting; opening balances excluded.",
+               "இலாபம் = மார்ஜின் (விற்றது - திருத்த விலை) + மொத்த கமிஷன் + மற்ற கட்டணங்கள் (சந்தை/போக்குவரத்து/பனிக்கட்டி/பெட்டி). மொத்த இலாப நட்டம் = இலாபம் - செலவுகள் - கடை இருப்பு நட்டம். சப்ளையர் ஏற்கும் இருப்பு நட்டம் செலுத்த வேண்டியதில் கழியும், கடை நட்டம் இல்லை. இரட்டை கணக்கு இல்லை; தொடக்க இருப்பு சேர்க்கப்படவில்லை.")}
           </p>
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -120,7 +123,7 @@ export default function ProfitLossReportPage() {
           <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">
             {[
               [t("Sales revenue", "விற்பனை"), c.salesRevenue, delta(c.salesRevenue, p?.salesRevenue)],
-              [t("Gross profit", "மொத்த இலாபம்"), c.grossProfit, delta(c.grossProfit, p?.grossProfit)],
+              [t("Profit", "இலாபம்"), c.profit, delta(c.profit, p?.profit)],
               [c.netProfit >= 0 ? t("Net profit", "நிகர இலாபம்") : t("Net loss", "நிகர நட்டம்"), c.netProfit, delta(c.netProfit, p?.netProfit)],
               [t("Net margin", "விளிம்பு"), null, `${t("Previous", "முந்தையது")}: ${p?.marginPercent ?? 0}%`],
             ].map(([label, value, sub], i) => (
@@ -150,7 +153,7 @@ export default function ProfitLossReportPage() {
                   ))}
                 </tbody></table>
                 {c.operatingExpenses === 0 && (
-                  <p className="break-words p-3 text-sm leading-snug text-muted-foreground">{t("Operating expenses are ₹0 — record rent, salary, labour etc. in", "இயக்க செலவுகள் ₹0 — வாடகை, சம்பளம், கூலி போன்றவற்றை இதில் பதிவு செய்யவும்")} <Link className="text-teal-700 underline" href="/expenses">{t("Expense Management", "செலவு மேலாண்மை")}</Link>.</p>
+                  <p className="break-words p-3 text-sm leading-snug text-muted-foreground">{t("Expenses are ₹0 — record rent, salary, labour etc. in", "செலவுகள் ₹0 — வாடகை, சம்பளம், கூலி போன்றவற்றை இதில் பதிவு செய்யவும்")} <Link className="text-teal-700 underline" href="/expenses">{t("Expense Management", "செலவு மேலாண்மை")}</Link>.</p>
                 )}
               </CardContent></Card>
 
@@ -159,13 +162,13 @@ export default function ProfitLossReportPage() {
                 <CardContent className="space-y-1 text-sm">
                   {[[t("Collections received", "வசூல்"), c.cash.collectionsReceived],
                     [t("Supplier payments paid", "சப்ளையர் பணம்"), -c.cash.supplierPaymentsPaid],
-                    [t("Operating expenses paid", "இயக்க செலவுகள்"), -c.cash.expensesPaid],
+                    [t("Expenses paid", "செலவுகள்"), -c.cash.expensesPaid],
                     [t("Net cash flow", "நிகர பணப்புழக்கம்"), c.cash.netCashFlow]].map(([label, amount]: any, i) => (
                     <div key={label} className={`flex items-start justify-between gap-3 ${i === 3 ? "border-t pt-2 font-bold" : ""}`}>
                       <span className="min-w-0 break-words leading-snug">{label}</span><span className="shrink-0 whitespace-nowrap tabular-nums">{inr(amount)}</span></div>
                   ))}
                 </CardContent></Card>
-              <Card><CardHeader className="pb-2"><CardTitle className="break-words text-base leading-snug">{t("Day-wise net profit", "நாள் வாரியாக நிகர இலாபம்")}</CardTitle></CardHeader>
+              <Card><CardHeader className="pb-2"><CardTitle className="break-words text-base leading-snug">{t("Day-wise profit & P&L", "நாள் வாரியாக இலாபம் மற்றும் நிகரம்")}</CardTitle></CardHeader>
                 <CardContent className="space-y-2">
                   {c.dayWise.length === 0 && <p className="text-sm text-muted-foreground">{t("No sales, purchases or expenses in this period.", "இந்த காலத்தில் விற்பனை, கொள்முதல் அல்லது செலவுகள் இல்லை.")}</p>}
                   {c.dayWise.map((d: any) => {
@@ -173,7 +176,7 @@ export default function ProfitLossReportPage() {
                     return (
                       <div key={d.date} className="text-sm">
                         <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5"><span className="tabular-nums">{d.date}</span>
-                          <span className="min-w-0 break-words tabular-nums text-muted-foreground">{t("Sales", "விற்பனை")} {inr(d.sales)} · {t("Exp", "செலவு")} {inr(d.expenses)}</span>
+                          <span className="min-w-0 break-words tabular-nums text-muted-foreground">{t("Margin", "மார்ஜின்")} {inr(d.margin)} + {t("Comm", "கமிஷன்")} {inr(d.commission)} + {t("Charges", "கட்டணங்கள்")} {inr(d.otherCharges)} = {t("Profit", "இலாபம்")} {inr(d.profit)} · {t("Exp", "செலவு")} {inr(d.expenses)}</span>
                           <b className={`whitespace-nowrap tabular-nums ${d.netProfit < 0 ? "text-red-700" : "text-emerald-700"}`}>{inr(d.netProfit)}</b></div>
                         <div className="h-2 rounded bg-muted"><div className={`h-2 rounded ${d.netProfit < 0 ? "bg-red-500" : "bg-emerald-600"}`}
                           style={{ width: `${Math.min(100, (Math.abs(d.netProfit) / max) * 100)}%` }} /></div>

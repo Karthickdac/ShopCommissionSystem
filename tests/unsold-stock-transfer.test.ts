@@ -132,3 +132,24 @@ test("supplier bill print/PDF/WhatsApp shows stock section, totals exclude stock
     assert.match(caption, lang === "en" ? /Stock \/ Not Sold \(payment not due now\): 10 kg/ : /இருப்பு/);
   }
 });
+
+test("retained stock rotten: remaining reduces, wastage out, adjustment money-only", () => {
+  const losses = [{ id: 1, stockPurchaseId: 2, quantity: "10", status: "active" }];
+  assert.equal(unsoldRemaining(purchases, transfers, losses).get(2), 0); // 30-20 transfer-10 rotten
+  const entries = buildStockEntries({
+    purchases: [...purchases.slice(0, 3),
+      { id: 9, shopId: 1, partyId: 10, productId: 100, quantity: "10", price: "180",
+        total: "0", netAmount: "-1800", purchaseDate: "2026-12-29T05:00:00Z",
+        billNumber: "SB-0001", lineType: "waste_adjustment" }],
+    sales: sales.slice(0, 1), losses, ownPartyIds: [99],
+    manual: [...manual,
+      { id: 3, shopId: 1, productId: 100, partyId: 10, stockType: "supplier_lot",
+        movementType: "wastage", quantity: "-10", rate: "180",
+        movementDate: "2026-12-30T10:00:00Z", refNo: "WASTE-1" }],
+  });
+  assert.equal(closingQty(entries, 1, 100), 20); // own 20, lot 0 after rotten
+  const [row] = summariseStock(entries);
+  assert.equal(row.ownClosing, 20);
+  assert.equal(row.supplierLotClosing, 0);
+  assert.equal(row.wastage, 10);
+});

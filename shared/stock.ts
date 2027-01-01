@@ -60,6 +60,8 @@ export interface StockSourceRows {
   purchases?: any[];
   sales?: any[];
   manual?: any[];
+  /** Active retained-stock rotten/waste losses (reduce unsold pool). */
+  losses?: any[];
   /** Party ids flagged as the shop's own-named supplier. */
   ownPartyIds?: Set<number> | number[];
   productUnit?: (productId: number) => string;
@@ -70,7 +72,7 @@ export interface StockSourceRows {
  * qty later billed as sold for the same shop+supplier+product (FIFO).
  * Returns remaining qty keyed by stock purchase id.
  */
-export function unsoldRemaining(purchases: any[], transfers: any[] = []): Map<number, number> {
+export function unsoldRemaining(purchases: any[], transfers: any[] = [], losses: any[] = []): Map<number, number> {
   // Decorate once: day/bill/key per row (istDayKey inside sort comparators
   // and lot loops made this quadratic on large histories).
   const rows = (purchases ?? []).map((p) => {
@@ -93,6 +95,12 @@ export function unsoldRemaining(purchases: any[], transfers: any[] = []): Map<nu
     if (t.status && t.status !== "active") continue;
     const lot = byId.get(t.stockPurchaseId);
     if (lot) lot.remaining = r3(Math.max(0, lot.remaining - n(t.quantity)));
+  }
+  // Rotten/waste retained stock is gone — never sellable/transferable again.
+  for (const l of losses ?? []) {
+    if (l.status && l.status !== "active") continue;
+    const lot = byId.get(l.stockPurchaseId);
+    if (lot) lot.remaining = r3(Math.max(0, lot.remaining - n(l.quantity)));
   }
   for (const r of rows) {
     const p = r.p;
@@ -138,13 +146,20 @@ export function buildStockEntries(rows: StockSourceRows): StockEntry[] {
   }).sort((a, b) => a.day.localeCompare(b.day) || (a.p.id ?? 0) - (b.p.id ?? 0));
   type PoolLot = { bill: string; remaining: number };
   const poolByKey = new Map<string, PoolLot[]>();
+  const lossByStockId = new Map<number, number>();
+  for (const l of rows.losses ?? []) {
+    if (l.status && l.status !== "active") continue;
+    lossByStockId.set(l.stockPurchaseId, r3((lossByStockId.get(l.stockPurchaseId) ?? 0) + n(l.quantity)));
+  }
   for (const { p, poolKey, bill } of decorated) {
     const qty = n(p.quantity);
     let stockInQty = 0;
     if (p.lineType === "stock") {
       stockInQty = qty;
-      const lot = { bill, remaining: qty };
+      const lot = { bill, remaining: Math.max(0, r3(qty - (lossByStockId.get(p.id) ?? 0))) };
       const arr = poolByKey.get(poolKey); if (arr) arr.push(lot); else poolByKey.set(poolKey, [lot]);
+    } else if (p.lineType === "waste_adjustment") {
+      stockInQty = 0; // money-only payable deduction; wastage movement moves qty
     } else if (p.lineType === "transferred_stock") {
       stockInQty = 0;
       // Transferred qty leaves the unsold pool (manual movements move it to

@@ -34,7 +34,7 @@ export default function ReportsHubPage() {
     { key: "purchases", label: t("Purchases", "கொள்முதல்"), icon: ShoppingCart, page: PurchaseReport, desc: t("Supplier-wise purchases & commission", "சப்ளையர் வாரியான கொள்முதல் & கமிஷன்") },
     { key: "collections", label: t("Collections", "வசூல்"), icon: Banknote, page: CollectionReport, desc: t("Cash & online collections", "பண & ஆன்லைன் வசூல்") },
     { key: "net-balance", label: t("Net Balance", "நிகர இருப்பு"), icon: Scale, page: NetBalanceReport, desc: t("Outstanding balances by place & customer", "இடம் & வாடிக்கையாளர் வாரியான நிலுவை") },
-    { key: "profit-loss", label: t("Profit & Loss", "இலாப நட்டம்"), icon: LineChart, page: ProfitLossReport, desc: t("Sales − supplier net − expenses", "விற்பனை − சப்ளையர் நிகரம் − செலவுகள்") },
+    { key: "profit-loss", label: t("Profit & Loss", "இலாப நட்டம்"), icon: LineChart, page: ProfitLossReport, desc: t("Margin + commission + charges − expenses", "மார்ஜின் + கமிஷன் + கட்டணங்கள் − செலவுகள்") },
     { key: "customers", label: t("Customers", "வாடிக்கையாளர்"), icon: Users, page: CustomerReport, desc: t("Balances & credit summary", "இருப்பு & கடன் சுருக்கம்") },
     { key: "customer-history", label: t("Customer Ledger", "வாடிக்கையாளர் லெட்ஜர்"), icon: FileText, page: CustomerHistory, desc: t("Full ledger per customer", "ஒவ்வொரு வாடிக்கையாளருக்கும் முழு லெட்ஜர்") },
     { key: "customer-wise-sales", label: t("Customer-wise Sales", "வாடிக்கையாளர் வாரியான விற்பனை"), icon: BarChart3, page: CustomerWiseSales, desc: t("Sales grouped by customer", "வாடிக்கையாளர் வாரியாக விற்பனை") },

@@ -33,7 +33,7 @@ export function splitBillCharges(charges: BillChargesInput, lineTotals: number[]
  *  per line in DB, so edit must SUM lines — reading only the first line
  *  shrinks charges on every edit). Stock lines carry zero. */
 export function chargesFromBillLines(lines: any[]) {
-  const sold = (lines ?? []).filter((l) => l.lineType !== "stock");
+  const sold = (lines ?? []).filter((l) => l.lineType !== "stock" && l.lineType !== "waste_adjustment");
   const sum = (k: string) => r2(sold.reduce((s, l) => s + n(l[k]), 0)).toFixed(2);
   const pctLine = sold.find((l) => n(l.commissionPercent) > 0) ?? sold[0];
   return {
@@ -100,7 +100,7 @@ export function coveredSaleIds(
 }
 
 export function billTotals(lines: any[]) {
-  const sold = (lines ?? []).filter((l) => l.lineType !== "stock");
+  const sold = (lines ?? []).filter((l) => l.lineType !== "stock" && l.lineType !== "waste_adjustment");
   const gross = r2(sold.reduce((s, l) => s + n(l.total), 0));
   const commission = r2(sold.reduce((s, l) => s + n(l.commission), 0));
   const charges = r2(sold.reduce((s, l) => s + CHARGE_KEYS.reduce((a, k) => a + n(l[k]), 0), 0));
@@ -179,7 +179,7 @@ export function originalSupplierPrice(input: {
   }
 
   const lines = (input.billLines ?? [])
-    .filter((l) => Number(l.partyId) === partyId && l.lineType !== "stock" && n(l.price) > 0)
+    .filter((l) => Number(l.partyId) === partyId && l.lineType !== "stock" && l.lineType !== "waste_adjustment" && n(l.price) > 0)
     .sort((a, b) => String(b.purchaseDate ?? b.billDate ?? "").localeCompare(String(a.purchaseDate ?? a.billDate ?? "")));
   const exact = lines.find((l) => Number(l.productId) === productId);
   if (exact) return r2(n(exact.price));

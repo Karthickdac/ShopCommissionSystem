@@ -306,7 +306,7 @@ export default function SupplierBillPage() {
       } : null;
     }).filter(Boolean) as StockBillItem[]);
     // First, add existing bill items (sold + transferred; stock is separate)
-    for (const agg of aggregateBillLines(existingBill.filter((b: any) => b.lineType !== "stock"))) {
+    for (const agg of aggregateBillLines(existingBill.filter((b: any) => b.lineType !== "stock" && b.lineType !== "waste_adjustment"))) {
       productSalesMap.set(agg.productId, {
         totalQuantity: agg.quantity, totalAmount: agg.amount, sales: [],
       });
@@ -1004,7 +1004,15 @@ export default function SupplierBillPage() {
               <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * parseClean(i.editedQuantity), 0))}</strong></span>
               <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.averagePrice * i.soldQuantity, 0))}</strong></span>
               {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ soldAvgPrice: i.averagePrice, editPrice: parseClean(i.editedPrice), quantity: parseClean(i.editedQuantity) })?.total ?? 0), 0);
-                return <span>{t("Total margin", "மொத்த லாபம்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>; })()}
+                const commissionTotal = subtotal * (parseFloat(charges.commissionPercent) || 0) / 100;
+                const otherChargesTotal = num(charges.marketFee) + num(charges.transport) + num(charges.iceCharges) + num(charges.boxCharges);
+                const billProfit = mt + commissionTotal + otherChargesTotal;
+                return <>
+                  <span>{t("Total margin", "மொத்த மார்ஜின்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>
+                  <span>{t("Commission", "கமிஷன்")}: <strong>{cleanINR(commissionTotal)}</strong></span>
+                  <span>{t("Other charges", "மற்ற கட்டணங்கள்")}: <strong>{cleanINR(otherChargesTotal)}</strong></span>
+                  <span>{t("Bill profit", "பில் இலாபம்")}: <strong className={billProfit >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(billProfit)}</strong></span>
+                </>; })()}
             </div>
           )}
 

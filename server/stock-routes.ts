@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "./db";
 import {
   parties, products, purchases, purchaseVouchers, sales, shops,
-  stockMovements, stockSettings, stockTransfers,
+  stockLosses, stockMovements, stockSettings, stockTransfers,
 } from "@shared/schema";
 import { buildStockEntries, closingQty, summariseStock, unsoldRemaining, MANUAL_MOVEMENT_SIGNS } from "@shared/stock";
 import { computePurchaseAmounts } from "./money";
@@ -45,7 +45,7 @@ async function loadEntries(shopIds: number[], productId?: number) {
   // product scope for the sale guard / ledger.
   const prod = (col: any) => productId ? eq(col, productId) : undefined;
   const where = (...c: any[]) => and(...c.filter(Boolean));
-  const [voucherRows, purchaseRows, saleRows, manualRows, productRows, partyRows, branchRows] =
+  const [voucherRows, purchaseRows, saleRows, manualRows, lossRows, productRows, partyRows, branchRows] =
     await Promise.all([
       db.select({ id: purchaseVouchers.id, shopId: purchaseVouchers.shopId, partyId: purchaseVouchers.partyId,
           productId: purchaseVouchers.productId, estimatedQuantity: purchaseVouchers.estimatedQuantity,
@@ -67,6 +67,9 @@ async function loadEntries(shopIds: number[], productId?: number) {
           unit: stockMovements.unit, rate: stockMovements.rate, movementDate: stockMovements.movementDate,
           refNo: stockMovements.refNo, notes: stockMovements.notes })
         .from(stockMovements).where(where(inArray(stockMovements.shopId, shopIds), prod(stockMovements.productId))),
+      db.select({ id: stockLosses.id, shopId: stockLosses.shopId, stockPurchaseId: stockLosses.stockPurchaseId,
+          quantity: stockLosses.quantity, status: stockLosses.status })
+        .from(stockLosses).where(where(inArray(stockLosses.shopId, shopIds), prod(stockLosses.productId))),
       db.select({ id: products.id, shopId: products.shopId, tamilName: products.tamilName,
           englishName: products.englishName, price: products.price, unit: products.unit,
           reorderLevel: products.reorderLevel })
@@ -78,7 +81,7 @@ async function loadEntries(shopIds: number[], productId?: number) {
     ]);
   const unitByProduct = new Map(productRows.map((p) => [p.id, p.unit]));
   const entries = buildStockEntries({
-    vouchers: voucherRows, purchases: purchaseRows, sales: saleRows, manual: manualRows,
+    vouchers: voucherRows, purchases: purchaseRows, sales: saleRows, manual: manualRows, losses: lossRows,
     ownPartyIds: partyRows.filter((p: any) => p.isOwnSupplier).map((p: any) => p.id),
     productUnit: (pid) => unitByProduct.get(pid) || "kg",
   });
@@ -251,6 +254,11 @@ export function registerStockRoutes(app: Express) {
       const shopIds = getContext()?.accessibleShopIds ?? [];
       const [row] = await db.select().from(stockMovements).where(eq(stockMovements.id, id)).limit(1);
       if (!row || !shopIds.includes(row.shopId)) return res.status(404).json({ error: "Movement not found" });
+      const [linkedLoss] = await db.select({ id: stockLosses.id }).from(stockLosses)
+        .where(and(eq(stockLosses.movementId, id), eq(stockLosses.status, "active"))).limit(1);
+      if (linkedLoss) {
+        return res.status(409).json({ error: "Reverse the rotten/waste stock loss instead of deleting its movement" });
+      }
       if (row.transferGroup?.startsWith("OWN-TRF-")) {
         return res.status(409).json({ error: "Reverse the unsold-stock transfer instead of deleting its stock movement" });
       }
@@ -337,13 +345,14 @@ export function registerStockRoutes(app: Express) {
   });
   // ---- Unsold stock on supplier bills + transfer to own supplier --------
   async function unsoldData(shopIds: number[]) {
-    const [purchaseRows, transferRows, productRows, partyRows] = await Promise.all([
+    const [purchaseRows, transferRows, lossRows, productRows, partyRows] = await Promise.all([
       db.select().from(purchases).where(inArray(purchases.shopId, shopIds)),
       db.select().from(stockTransfers).where(inArray(stockTransfers.shopId, shopIds)),
+      db.select().from(stockLosses).where(inArray(stockLosses.shopId, shopIds)),
       db.select().from(products).where(inArray(products.shopId, shopIds)),
       db.select().from(parties).where(inArray(parties.shopId, shopIds)),
     ]);
-    const remaining = unsoldRemaining(purchaseRows as any, transferRows as any);
+    const remaining = unsoldRemaining(purchaseRows as any, transferRows as any, lossRows as any);
     const productById = new Map(productRows.map((p) => [p.id, p]));
     const partyById = new Map(partyRows.map((p) => [p.id, p]));
     const unsold = purchaseRows.filter((p: any) => p.lineType === "stock").map((p: any) => ({
@@ -355,7 +364,19 @@ export function registerStockRoutes(app: Express) {
       quantity: parseFloat(p.quantity), remaining: remaining.get(p.id) ?? 0,
       unit: p.unit || productById.get(p.productId)?.unit || "kg",
       billNumber: p.billNumber, billDate: new Date(p.purchaseDate).toISOString(),
+      suggestedRate: (() => {
+        const sold = purchaseRows.filter((x: any) => x.shopId === p.shopId && x.partyId === p.partyId
+          && x.productId === p.productId && x.lineType === "sold" && parseFloat(x.price) > 0)
+          .sort((a: any, b: any) => String(b.purchaseDate).localeCompare(String(a.purchaseDate)));
+        return sold.length ? parseFloat(sold[0].price) : 0;
+      })(),
     })).sort((a, b) => b.billDate.localeCompare(a.billDate));
+    const losses = lossRows.map((l: any) => ({
+      ...l, quantity: parseFloat(l.quantity), rate: parseFloat(l.rate), amount: parseFloat(l.amount),
+      partyName: partyById.get(l.partyId)?.name ?? "",
+      productName: productById.get(l.productId)?.englishName ?? "",
+      productNameTa: productById.get(l.productId)?.tamilName ?? "",
+    })).sort((a, b) => String(b.lossDate).localeCompare(String(a.lossDate)));
     const transfers = transferRows.map((t: any) => ({
       ...t,
       quantity: parseFloat(t.quantity), price: parseFloat(t.price),
@@ -369,15 +390,134 @@ export function registerStockRoutes(app: Express) {
       .map((p: any) => ({ id: p.id, name: p.name, shopId: p.shopId }));
     // Own-supplier stock: transfer-in movements still on hand (own closing
     // per product comes from the summary; here list per own supplier).
-    return { unsold, transfers, ownSuppliers, purchaseRows, transferRows, partyRows, productRows };
+    return { unsold, transfers, losses, ownSuppliers, purchaseRows, transferRows, partyRows, productRows };
   }
 
   app.get("/api/stock/unsold", async (req, res) => {
     try {
       const shopIds = scopeShopIds(req);
-      const { unsold, transfers, ownSuppliers } = await unsoldData(shopIds);
-      res.json({ unsold, transfers, ownSuppliers });
+      const { unsold, transfers, losses, ownSuppliers } = await unsoldData(shopIds);
+      res.json({ unsold, transfers, losses, ownSuppliers });
     } catch (e) { res.status(500).json({ error: errMessage(e) }); }
+  });
+
+
+  // Retained (unsold) stock rotten/waste. Loss bearer:
+  //  supplier -> negative adjustment line deducts supplier payable, no P&L loss
+  //  shop     -> no payable change, amount reduces Overall P&L net
+  app.post("/api/stock/loss", async (req, res) => {
+    try {
+      if (!canManage()) return res.status(403).json({ error: "Admin/manager/purchase only" });
+      const shopIds = scopeShopIds(req);
+      const stockPurchaseId = parseInt(String(req.body?.stockPurchaseId ?? ""), 10);
+      const qty = parseFloat(String(req.body?.quantity ?? ""));
+      const rate = parseFloat(String(req.body?.rate ?? ""));
+      const lossBearer = String(req.body?.lossBearer ?? "");
+      if (!stockPurchaseId || !Number.isFinite(qty) || qty <= 0 ||
+          !Number.isFinite(rate) || rate <= 0 || !["supplier", "shop"].includes(lossBearer)) {
+        return res.status(400).json({ error: "Stock item, quantity, rate and loss bearer (supplier/shop) are required" });
+      }
+      const lossDate = req.body?.lossDate ? new Date(`${String(req.body.lossDate).slice(0, 10)}T09:00:00+05:30`) : new Date();
+      if (isNaN(lossDate.getTime())) return res.status(400).json({ error: "Invalid loss date" });
+      const amount = Math.round(qty * rate * 100) / 100;
+      const idempotencyKey = idempotencyKeyFrom(req) || (req.body?.idempotencyKey ? String(req.body.idempotencyKey) : null);
+      const result = await db.transaction(async (tx) => {
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stock-loss:${stockPurchaseId}`}))`);
+        const [stockLine] = await tx.select().from(purchases)
+          .where(eq(purchases.id, stockPurchaseId)).limit(1);
+        if (!stockLine || !shopIds.includes(stockLine.shopId) || (stockLine as any).lineType !== "stock") {
+          throw new HttpError(404, "Retained unsold stock item not found for this shop");
+        }
+        if (idempotencyKey) {
+          const [existing] = await tx.select().from(stockLosses)
+            .where(and(eq(stockLosses.shopId, stockLine.shopId),
+              eq(stockLosses.idempotencyKey, idempotencyKey))).limit(1);
+          if (existing) return existing;
+        }
+        const [allPurchases, allTransfers, allLosses] = await Promise.all([
+          tx.select().from(purchases).where(eq(purchases.shopId, stockLine.shopId)),
+          tx.select().from(stockTransfers).where(eq(stockTransfers.shopId, stockLine.shopId)),
+          tx.select().from(stockLosses).where(eq(stockLosses.shopId, stockLine.shopId)),
+        ]);
+        const remaining = unsoldRemaining(allPurchases as any, allTransfers as any, allLosses as any)
+          .get(stockPurchaseId) ?? 0;
+        if (qty > remaining + 0.0005) {
+          throw new HttpError(409, `Only ${remaining} retained quantity remains for this item`);
+        }
+        const [loss] = await tx.insert(stockLosses).values({
+          shopId: stockLine.shopId, stockPurchaseId, partyId: stockLine.partyId,
+          productId: stockLine.productId, quantity: String(qty), unit: stockLine.unit,
+          rate: String(rate), amount: String(amount),
+          lossBearer: lossBearer as any,
+          reason: String(req.body?.reason || "rotten").slice(0, 40),
+          lossDate, status: "active", notes: req.body?.notes ? String(req.body.notes) : null,
+          idempotencyKey, createdBy: getContext()?.userId ?? null,
+        }).returning();
+        const [movement] = await tx.insert(stockMovements).values({
+          shopId: stockLine.shopId, productId: stockLine.productId,
+          partyId: stockLine.partyId, stockType: "supplier_lot" as const,
+          movementType: "wastage" as const, quantity: String(-qty),
+          unit: stockLine.unit, rate: String(rate), movementDate: lossDate,
+          refNo: `WASTE-${loss.id}`, transferGroup: `STK-LOSS-${loss.id}`,
+          notes: `Retained stock ${loss.reason} — ${lossBearer} bears loss`,
+          createdBy: getContext()?.userId ?? null,
+        }).returning();
+        let adjustmentPurchaseId: number | null = null;
+        if (lossBearer === "supplier") {
+          const [adj] = await tx.insert(purchases).values({
+            shopId: stockLine.shopId, partyId: stockLine.partyId,
+            productId: stockLine.productId, quantity: String(qty),
+            wastageQuantity: "0", unit: stockLine.unit, price: String(rate),
+            total: "0", commissionPercent: "0", commission: "0",
+            marketFee: "0", transport: "0", iceCharges: "0", boxCharges: "0",
+            netAmount: String(-amount), purchaseDate: stockLine.purchaseDate,
+            billNumber: stockLine.billNumber, lineType: "waste_adjustment" as const,
+            idempotencyKey: `stock-loss-${loss.id}`,
+            createdBy: getContext()?.userId ?? null,
+          } as any).returning();
+          adjustmentPurchaseId = adj.id;
+        }
+        const [updated] = await tx.update(stockLosses)
+          .set({ movementId: movement.id, adjustmentPurchaseId, updatedAt: new Date() })
+          .where(eq(stockLosses.id, loss.id)).returning();
+        return updated;
+      });
+      await writeAudit({ action: "stock.loss_marked", entityType: "stock_loss",
+        entityId: (result as any).id,
+        metadata: { stockPurchaseId, quantity: qty, rate, amount, lossBearer }, ip: req.ip });
+      res.status(201).json(result);
+    } catch (e) {
+      res.status(e instanceof HttpError ? e.status : 500).json({ error: errMessage(e) });
+    }
+  });
+
+  app.delete("/api/stock/loss/:id", async (req, res) => {
+    try {
+      if (!canManage()) return res.status(403).json({ error: "Admin/manager/purchase only" });
+      const id = parseInt(req.params.id, 10);
+      const shopIds = getContext()?.accessibleShopIds ?? [];
+      await db.transaction(async (tx) => {
+        const [loss] = await tx.select().from(stockLosses)
+          .where(eq(stockLosses.id, id)).limit(1);
+        if (!loss || !shopIds.includes(loss.shopId) || loss.status !== "active") {
+          throw new HttpError(404, "Active stock loss not found");
+        }
+        if (loss.adjustmentPurchaseId) {
+          await tx.delete(purchases).where(eq(purchases.id, loss.adjustmentPurchaseId));
+        }
+        if (loss.movementId) {
+          await tx.delete(stockMovements).where(eq(stockMovements.id, loss.movementId));
+        }
+        await tx.update(stockLosses).set({
+          status: "reversed", movementId: null, adjustmentPurchaseId: null, updatedAt: new Date(),
+        }).where(eq(stockLosses.id, id));
+      });
+      await writeAudit({ action: "stock.loss_reversed", entityType: "stock_loss",
+        entityId: id, metadata: {}, ip: req.ip });
+      res.json({ success: true });
+    } catch (e) {
+      res.status(e instanceof HttpError ? e.status : 500).json({ error: errMessage(e) });
+    }
   });
 
   // Transfer unsold qty to the shop's own-named supplier at a price.
@@ -413,7 +553,9 @@ export function registerStockRoutes(app: Express) {
           .where(eq(purchases.shopId, stockLine.shopId));
         const allTransfers = await tx.select().from(stockTransfers)
           .where(eq(stockTransfers.shopId, stockLine.shopId));
-        const remaining = unsoldRemaining(allPurchases as any, allTransfers as any)
+        const allLosses = await tx.select().from(stockLosses)
+          .where(eq(stockLosses.shopId, stockLine.shopId));
+        const remaining = unsoldRemaining(allPurchases as any, allTransfers as any, allLosses as any)
           .get(stockPurchaseId) ?? 0;
         if (qty > remaining + 0.0005) {
           throw new HttpError(409, `Only ${remaining} unsold quantity remains for this item`);
@@ -541,7 +683,9 @@ export function registerStockRoutes(app: Express) {
         const others = (await tx.select().from(stockTransfers)
           .where(eq(stockTransfers.shopId, transfer.shopId)))
           .filter((t: any) => t.id !== id);
-        const remaining = unsoldRemaining(allPurchases as any, others as any)
+        const allLosses = await tx.select().from(stockLosses)
+          .where(eq(stockLosses.shopId, transfer.shopId));
+        const remaining = unsoldRemaining(allPurchases as any, others as any, allLosses as any)
           .get(transfer.stockPurchaseId) ?? 0;
         if (qty > remaining + 0.0005) {
           throw new HttpError(409, `Only ${remaining} unsold quantity available for this transfer`);

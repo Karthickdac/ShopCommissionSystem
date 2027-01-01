@@ -4,7 +4,7 @@ import { and, desc, eq, gte, ilike, inArray, lt, or } from "drizzle-orm";
 import { db } from "./db";
 import {
   collections, customers, expenseCategories, expenses, parties, products,
-  purchases, recurringExpenses, sales, shops, supplierPayments, tenants,
+  purchases, recurringExpenses, sales, shops, stockLosses, supplierPayments, tenants,
 } from "@shared/schema";
 import { EXPENSE_CATEGORIES, PAYMENT_MODES, computeProfitLoss } from "@shared/profit-loss";
 import { getContext, errMessage, HttpError } from "./security";
@@ -85,13 +85,14 @@ export async function generateRecurringExpenses(shopId: number, now = new Date()
 async function profitLossFor(shopIds: number[], start: Date, end: Date) {
   for (const id of shopIds) await generateRecurringExpenses(id).catch(() => 0);
   if (!shopIds.length) return computeProfitLoss({ sales: [], purchases: [], expenses: [], collections: [], supplierPayments: [] });
-  const [saleRows, purchaseRows, expenseRows, collectionRows, paymentRows, customerRows, productRows, partyRows, branchRows] =
+  const [saleRows, purchaseRows, expenseRows, collectionRows, paymentRows, lossRows, customerRows, productRows, partyRows, branchRows] =
     await Promise.all([
       db.select().from(sales).where(and(inArray(sales.shopId, shopIds), gte(sales.saleDate, start), lt(sales.saleDate, end))),
       db.select().from(purchases).where(and(inArray(purchases.shopId, shopIds), gte(purchases.purchaseDate, start), lt(purchases.purchaseDate, end))),
       db.select().from(expenses).where(and(inArray(expenses.shopId, shopIds), gte(expenses.expenseDate, start), lt(expenses.expenseDate, end))),
       db.select().from(collections).where(and(inArray(collections.shopId, shopIds), gte(collections.collectionDate, start), lt(collections.collectionDate, end))),
       db.select().from(supplierPayments).where(and(inArray(supplierPayments.shopId, shopIds), gte(supplierPayments.paymentDate, start), lt(supplierPayments.paymentDate, end))),
+      db.select().from(stockLosses).where(and(inArray(stockLosses.shopId, shopIds), gte(stockLosses.lossDate, start), lt(stockLosses.lossDate, end))),
       db.select({ id: customers.id, name: customers.name, englishName: customers.englishName }).from(customers).where(inArray(customers.shopId, shopIds)),
       db.select({ id: products.id, name: products.tamilName, englishName: products.englishName }).from(products).where(inArray(products.shopId, shopIds)),
       db.select({ id: parties.id, name: parties.name, englishName: parties.name, isOwnSupplier: parties.isOwnSupplier }).from(parties).where(inArray(parties.shopId, shopIds)),
@@ -103,7 +104,7 @@ async function profitLossFor(shopIds: number[], start: Date, end: Date) {
   return computeProfitLoss({
     sales: saleRows,
     purchases: purchaseRows.map((r: any) => ({ ...r, isOwnSupplier: ownPartyIds.has(r.partyId) })), expenses: expenseRows,
-    collections: collectionRows, supplierPayments: paymentRows,
+    collections: collectionRows, supplierPayments: paymentRows, stockLosses: lossRows,
     names: {
       customers: nameMap(customerRows), products: nameMap(productRows),
       parties: nameMap(partyRows), branches: nameMap(branchRows),
@@ -342,7 +343,7 @@ export function registerFinanceRoutes(app: Express) {
         from, to, branch: String(req.query.branch ?? shopIds[0] ?? "all"), shopIds, branches: branchRows,
         previousPeriod: { from: fmt(prevStart), to: fmt(new Date(prevEnd.getTime() - 86400000)) },
         current, previous,
-        formula: "Net profit = Sales revenue − Net payable to suppliers (gross purchases − commission − market/transport/ice/box charges) − Operating expenses. Collections/supplier payments are cash view only; opening balances excluded.",
+        formula: "Profit = Margin (Sold - Edit) + Total commission + Other charges (market/transport/ice/box). Overall P&L = Profit - Expenses - Shop-borne stock loss (supplier-borne loss deducts supplier payable, no shop loss). Collections/supplier payments are cash view only; opening balances excluded.",
       });
     } catch (e) { res.status(500).json({ error: errMessage(e) }); }
   });

@@ -410,7 +410,9 @@ export const purchases = pgTable("purchases", {
   // payment not due now; transferred_stock = unsold qty transferred to the
   // shop's own supplier at a price — payable to the ACTUAL supplier as sold,
   // while the goods remain physical stock under the own supplier.
-  lineType: text("line_type", { enum: ["sold", "stock", "transferred_stock"] }).default("sold").notNull(),
+  // waste_adjustment = supplier-borne rotten/waste loss: negative netAmount
+  // deducts supplier payable, zero gross/commission/charges (no P&L effect).
+  lineType: text("line_type", { enum: ["sold", "stock", "transferred_stock", "waste_adjustment"] }).default("sold").notNull(),
   idempotencyKey: text("idempotency_key"),
   createdBy: integer("created_by"),
   createdAt: timestamp("created_at").defaultNow(),
@@ -1276,6 +1278,38 @@ export const stockTransfers = pgTable("stock_transfers", {
 ]);
 
 export type StockTransfer = typeof stockTransfers.$inferSelect;
+
+// Retained (unsold) stock rotten/waste losses (migration 0023).
+// lossBearer "supplier": adjustment purchase line deducts supplier payable,
+// no shop P&L loss. "shop": no payable change, amount reduces P&L net.
+export const stockLosses = pgTable("stock_losses", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  stockPurchaseId: integer("stock_purchase_id").references(() => purchases.id).notNull(),
+  partyId: integer("party_id").references(() => parties.id).notNull(),
+  productId: integer("product_id").references(() => products.id).notNull(),
+  quantity: numeric("quantity", { precision: 12, scale: 3 }).notNull(),
+  unit: text("unit"),
+  rate: numeric("rate", { precision: 10, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  lossBearer: text("loss_bearer", { enum: ["supplier", "shop"] }).notNull(),
+  reason: text("reason").default("rotten").notNull(),
+  lossDate: timestamp("loss_date").notNull(),
+  status: text("status", { enum: ["active", "reversed"] }).default("active").notNull(),
+  movementId: integer("movement_id").references(() => stockMovements.id),
+  adjustmentPurchaseId: integer("adjustment_purchase_id").references(() => purchases.id),
+  notes: text("notes"),
+  idempotencyKey: text("idempotency_key"),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+}, (table) => [
+  uniqueIndex("stock_losses_shop_idempotency_unique").on(table.shopId, table.idempotencyKey),
+  index("stock_losses_shop_idx").on(table.shopId),
+  index("stock_losses_stock_purchase_idx").on(table.stockPurchaseId),
+  index("stock_losses_shop_date_idx").on(table.shopId, table.lossDate),
+]);
+export type StockLoss = typeof stockLosses.$inferSelect;
 export type Purchase = typeof purchases.$inferSelect;
 export type InsertPurchase = z.infer<typeof insertPurchaseSchema>;
 

@@ -6,7 +6,7 @@ import { eq, sql, and, or, gte, lt, inArray, isNull, type SQL } from "drizzle-or
 import {
   shops, users, places, parties, customers, products, purchases, sales, collections,
   purchaseVouchers, supplierPayments, supplierPaymentAllocations, billCounters, cities, customerOpeningBalances,
-  tenants, stockTransfers, expenses,
+  tenants, stockLosses, stockTransfers, expenses,
 } from "@shared/schema";
 import type {
   Shop, InsertShop, User, InsertUser, Place, InsertPlace, Party, InsertParty,
@@ -817,6 +817,9 @@ export class DatabaseStorage {
   async updatePurchase(id: number, updates: Partial<InsertPurchase>): Promise<Purchase | undefined> {
     const existing = await this.getPurchase(id);
     if (!existing) return undefined;
+    if ((existing as any).lineType === "waste_adjustment") {
+      throw new HttpError(409, "This line is a supplier-borne stock loss deduction. Reverse the stock loss from Stock instead.");
+    }
     if ((existing as any).lineType === "transferred_stock") {
       throw new HttpError(409, "This line is transferred stock. Edit or reverse the transfer from Stock instead.");
     }
@@ -848,6 +851,13 @@ export class DatabaseStorage {
         .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
           eq(stockTransfers.status, "active"))).limit(1);
       if (active) throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing/deleting the bill.");
+      const [activeLoss] = await tx.select({ id: stockLosses.id }).from(stockLosses)
+        .where(and(inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+          eq(stockLosses.status, "active"))).limit(1);
+      if (activeLoss) throw new HttpError(409, "This bill has a rotten/waste stock loss. Reverse the stock loss from Stock before editing/deleting the bill.");
+      await tx.delete(stockLosses).where(and(
+        inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+        eq(stockLosses.status, "reversed")));
       // Reversed transfer history references the stock line (FK) — remove
       // it with the bill or the bill can never be deleted.
       await tx.delete(stockTransfers).where(and(
@@ -978,6 +988,13 @@ export class DatabaseStorage {
           .where(and(inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
             eq(stockTransfers.status, "active"))).limit(1);
         if (active) throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before editing the bill.");
+        const [activeLoss] = await tx.select({ id: stockLosses.id }).from(stockLosses)
+          .where(and(inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+            eq(stockLosses.status, "active"))).limit(1);
+        if (activeLoss) throw new HttpError(409, "This bill has a rotten/waste stock loss. Reverse the stock loss from Stock before editing the bill.");
+        await tx.delete(stockLosses).where(and(
+          inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+          eq(stockLosses.status, "reversed")));
         await tx.delete(stockTransfers).where(and(
           inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
           eq(stockTransfers.status, "reversed")));
@@ -1086,6 +1103,15 @@ export class DatabaseStorage {
       if (activeTransfer) {
         throw new HttpError(409, "This bill has transferred stock. Reverse the transfer from Stock before deleting the bill.");
       }
+      const [activeLoss] = await tx.select({ id: stockLosses.id }).from(stockLosses)
+        .where(and(inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+          eq(stockLosses.status, "active"))).limit(1);
+      if (activeLoss) {
+        throw new HttpError(409, "This bill has a rotten/waste stock loss. Reverse the stock loss from Stock before deleting the bill.");
+      }
+      await tx.delete(stockLosses).where(and(
+        inArray(stockLosses.stockPurchaseId, scoped.map((r: any) => r.id)),
+        eq(stockLosses.status, "reversed")));
       await tx.delete(stockTransfers).where(and(
         inArray(stockTransfers.stockPurchaseId, scoped.map((r: any) => r.id)),
         eq(stockTransfers.status, "reversed")));
@@ -1164,7 +1190,16 @@ export class DatabaseStorage {
         (select coalesce(sum(amount),0) from collections where shop_id in (${inIds}) and collection_date >= ${monthStart} and collection_date < ${monthEnd}) as month_collections,
         (select count(*) from collections where shop_id in (${inIds}) and collection_date >= ${monthStart} and collection_date < ${monthEnd}) as month_collection_count,
         (select coalesce(sum(amount),0) from supplier_payments where shop_id in (${inIds}) and payment_date >= ${dayStart} and payment_date < ${dayEnd}) as today_supplier_paid,
-        (select coalesce(sum(amount),0) from expenses where shop_id in (${inIds}) and expense_date >= ${dayStart} and expense_date < ${dayEnd} and status <> 'rejected') as today_expenses,
+        (select coalesce(sum(amount),0) from expenses where shop_id in (${inIds}) and expense_date >= ${dayStart} and expense_date < ${dayEnd} and status = 'approved') as today_expenses,
+        (select coalesce(sum(amount),0) from expenses where shop_id in (${inIds}) and expense_date >= ${monthStart} and expense_date < ${monthEnd} and status = 'approved') as month_expenses,
+        (select coalesce(sum(amount),0) from stock_losses where shop_id in (${inIds}) and loss_date >= ${dayStart} and loss_date < ${dayEnd} and status = 'active' and loss_bearer = 'shop') as today_shop_stock_loss,
+        (select coalesce(sum(amount),0) from stock_losses where shop_id in (${inIds}) and loss_date >= ${monthStart} and loss_date < ${monthEnd} and status = 'active' and loss_bearer = 'shop') as month_shop_stock_loss,
+        (select coalesce(sum(pu.total),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${dayStart} and pu.purchase_date < ${dayEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as today_gross_purchases,
+        (select coalesce(sum(pu.commission),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${dayStart} and pu.purchase_date < ${dayEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as today_commission,
+        (select coalesce(sum(pu.market_fee + pu.transport + pu.ice_charges + pu.box_charges),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${dayStart} and pu.purchase_date < ${dayEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as today_other_charges,
+        (select coalesce(sum(pu.total),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${monthStart} and pu.purchase_date < ${monthEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as month_gross_purchases,
+        (select coalesce(sum(pu.commission),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${monthStart} and pu.purchase_date < ${monthEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as month_commission,
+        (select coalesce(sum(pu.market_fee + pu.transport + pu.ice_charges + pu.box_charges),0) from purchases pu join parties pa on pa.id = pu.party_id where pu.shop_id in (${inIds}) and pu.purchase_date >= ${monthStart} and pu.purchase_date < ${monthEnd} and pu.line_type <> 'stock' and pa.is_own_supplier = false) as month_other_charges,
         (select count(*) from customers where shop_id in (${inIds})) as customer_count,
         (select coalesce(sum(greatest(bal,0)),0) from (
            select coalesce(o.opening_balance,0)
@@ -1184,7 +1219,25 @@ export class DatabaseStorage {
     `);
     const r = (rows as any[])[0] ?? {};
     const num = (v: any) => parseFloat(String(v ?? 0)) || 0;
+    const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
+    // Owner formula: Profit = Margin + Commission + Other charges, where
+    // Margin = Sold total - Edit-price (gross purchase) total.
+    // Overall P&L (net) = Profit - approved Expenses. Components counted
+    // once only (not added again over Sales - Net payable).
+    const todayMargin = r2(num(r.today_sales) - num(r.today_gross_purchases));
+    const todayProfit = r2(todayMargin + num(r.today_commission) + num(r.today_other_charges));
+    const monthMargin = r2(num(r.month_sales) - num(r.month_gross_purchases));
+    const monthProfit = r2(monthMargin + num(r.month_commission) + num(r.month_other_charges));
     return {
+      todayMargin, todayCommission: num(r.today_commission),
+      todayOtherCharges: num(r.today_other_charges), todayProfit,
+      todayShopStockLoss: num(r.today_shop_stock_loss),
+      todayNetProfit: r2(todayProfit - num(r.today_expenses) - num(r.today_shop_stock_loss)),
+      monthMargin, monthCommission: num(r.month_commission),
+      monthOtherCharges: num(r.month_other_charges), monthProfit,
+      monthExpenses: num(r.month_expenses),
+      monthShopStockLoss: num(r.month_shop_stock_loss),
+      monthNetProfit: r2(monthProfit - num(r.month_expenses) - num(r.month_shop_stock_loss)),
       todaySales: num(r.today_sales), todaySalesBills: num(r.today_sales_bills),
       monthSales: num(r.month_sales), monthSalesBills: num(r.month_sales_bills),
       todayPurchases: num(r.today_purchases), todayCollections: num(r.today_collections),
@@ -1882,11 +1935,14 @@ export class DatabaseStorage {
     const partyById = new Map(partyRows.map((p) => [p.id, p]));
     // Stock lines print their REMAINING unsold qty (after transfers to the
     // own supplier / later sold bills), never the original qty twice.
-    const transferRows = purchaseRows.length
-      ? await db.select().from(stockTransfers)
-          .where(inArray(stockTransfers.shopId, Array.from(new Set(purchaseRows.map((r: any) => r.shopId)))))
-      : [];
-    const remainingByStockId = unsoldRemaining(purchaseRows as any, transferRows as any);
+    const shopIdsOfRows = Array.from(new Set(purchaseRows.map((r: any) => r.shopId)));
+    const [transferRows, lossRows] = purchaseRows.length
+      ? await Promise.all([
+          db.select().from(stockTransfers).where(inArray(stockTransfers.shopId, shopIdsOfRows)),
+          db.select().from(stockLosses).where(inArray(stockLosses.shopId, shopIdsOfRows)),
+        ])
+      : [[], []];
+    const remainingByStockId = unsoldRemaining(purchaseRows as any, transferRows as any, lossRows as any);
     const enrichedRows = purchaseRows.map((r: any) => r.lineType === "stock"
       ? { ...r, remainingQuantity: remainingByStockId.get(r.id) ?? 0 } : r);
     const bills = summarizePurchaseBills(

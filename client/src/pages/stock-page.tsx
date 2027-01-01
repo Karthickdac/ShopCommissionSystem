@@ -62,6 +62,8 @@ export default function StockPage() {
   const [ledgerProduct, setLedgerProduct] = useState<any | null>(null);
   const [ownTransferOpen, setOwnTransferOpen] = useState(false);
   const [ownTransfer, setOwnTransfer] = useState<any>(null);
+  const [lossOpen, setLossOpen] = useState(false);
+  const [loss, setLoss] = useState<any>(null);
   const [form, setForm] = useState<any>({
     movementType: "opening", productId: "", quantity: "", rate: "",
     stockType: "own", partyId: "", movementDate: todayIST(), notes: "",
@@ -147,6 +149,22 @@ export default function StockPage() {
         }),
     onSuccess: () => { invalidate(); setOwnTransferOpen(false); setOwnTransfer(null);
       toast({ title: t("Stock transferred to own supplier", "இருப்பு சொந்த சப்ளையருக்கு மாற்றப்பட்டது") }); },
+    onError: fail,
+  });
+  const saveLoss = useMutation({
+    mutationFn: () => apiJson("POST", "/api/stock/loss", {
+      stockPurchaseId: loss.stockPurchaseId, quantity: Number(loss.quantity),
+      rate: Number(loss.rate), lossBearer: loss.lossBearer, reason: loss.reason,
+      lossDate: loss.lossDate, notes: loss.notes || undefined,
+    }),
+    onSuccess: () => { invalidate(); setLossOpen(false); setLoss(null);
+      toast({ title: t("Stock loss marked", "இருப்பு நட்டம் பதிவு செய்யப்பட்டது") }); },
+    onError: fail,
+  });
+  const reverseLoss = useMutation({
+    mutationFn: (id: number) => apiJson("DELETE", `/api/stock/loss/${id}`),
+    onSuccess: () => { invalidate();
+      toast({ title: t("Stock loss reversed", "இருப்பு நட்டம் திரும்பப் பெறப்பட்டது") }); },
     onError: fail,
   });
   const reverseOwnTransfer = useMutation({
@@ -312,6 +330,18 @@ export default function StockPage() {
                   <td className="px-3 py-2.5 font-extrabold tabular-nums">{qtyFmt(u.remaining)} {u.unit}</td>
                   <td className="px-3 py-2.5 text-right">
                     {canManage && (
+                      <span className="inline-flex flex-wrap justify-end gap-1">
+                      <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal text-red-600" onClick={() => {
+                        setLoss({
+                          stockPurchaseId: u.id, quantity: String(u.remaining),
+                          rate: u.suggestedRate ? String(u.suggestedRate) : "",
+                          lossBearer: "supplier", reason: "rotten", lossDate: todayIST(), notes: "",
+                          label: `${u.partyName} · ${language === "ta" ? u.productNameTa || u.productName : u.productName} · ${qtyFmt(u.remaining)} ${u.unit}`,
+                        });
+                        setLossOpen(true);
+                      }}>
+                        {t("Mark Rotten/Waste", "அழுகல்/வீண் குறி")}
+                      </Button>
                       <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal" onClick={() => {
                         setOwnTransfer({
                           stockPurchaseId: u.id, quantity: String(u.remaining), price: "",
@@ -324,6 +354,7 @@ export default function StockPage() {
                         <ArrowLeftRight className="mr-1 h-4 w-4" />
                         {t("Transfer to Own Supplier", "சொந்த சப்ளையருக்கு மாற்று")}
                       </Button>
+                      </span>
                     )}
                   </td>
                 </tr>
@@ -376,6 +407,47 @@ export default function StockPage() {
                             {t("Reverse", "திரும்பப் பெறு")}
                           </Button>
                         </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {(unsoldData?.losses ?? []).length > 0 && (
+          <div className="mt-4 max-w-full overflow-x-auto overscroll-x-contain rounded-lg border [-webkit-overflow-scrolling:touch]">
+            <h3 className="mb-2 text-sm font-bold">{t("Rotten/Waste Stock Loss History", "அழுகல்/வீண் இருப்பு நட்ட வரலாறு")}</h3>
+            <table className="w-full min-w-[760px] text-sm">
+              <thead><tr className="border-b bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                {[t("Date", "தேதி"), t("Supplier", "சப்ளையர்"), t("Product", "பொருள்"),
+                  t("Qty × Rate", "அளவு × விலை"), t("Loss Amount", "நட்ட தொகை"),
+                  t("Loss Bearer", "நட்டம் யாருக்கு"), t("Status", "நிலை"), ""]
+                  .map((h, i) => <th key={i} className="px-3 py-2.5 font-semibold">{h}</th>)}
+              </tr></thead>
+              <tbody>
+                {(unsoldData?.losses ?? []).map((l: any) => (
+                  <tr key={l.id} className="border-b last:border-0">
+                    <td className="px-3 py-2.5">{new Date(l.lossDate).toLocaleDateString("en-GB", { timeZone: "Asia/Kolkata" })}</td>
+                    <td className="px-3 py-2.5">{l.partyName}</td>
+                    <td className="px-3 py-2.5">{language === "ta" ? l.productNameTa || l.productName : l.productName}</td>
+                    <td className="px-3 py-2.5 tabular-nums">{qtyFmt(l.quantity)} {l.unit || "kg"} × {inr(l.rate)}</td>
+                    <td className="px-3 py-2.5 font-bold tabular-nums text-red-600">{inr(l.amount)}</td>
+                    <td className="px-3 py-2.5">
+                      <Badge variant="secondary" className={l.lossBearer === "supplier" ? "bg-amber-100 text-amber-800" : "bg-red-100 text-red-700"}>
+                        {l.lossBearer === "supplier"
+                          ? t("Supplier — payable deducted", "சப்ளையர் — செலுத்த வேண்டியதில் கழிவு")
+                          : t("Shop — P&L loss", "கடை — இலாப நட்டத்தில் நட்டம்")}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2.5">{l.status === "active" ? t("Active", "செயலில்") : t("Reversed", "திரும்பப் பெறப்பட்டது")}</td>
+                    <td className="px-3 py-2.5 text-right">
+                      {canManage && l.status === "active" && (
+                        <Button size="sm" variant="outline" className="min-h-[44px] whitespace-normal text-red-600"
+                          disabled={reverseLoss.isPending} onClick={() => reverseLoss.mutate(l.id)}>
+                          {t("Reverse", "திரும்பப் பெறு")}
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -443,6 +515,59 @@ export default function StockPage() {
            "செயலில் உள்ள கொள்முதல் வௌச்சர் = சப்ளையர் லாட் உள்ளே. சப்ளையர் பில் = இருப்பு உள்ளே. விற்பனை = இருப்பு வெளியே. முடிவு = தொடக்கம் + உள்ளே − வெளியே − வீணாதல்.")}
       </p>
 
+
+      <Dialog open={lossOpen} onOpenChange={setLossOpen}>
+        <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] overflow-x-clip overflow-y-auto p-3 sm:p-6">
+          <DialogHeader><DialogTitle>
+            {t("Mark Retained Stock Rotten/Waste", "தக்கவைத்த இருப்பை அழுகல்/வீண் என குறி")}
+          </DialogTitle></DialogHeader>
+          {loss && (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <p className="text-sm font-semibold sm:col-span-2">{loss.label}</p>
+              <div><Label>{t("Rotten/Waste Quantity", "அழுகிய/வீணான அளவு")}</Label>
+                <Input type="number" min="0" step="any" value={loss.quantity}
+                  onChange={(e) => setLoss({ ...loss, quantity: e.target.value })} /></div>
+              <div><Label>{t("Rate ₹ / unit (loss value)", "விலை ₹ / அலகு (நட்ட மதிப்பு)")}</Label>
+                <Input type="number" min="0" step="any" value={loss.rate}
+                  onChange={(e) => setLoss({ ...loss, rate: e.target.value })} /></div>
+              <div><Label>{t("Loss Bearer", "நட்டம் யாருக்கு")}</Label>
+                <Select value={loss.lossBearer} onValueChange={(v) => setLoss({ ...loss, lossBearer: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="supplier">{t("Supplier bears loss", "சப்ளையர் நட்டம் ஏற்பார்")}</SelectItem>
+                    <SelectItem value="shop">{t("Shop bears loss", "கடை நட்டம் ஏற்கும்")}</SelectItem>
+                  </SelectContent>
+                </Select></div>
+              <div><Label>{t("Reason", "காரணம்")}</Label>
+                <Select value={loss.reason} onValueChange={(v) => setLoss({ ...loss, reason: v })}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="rotten">{t("Rotten", "அழுகல்")}</SelectItem>
+                    <SelectItem value="waste">{t("Waste", "வீண்")}</SelectItem>
+                    <SelectItem value="damage">{t("Damage", "சேதம்")}</SelectItem>
+                    <SelectItem value="shortage">{t("Shortage", "குறைவு")}</SelectItem>
+                  </SelectContent>
+                </Select></div>
+              <div><Label>{t("Loss date", "நட்ட தேதி")}</Label>
+                <Input type="date" value={loss.lossDate}
+                  onChange={(e) => setLoss({ ...loss, lossDate: e.target.value })} /></div>
+              <div><Label>{t("Loss Amount", "நட்ட தொகை")}</Label>
+                <p className="flex min-h-[44px] items-center font-extrabold tabular-nums text-red-600">
+                  {inr((parseFloat(loss.quantity) || 0) * (parseFloat(loss.rate) || 0))}</p></div>
+              <p className="rounded-lg bg-amber-50 p-3 text-xs text-amber-800 sm:col-span-2">
+                {loss.lossBearer === "supplier"
+                  ? t("Supplier bears loss: this amount is deducted from the supplier bill payable. No shop P&L loss. Stock quantity reduces.",
+                      "சப்ளையர் நட்டம் ஏற்பார்: இந்த தொகை சப்ளையர் பில் செலுத்த வேண்டியதில் கழிக்கப்படும். கடை இலாப நட்டத்தில் நட்டம் இல்லை. இருப்பு அளவு குறையும்.")
+                  : t("Shop bears loss: supplier payable does not change. This amount reduces Overall P&L net profit. Stock quantity reduces.",
+                      "கடை நட்டம் ஏற்கும்: சப்ளையருக்கு செலுத்த வேண்டியது மாறாது. இந்த தொகை மொத்த நிகர இலாபத்தை குறைக்கும். இருப்பு அளவு குறையும்.")}
+              </p>
+            </div>
+          )}
+          <Button disabled={!loss?.quantity || !loss?.rate || saveLoss.isPending}
+            onClick={() => saveLoss.mutate()}>
+            {t("Mark Loss", "நட்டத்தை குறி")}</Button>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={ownTransferOpen} onOpenChange={setOwnTransferOpen}>
         <DialogContent className="max-h-[92dvh] w-[calc(100vw-1rem)] overflow-x-clip overflow-y-auto p-3 sm:p-6">

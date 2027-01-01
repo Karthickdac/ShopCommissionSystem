@@ -52,6 +52,9 @@ export default function DashboardPage() {
     { label: t("Today's Collection", "இன்றைய வசூல்"), value: inr(summary?.todayCollections ?? 0), icon: Banknote, cls: "bg-teal-50 text-teal-700", href: "/collection" },
     { label: t("Supplier Paid Today", "இன்று சப்ளையர் கட்டணம்"), value: inr(summary?.todaySupplierPaid ?? 0), icon: HandCoins, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
     { label: t("Today's Expenses", "இன்றைய செலவுகள்"), value: inr(todayExpenses), icon: Receipt, cls: "bg-teal-50 text-teal-700", href: "/expenses" },
+    // Day Profit = Margin + Commission + Other charges; Net = Profit - Expenses.
+    { label: t("Today's Profit", "இன்றைய இலாபம்"), value: inr(summary?.todayProfit ?? 0), icon: TrendingUp, cls: (summary?.todayProfit ?? 0) >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700", href: "/reports?tab=profit-loss" },
+    { label: t("Today's Net P&L", "இன்றைய நிகர இலாப நட்டம்"), value: inr(summary?.todayNetProfit ?? 0), icon: BarChart3, cls: (summary?.todayNetProfit ?? 0) >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700", href: "/reports?tab=profit-loss" },
     { label: t("Customer Outstanding", "வாடிக்கையாளர் நிலுவை"), value: inr(customerOutstanding), icon: Users, cls: "bg-teal-50 text-teal-700", href: "/reports?tab=net-balance" },
     { label: t("Supplier Outstanding", "சப்ளையர் நிலுவை"), value: inr(supplierOutstanding), icon: Handshake, cls: "bg-teal-50 text-teal-700", href: "/supplier-payments" },
     {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computeProfitLoss } from "../shared/profit-loss";
 import { billDateOf, groupPurchaseBills } from "../server/supplier-allocation";
 
-test("P&L: purchase-charge expense not double-counted, distinct bills", () => {
+test("P&L: margin+commission+charges-expenses, transport paid separately subtracts", () => {
   const r = computeProfitLoss({
     sales: [
       { total: 800, saleDate: "2026-12-26T10:00:00Z", billNo: "B1", customerId: 1, productId: 1, shopId: 1 },
@@ -18,8 +18,12 @@ test("P&L: purchase-charge expense not double-counted, distinct bills", () => {
   });
   assert.equal(r.salesCount, 1);
   assert.equal(r.netPayable, 815);
-  assert.equal(r.operatingExpenses, 50);
-  assert.equal(r.netProfit, 135);
+  assert.equal(r.margin, 0); // Sold 1000 - Edit/gross 1000
+  assert.equal(r.profit, 185); // 0 + commission 100 + other charges 85
+  // Transport 85 deducted on bill (in profit) and 85 paid out as expense
+  // are two sides; rent 50 too. Overall P&L = 185 - 135.
+  assert.equal(r.totalExpenses, 135);
+  assert.equal(r.netProfit, 50);
 });
 
 test("P&L: stored netAmount 0 falls back to derived", () => {

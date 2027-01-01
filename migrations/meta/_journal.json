@@ -162,6 +162,13 @@
       "when": 1798900000000,
       "tag": "0022_kilaathi_koli_tamil",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1799000000000,
+      "tag": "0023_stock_losses",
+      "breakpoints": true
     }
   ]
 }

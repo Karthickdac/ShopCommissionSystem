@@ -1,14 +1,22 @@
 // Profit & Loss for a commission shop — pure, testable.
 //
-// Accounting basis (no double counting):
-//   Sales revenue (goods sold to customers)
-//   − Net payable to suppliers
-//       = Gross purchases − Commission retained − Charges deducted
-//         (market fee / transport / ice / box, deducted from supplier)
-//   = Gross profit
-//   − Operating expenses (expense module only; purchase charges above are
-//     NOT counted again as expenses)
-//   = Net profit / loss
+// Accounting basis (owner formula, no double counting):
+//   Margin        = Sales revenue − Gross purchases (Edit-price total)
+//                   [= (Sold Avg − Edit Price) × qty, summed]
+//   Profit        = Margin + Total commission + Other charges
+//                   (market fee / transport / ice / box deducted from
+//                   the supplier on the bill)
+//   Overall P&L   = Profit − Expenses − Shop-borne stock loss
+// Retained stock rotten/waste: supplier-borne loss deducts supplier
+// payable (negative adjustment line, excluded here — no shop loss);
+// shop-borne loss amount subtracts below. Never both.
+// Commission/other charges are components of profit ONCE — they are not
+// added again on top of (Sales − Net payable), which already contains
+// them: Sales − (Gross − Commission − Charges) is the same identity.
+// An expense entry is money the shop actually paid out (e.g. transport
+// paid to a vehicle owner), so it subtracts even when its category matches
+// a bill charge; the bill deduction retained and the payment made are the
+// two sides, not a double count.
 //
 // Collections and supplier payments are cash movements, not profit; they
 // are reported separately as a cash view. Opening balances never count.
@@ -34,14 +42,16 @@ export const PAYMENT_MODES = ["cash", "upi", "bank", "cheque"] as const;
 export interface ProfitLossResult {
   salesRevenue: number; salesCount: number; grossPurchases: number; purchaseCount: number;
   commission: number; charges: { marketFee: number; transport: number; iceCharges: number; boxCharges: number };
-  chargesTotal: number; netPayable: number; grossProfit: number; grossMarginPercent: number;
-  operatingExpenses: number;
+  chargesTotal: number; otherCharges: number; margin: number; profit: number;
+  netPayable: number; grossProfit: number; grossMarginPercent: number;
+  operatingExpenses: number; totalExpenses: number;
+  shopStockLoss: number; supplierStockLoss: number;
   expensesByCategory: Array<{ category: string; amount: number }>;
   expensesByPaymentMode: Array<{ paymentMode: string; amount: number }>;
   netProfit: number; marginPercent: number;
   cash: { collectionsReceived: number; supplierPaymentsPaid: number; expensesPaid: number; netCashFlow: number };
-  dayWise: Array<{ date: string; sales: number; netPayable: number; expenses: number; grossProfit: number; netProfit: number }>;
-  byBranch: Array<{ shopId: number; name: string; salesRevenue: number; netPayable: number; operatingExpenses: number; netProfit: number }>;
+  dayWise: Array<{ date: string; sales: number; margin: number; commission: number; otherCharges: number; profit: number; netPayable: number; expenses: number; shopStockLoss: number; grossProfit: number; netProfit: number }>;
+  byBranch: Array<{ shopId: number; name: string; salesRevenue: number; margin: number; commission: number; otherCharges: number; profit: number; netPayable: number; operatingExpenses: number; shopStockLoss: number; netProfit: number }>;
   topProducts: Array<{ id: number; name: string; amount: number; count: number }>;
   topCustomers: Array<{ id: number; name: string; amount: number; count: number }>;
   topSuppliers: Array<{ id: number; name: string; amount: number; count: number }>;
@@ -63,6 +73,7 @@ export interface ProfitLossInput {
   }>;
   expenses: Array<{ amount: unknown; category: string; expenseDate: string | Date; paymentMode?: string; shopId?: number; status?: string }>;
   collections: Array<{ amount: unknown; collectionDate: string | Date; shopId?: number }>;
+  stockLosses?: Array<{ amount: unknown; lossBearer: string; lossDate: string | Date; shopId?: number; status?: string }>;
   supplierPayments: Array<{ amount: unknown; paymentDate: string | Date; shopId?: number }>;
   names?: {
     customers?: Record<number, string>;
@@ -93,7 +104,7 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   // Unsold stock lines are zero-value; the own supplier's internal bill is
   // excluded — its cost was already booked to the actual supplier when the
   // stock was transferred at a price. Counting it again double-counts.
-  input = { ...input, purchases: input.purchases.filter((r) => r.lineType !== "stock" && !r.isOwnSupplier) };
+  input = { ...input, purchases: input.purchases.filter((r) => r.lineType !== "stock" && r.lineType !== "waste_adjustment" && !r.isOwnSupplier) };
   const salesRevenue = r2(input.sales.reduce((s, r) => s + n(r.total), 0));
   const grossPurchases = r2(input.purchases.reduce((s, r) => s + n(r.total), 0));
   const commission = r2(input.purchases.reduce((s, r) => s + n(r.commission), 0));
@@ -110,13 +121,16 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
     const derived = n(r.total) - n(r.commission) - n(r.marketFee) - n(r.transport) - n(r.iceCharges) - n(r.boxCharges);
     return s + (stored !== 0 ? stored : derived);
   }, 0));
-  const grossProfit = r2(salesRevenue - netPayable);
+  // Owner formula: Profit = Margin + Commission + Other charges, where
+  // Margin = Sold total − Edit-price (gross purchase) total.
+  const margin = r2(salesRevenue - grossPurchases);
+  const otherCharges = chargesTotal;
+  const profit = r2(margin + commission + otherCharges);
+  const grossProfit = profit; // backward-compatible alias
 
-  const purchaseChargeKeys = new Set(EXPENSE_CATEGORIES.filter((c) => c.purchaseCharge).map((c) => c.key as string));
-  // Purchase charges are already deducted in supplier net payable; counting
-  // the same transport/ice/box/market-fee expense again double-counts.
-  const approvedExpenses = input.expenses.filter((e) =>
-    (!e.status || e.status === "approved") && !purchaseChargeKeys.has(e.category));
+  // All approved expenses subtract (Overall P&L = Profit − Expenses).
+  // Pending/rejected never count.
+  const approvedExpenses = input.expenses.filter((e) => !e.status || e.status === "approved");
   const operatingExpenses = r2(approvedExpenses.reduce((s, r) => s + n(r.amount), 0));
   const expensesByCategory = Object.entries(
     approvedExpenses.reduce<Record<string, number>>((acc, e) => {
@@ -132,7 +146,12 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
     }, {}),
   ).map(([paymentMode, amount]) => ({ paymentMode, amount })).sort((a, b) => b.amount - a.amount);
 
-  const netProfit = r2(grossProfit - operatingExpenses);
+  const activeLosses = (input.stockLosses ?? []).filter((l) => !l.status || l.status === "active");
+  const shopStockLoss = r2(activeLosses.filter((l) => l.lossBearer === "shop")
+    .reduce((sum, l) => sum + n(l.amount), 0));
+  const supplierStockLoss = r2(activeLosses.filter((l) => l.lossBearer === "supplier")
+    .reduce((sum, l) => sum + n(l.amount), 0));
+  const netProfit = r2(profit - operatingExpenses - shopStockLoss);
   const marginPercent = salesRevenue > 0 ? r2((netProfit / salesRevenue) * 100) : 0;
   const grossMarginPercent = salesRevenue > 0 ? r2((grossProfit / salesRevenue) * 100) : 0;
 
@@ -146,29 +165,41 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
   };
 
   // Day-wise (IST) sales / net payable / expenses / net profit.
-  const days = new Map<string, { date: string; sales: number; netPayable: number; expenses: number; grossProfit: number; netProfit: number }>();
+  const days = new Map<string, { date: string; sales: number; grossPurchases: number; commission: number; otherCharges: number; netPayable: number; expenses: number; shopStockLoss: number }>();
   const day = (d: string | Date) => {
     const key = istDay(d);
-    if (!days.has(key)) days.set(key, { date: key, sales: 0, netPayable: 0, expenses: 0, grossProfit: 0, netProfit: 0 });
+    if (!days.has(key)) days.set(key, { date: key, sales: 0, grossPurchases: 0, commission: 0, otherCharges: 0, netPayable: 0, expenses: 0, shopStockLoss: 0 });
     return days.get(key)!;
   };
   for (const s of input.sales) day(s.saleDate).sales = r2(day(s.saleDate).sales + n(s.total));
   for (const p of input.purchases) {
+    const d = day(p.purchaseDate);
     const net = n(p.netAmount) !== 0
       ? n(p.netAmount)
       : n(p.total) - n(p.commission) - n(p.marketFee) - n(p.transport) - n(p.iceCharges) - n(p.boxCharges);
-    day(p.purchaseDate).netPayable = r2(day(p.purchaseDate).netPayable + net);
+    d.netPayable = r2(d.netPayable + net);
+    d.grossPurchases = r2(d.grossPurchases + n(p.total));
+    d.commission = r2(d.commission + n(p.commission));
+    d.otherCharges = r2(d.otherCharges + n(p.marketFee) + n(p.transport) + n(p.iceCharges) + n(p.boxCharges));
   }
   for (const e of approvedExpenses) day(e.expenseDate).expenses = r2(day(e.expenseDate).expenses + n(e.amount));
-  const dayWise = Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date)).map((d) => ({
-    ...d,
-    grossProfit: r2(d.sales - d.netPayable),
-    netProfit: r2(d.sales - d.netPayable - d.expenses),
-  }));
+  for (const l of activeLosses) if (l.lossBearer === "shop")
+    day(l.lossDate).shopStockLoss = r2(day(l.lossDate).shopStockLoss + n(l.amount));
+  const dayWise = Array.from(days.values()).sort((a, b) => a.date.localeCompare(b.date)).map((d) => {
+    const dayMargin = r2(d.sales - d.grossPurchases);
+    const dayProfit = r2(dayMargin + d.commission + d.otherCharges);
+    return {
+      date: d.date, sales: d.sales, margin: dayMargin, commission: d.commission,
+      otherCharges: d.otherCharges, profit: dayProfit, netPayable: d.netPayable,
+      expenses: d.expenses, shopStockLoss: d.shopStockLoss,
+      grossProfit: dayProfit, netProfit: r2(dayProfit - d.expenses - d.shopStockLoss),
+    };
+  });
 
   const branchIds = _nested ? new Set<number>() : new Set<number>([
     ...input.sales.map((r) => r.shopId), ...input.purchases.map((r) => r.shopId),
     ...approvedExpenses.map((r) => r.shopId),
+    ...(input.stockLosses ?? []).map((r) => r.shopId),
   ].filter((x): x is number => typeof x === "number"));
   const byBranch: ProfitLossResult["byBranch"] = Array.from(branchIds).map((shopId) => {
     const sub = computeProfitLoss({
@@ -176,21 +207,24 @@ export function computeProfitLoss(input: ProfitLossInput, _nested = false): Prof
       purchases: input.purchases.filter((r) => r.shopId === shopId),
       expenses: input.expenses.filter((r) => r.shopId === shopId),
       collections: input.collections.filter((r) => r.shopId === shopId),
+      stockLosses: (input.stockLosses ?? []).filter((r) => r.shopId === shopId),
       supplierPayments: input.supplierPayments.filter((r) => r.shopId === shopId),
     }, true);
     return {
       shopId, name: input.names?.branches?.[shopId] ?? `Branch ${shopId}`,
-      salesRevenue: sub.salesRevenue, netPayable: sub.netPayable,
-      operatingExpenses: sub.operatingExpenses, netProfit: sub.netProfit,
+      salesRevenue: sub.salesRevenue, margin: sub.margin, commission: sub.commission,
+      otherCharges: sub.otherCharges, profit: sub.profit, netPayable: sub.netPayable,
+      operatingExpenses: sub.operatingExpenses, shopStockLoss: sub.shopStockLoss, netProfit: sub.netProfit,
     };
   }).sort((a, b) => b.netProfit - a.netProfit);
 
   return {
     salesRevenue, salesCount: new Set(input.sales.map((s) => s.billNo || `${s.saleDate}-${s.customerId}`)).size,
     grossPurchases, purchaseCount: input.purchases.length,
-    commission, charges, chargesTotal, netPayable,
+    commission, charges, chargesTotal, otherCharges, margin, profit, netPayable,
     grossProfit, grossMarginPercent,
-    operatingExpenses, expensesByCategory, expensesByPaymentMode,
+    operatingExpenses, totalExpenses: operatingExpenses, shopStockLoss, supplierStockLoss,
+    expensesByCategory, expensesByPaymentMode,
     netProfit, marginPercent,
     cash, dayWise, byBranch,
     topProducts: topBy(input.sales, (r) => r.productId, (r) => n(r.total), input.names?.products),

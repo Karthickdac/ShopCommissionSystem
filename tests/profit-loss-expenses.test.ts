@@ -5,7 +5,7 @@ import { normalizeMasterPayload, friendlyValidationError } from "../server/maste
 
 const day = "2026-12-26T10:00:00+05:30";
 
-test("P&L fixture: purchase 1000, 10% commission, 85 charges, net 815 — no double count", () => {
+test("P&L: Profit = Margin + Commission + Other charges; P&L = Profit - Expenses", () => {
   const pl = computeProfitLoss({
     sales: [{ total: "1200", saleDate: day, customerId: 1, productId: 1, shopId: 1 }],
     purchases: [{
@@ -21,11 +21,16 @@ test("P&L fixture: purchase 1000, 10% commission, 85 charges, net 815 — no dou
     supplierPayments: [{ amount: "815", paymentDate: day, shopId: 1 }],
   });
   assert.equal(pl.netPayable, 815);
+  assert.equal(pl.margin, 200); // Sold 1200 - Edit/gross 1000
   assert.equal(pl.commission, 100);
-  assert.equal(pl.chargesTotal, 85);
-  assert.equal(pl.grossProfit, 385); // 1200 - 815, commission/charges NOT added again
-  assert.equal(pl.operatingExpenses, 50); // pending expense excluded
-  assert.equal(pl.netProfit, 335);
+  assert.equal(pl.otherCharges, 85);
+  assert.equal(pl.profit, 385); // 200 + 100 + 85, counted once only
+  assert.equal(pl.grossProfit, 385);
+  assert.equal(pl.totalExpenses, 50); // pending expense excluded
+  assert.equal(pl.operatingExpenses, 50);
+  assert.equal(pl.netProfit, 335); // 385 - 50
+  assert.equal(pl.dayWise[0].margin, 200);
+  assert.equal(pl.dayWise[0].profit, 385);
   assert.equal(pl.marginPercent, 27.92);
   assert.equal(pl.cash.netCashFlow, 335); // 1200 - 815 - 50 (cash view only)
   assert.equal(pl.dayWise[0].netProfit, 335);
@@ -73,4 +78,30 @@ test("master payload: customer empty placeId/gender normalize to null, derived f
 test("friendly validation error is readable, not raw zod JSON", () => {
   const msg = friendlyValidationError({ issues: [{ path: ["gender"], message: "Invalid enum value" }] });
   assert.equal(msg, "gender: Invalid enum value");
+});
+
+test("stock loss: shop bearer reduces P&L, supplier bearer no shop loss", () => {
+  const base = {
+    sales: [{ total: "1200", saleDate: day, shopId: 1 }],
+    purchases: [{ total: "1000", commission: "100", transport: "85", netAmount: "815",
+      purchaseDate: day, partyId: 1, shopId: 1 },
+      // supplier-borne waste adjustment line on the bill: payable deduction only
+      { total: "0", commission: "0", netAmount: "-200", lineType: "waste_adjustment",
+        purchaseDate: day, partyId: 1, shopId: 1 }],
+    expenses: [{ amount: "50", category: "rent", expenseDate: day, shopId: 1, status: "approved" }],
+    collections: [], supplierPayments: [],
+  };
+  const supplier = computeProfitLoss({ ...base, stockLosses: [
+    { amount: "200", lossBearer: "supplier", lossDate: day, shopId: 1, status: "active" }] });
+  assert.equal(supplier.profit, 385); // adjustment line not in margin/commission/charges
+  assert.equal(supplier.supplierStockLoss, 200);
+  assert.equal(supplier.shopStockLoss, 0);
+  assert.equal(supplier.netProfit, 335); // no shop loss
+  const shop = computeProfitLoss({ ...base, stockLosses: [
+    { amount: "200", lossBearer: "shop", lossDate: day, shopId: 1, status: "active" },
+    { amount: "999", lossBearer: "shop", lossDate: day, shopId: 1, status: "reversed" }] });
+  assert.equal(shop.shopStockLoss, 200);
+  assert.equal(shop.netProfit, 135); // 385 - 50 expenses - 200 shop loss
+  assert.equal(shop.dayWise[0].shopStockLoss, 200);
+  assert.equal(shop.dayWise[0].netProfit, 135);
 });
