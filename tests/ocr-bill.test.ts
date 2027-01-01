@@ -142,3 +142,27 @@ test("sarvam markdown table parses into bill rows", async () => {
   assert.equal(bill.items[0].amount, 42000);
   assert.equal(bill.pageSubtotals[0], 175675);
 });
+
+test("sarvam plain-text RVA pages parse with totals", async () => {
+  const { parseBillMarkdown, normalizeOcrBill } = await import("../shared/ocr-bill");
+  const p941 = ["RVA SEA FOODS", "Kilinjalmedu, Karaikal.", "Mobile : 86758 28487",
+    "No. : Kmm", "Date : 1/1/2027", "Rate Particulars Box Kg. Amount",
+    "280 கோழி 6 25 42000", "170 கண்ணி 5 25 21250", "155 கிளிச 5 25 19375",
+    "880 VJ 1 25 22000", "880 VJ (2.5kg+3) 1 26 22880", "1030 VJ-1(6xG) + 6 6180",
+    "680 I இரால் } 1 20.5 13940", "420 II இரால் - } 3 1260", "750 நண்டு 1 20 15000",
+    "280 நெத்திலி # 15", "220 மத்தி 1 22.5 4950", "380 சங்கரா 1 18 6840",
+    "Vehicle Name & No. .................... 23 175675"].join("\n");
+  const p942 = ["RVA SEA FOODS", "Mobile : 86758 28487", "No. : 942 Date : 11/1/2027",
+    "Name : Kmm .", "Rate Particulars Box Kg. Amount",
+    "280 கனவா 1 13 3640", "280 நெத்தில 1 15 4200", "280 கோழி - 8 8 2240",
+    "170 கண்ணி - 17 1 17 2890", "155 கிளிர - 3 3 465",
+    "26 BOxt.", "189000", "13435", "175675", "1 89110"].join("\n");
+  const bill = normalizeOcrBill(parseBillMarkdown([p941, p942]));
+  assert.equal(bill.items.length, 16);
+  assert.equal(bill.itemsTotal, 189110);
+  assert.deepEqual(bill.pageSubtotals, [175675, 13435]);
+  assert.equal(bill.grandTotal, 189110);
+  assert.equal(bill.roundedTotal, 189000);
+  assert.equal(bill.date, "2027-01-11"); // later page wins; user reviews/edits
+  assert.equal(bill.warnings.filter((w) => w.includes("grand total")).length, 0);
+});

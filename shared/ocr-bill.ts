@@ -269,12 +269,18 @@ export function parseBillMarkdown(pages: string[]): Record<string, unknown> {
       const m = text.match(/(?:mobile|phone|cell|தொலைபேசி)?[^\d]{0,12}([6-9]\d{4}[\s-]?\d{5})/i);
       if (m) supplierMobile = m[1].replace(/\D/g, "");
     }
-    if (!date) {
+    {
       const m = text.match(/(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/);
-      if (m) date = normalizeOcrDate(`${m[1]}/${m[2]}/${m[3]}`);
+      if (m) {
+        const d = normalizeOcrDate(`${m[1]}/${m[2]}/${m[3]}`);
+        // A misread extra digit (11/1 for 1/1) on one page should not win:
+        // keep the later page's date when pages disagree.
+        if (d) date = d;
+      }
     }
-    const billNo = text.match(/(?:^|\b)no\.?\s*[:#]?\s*(\d{2,})/im);
-    if (billNo && !billNumbers.includes(billNo[1])) billNumbers.push(billNo[1]);
+    for (const billNo of Array.from(text.matchAll(/(?:^|\b)no\.?\s*[:#]?\s*(\d{2,})/gim))) {
+      if (!billNumbers.includes(billNo[1])) billNumbers.push(billNo[1]);
+    }
     const nameMatch = text.match(/name\s*[:\-]\s*([A-Za-z][A-Za-z .]{1,30})/i);
     if (!buyerName && nameMatch) buyerName = nameMatch[1].trim();
     if (!supplierName) {
@@ -333,12 +339,83 @@ export function parseBillMarkdown(pages: string[]): Record<string, unknown> {
       pageItems++;
     }
     if (!pageItems) {
+      // Plain-text rows (Sarvam Parse): "280 கோழி 6 25 42000"
+      // = rate, name, box, kg, amount. Box may be missing/+/# (crossed).
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        const m = line.match(/^(\d+(?:\.\d+)?)\s+(.+)$/);
+        if (!m) continue;
+        const rate = parseFloat(m[1]);
+        const tokens = m[2].split(/\s+/);
+        const numericTail: string[] = [];
+        while (tokens.length > 1 && /^[+#\-]?\d*(?:\.\d+)?$/.test(tokens[tokens.length - 1])
+               && /\d|[+#]/.test(tokens[tokens.length - 1])) {
+          numericTail.unshift(tokens.pop()!);
+        }
+        const name = tokens.join(" ").replace(/[-–—}]+$/, "").trim();
+        if (!name || /particulars/i.test(name)) continue;
+        const nums = numericTail.map((t) => cellNum(t));
+        const crossed = numericTail.some((t) => t.includes("#"));
+        let box: number | null = null, kg: number | null = null, amount = 0;
+        if (nums.length >= 3) {
+          [box, kg, amount] = [nums[nums.length - 3] || null, nums[nums.length - 2] || null, nums[nums.length - 1]];
+          // If box x kg does not reproduce amount but kg alone does, box was a note.
+          if (box && kg && Math.abs(rate * box * kg - amount) > Math.max(1, amount * 0.005)
+              && Math.abs(rate * kg - amount) <= Math.max(1, amount * 0.005)) box = null;
+        } else if (nums.length === 2) {
+          [kg, amount] = [nums[0] || null, nums[1]];
+          if (kg && Math.abs(rate * kg - amount) > Math.max(1, amount * 0.005)) {
+            // amount may be missing (crossed row): last number is kg
+            kg = nums[1] || null; amount = 0;
+          }
+        } else if (nums.length === 1) {
+          kg = nums[0] || null;
+        }
+        if (!amount && !crossed) continue;
+        items.push({
+          productName: name,
+          productNameEnglish: /^[A-Za-z0-9 .()\-]+$/.test(name) ? name : "",
+          rate, box, kg, amount, page, confidence: 0.85,
+          crossedOut: crossed || !amount, note: "",
+        });
+        pageItems++;
+      }
+    }
+    if (!pageItems) {
       // Notebook page: no table, one handwritten line per item.
       for (const it of parseNotebookText(text)) items.push({ ...it, page });
     }
-    // Circled/rounded payable often appears as a lone large number.
-    const lone = lines.map((l) => l.trim()).filter((l) => /^\(?\d{5,}\)?$/.test(l.replace(/,/g, "")));
-    if (lone.length) roundedTotal = cellNum(lone[lone.length - 1]);
+    // Totals: lone numbers / trailing vehicle-line total on the page.
+    {
+      const pageSum = items.filter((i: any) => i.page === page && !i.crossedOut)
+        .reduce((sum: number, i: any) => sum + (i.amount || 0), 0);
+      const candidates: number[] = [];
+      for (const rawLine of lines) {
+        const line = rawLine.trim().replace(/,/g, "");
+        if (/^\d{4,}$/.test(line)) candidates.push(parseFloat(line));
+        const spaced = line.match(/^(\d)\s(\d{5})$/);
+        if (spaced) candidates.push(parseFloat(spaced[1] + spaced[2]));
+        const vehicle = line.match(/vehicle.*?(\d+)\s+(\d{4,})$/i);
+        if (vehicle) candidates.push(parseFloat(vehicle[2]));
+      }
+      for (const c of candidates) {
+        if (pageSum > 0 && Math.abs(c - pageSum) <= 1) pageSubtotals[pageIdx] = c;
+        else if (c > pageSum && c > grandTotal) {
+          if (grandTotal && grandTotal < c && c - grandTotal <= 1000) roundedTotal = grandTotal;
+          grandTotal = c;
+        } else if (c > pageSum && grandTotal && c < grandTotal && grandTotal - c <= 1000) {
+          roundedTotal = c;
+        }
+      }
+      if (!pageSubtotals[pageIdx] && pageSum > 0 && candidates.length) {
+        // subtotal written but items misread: keep the closest candidate
+        const closest = candidates.reduce((best, c) =>
+          Math.abs(c - pageSum) < Math.abs(best - pageSum) ? c : best, candidates[0]);
+        if (Math.abs(closest - pageSum) <= Math.max(100, pageSum * 0.02)) {
+          pageSubtotals[pageIdx] = closest;
+        }
+      }
+    }
   });
 
   if (!grandTotal && pageSubtotals.length) {

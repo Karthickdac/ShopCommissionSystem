@@ -457,7 +457,7 @@ async def ocr_bill(request: Request):
                 try:
                     zf = zipfile.ZipFile(io.BytesIO(zr.content))
                     for name in sorted(zf.namelist()):
-                        if name.lower().endswith((".md", ".html", ".json", ".txt")):
+                        if name.lower().endswith(".md"):
                             pages.append(zf.read(name).decode("utf-8", "replace"))
                 except Exception as e:
                     logger.warning(f"sarvam parse zip read failed: {e}")
