@@ -14,6 +14,7 @@ import { voiceAgentHttpsBase } from "./sarvam-tts";
 import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
   matchCustomersByName, normalizeAdminMobiles, botAdminHelpText,
+  parseAdminAllBalances, botAdminAllBalancesTexts,
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
@@ -123,9 +124,9 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   const shopName = branding?.businessName || shop.name;
 
   const { whatsAppManager } = await import("./whatsapp-manager");
-  const reply = (text: string) =>
+  const reply = (text: string, suffix = "") =>
     whatsAppManager.enqueueMessage(shopId, "customer_bot" as any, sender, text, {
-      dedupeKey: msg.messageId ? `bot:incoming:${shopId}:${msg.messageId}` : `bot:${shopId}:${sender}:${Date.now()}`,
+      dedupeKey: msg.messageId ? `bot:incoming:${shopId}:${msg.messageId}${suffix}` : `bot:${shopId}:${sender}:${Date.now()}${suffix}`,
     }).catch(() => undefined);
 
   const shopCustomers = await db.select().from(customers)
@@ -266,12 +267,38 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
  *  is verified by the caller; this never runs for customers. */
 async function handleAdminQuery(args: {
   shopId: number; shopName: string; sender: string; text: string;
-  shopCustomers: any[]; reply: (t: string) => Promise<unknown>; whatsAppManager: any;
+  shopCustomers: any[]; reply: (t: string, suffix?: string) => Promise<unknown>; whatsAppManager: any;
 }): Promise<void> {
   const { shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager } = args;
   const q = parseBotQuery(text);
   const lang: BotLang = q.lang;
   console.log(`[whatsapp-bot] shop ${shopId} ADMIN intent=${q.intent} lang=${lang} text="${text.slice(0, 120)}"`);
+  // All customers balance list / top outstanding / total (admin only).
+  const allBalances = parseAdminAllBalances(text);
+  if (allBalances) {
+    const [openings, saleSums, collSums] = await Promise.all([
+      db.select({ customerId: customerOpeningBalances.customerId,
+        v: sql<string>`coalesce(sum(${customerOpeningBalances.openingBalance}),0)` })
+        .from(customerOpeningBalances)
+        .where(eq(customerOpeningBalances.shopId, shopId))
+        .groupBy(customerOpeningBalances.customerId),
+      db.select({ customerId: sales.customerId, v: sql<string>`coalesce(sum(${sales.total}),0)` })
+        .from(sales).where(eq(sales.shopId, shopId)).groupBy(sales.customerId),
+      db.select({ customerId: collections.customerId, v: sql<string>`coalesce(sum(${collections.amount}),0)` })
+        .from(collections).where(eq(collections.shopId, shopId)).groupBy(collections.customerId),
+    ]);
+    const bal = new Map<number, number>();
+    for (const r of openings) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) + Number(r.v));
+    for (const r of saleSums) if (r.customerId) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) + Number(r.v));
+    for (const r of collSums) if (r.customerId) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) - Number(r.v));
+    const rows = shopCustomers.map((c) => ({
+      name: c.englishName || c.name,
+      balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
+    }));
+    const texts = botAdminAllBalancesTexts({ shopName, rows, lang, limit: allBalances.limit });
+    for (let i = 0; i < texts.length; i++) await reply(texts[i], `:all:${i}`);
+    return;
+  }
   const found = matchCustomersByName(shopCustomers, text);
   if (!found.length) {
     await reply(q.intent === "help" || q.intent === "unknown"

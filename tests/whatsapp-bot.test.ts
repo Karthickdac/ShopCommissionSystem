@@ -108,3 +108,35 @@ test("natural questions: bill amount is balance, third-person purchases", () => 
   assert.equal(parseBotQuery("GM Round Road nethu enna vaanginaanga?", NOW).intent, "purchases");
   assert.equal(parseBotQuery("அவங்க நேத்து என்ன எடுத்தாங்க?", NOW).intent, "purchases");
 });
+
+import { parseAdminAllBalances, botAdminAllBalancesTexts } from "../shared/whatsapp-bot";
+
+test("admin all-customers balance list intent (incl STT-garbled voice)", () => {
+  assert.deepEqual(parseAdminAllBalances("Ellaroda balance list anuppu"), { limit: null });
+  assert.deepEqual(parseAdminAllBalances("எல்லார் ஒடு வேலன்சும் வேண்டும்"), { limit: null });
+  assert.deepEqual(parseAdminAllBalances("all customers outstanding list"), { limit: null });
+  assert.deepEqual(parseAdminAllBalances("motha niluvai evlo?"), { limit: null });
+  assert.deepEqual(parseAdminAllBalances("Top 10 outstanding yaaru?"), { limit: 10 });
+  assert.deepEqual(parseAdminAllBalances("அதிக பாக்கி யார்?"), { limit: 10 });
+  assert.equal(parseAdminAllBalances("GM Round Road balance evlo?"), null);
+  assert.equal(parseAdminAllBalances("en niluvai evlo?"), null);
+});
+
+test("all-balances reply: total, top, full list, credit separate, chunked", () => {
+  const rows = [
+    { name: "A", balance: 5000 }, { name: "B", balance: 89560 },
+    { name: "C", balance: 0 }, { name: "D", balance: -1200 },
+    ...Array.from({ length: 200 }, (_, i) => ({ name: `Customer ${i}`, balance: 100 + i })),
+  ];
+  const texts = botAdminAllBalancesTexts({ shopName: "KMM", rows, lang: "en" });
+  assert.match(texts[0], /Total outstanding/);
+  assert.match(texts[0], /1\. B - \*₹89,560\*/);
+  assert.ok(texts.length > 1, "full list chunked");
+  const joined = texts.join("\n");
+  assert.match(joined, /Full list \(202 customers\)/);
+  assert.match(joined, /D - ₹1,200 credit/);
+  assert.match(joined, /No balance: 1/);
+  const topOnly = botAdminAllBalancesTexts({ shopName: "KMM", rows, lang: "ta", limit: 2 });
+  assert.equal(topOnly.length, 1);
+  assert.match(topOnly[0], /மொத்த நிலுவை/);
+});

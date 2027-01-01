@@ -328,6 +328,84 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
 
 export function botAdminHelpText(shopName: string, lang: BotLang): string {
   return lang === "ta"
-    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\nBalance, recent bills, collections ellaam varum.`
-    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\nYou will get balance, recent bills and collections.`;
+    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\n• "Ellaroda balance list anuppu" (ella customer + total)\n• "Top 10 outstanding yaaru?"\nBalance, recent bills, collections ellaam varum.`
+    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\n• "Send all customers balance list" (everyone + total)\n• "Top 10 outstanding?"\nYou will get balance, recent bills and collections.`;
+}
+
+// --- Admin: ALL customers balance list ------------------------------------
+// "Ellaroda balance-um venum", "எல்லார் ஒடு வேலன்சும் வேண்டும்" (STT-garbled
+// voice), "all customers outstanding list", "top 10 bakki yaaru", "motha
+// niluvai evlo". Admin-only; the server checks the sender before this runs.
+export interface AdminAllBalancesQuery { limit: number | null }
+
+export function parseAdminAllBalances(raw: string): AdminAllBalancesQuery | null {
+  const s = String(raw ?? "").toLowerCase();
+  const asksBalance = /(balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|due|kanakku|பேலன்ஸ்|வேலன்ஸ்|பேலன்ச|வேலன்ச|பாக்கி|நிலுவை|நிலுவ|கணக்கு|மீதி|கடன்)/.test(s);
+  const asksAll = /(all customers|every customer|everyone|ellar|ella customer|ellaarum|ellarum|ellorum|எல்லார்|எல்லாரும்|எல்லோரும்|எல்லா customer|எல்லா கஸ்டமர்|அனைவரும்|அனைத்து|மொத்த|motha|total outstanding|total balance|total bakki|list anup|list அனுப்ப|பட்டியல்)/.test(s);
+  const topMatch = s.match(/\btop\s*(\d{1,3})?\b/) || s.match(/(?:அதிக|பெரிய|periya|adhiga|highest|biggest)\s*(?:பாக்கி|bakki|balance|நிலுவை)?\s*(\d{1,3})?/);
+  const asksTop = Boolean(topMatch) && (asksBalance || /top/.test(s) || /(யார்|yaaru|who)/.test(s));
+  if (asksTop) {
+    const n = topMatch?.[1] ? Number(topMatch[1]) : 10;
+    return { limit: Math.min(Math.max(n, 1), 100) };
+  }
+  if (asksAll && (asksBalance || /(list|பட்டியல்|அனுப்ப|anup)/.test(s))) return { limit: null };
+  return null;
+}
+
+export interface BotBalanceRow { name: string; balance: number }
+
+/** All-customers balance reply, chunked for WhatsApp: summary + total +
+ *  top 10 first, then the full sorted list (positive balances), credit
+ *  balances listed separately, zero-balance count only. */
+export function botAdminAllBalancesTexts(args: {
+  shopName: string; rows: BotBalanceRow[]; lang: BotLang; limit?: number | null;
+}): string[] {
+  const { shopName, lang, limit } = args;
+  const rows = [...args.rows].sort((a, b) => b.balance - a.balance);
+  const positive = rows.filter((r) => r.balance > 0.005);
+  const credit = rows.filter((r) => r.balance < -0.005).sort((a, b) => a.balance - b.balance);
+  const zeroCount = rows.length - positive.length - credit.length;
+  const totalOutstanding = positive.reduce((sum, r) => sum + r.balance, 0);
+  const totalCredit = credit.reduce((sum, r) => sum - r.balance, 0);
+  const shown = limit ? positive.slice(0, limit) : positive;
+  const ta = lang === "ta";
+
+  const header = [
+    `*${shopName}* (Admin)`,
+    ta ? `📋 எல்லா customer நிலுவை` : `📋 All customers outstanding`,
+    `${ta ? "மொத்த நிலுவை" : "Total outstanding"}: *${money(totalOutstanding)}* (${positive.length} ${ta ? "பேர்" : "customers"})`,
+    ...(credit.length ? [`${ta ? "Credit balance" : "Credit balance"}: ${money(totalCredit)} (${credit.length} ${ta ? "பேர்" : "customers"})`] : []),
+    ...(zeroCount ? [`${ta ? "நிலுவை இல்லாதவர்கள்" : "No balance"}: ${zeroCount}`] : []),
+  ];
+  if (!positive.length && !credit.length)
+    return [[...header, ta ? "யாருக்கும் நிலுவை இல்லை. ✅" : "No customer has an outstanding balance. ✅"].join("\n")];
+
+  const top = positive.slice(0, 10);
+  const summary = [...header, "",
+    ta ? `🔝 அதிக நிலுவை (Top ${top.length}):` : `🔝 Top outstanding (${top.length}):`,
+    ...top.map((r, i) => `${i + 1}. ${r.name} - *${money(r.balance)}*`),
+  ].join("\n");
+  if (limit) return [summary];
+
+  // Full list in ~3,200-char chunks so WhatsApp never truncates.
+  const lines = shown.map((r, i) => `${i + 1}. ${r.name} - ${money(r.balance)}`);
+  const creditLines = credit.length
+    ? ["", ta ? "Credit balance:" : "Credit balance:",
+       ...credit.map((r, i) => `${i + 1}. ${r.name} - ${money(-r.balance)} credit`)]
+    : [];
+  const allLines = [ta ? `📋 முழு பட்டியல் (${shown.length} பேர்):` : `📋 Full list (${shown.length} customers):`,
+    ...lines, ...creditLines,
+    "", `${ta ? "மொத்த நிலுவை" : "Total outstanding"}: *${money(totalOutstanding)}*`];
+  const chunks: string[] = [summary];
+  let current: string[] = [];
+  let size = 0;
+  for (const line of allLines) {
+    if (size + line.length > 3200 && current.length) {
+      chunks.push(current.join("\n"));
+      current = []; size = 0;
+    }
+    current.push(line); size += line.length + 1;
+  }
+  if (current.length) chunks.push(current.join("\n"));
+  return chunks.map((c, i) => chunks.length > 1 ? `${c}\n(${i + 1}/${chunks.length})` : c);
 }
