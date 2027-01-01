@@ -66,3 +66,24 @@ test("reply texts carry exact amounts, clean decimals", () => {
   assert.match(pur, /25 kg @ ₹200 = ₹5,000/);
   assert.match(pur, /Total: \*₹5,000\*/);
 });
+
+import { matchCustomersByName, normalizeAdminMobiles } from "../shared/whatsapp-bot";
+
+test("admin mobiles normalize", () => {
+  assert.deepEqual(normalizeAdminMobiles("+91 98765 43210, 8765432109, 123"), ["9876543210", "8765432109"]);
+  assert.deepEqual(normalizeAdminMobiles(["9876543210", "9876543210"]), ["9876543210"]);
+});
+
+test("admin customer name matching", () => {
+  const customers = [
+    { id: 1, name: "ஜி எம் ரவுண்ட் ரோடு", englishName: "GM Round Road", mobile: "9000000001" },
+    { id: 2, name: "குமார்", englishName: "Kumar", mobile: "9000000002" },
+    { id: 3, name: "குமார் சாமி", englishName: "Kumar Samy", mobile: "9000000003" },
+  ];
+  assert.equal(matchCustomersByName(customers, "GM Round Road balance evlo?")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "GM Round Road details")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "ஜி எம் ரவுண்ட் ரோடு நிலுவை எவ்வளவு")[0].id, 1);
+  assert.equal(matchCustomersByName(customers, "Kumar Samy collections")[0].id, 3);
+  assert.equal(matchCustomersByName(customers, "9000000002 balance")[0].id, 2);
+  assert.equal(matchCustomersByName(customers, "balance evlo?").length, 0);
+});

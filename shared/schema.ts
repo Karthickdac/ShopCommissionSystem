@@ -880,6 +880,9 @@ export const whatsappSettings = pgTable("whatsapp_settings", {
   dailySummaryEnabled: boolean("daily_summary_enabled").default(true),
   // Customer bot: reply to incoming customer WhatsApp (text/voice). Opt-in.
   botEnabled: boolean("bot_enabled").default(false),
+  // Admin mobiles (10-digit) allowed to query ANY customer by name via
+  // the bot. Shop admin logins are also recognized automatically.
+  botAdminMobiles: text("bot_admin_mobiles").array().default([]).notNull(),
   // Sending safety: spacing between messages + daily cap (anti-ban pacing)
   sendDelayMs: integer("send_delay_ms").default(5000).notNull(),
   dailyCap: integer("daily_cap").default(200).notNull(),

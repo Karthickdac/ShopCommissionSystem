@@ -9,10 +9,11 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "crypto";
 import { db } from "./db";
-import { customers, products, sales, shops, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
+import { collections, customerOpeningBalances, customers, products, sales, shops, users, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
 import { voiceAgentHttpsBase } from "./sarvam-tts";
 import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
+  matchCustomersByName, normalizeAdminMobiles, botAdminHelpText,
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
@@ -127,17 +128,8 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
       dedupeKey: msg.messageId ? `bot:incoming:${shopId}:${msg.messageId}` : `bot:${shopId}:${sender}:${Date.now()}`,
     }).catch(() => undefined);
 
-  // Identify: exactly one customer with this mobile in THIS shop.
   const shopCustomers = await db.select().from(customers)
     .where(eq(customers.shopId, shopId));
-  const matches = shopCustomers.filter((c) => last10(c.mobile) === sender);
-  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} customer matches=${matches.length}`);
-  if (matches.length !== 1) {
-    await reply(`*${shopName}*\nவணக்கம்! இந்த எண் எங்கள் வாடிக்கையாளர் பட்டியலில் இல்லை. கடையைத் தொடர்பு கொள்ளுங்கள்.\nHello! This number is not in our customer list. Please contact the shop.`);
-    return;
-  }
-  const customer = matches[0];
-  const customerName = customer.englishName || customer.name;
 
   let text = (msg.text ?? "").trim();
   if (!text && msg.audio?.length) {
@@ -148,6 +140,39 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
     }
   }
   if (!text) return;
+
+  // Admin mode: configured admin mobiles + this shop tenant's admin
+  // logins (mobile or 10-digit username) + platform admin. Admins name
+  // ANY customer and get that customer's full details. Everyone else
+  // below can only ever see their own account.
+  const configuredAdmins = normalizeAdminMobiles((settings as any).botAdminMobiles ?? []);
+  let isAdmin = configuredAdmins.includes(sender);
+  if (!isAdmin) {
+    const adminUsers = await db.select().from(users).where(and(
+      eq(users.isActive, true),
+    )).catch(() => [] as any[]);
+    isAdmin = adminUsers.some((u: any) =>
+      (u.isPlatformAdmin || (u.tenantId === shop.tenantId &&
+        ["admin", "super_admin", "superadmin"].includes(u.role) &&
+        (u.shopId === shopId || u.role !== "admin" || !(u.accessibleShopIds?.length) ||
+          u.accessibleShopIds.includes(shopId)))) &&
+      (last10(u.mobile) === sender || last10(u.username) === sender));
+  }
+  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} admin=${isAdmin}`);
+  if (isAdmin) {
+    await handleAdminQuery({ shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager });
+    return;
+  }
+
+  // Identify: exactly one customer with this mobile in THIS shop.
+  const matches = shopCustomers.filter((c) => last10(c.mobile) === sender);
+  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} customer matches=${matches.length}`);
+  if (matches.length !== 1) {
+    await reply(`*${shopName}*\nவணக்கம்! இந்த எண் எங்கள் வாடிக்கையாளர் பட்டியலில் இல்லை. கடையைத் தொடர்பு கொள்ளுங்கள்.\nHello! This number is not in our customer list. Please contact the shop.`);
+    return;
+  }
+  const customer = matches[0];
+  const customerName = customer.englishName || customer.name;
 
   const q = parseBotQuery(text);
   console.log(`[whatsapp-bot] shop ${shopId} intent=${q.intent} lang=${q.lang} text="${text.slice(0, 120)}"`);
@@ -233,6 +258,141 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   // balance first (the most common ask), then the help menu — never
   // reply with the menu alone.
   await reply(`${botBalanceText({ shopName, customerName, balance, lang })}\n\n${botHelpText(shopName, lang)}`);
+}
+
+
+/** Admin query: name a customer -> balance, purchases, recent bills,
+ *  collections (and bill PDF / payment link when asked). Admin sender
+ *  is verified by the caller; this never runs for customers. */
+async function handleAdminQuery(args: {
+  shopId: number; shopName: string; sender: string; text: string;
+  shopCustomers: any[]; reply: (t: string) => Promise<unknown>; whatsAppManager: any;
+}): Promise<void> {
+  const { shopId, shopName, sender, text, shopCustomers, reply, whatsAppManager } = args;
+  const q = parseBotQuery(text);
+  const lang: BotLang = q.lang;
+  console.log(`[whatsapp-bot] shop ${shopId} ADMIN intent=${q.intent} lang=${lang} text="${text.slice(0, 120)}"`);
+  const found = matchCustomersByName(shopCustomers, text);
+  if (!found.length) {
+    await reply(q.intent === "help" || q.intent === "unknown"
+      ? botAdminHelpText(shopName, lang)
+      : `${lang === "ta" ? "அந்தப் பெயரில் customer இல்லை." : "No customer found with that name."}\n\n${botAdminHelpText(shopName, lang)}`);
+    return;
+  }
+  const lower = text.toLowerCase();
+  const exact = found.find((c) =>
+    (c.englishName && lower.includes(String(c.englishName).toLowerCase())) ||
+    (c.name && text.includes(c.name)));
+  if (!exact && found.length > 1) {
+    const list = found.slice(0, 5).map((c, i) =>
+      `${i + 1}. ${c.englishName || c.name}${c.mobile ? ` (…${last10(c.mobile).slice(-4)})` : ""}`).join("\n");
+    await reply(lang === "ta"
+      ? `*${shopName}* (Admin)\nஇந்தப் பெயரில் பலர் இருக்கிறார்கள். முழுப் பெயர் அல்லது mobile number சொல்லுங்கள்:\n${list}`
+      : `*${shopName}* (Admin)\nMultiple customers match. Send the full name or mobile number:\n${list}`);
+    return;
+  }
+  const customer = exact ?? found[0];
+  const customerName = customer.englishName || customer.name;
+  const { customerBalancePaise, createPaymentLink } = await import("./payment-links");
+  const balance = (await customerBalancePaise(shopId, customer.id)) / 100;
+
+  if (q.intent === "pay") {
+    if (balance <= 0) { await reply(botBalanceText({ shopName, customerName, balance, lang })); return; }
+    try {
+      const link: any = await createPaymentLink({ shopId, customerId: customer.id });
+      await reply(`*${shopName}* (Admin)\n${customerName} நிலுவை / outstanding: *${money(balance)}*\nPayment link: ${link.payUrl}`);
+    } catch {
+      await reply(`*${shopName}* (Admin)\n${customerName} நிலுவை / outstanding: *${money(balance)}*`);
+    }
+    return;
+  }
+
+  const [opening] = await db.select().from(customerOpeningBalances)
+    .where(and(eq(customerOpeningBalances.shopId, shopId),
+      eq(customerOpeningBalances.customerId, customer.id))).limit(1).catch(() => [] as any[]);
+  const saleRows = await db.select({
+    billNo: sales.billNo, saleDate: sales.saleDate, quantity: sales.quantity,
+    unit: sales.unit, price: sales.price, total: sales.total,
+    tamilName: products.tamilName, englishName: products.englishName,
+  }).from(sales)
+    .innerJoin(products, eq(sales.productId, products.id))
+    .where(and(eq(sales.shopId, shopId), eq(sales.customerId, customer.id)))
+    .orderBy(desc(sales.saleDate)).limit(500);
+  const collRows = await db.select().from(collections)
+    .where(and(eq(collections.shopId, shopId), eq(collections.customerId, customer.id)))
+    .orderBy(desc(collections.collectionDate)).limit(500);
+  const totalPurchases = saleRows.reduce((s, r) => s + Number(r.total), 0);
+  const totalCollections = collRows.reduce((s, r) => s + Number(r.amount), 0);
+  const fmtDate = (d: any) => {
+    const k = istDateKey(new Date(d));
+    return `${k.slice(8)}/${k.slice(5, 7)}/${k.slice(0, 4)}`;
+  };
+
+  if (q.intent === "bill") {
+    const rows = q.billNo ? saleRows.filter((r) => r.billNo === q.billNo)
+      : q.date ? saleRows.filter((r) => istDateKey(new Date(r.saleDate)) === q.date)
+      : saleRows;
+    if (!rows.length) {
+      await reply(lang === "ta" ? `*${shopName}* (Admin)\n${customerName}: பில் எதுவும் இல்லை.`
+        : `*${shopName}* (Admin)\n${customerName}: no bill found.`);
+      return;
+    }
+    const billNo = q.billNo ?? rows[0].billNo;
+    const billRows = rows.filter((r) => r.billNo === billNo);
+    const billTotal = billRows.reduce((s, r) => s + Number(r.total), 0);
+    await whatsAppManager.sendBillNotification(shopId, sender, {
+      billNo, date: billRows[0].saleDate,
+      customer: { id: customer.id, name: customer.name, englishName: customer.englishName, mobile: customer.mobile, address: customer.address },
+      billItems: billRows.map((r) => ({
+        quantity: Number(r.quantity), price: Number(r.price), total: Number(r.total),
+        unit: r.unit || "kg",
+        product: { tamilName: r.tamilName, englishName: r.englishName, unit: r.unit || "kg" },
+      })),
+      total: billTotal, previousBalance: balance - billTotal, totalCollected: 0,
+    }, { language: lang === "ta" ? "tamil" : "english" }).catch(() => undefined);
+    return;
+  }
+
+  // Recent bills grouped by bill number.
+  const billMap = new Map<string, { date: any; total: number; items: number }>();
+  for (const r of saleRows) {
+    const b = billMap.get(r.billNo) ?? { date: r.saleDate, total: 0, items: 0 };
+    b.total += Number(r.total); b.items += 1;
+    billMap.set(r.billNo, b);
+  }
+  const recentBills = Array.from(billMap.entries()).slice(0, 5)
+    .map(([billNo, b]) => `• ${fmtDate(b.date)} ${billNo} (${b.items} items) - ${money(b.total)}`);
+  const recentColls = collRows.slice(0, 5)
+    .map((c) => `• ${fmtDate(c.collectionDate)} - ${money(Number(c.amount))} (${c.paymentType || "cash"})`);
+
+  const lines: string[] = [
+    `*${shopName}* (Admin)`,
+    `👤 *${customerName}*${customer.name && customer.englishName && customer.name !== customer.englishName ? ` (${customer.name})` : ""}`,
+  ];
+  if (customer.mobile) lines.push(`📱 ${customer.mobile}`);
+  if (customer.address) lines.push(`📍 ${customer.address}`);
+  lines.push(
+    `💰 நிலுவை / Outstanding: *${money(balance)}*`,
+    `Opening: ${money(Number(opening?.openingBalance ?? 0))} | வாங்கியது / Purchases: ${money(totalPurchases)} | வசூல் / Collections: ${money(totalCollections)}`,
+  );
+  if (q.intent === "purchases" || q.date) {
+    const dateKey = q.date ?? istTodayKey();
+    const dayRows = saleRows.filter((r) => istDateKey(new Date(r.saleDate)) === dateKey);
+    lines.push("", botPurchasesText({
+      shopName, customerName, lang,
+      dateLabel: `${dateKey.slice(8)}/${dateKey.slice(5, 7)}/${dateKey.slice(0, 4)}`,
+      lines: dayRows.map((r) => ({
+        billNo: r.billNo, name: lang === "ta" ? r.tamilName : r.englishName,
+        quantity: Number(r.quantity), unit: r.unit || "kg",
+        price: Number(r.price), total: Number(r.total),
+      })),
+    }).split("\n").slice(1).join("\n"));
+  }
+  lines.push("", lang === "ta" ? "🧾 சமீபத்திய பில்கள்:" : "🧾 Recent bills:",
+    ...(recentBills.length ? recentBills : ["• -"]));
+  lines.push("", lang === "ta" ? "💵 சமீபத்திய வசூல்:" : "💵 Recent collections:",
+    ...(recentColls.length ? recentColls : ["• -"]));
+  await reply(lines.join("\n"));
 }
 
 /** Timing-safe check for the always-on hold endpoint (VPS loop caller). */

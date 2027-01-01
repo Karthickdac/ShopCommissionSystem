@@ -3282,6 +3282,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
         sendDelayMs: config.sendDelayMs,
         dailyCap: config.dailyCap,
         botEnabled: config.botEnabled,
+        botAdminMobiles: config.botAdminMobiles,
         web: webStatus,
       });
     } catch (error) {
@@ -3311,6 +3312,9 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
         dailyCap: Number.isFinite(Number(body.dailyCap)) && body.dailyCap != null ? Number(body.dailyCap) : undefined,
         activities,
         botEnabled: typeof body.botEnabled === "boolean" ? body.botEnabled : undefined,
+        botAdminMobiles: body.botAdminMobiles !== undefined
+          ? (await import("../shared/whatsapp-bot")).normalizeAdminMobiles(body.botAdminMobiles)
+          : undefined,
       } as any);
       await writeAudit({
         action: "whatsapp.settings_saved", entityType: "shop", entityId: shopId,
@@ -3325,6 +3329,7 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
         sendDelayMs: saved.sendDelayMs,
         dailyCap: saved.dailyCap,
         botEnabled: saved.botEnabled,
+        botAdminMobiles: saved.botAdminMobiles,
       });
     } catch (error) {
       if (error instanceof HttpError) {

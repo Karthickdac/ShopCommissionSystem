@@ -150,3 +150,75 @@ export function botPurchasesText(args: {
     ? [`*${shopName}*`, `${customerName}, ${dateLabel} வாங்கியவை:`, ...rows, `மொத்தம்: *${money(total)}*`].join("\n")
     : [`*${shopName}*`, `${customerName}, purchases on ${dateLabel}:`, ...rows, `Total: *${money(total)}*`].join("\n");
 }
+
+// ---------------------------------------------------------------------------
+// Admin mode: a shop admin (configured admin mobile / shop admin login)
+// messages the shop number and names ANY customer to get that customer's
+// balance, purchases, bills and collections. Non-admin senders never reach
+// this — the server checks the sender number before using these helpers.
+
+/** Normalize admin mobile list from settings input (comma/space separated
+ *  string or array) to unique 10-digit numbers, max 10. */
+export function normalizeAdminMobiles(input: unknown): string[] {
+  const raw = Array.isArray(input) ? input.join(",") : String(input ?? "");
+  const out: string[] = [];
+  for (const part of raw.split(/[,;\n]+/)) {
+    const digits = part.replace(/\D/g, "").slice(-10);
+    if (digits.length === 10 && /^[6-9]/.test(digits) && !out.includes(digits)) out.push(digits);
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
+const normName = (s: string) =>
+  String(s ?? "").toLowerCase().replace(/[^a-z0-9\u0B80-\u0BFF\s]/g, " ").replace(/\s+/g, " ").trim();
+
+// Words in an admin query that are not part of a customer name.
+const QUERY_STOPWORDS = new Set([
+  "balance", "outstanding", "bakki", "baaki", "paaki", "niluvai", "evlo", "evlavo",
+  "amount", "due", "kanakku", "details", "detail", "customer", "purchases", "purchase",
+  "bills", "bill", "collections", "collection", "payment", "payments", "history",
+  "today", "yesterday", "enna", "evvalavu", "how", "much", "what", "is", "the", "of",
+  "நிலுவை", "பாக்கி", "மீதி", "கணக்கு", "எவ்வளவு", "எவ்ளோ", "விவரம்", "விவரங்கள்",
+  "வாங்கியது", "வாங்கினது", "பில்", "வசூல்", "கலெக்ஷன்", "இன்று", "இன்னைக்கு",
+  "நேற்று", "நேத்து", "சொல்லுங்க", "சொல்லுங்கள்", "காட்டுங்க", "அனுப்புங்க", "அனுப்புங்கள்",
+  "ஓட", "உடைய", "customer", "oda", "udaya", "sollunga", "kaattunga", "anuppunga",
+]);
+
+export interface BotCustomerCandidate { id: number; name: string; englishName?: string | null; mobile?: string | null }
+
+/** Rank customers whose name appears in the admin's message (text/voice
+ *  transcript, Tamil or English). Exact full-name match wins; otherwise
+ *  token overlap after removing query stopwords. Returns best-first. */
+export function matchCustomersByName<T extends BotCustomerCandidate>(customers: T[], text: string): T[] {
+  const query = normName(text);
+  if (!query) return [];
+  // A 10-digit mobile in the message identifies the customer directly.
+  const mobileInText = String(text).replace(/\D/g, "").match(/[6-9]\d{9}/)?.[0];
+  const queryTokens = query.split(" ").filter((t) => t.length >= 2 && !QUERY_STOPWORDS.has(t));
+  const scored: { c: T; score: number }[] = [];
+  for (const c of customers) {
+    let score = 0;
+    if (mobileInText && String(c.mobile ?? "").replace(/\D/g, "").slice(-10) === mobileInText) score = 1000;
+    for (const variant of [c.englishName, c.name]) {
+      const name = normName(variant ?? "");
+      if (!name) continue;
+      if (query.includes(name)) score = Math.max(score, 500 + name.length);
+      const nameTokens = name.split(" ").filter((t) => t.length >= 2);
+      if (!nameTokens.length || !queryTokens.length) continue;
+      const hit = nameTokens.filter((t) => queryTokens.includes(t)).length;
+      if (hit === nameTokens.length) score = Math.max(score, 300 + hit * 10);
+      else if (hit >= 2) score = Math.max(score, 100 + hit * 10);
+      else if (hit === 1 && nameTokens.length === 1) score = Math.max(score, 200);
+      else if (hit === 1 && queryTokens.length === 1) score = Math.max(score, 50);
+    }
+    if (score > 0) scored.push({ c, score });
+  }
+  return scored.sort((a, b) => b.score - a.score).map((s) => s.c);
+}
+
+export function botAdminHelpText(shopName: string, lang: BotLang): string {
+  return lang === "ta"
+    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\nBalance, recent bills, collections ellaam varum.`
+    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\nYou will get balance, recent bills and collections.`;
+}

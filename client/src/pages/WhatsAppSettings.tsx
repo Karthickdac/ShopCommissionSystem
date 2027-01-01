@@ -53,6 +53,7 @@ interface Settings {
   sendDelayMs: number;
   dailyCap: number;
   botEnabled?: boolean;
+  botAdminMobiles?: string[];
   web: WebStatus;
 }
 
@@ -88,6 +89,7 @@ export default function WhatsAppSettings() {
   const [sendDelaySec, setSendDelaySec] = useState(5);
   const [dailyCap, setDailyCap] = useState(200);
   const [botEnabled, setBotEnabled] = useState(false);
+  const [botAdminMobiles, setBotAdminMobiles] = useState("");
   const [testMobile, setTestMobile] = useState("");
   const [testMessage, setTestMessage] = useState("");
   const [mockQrUrl, setMockQrUrl] = useState<string | null>(null);
@@ -113,6 +115,7 @@ export default function WhatsAppSettings() {
     setSendDelaySec(Math.round((s.sendDelayMs || 5000) / 1000));
     setDailyCap(s.dailyCap || 200);
     setBotEnabled(Boolean(s.botEnabled));
+    setBotAdminMobiles((s.botAdminMobiles ?? []).join(", "));
     setHydrated(true);
   }, [settingsQuery.data, hydrated]);
 
@@ -165,6 +168,7 @@ export default function WhatsAppSettings() {
         sendDelayMs: Math.round(sendDelaySec * 1000),
         dailyCap,
         botEnabled,
+        botAdminMobiles,
       });
       return res.json();
     },
@@ -519,6 +523,7 @@ export default function WhatsAppSettings() {
                   provider, isEnabled, defaultLanguage, activities,
                   sendDelayMs: Math.round(sendDelaySec * 1000), dailyCap,
                   botEnabled: checked,
+                  botAdminMobiles,
                 });
                 await res.json();
                 toast({ description: checked
@@ -530,6 +535,18 @@ export default function WhatsAppSettings() {
                 toast({ variant: "destructive", description: e.message || "Failed to save settings" });
               }
             }} />
+            <div className="mt-4 space-y-2 sm:col-span-2">
+              <Label>{t("Admin mobiles (bot)", "Admin mobile எண்கள் (bot)")}</Label>
+              <Input
+                value={botAdminMobiles}
+                onChange={(e) => setBotAdminMobiles(e.target.value)}
+                placeholder="9876543210, 8765432109"
+                inputMode="tel"
+              />
+              <p className="text-sm text-muted-foreground">
+                {t("These numbers (and shop admin logins) can message the shop WhatsApp with a customer name — e.g. \"GM Round Road balance?\" — and get that customer's balance, recent bills and collections. Save settings after editing.", "இந்த எண்கள் (மற்றும் shop admin login) shop WhatsApp-க்கு customer பெயர் சொல்லி — \"GM Round Road balance?\" — கேட்டால் அந்த customer-இன் நிலுவை, சமீபத்திய பில்கள், வசூல் கிடைக்கும். திருத்திய பிறகு Save செய்யுங்கள்.")}
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>
