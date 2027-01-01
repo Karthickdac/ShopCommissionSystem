@@ -31,7 +31,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
     name: 'Bill Confirmation',
     category: 'bill_confirmation',
     description: 'Sent automatically after each sale to confirm bill details',
-    variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
+    variables: ['customer_name', 'bill_no', 'date', 'total_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 🧾 *Bill Confirmation*
 
@@ -40,8 +40,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
 📋 *Bill No:* {{bill_no}}
 📅 *Date:* {{date}}
 
-🛒 *Items Purchased:*
-{{items_list}}
+📎 *Bill PDF with item details attached.*
 
 💰 *Total Amount:* ₹{{total_amount}}
 
@@ -57,8 +56,7 @@ const defaultTemplates: WhatsAppTemplate[] = [
 📋 *பில் எண்:* {{bill_no}}
 📅 *தேதி:* {{date}}
 
-🛒 *வாங்கிய பொருட்கள்:*
-{{items_list}}
+📎 *பொருள் விவரங்களுடன் பில் PDF இணைக்கப்பட்டுள்ளது.*
 
 💰 *மொத்த தொகை:* ₹{{total_amount}}
 
@@ -181,7 +179,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Pay
     name: 'Supplier Bill',
     category: 'supplier_bill',
     description: 'Sent to suppliers with their bill details after sales',
-    variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
+    variables: ['supplier_name', 'bill_number', 'date', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount', 'shop_name', 'branch_name', 'shop_address', 'shop_phone'],
     englishTemplate: `🐟 *{{shop_name}}* 🐟
 📋 *Supplier Bill*
 
@@ -190,8 +188,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Pay
 📄 *Bill No:* {{bill_number}}
 📅 *Date:* {{date}}
 
-🛒 *Items Sold:*
-{{items_list}}
+📎 *Bill PDF with item details attached.*
 
 💰 *Sales Total:* ₹{{sales_total}}
 
@@ -216,8 +213,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name}}&am={{outstanding_amount}}&cu=INR&tn=Pay
 📄 *பில் எண்:* {{bill_number}}
 📅 *தேதி:* {{date}}
 
-🛒 *விற்கப்பட்ட பொருட்கள்:*
-{{items_list}}
+📎 *பொருள் விவரங்களுடன் பில் PDF இணைக்கப்பட்டுள்ளது.*
 
 💰 *விற்பனை மொத்தம்:* ₹{{sales_total}}
 

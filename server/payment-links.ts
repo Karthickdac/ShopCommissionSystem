@@ -17,6 +17,7 @@ import {
 import { encryptionService } from "./encryption";
 import { getContext, HttpError, errMessage } from "./security";
 import { writeAudit } from "./entitlements";
+import { cleanMoney } from "@shared/number-format";
 
 const MANAGER = ["admin", "manager"];
 /** Captured money on a cancelled link is held here, never settled into the
@@ -63,9 +64,24 @@ export function refundLedgerIncrementPaise(args: {
     fullyRefunded: cumulative >= amount,
   };
 }
-const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
-export const publicBaseUrl = (req?: Request) =>
-  process.env.PUBLIC_BASE_URL || (req ? `${req.protocol}://${req.get("host")}` : "https://shop-commission-system.vercel.app");
+const rupees = (paise: number) => `₹${cleanMoney(paise / 100)}`;
+/** Customer-facing base URL: always sandhaibook.com in production —
+ *  never a *.vercel.app host, even when the request/env points there
+ *  (the VPS proxy forwards to Vercel, so req host can be vercel.app).
+ *  Localhost stays for development. */
+export const publicBaseUrl = (req?: Request): string => {
+  const candidate = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "")
+    || (req ? `${req.protocol}://${req.get("host")}` : "");
+  if (!candidate) return "https://sandhaibook.com";
+  try {
+    const host = new URL(candidate).hostname;
+    if (host === "localhost" || host === "127.0.0.1") return candidate;
+    if (host.endsWith(".vercel.app")) return "https://sandhaibook.com";
+    return candidate;
+  } catch {
+    return "https://sandhaibook.com";
+  }
+};
 
 export async function getSettings(shopId: number) {
   const [row] = await db.select().from(paymentSettings).where(eq(paymentSettings.shopId, shopId)).limit(1);

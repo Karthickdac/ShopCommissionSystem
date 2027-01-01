@@ -1071,13 +1071,16 @@ class WhatsAppWebManager {
           }
           const target = check?.jid || jid;
           let sent;
-          // Supplier bills are PDF-document-only: a missing/failed PDF
-          // attachment must fail honestly (queue retry / message log),
-          // never silently downgrade to a text-only bill.
-          if (job.activity === "supplier_bill" && !isPdfMedia(job.mediaUrl, job.mediaFilename)) {
+          // Bills are PDF-document-only (sale, consolidated, supplier):
+          // a missing/failed PDF attachment must fail honestly (queue
+          // retry / message log), never downgrade to a text-only bill
+          // with item details in the message.
+          const pdfOnlyBill = ["sale_bill", "consolidated_bill", "supplier_bill"]
+            .includes(job.activity);
+          if (pdfOnlyBill && !isPdfMedia(job.mediaUrl, job.mediaFilename)) {
             return {
               ok: false,
-              error: "Supplier bill PDF attachment is missing; the bill was not sent as text",
+              error: "Bill PDF attachment is missing; the bill was not sent as text",
               retryable: false,
             };
           }
@@ -1097,11 +1100,11 @@ class WhatsAppWebManager {
                     caption: job.message,
                   });
             } catch (mediaError) {
-              if (job.activity === "supplier_bill") {
+              if (pdfOnlyBill) {
                 const detail = mediaError instanceof Error ? mediaError.message : String(mediaError);
                 return {
                   ok: false,
-                  error: `Supplier bill PDF could not be sent (${detail.slice(0, 200)}); it was not sent as text`,
+                  error: `Bill PDF could not be sent (${detail.slice(0, 200)}); it was not sent as text`,
                   retryable: true,
                 };
               }

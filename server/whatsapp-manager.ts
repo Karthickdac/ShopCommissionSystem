@@ -26,7 +26,6 @@ import {
   type WhatsAppTransport,
 } from "./whatsapp/queue-logic";
 import {
-  buildBillMessage,
   buildCollectionMessage,
   buildDailySummaryMessage,
   buildPaymentReminderMessage,
@@ -36,6 +35,11 @@ import {
   type WhatsAppLanguage,
 } from "./whatsapp/messages";
 import { claimUsageTx, getEntitlements, invalidateEntitlements } from "./entitlements";
+import {
+  buildSaleBillCaption, buildSaleBillDocument, generateSaleBillPdf,
+  saleBillDedupeKey, saleBillPdfFilename,
+} from "./sale-bill-whatsapp";
+import { pdfDataUrl } from "./whatsapp/media";
 import { getContext, HttpError } from "./security";
 import { templateStorage } from "./template-storage";
 import {
@@ -470,15 +474,67 @@ export class WhatsAppManager {
   ): Promise<EnqueueResult> {
     const config = await this.getWhatsAppConfig(shopId);
     const lang = opts.language ?? config.defaultLanguage;
-    let message = buildBillMessage(billData, lang, await this.shopInfo(shopId),
-      await templateStorage.getTemplateForShop(shopId, "bill_confirmation", lang));
+    const activity = opts.activity ?? "sale_bill";
+    // Bills go as a PDF document attachment with a summary caption —
+    // item details are in the PDF only, never as WhatsApp text lines.
+    // A caller-supplied PDF is honoured; otherwise generate the
+    // letterhead bill PDF here so every sale flow (POS, Bulk,
+    // Individual, consolidated, manual resend) attaches it.
+    let mediaUrl = opts.mediaUrl;
+    let mediaFilename = opts.mediaFilename;
+    const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
+    const { resolveShopBranding } = await import("./shop-logo");
+    const branding = await resolveShopBranding(shopId).catch(() => null);
+    const shopName = branding?.businessName || shop?.name || "SandhaiBook";
+    if (!mediaUrl) {
+      const doc = buildSaleBillDocument({
+        billData,
+        lang: lang === "tamil" ? "ta" : "en",
+        consolidated: activity === "consolidated_bill",
+        shop: {
+          name: shopName,
+          tamilName: (shop as any)?.tamilName,
+          businessName: branding?.businessName ?? null,
+          branchName: branding?.businessName && shop && branding.businessName !== shop.name ? shop.name : null,
+          proprietorName: (shop as any)?.proprietorName,
+          address: branding?.address ?? shop?.address,
+          phone: branding?.phone ?? shop?.phone,
+          email: branding?.email ?? (shop as any)?.email,
+          gstNumber: branding?.gstNumber ?? (shop as any)?.gstNumber,
+          headerText: branding?.headerText ?? null,
+          footerText: branding?.footerText ?? null,
+          logoUrl: branding?.logoUrl ?? null,
+          tradeLabel: branding?.tradeLabel,
+          tradeLabelTa: branding?.tradeLabelTa,
+          brandColor: branding?.brandColor,
+        },
+      });
+      // Throws on failure: no text-only downgrade for a bill.
+      const generated = await generateSaleBillPdf(doc);
+      if (generated.buffer.length > 8 * 1024 * 1024) {
+        throw new Error("Bill PDF is too large to queue; nothing was sent on WhatsApp");
+      }
+      mediaUrl = pdfDataUrl(generated.buffer);
+      mediaFilename = saleBillPdfFilename(billData);
+    }
+    let message = buildSaleBillCaption({
+      billData, shopName,
+      lang: lang === "tamil" ? "ta" : "en",
+      consolidated: activity === "consolidated_bill",
+    });
     const billCustomerId = billData.customer?.id ?? billData.customerId;
     if (billCustomerId) {
       const { paymentBlockForCustomer } = await import("./payment-links");
       const block = await paymentBlockForCustomer(shopId, Number(billCustomerId), lang).catch(() => null);
       if (block) message += block;
     }
-    return this.enqueueMessage(shopId, opts.activity ?? "sale_bill", mobile, message, opts);
+    return this.enqueueMessage(shopId, activity, mobile, message, {
+      mediaUrl, mediaFilename,
+      dedupeKey: saleBillDedupeKey({
+        shopId, activity, billData,
+        lang: lang === "tamil" ? "ta" : "en", mobile,
+      }),
+    });
   }
 
   async sendCollectionConfirmation(

@@ -26,8 +26,7 @@ class TemplateStorage {
 📋 *Bill No:* {{bill_no}}
 📅 *Date:* {{date}}
 
-🛒 *Items Purchased:*
-{{items_list}}
+📎 *Bill PDF with item details attached.*
 
 💰 *Bill Amount:* ₹{{total_amount}}
 💳 *Previous Balance:* ₹{{previous_balance}}
@@ -46,8 +45,7 @@ class TemplateStorage {
 📋 *பில் எண்:* {{bill_no}}
 📅 *தேதி:* {{date}}
 
-🛒 *வாங்கிய பொருட்கள்:*
-{{items_list}}
+📎 *பொருள் விவரங்களுடன் பில் PDF இணைக்கப்பட்டுள்ளது.*
 
 💰 *பில் தொகை:* ₹{{total_amount}}
 💳 *முந்தைய இருப்பு:* ₹{{previous_balance}}
@@ -171,8 +169,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 📋 *Bill No:* {{bill_number}}
 📅 *Date:* {{date}}
 
-🐟 *Items Sold:*
-{{items_list}}
+📎 *Bill PDF with item details attached.*
 
 💰 *Sales Total:* ₹{{sales_total}}
 📊 *Commission ({{commission_percent}}%):* ₹{{commission_amount}}
@@ -195,8 +192,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
 📋 *பில் எண்:* {{bill_number}}
 📅 *தேதி:* {{date}}
 
-🐟 *விற்ற பொருட்கள்:*
-{{items_list}}
+📎 *பொருள் விவரங்களுடன் பில் PDF இணைக்கப்பட்டுள்ளது.*
 
 💰 *விற்பனை மொத்தம்:* ₹{{sales_total}}
 📊 *கமிஷன் ({{commission_percent}}%):* ₹{{commission_amount}}
@@ -289,7 +285,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
         name: 'Bill Confirmation',
         category: 'bill_confirmation',
         description: 'Sent automatically after each sale to confirm bill details',
-        variables: ['customer_name', 'bill_no', 'date', 'items_list', 'total_amount', 'previous_balance', 'current_balance']
+        variables: ['customer_name', 'bill_no', 'date', 'total_amount', 'previous_balance', 'current_balance']
       },
       {
         id: 'payment_reminder',
@@ -317,7 +313,7 @@ upi://pay?pa={{upi_id}}&pn={{shop_name_url}}&am={{outstanding_amount}}&cu=INR&tn
         name: 'Supplier Bill',
         category: 'supplier_bill',
         description: 'Sent to suppliers with bill details and PDF attachment',
-        variables: ['supplier_name', 'bill_number', 'date', 'items_list', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount']
+        variables: ['supplier_name', 'bill_number', 'date', 'sales_total', 'commission_percent', 'commission_amount', 'market_fee', 'transport', 'ice_charges', 'box_charges', 'net_amount']
       },
       {
         id: 'supplier_payment_reminder',

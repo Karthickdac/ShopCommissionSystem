@@ -1491,6 +1491,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             billItems,
             total: totalBillAmount,
             billNo: newSale.billNo,
+            date: newSale.saleDate,
             previousBalance: parseFloat(freshCustomer?.currentBalance || "0") - totalBillAmount,
             totalCollected: 0,
           })
@@ -1609,6 +1610,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         billItems,
         total: totalBillAmount,
         billNo,
+        date: allBillSales[0].saleDate,
         previousBalance,
         totalCollected: 0
       };
@@ -1690,6 +1692,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         billItems,
         total: totalBillAmount,
         billNo: baseBillNo,
+        date: customerDaySales[0].saleDate,
         previousBalance,
         totalCollected: todayCollectionsAmount
       };

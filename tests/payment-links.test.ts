@@ -7,7 +7,7 @@ process.env.ENCRYPTION_KEY ||= "test-encryption-key-0123456789";
 process.env.DATABASE_URL ||= "postgres://u:p@localhost:5432/test";
 const { buildUpiUri, isValidUpiId, isValidUtr, paymentReference, allocateCollections, capAtBalance, fingerprintAmountPaise, linkStatusFor } =
   await import("../shared/payment-links");
-const { verifyRazorpayWebhook, refundLedgerIncrementPaise, isQuarantinedPayment,
+const { verifyRazorpayWebhook, refundLedgerIncrementPaise, isQuarantinedPayment, publicBaseUrl,
   QUARANTINE_NOTE, TERMINAL_PAYMENT_STATUSES, SETTLEABLE_PAYMENT_STATUSES } =
   await import("../server/payment-links");
 
@@ -123,4 +123,24 @@ test("terminal/quarantine guards + only refund.processed reverses", () => {
   assert.doesNotMatch(src, /Number\(refund\.amount\) \|\| collectedPaise/);
   // Paid/expired links cannot be cancelled.
   assert.match(src, /A \$\{fresh\.status\} payment link cannot be cancelled/);
+});
+
+test("pay URL is sandhaibook.com, never vercel.app", () => {
+  const saved = process.env.PUBLIC_BASE_URL;
+  try {
+    delete process.env.PUBLIC_BASE_URL;
+    assert.equal(publicBaseUrl(), "https://sandhaibook.com");
+    const vercelReq: any = { protocol: "https", get: () => "shop-commission-system.vercel.app" };
+    assert.equal(publicBaseUrl(vercelReq), "https://sandhaibook.com");
+    process.env.PUBLIC_BASE_URL = "https://sandhaipro.vercel.app";
+    assert.equal(publicBaseUrl(), "https://sandhaibook.com");
+    process.env.PUBLIC_BASE_URL = "https://sandhaibook.com/";
+    assert.equal(publicBaseUrl(), "https://sandhaibook.com");
+    delete process.env.PUBLIC_BASE_URL;
+    const localReq: any = { protocol: "http", get: () => "localhost:5000" };
+    assert.equal(publicBaseUrl(localReq), "http://localhost:5000");
+  } finally {
+    if (saved === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = saved;
+  }
 });
