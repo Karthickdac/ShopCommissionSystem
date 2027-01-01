@@ -15,7 +15,7 @@ import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
   matchCustomersByName, normalizeAdminMobiles, botAdminHelpText,
   parseAdminAllBalances, botAdminAllBalancesTexts,
-  matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts, matchCustomersByAddress, botHourlyLimit,
+  matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts, matchCustomersByAddress, botHourlyLimit, botDisplayName,
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
@@ -188,7 +188,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
     return;
   }
   const customer = matches[0];
-  const customerName = customer.englishName || customer.name;
+  const customerName = botDisplayName(customer.name, customer.englishName);
 
   const q = parseBotQuery(text);
   console.log(`[whatsapp-bot] shop ${shopId} intent=${q.intent} lang=${q.lang} text="${text.slice(0, 120)}"`);
@@ -238,7 +238,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
         shopName, customerName, dateLabel, lang,
         lines: rows.map((r) => ({
           billNo: r.billNo,
-          name: lang === "ta" ? r.tamilName : r.englishName,
+          name: botDisplayName(r.tamilName, r.englishName),
           quantity: Number(r.quantity), unit: r.unit || "kg",
           price: Number(r.price), total: Number(r.total),
         })),
@@ -312,7 +312,7 @@ async function handleAdminQuery(args: {
   if (allBalances) {
     const bal = await balanceMap();
     const rows = shopCustomers.map((c) => ({
-      name: c.englishName || c.name,
+      name: botDisplayName(c.name, c.englishName),
       balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
     }));
     const texts = botAdminAllBalancesTexts({ shopName, rows, lang, limit: allBalances.limit });
@@ -329,7 +329,7 @@ async function handleAdminQuery(args: {
   const nameFound = matchCustomersByName(shopCustomers, text);
   if (placeFound.length && (asksPlaceTraders(text) || !nameFound.length)) {
     const place: any = placeFound[0];
-    const placeLabel = place.englishName || place.tamilName;
+    const placeLabel = botDisplayName(place.tamilName, place.englishName);
     const inPlace = shopCustomers.filter((c) =>
       c.placeId === place.id ||
       (place.englishName && String(c.address ?? "").toLowerCase().includes(String(place.englishName).toLowerCase())) ||
@@ -339,7 +339,7 @@ async function handleAdminQuery(args: {
     const texts = botAdminPlaceTexts({
       shopName, placeName: placeLabel, lang,
       rows: inPlace.map((c) => ({
-        name: c.englishName || c.name, mobile: c.mobile,
+        name: botDisplayName(c.name, c.englishName), mobile: c.mobile,
         balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
       })),
     });
@@ -352,9 +352,9 @@ async function handleAdminQuery(args: {
     if (inPlace.length) {
       const bal = await balanceMap();
       const texts = botAdminPlaceTexts({
-        shopName, placeName: String(inPlace[0].address ?? "").split(",")[0].trim() || "Place", lang,
+        shopName, placeName: botDisplayName(String(inPlace[0].address ?? "").split(",")[0].trim()) || "Place", lang,
         rows: inPlace.map((c) => ({
-          name: c.englishName || c.name, mobile: c.mobile,
+          name: botDisplayName(c.name, c.englishName), mobile: c.mobile,
           balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
         })),
       });
@@ -375,14 +375,14 @@ async function handleAdminQuery(args: {
     (c.name && text.includes(c.name)));
   if (!exact && found.length > 1) {
     const list = found.slice(0, 5).map((c, i) =>
-      `${i + 1}. ${c.englishName || c.name}${c.mobile ? ` (…${last10(c.mobile).slice(-4)})` : ""}`).join("\n");
+      `${i + 1}. ${botDisplayName(c.name, c.englishName)}${c.mobile ? ` (…${last10(c.mobile).slice(-4)})` : ""}`).join("\n");
     await reply(lang === "ta"
       ? `*${shopName}* (Admin)\nஇந்தப் பெயரில் பலர் இருக்கிறார்கள். முழுப் பெயர் அல்லது mobile number சொல்லுங்கள்:\n${list}`
       : `*${shopName}* (Admin)\nMultiple customers match. Send the full name or mobile number:\n${list}`);
     return;
   }
   const customer = exact ?? found[0];
-  const customerName = customer.englishName || customer.name;
+  const customerName = botDisplayName(customer.name, customer.englishName);
   const { customerBalancePaise, createPaymentLink } = await import("./payment-links");
   const balance = (await customerBalancePaise(shopId, customer.id)) / 100;
 
@@ -457,7 +457,7 @@ async function handleAdminQuery(args: {
 
   const lines: string[] = [
     `*${shopName}* (Admin)`,
-    `👤 *${customerName}*${customer.name && customer.englishName && customer.name !== customer.englishName ? ` (${customer.name})` : ""}`,
+    `👤 *${customerName}*`,
   ];
   if (customer.mobile) lines.push(`📱 ${customer.mobile}`);
   if (customer.address) lines.push(`📍 ${customer.address}`);
@@ -472,7 +472,7 @@ async function handleAdminQuery(args: {
       shopName, customerName, lang,
       dateLabel: `${dateKey.slice(8)}/${dateKey.slice(5, 7)}/${dateKey.slice(0, 4)}`,
       lines: dayRows.map((r) => ({
-        billNo: r.billNo, name: lang === "ta" ? r.tamilName : r.englishName,
+        billNo: r.billNo, name: botDisplayName(r.tamilName, r.englishName),
         quantity: Number(r.quantity), unit: r.unit || "kg",
         price: Number(r.price), total: Number(r.total),
       })),

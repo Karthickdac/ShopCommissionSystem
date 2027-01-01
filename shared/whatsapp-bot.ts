@@ -4,6 +4,7 @@
 // server identifies the customer by sender mobile; this module only
 // understands the question.
 import { cleanMoney, cleanQty } from "./number-format";
+import { transliterateTamil } from "./tamil-transliterate";
 
 export type BotIntent = "balance" | "purchases" | "bill" | "pay" | "help" | "unknown";
 export type BotLang = "ta" | "en";
@@ -46,9 +47,10 @@ const TAMIL_DAY_WORDS: Record<string, number> = {
 export function parseBotDate(text: string, now = new Date()): string | null {
   const s = text.toLowerCase();
   const today = istToday(now);
-  if (/(முந்தாநாள்|முந்தா நாள்|day before yesterday|mundha)/.test(s)) return shiftDate(today, -2);
-  if (/(நேற்று|நேத்து|yesterday|nethu|netru|nethiki)/.test(s)) return shiftDate(today, -1);
-  if (/(இன்று|இன்னைக்கு|இன்னைக்கி|today|inniku|inraiku|innaiku)/.test(s)) return today;
+  // Dindigul/Madurai spoken forms: நேத்திக்கி, முந்தாநாளு, இன்னைக்கி...
+  if (/(முந்தாநாள்|முந்தாநாளு|முந்தா நாள்|day before yesterday|mundha)/.test(s)) return shiftDate(today, -2);
+  if (/(நேற்று|நேத்து|நேத்திக்கி|நேத்தைக்கி|நேற்றைக்கு|yesterday|nethu|netru|nethiki|nethaiki)/.test(s)) return shiftDate(today, -1);
+  if (/(இன்று|இன்னைக்கு|இன்னைக்கி|இன்னிக்கு|today|inniku|inraiku|innaiku|inniki)/.test(s)) return today;
   // Spoken date: "ஜனவரி ஒன்று", "ஒண்ணாம் தேதி", "january 1", "1st january".
   for (const [name, month] of Object.entries(TAMIL_MONTHS)) {
     if (!s.includes(name)) continue;
@@ -91,8 +93,9 @@ export function parseBotQuery(raw: string, now = new Date()): BotQuery {
   // "ரசீது அனுப்புங்க". Match those, plus Tanglish and STT spelling variants.
   const asksPay = /(payment link|pay link|upi|qr|gpay|phonepe|paytm|online|ஆன்லைன்|க்யூஆர்|லிங்க்|link anup|link அனுப்ப|கட்ட லிங்க்)/.test(s)
     || (/\bpay\b/.test(s) && /(link|online|anup|அனுப்ப)/.test(s));
-  const asksBalance = /(நிலுவை|நிலுவ|பாக்கி|பாக்கிய|மீதி|மீதம்|கணக்கு|கடன்|இருப்பு|பேலன்ஸ்|அவுட்ஸ்டாண்டிங்|எவ்வளவு|எவ்ளோ|எவ்வளோ|அமௌன்ட்|அமவுண்ட்|அமௌண்ட்|கொடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்கணுமா|தரணும்|தர வேண்டும்|கட்டணும்|கட்ட வேண்டும்|செலுத்த|தொகை|பணம்|காசு|balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|evlo|evlavo|yevlavu|evvalavu|due|kadam|kanakku|kanaku|amount|how much|kodukkanum|kudukkanum|tharanum|kattanum|meedhi|meethi)/.test(s);
-  const asksPurchases = /(வாங்கின|வாங்கிய|வாங்குன|வாங்கினாங்க|வாங்கினார்|எடுத்தேன்|எடுத்தது|எடுத்தாங்க|எடுத்த|கொடுத்தீங்க|கொடுத்தாங்க|கொடுத்தது|அனுப்பினீங்க|பொருள்|பொருட்கள்|சரக்கு|மீன்|purchase|bought|items|item|porul|vangin|vaangin|vangiy|vaanginaanga|eduthen|eduthaanga|eduthadhu|enna vangin|list|லிஸ்ட்|என்னென்ன)/.test(s);
+  // Madurai/Dindigul spoken: எம்புட்டு (how much), ரூவா, கடம், வேலன்சு (STT).
+  const asksBalance = /(நிலுவை|நிலுவ|பாக்கி|பாக்கிய|மீதி|மீதம்|கணக்கு|கடன்|கடம்|இருப்பு|பேலன்ஸ்|பேலன்சு|வேலன்ஸ்|வேலன்சு|அவுட்ஸ்டாண்டிங்|எவ்வளவு|எவ்ளோ|எவ்வளோ|எம்புட்டு|எத்தனை ரூவா|ரூவா|அமௌன்ட்|அமவுண்ட்|அமௌண்ட்|கொடுக்கணும்|கொடுக்க வேண்டும்|கொடுக்கணுமா|குடுக்கணும்|தரணும்|தர வேண்டும்|கட்டணும்|கட்ட வேண்டும்|செலுத்த|தொகை|பணம்|காசு|balance|outstanding|bakki|baaki|paaki|niluvai|niluvay|evlo|evlavo|yevlavu|evvalavu|embuttu|embuddu|due|kadam|kanakku|kanaku|amount|how much|kodukkanum|kudukkanum|tharanum|kattanum|meedhi|meethi)/.test(s);
+  const asksPurchases = /(வாங்கின|வாங்கிய|வாங்குன|வாங்கினாங்க|வாங்கினார்|வாங்குனாங்க|எடுத்தேன்|எடுத்தது|எடுத்தாங்க|எடுத்த|கொடுத்தீங்க|கொடுத்தாங்க|கொடுத்தது|குடுத்தீங்க|கொண்டு போன|கொண்டுபோன|அனுப்பினீங்க|பொருள்|பொருட்கள்|சரக்கு|மீன்|purchase|bought|items|item|porul|vangin|vaangin|vangiy|vaanginaanga|vanguna|vaangunadhu|eduthen|eduthaanga|eduthadhu|enna vangin|list|லிஸ்ட்|என்னென்ன)/.test(s);
   const asksSend = /(pdf|send|anup|அனுப்ப|காட்டு|kaattu)/.test(s);
   const asksBill = Boolean(billNo) || ((/(bill|பில்|பில்லு|ரசீது|invoice|receipt|rasidhu|raseedhu)/.test(s)) && (asksSend || !asksBalance));
 
@@ -111,6 +114,20 @@ export function parseBotQuery(raw: string, now = new Date()): BotQuery {
 }
 
 export const money = (v: number) => `₹${cleanMoney(v)}`;
+
+/** Bot display name: Tamil FIRST (stored Tamil name when present,
+ *  otherwise transliterated from English), English kept in brackets so
+ *  the exact master-data name is still recognisable. Karthick asked for
+ *  Tamil names in bot replies even when the question was typed in
+ *  English ("vakkampatti customers outstanding" listed English names). */
+export function botDisplayName(name?: string | null, englishName?: string | null): string {
+  const candidates = [name, englishName].map((v) => String(v ?? "").trim()).filter(Boolean);
+  const tamilStored = candidates.find((v) => hasTamil(v));
+  const english = candidates.find((v) => !hasTamil(v));
+  const tamil = tamilStored || (english ? transliterateTamil(english) : "");
+  if (!tamil) return english ?? "";
+  return english && english !== tamil ? `${tamil} (${english})` : tamil;
+}
 
 export function botHelpText(shopName: string, lang: BotLang): string {
   return lang === "ta"
@@ -199,6 +216,10 @@ const QUERY_STOPWORDS = new Set([
   "trader", "traders", "vyabari", "vyabarigal", "vyapaari", "customers",
   "வியாபாரி", "வியாபாரிகள்", "வியாபரி", "வியாபரிகள்", "கஸ்டமர்", "கஸ்டமர்கள்",
   "இருக்கிற", "இருக்குற", "இருக்கும்", "irukkura", "irukkira", "ulla",
+  // Dindigul/Madurai spoken fillers.
+  "எம்புட்டு", "இருக்குது", "இருக்குதா", "சொல்லுப்பா", "காட்டுப்பா", "அனுப்புப்பா",
+  "நேத்திக்கி", "நேத்தைக்கி", "முந்தாநாளு", "இன்னிக்கு", "வேலன்சு", "பேலன்சு",
+  "embuttu", "embuddu", "irukkudhu", "solluppa", "kaattuppa", "nethiki",
 ]);
 
 export interface BotCustomerCandidate { id: number; name: string; englishName?: string | null; mobile?: string | null }
@@ -293,6 +314,13 @@ function tokenSimilarity(a: string, b: string): number {
   return sim;
 }
 
+// Name tokens that describe a place/shop, not a person: asking for
+// "road" or "colony" alone must never single out one customer.
+const GENERIC_NAME_TOKENS = new Set(
+  ["road", "round", "colony", "market", "nagar", "street", "main",
+   "fish", "traders", "staff", "shop", "stores", "hotel", "mess"]
+    .map(canonToken));
+
 /** Rank customers whose name appears in the admin's message (text/voice
  *  transcript, Tamil or English). Exact full-name match wins; otherwise
  *  cross-script phonetic token matching after removing query stopwords. */
@@ -328,18 +356,37 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
         Math.max(0, ...queryTokens.map((qt) => tokenSimilarity(nt, qt))));
       const matched = sims.filter((s) => s >= 0.62).length;
       const avg = sims.reduce((a, b) => a + b, 0) / sims.length;
+      // Partial match on generic tokens only ("road" -> GM Round Road)
+      // is not a person match at all.
+      const onlyGenericMatched = matched > 0 && matched < nameTokens.length &&
+        nameTokens.every((nt, i) => sims[i] < 0.62 || GENERIC_NAME_TOKENS.has(nt));
       if (matched === nameTokens.length) score = Math.max(score, 400 + avg * 100);
+      else if (onlyGenericMatched) { /* no partial score */ }
       else if (matched >= 2 && matched / nameTokens.length >= 0.66)
         score = Math.max(score, 150 + avg * 100);
       else if (matched === 1 && nameTokens.length === 1 && sims[0] >= 0.8)
         score = Math.max(score, 250);
+      // One distinctive token spoken alone ("Raymond" / ரைமண்ட் ->
+      // "raimand" for Vak.Raymond, "Anthony" for Kuttathu. Anthony)
+      // must match even though the place/initial prefix was not said.
+      // Skeleton similarity alone is too loose (Viji vs Vijaya), so the
+      // canonical spelling must also be close. Several customers sharing
+      // that token (the Vijis) all score alike and stay ambiguous.
+      const bestIdx = sims.indexOf(Math.max(...sims));
+      const bestToken = nameTokens[bestIdx];
+      if (bestToken && bestToken.length >= 4 && !GENERIC_NAME_TOKENS.has(bestToken)
+        && sims[bestIdx] >= 0.9
+        && queryTokens.some((qt) => editRatio(bestToken, qt) >= 0.7))
+        score = Math.max(score, 320 + sims[bestIdx] * 50);
     }
     if (score > 0) scored.push({ c, score });
   }
   scored.sort((a, b) => b.score - a.score);
-  // A clear winner (full spoken-name match) should not be reported as
-  // ambiguous just because weaker partial matches also scored.
-  const clear = scored.length > 1 && scored[0].score >= 400 &&
+  // A clear winner (full spoken-name match, or one distinctive token
+  // like Raymond) should not be reported as ambiguous just because
+  // weaker fuzzy matches also scored (raimand ~ round/road pulled
+  // GM Round Road into the list). Equal strong matches stay ambiguous.
+  const clear = scored.length > 1 && scored[0].score >= 320 &&
     scored[0].score - scored[1].score >= 50 ? [scored[0]] : scored;
   return clear.map((s) => s.c);
 }

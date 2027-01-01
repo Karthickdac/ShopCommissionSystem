@@ -21,13 +21,22 @@ export const TAMIL_DICTIONARY: Record<string, string> = {
   karthick: "கார்த்திக்", murugan: "முருகன்", sekar: "சேகர்", raja: "ராஜா",
   rani: "ராணி", mary: "மேரி", anthony: "அந்தோணி", joseph: "ஜோசப்",
   selvaraj: "செல்வராஜ்", periyasamy: "பெரியசாமி", chinnamma: "சின்னம்மா", amma: "அம்மா", appa: "அப்பா",
+  // common customer / place words seen in shop master data
+  round: "ரவுண்ட்", road: "ரோடு", colony: "காலனி", staff: "ஸ்டாப்",
+  kuttathu: "குட்டத்து", karuppaiya: "கருப்பையா", chandiran: "சந்திரன்",
+  praveen: "பிரவீன்", ramakrishnan: "ராமகிருஷ்ணன்", easupallam: "ஏசுபள்ளம்",
+  dharmar: "தர்மர்", veeraiya: "வீரையா", leelavathi: "லீலாவதி",
+  jhoncy: "ஜான்சி", johncy: "ஜான்சி", thamarapatti: "தாமரைப்பட்டி",
+  muthu: "முத்து", mohamed: "முகமது", mohammed: "முகமது", kavin: "கவின்",
+  viji: "விஜி", uzhavar: "உழவர்", birla: "பிர்லா", chithra: "சித்ரா",
+  balraj: "பால்ராஜ்", vijaya: "விஜயா", sutha: "சுதா", aj: "ஏஜே",
 };
 
 const VOWELS: [string, string, string][] = [
   // [tanglish, independent, matra]
   ["aa", "ஆ", "ா"], ["ae", "ஏ", "ே"], ["ea", "ஏ", "ே"],
   ["ee", "ஈ", "ீ"], ["ii", "ஈ", "ீ"], ["oo", "ஊ", "ூ"], ["uu", "ஊ", "ூ"],
-  ["ai", "ஐ", "ை"], ["au", "ஔ", "ௌ"], ["ow", "ஔ", "ௌ"], ["oa", "ஓ", "ோ"],
+  ["ai", "ஐ", "ை"], ["au", "ஔ", "ௌ"], ["ow", "ஔ", "ௌ"], ["oa", "ஓ", "ோ"], ["ou", "அவு", "வு"],
   ["a", "அ", ""], ["i", "இ", "ி"], ["u", "உ", "ு"],
   ["e", "எ", "ெ"], ["o", "ஒ", "ொ"],
 ];
@@ -48,9 +57,18 @@ function matchAt<T extends [string, ...unknown[]]>(list: T[], s: string, i: numb
   return null;
 }
 
+const INITIAL_TAMIL: Record<string, string> = {
+  a: "ஏ", b: "பி", c: "சி", d: "டி", e: "இ", f: "எஃப்", g: "ஜி", h: "எச்",
+  i: "ஐ", j: "ஜே", k: "கே", l: "எல்", m: "எம்", n: "என்", o: "ஓ", p: "பி",
+  q: "க்யூ", r: "ஆர்", s: "எஸ்", t: "டி", u: "யூ", v: "வி", w: "டபிள்யூ",
+  x: "எக்ஸ்", y: "ஒய்", z: "இசட்",
+};
+
 function transliterateWord(raw: string): string {
   const s = raw.toLowerCase();
   if (TAMIL_DICTIONARY[s]) return TAMIL_DICTIONARY[s];
+  // Initials in customer names: GM -> ஜிஎம், NSK -> என்எஸ்கே, YA -> ஒய்ஏ.
+  if (/^[A-Z]{1,4}$/.test(raw)) return Array.from(s).map((ch) => INITIAL_TAMIL[ch] ?? ch).join("");
   let out = "", i = 0;
   while (i < s.length) {
     const v = matchAt(VOWELS, s, i);
@@ -80,9 +98,11 @@ function transliterateWord(raw: string): string {
 export function transliterateTamil(text: string): string {
   if (!text) return "";
   return text.split(/(\s+)/).map((part) =>
-    /^\s+$/.test(part) ? part : part.split(/([-./])/).map((w) =>
-      /^[-./]$/.test(w) || !/[a-zA-Z]/.test(w) ? w : transliterateWord(w.replace(/[^a-zA-Z]/g, (ch) => ch))
-    ).join("")
+    /^\s+$/.test(part) ? part : part.split(/([-./])/).map((w) => {
+      if (/^[-./]$/.test(w) || !/[a-zA-Z]/.test(w)) return w;
+      const m = w.match(/^([^a-zA-Z]*)([a-zA-Z]+)([^a-zA-Z]*)$/);
+      return m ? `${m[1]}${transliterateWord(m[2])}${m[3]}` : w;
+    }).join("")
   ).join("");
 }
 

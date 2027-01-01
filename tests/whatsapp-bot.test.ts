@@ -186,3 +186,52 @@ test("admin hourly limit far above customer cap", () => {
   assert.equal(botHourlyLimit(false), 20);
   assert.ok(botHourlyLimit(true) >= 100);
 });
+
+test("single distinctive token matches; weak fuzzy does not create ambiguity", () => {
+  const customers = [
+    { id: 1, name: "GM Round Road", englishName: "GM Round Road", mobile: "9789170437" },
+    { id: 2, name: "வக்.ரைமண்ட்", englishName: "Vak.Raymond", mobile: "8526722456" },
+    { id: 3, name: "R.M.Colony.Viji", englishName: "R.M.Colony.Viji", mobile: "9750339498" },
+    { id: 4, name: "Aj.Viji", englishName: "Aj.Viji", mobile: "9787091107" },
+    { id: 5, name: "Kuttathu. Anthony", englishName: "Kuttathu. Anthony", mobile: null },
+    { id: 6, name: "Ya.Vijaya", englishName: "Ya.Vijaya", mobile: null },
+  ];
+  // "raimand" (spoken ரைமண்ட்) is Raymond alone — GM Round Road must
+  // not appear as an ambiguous/wrong match (live complaint 2027-01-01).
+  for (const q of ["raimand balance", "Raymond balance evlo?", "ரைமண்ட் பேலன்ஸ் எவ்வளோ?", "ரைமண்ட் எம்புட்டு பாக்கி?"])
+    assert.deepEqual(matchCustomersByName(customers, q).map((c) => c.id), [2], q);
+  assert.deepEqual(matchCustomersByName(customers, "Anthony balance").map((c) => c.id), [5]);
+  // Shared token stays genuinely ambiguous; Vijaya is not a Viji.
+  assert.deepEqual(matchCustomersByName(customers, "Viji balance").map((c) => c.id).sort(), [3, 4]);
+  assert.deepEqual(matchCustomersByName(customers, "Vijaya balance").map((c) => c.id), [6]);
+  // Generic place words alone never single out a customer.
+  assert.equal(matchCustomersByName(customers, "road balance").length, 0);
+  assert.equal(matchCustomersByName(customers, "GM Round Road balance evlo?")[0].id, 1);
+});
+
+test("Dindigul/Madurai spoken Tamil accents", () => {
+  for (const q of ["எம்புட்டு பாக்கி இருக்கு?", "வேலன்சு எம்புட்டு?", "ரைமண்ட் கடம் எம்புட்டு இருக்குது சொல்லுப்பா"])
+    assert.equal(parseBotQuery(q, NOW).intent, "balance", q);
+  const y = parseBotQuery("நேத்திக்கி என்ன வாங்குனேன்?", NOW);
+  assert.equal(y.intent, "purchases");
+  assert.equal(y.date, "2026-12-31");
+  assert.equal(parseBotQuery("முந்தாநாளு என்ன சரக்கு குடுத்தீங்க?", NOW).date, "2026-12-30");
+  assert.equal(parseBotQuery("embuttu bakki irukkudhu?", NOW).intent, "balance");
+});
+
+import { botDisplayName } from "../shared/whatsapp-bot";
+test("bot names: Tamil primary, transliterated when Tamil name missing", () => {
+  // Stored Tamil name wins, English kept in brackets.
+  assert.equal(botDisplayName("குமார்", "Kumar"), "குமார் (Kumar)");
+  assert.equal(botDisplayName("வக்கம்பட்டி", "Vakkampatti"), "வக்கம்பட்டி (Vakkampatti)");
+  // English-only master data (live KMM list 2027-01-01) transliterates.
+  assert.equal(botDisplayName("GM Round Road", "GM Round Road"), "ஜிஎம் ரவுண்ட் ரோடு (GM Round Road)");
+  assert.equal(botDisplayName("Dindigul", "Dindigul"), "திண்டுக்கல் (Dindigul)");
+  assert.equal(botDisplayName("Kuttathu. Anthony", null), "குட்டத்து. அந்தோணி (Kuttathu. Anthony)");
+  assert.equal(botDisplayName("R.M.Colony.Viji", null), "ஆர்.எம்.காலனி.விஜி (R.M.Colony.Viji)");
+  assert.equal(botDisplayName("NSK.Chandiran", null), "என்எஸ்கே.சந்திரன் (NSK.Chandiran)");
+  assert.equal(botDisplayName("Kalai (Staff)", null), "கலை (ஸ்டாப்) (Kalai (Staff))");
+  assert.equal(botDisplayName("கண்ணி அயிலை", "Kanni Ayilai"), "கண்ணி அயிலை (Kanni Ayilai)");
+  assert.equal(botDisplayName("குமார்", null), "குமார்");
+  assert.equal(botDisplayName(null, null), "");
+});
