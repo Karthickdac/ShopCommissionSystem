@@ -384,6 +384,9 @@ class WhatsAppWebManager {
    *  so a second tab / overlapping client round aborting cannot kill
    *  the pairing another stream is still showing. */
   private pairingHolds = new Map<number, number>();
+  /** In-flight customer-bot handlers, so a hold round can drain replies
+   *  before releasing the socket. */
+  private botHandlers = new Set<Promise<void>>();
   /** Called when a shop connects, so queued messages start flowing. */
   onConnected: ((shopId: number) => void) | null = null;
   /** Called on each successful lease heartbeat (owner instance only),
@@ -864,7 +867,12 @@ class WhatsAppWebManager {
           if (!text && !audio) continue;
           console.log(`[whatsapp-bot] shop ${shopId} incoming ${audio ? "voice" : "text"} from …${senderDigits.slice(-4)}`);
           const { handleBotMessage } = await import("../whatsapp-bot");
-          await handleBotMessage({ shopId, senderDigits, text, audio, audioMimetype });
+          const run = handleBotMessage({
+            shopId, senderDigits, text, audio, audioMimetype,
+            messageId: m.key?.id ?? null,
+          });
+          this.botHandlers.add(run);
+          try { await run; } finally { this.botHandlers.delete(run); }
         } catch (e: any) {
           console.error(`[whatsapp-bot] shop ${shopId} incoming message handling failed: ${e?.message ?? e}`);
         }
@@ -1043,6 +1051,39 @@ class WhatsAppWebManager {
     });
 
     await sock.connect();
+  }
+
+  /** Wait (bounded) for in-flight bot replies to finish sending. */
+  async drainBotHandlers(timeoutMs = 10_000): Promise<void> {
+    if (!this.botHandlers.size) return;
+    await Promise.race([
+      Promise.allSettled(Array.from(this.botHandlers)),
+      new Promise((r) => setTimeout(r, timeoutMs)),
+    ]);
+  }
+
+  /**
+   * End of an always-on hold round: destroy our socket and release the
+   * lease (creds kept, still paired) so the next round / a bill send
+   * reconnects immediately instead of waiting out the 70s lease.
+   * No-op if we do not own the socket.
+   */
+  async releaseForHold(shopId: number): Promise<void> {
+    const session = this.sessions.get(shopId);
+    if (!session || !session.generation || session.leaseLost) return;
+    const generation = session.generation;
+    const wasConnected = session.state === "connected";
+    this.stopLocal(session);
+    session.state = "disconnected";
+    session.qrDataUrl = null;
+    session.qrExpiresAt = null;
+    session.lastError = null;
+    session.leaseLost = false;
+    session.intentionalStop = false;
+    session.conflictRetries = 0;
+    await releaseLease(shopId, generation, { status: this.snapshot(session) });
+    session.generation = 0;
+    if (wasConnected) console.log(`[whatsapp-bot] shop ${shopId} hold socket released for next round`);
   }
 
   /**

@@ -322,6 +322,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const PUBLIC_PATHS = new Set(["/plans", "/billing/webhook"]);
   const isPublicPath = (method: string, path: string) => PUBLIC_PATHS.has(path)
     || (method === "GET" && path === "/whatsapp/cron/process")
+    || (method === "POST" && path === "/whatsapp/bot/hold")
     || path.startsWith("/pay/") || path.startsWith("/payment-links/webhook/") || path.startsWith("/collection-calls/voice/") || path.startsWith("/collection-calls/dtmf/") || path.startsWith("/collection-calls/status/") || path.startsWith("/collection-calls/agent-");
   const READ_ONLY_ALLOWED = (method: string, path: string) =>
     method === "GET" || method === "HEAD" ||
@@ -3481,6 +3482,25 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
       res.json({ success: true, shops: rows.length });
     } catch (error) {
       res.status(500).json({ error: errMessage(error) });
+    }
+  });
+
+  // Always-on customer-bot socket hold. Serverless cannot keep the
+  // WhatsApp socket alive between requests, so a loop on the VPS calls
+  // this continuously: each call holds bot-enabled shops' sockets open
+  // ~45s receiving incoming text/voice, then releases cleanly.
+  // Bearer WHATSAPP_HOLD_SECRET (timing-safe), no data returned.
+  app.post("/api/whatsapp/bot/hold", async (req, res) => {
+    const { botHoldAuthorized, holdBotSockets } = await import("./whatsapp-bot");
+    if (!botHoldAuthorized(req.headers.authorization)) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    try {
+      const result = await holdBotSockets(45_000);
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("[whatsapp-bot] hold failed:", errMessage(error));
+      res.status(500).json({ error: "Hold failed" });
     }
   });
 

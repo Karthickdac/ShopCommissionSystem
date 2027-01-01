@@ -7,8 +7,10 @@
 //  * rate-limited per sender; groups/status/broadcast ignored upstream;
 //  * replies go through the normal paced queue (no bulk, ever).
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
+import { createHash, timingSafeEqual } from "crypto";
 import { db } from "./db";
-import { customers, products, sales, shops, whatsappSettings } from "../shared/schema";
+import { customers, products, sales, shops, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
+import { voiceAgentHttpsBase } from "./sarvam-tts";
 import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
   type BotLang,
@@ -30,17 +32,19 @@ function rateLimited(key: string): boolean {
 /** Voice note -> text via the voice-agent service (Sarvam STT, key stays
  *  there), falling back to a direct Sarvam key if this env has one. */
 export async function transcribeVoiceNote(audio: Buffer, mimetype: string): Promise<string | null> {
-  const base = process.env.VOICE_AGENT_URL?.replace(/\/$/, "");
+  // VOICE_AGENT_URL is not set in production; derive the https base from
+  // VOICE_AGENT_WS_URL (same as OCR/TTS) or voice notes never transcribe.
+  const base = process.env.VOICE_AGENT_URL?.replace(/\/$/, "") || voiceAgentHttpsBase();
   const secret = process.env.VOICE_AGENT_SHARED_SECRET;
   if (base && secret) {
     try {
       // Pre-warm: Render free tier sleeps; wake before the real call.
-      await fetch(`${base}/health`, { signal: AbortSignal.timeout(20_000) }).catch(() => undefined);
+      await fetch(`${base}/health`, { signal: AbortSignal.timeout(12_000) }).catch(() => undefined);
       const res = await fetch(`${base}/transcribe`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-voice-agent-secret": secret },
         body: JSON.stringify({ audio: audio.toString("base64"), mimetype }),
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(35_000),
       });
       const body: any = await res.json().catch(() => null);
       if (res.ok && body?.transcript) return String(body.transcript);
@@ -56,7 +60,7 @@ export async function transcribeVoiceNote(audio: Buffer, mimetype: string): Prom
       form.append("language_code", "ta-IN");
       const res = await fetch("https://api.sarvam.ai/speech-to-text", {
         method: "POST", headers: { "api-subscription-key": key }, body: form,
-        signal: AbortSignal.timeout(60_000),
+        signal: AbortSignal.timeout(35_000),
       });
       const body: any = await res.json().catch(() => null);
       if (res.ok && body?.transcript) return String(body.transcript);
@@ -67,6 +71,8 @@ export async function transcribeVoiceNote(audio: Buffer, mimetype: string): Prom
 
 export interface IncomingBotMessage {
   shopId: number;
+  /** WhatsApp message id — DB dedupe key across socket re-opens. */
+  messageId?: string | null;
   senderDigits: string;
   text?: string | null;
   audio?: Buffer | null;
@@ -76,7 +82,30 @@ export interface IncomingBotMessage {
 export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   const { shopId } = msg;
   const sender = last10(msg.senderDigits);
-  if (sender.length !== 10 || rateLimited(`${shopId}:${sender}`)) return;
+  if (sender.length !== 10) return;
+  // Cross-instance dedupe + rate limit. The always-on hold loop re-opens
+  // the socket every ~minute and WhatsApp re-delivers recent messages as
+  // "append"; without this claim the customer would get duplicate replies.
+  const senderHash = createHash("sha256").update(`${shopId}:${sender}`).digest("hex");
+  if (msg.messageId) {
+    const claimed = await db.insert(whatsappBotIncoming)
+      .values({ shopId, messageId: msg.messageId, senderHash })
+      .onConflictDoNothing()
+      .returning({ id: whatsappBotIncoming.id })
+      .catch(() => [{ id: 0 }]);
+    if (!claimed.length) {
+      console.log(`[whatsapp-bot] shop ${shopId} duplicate incoming ignored`);
+      return;
+    }
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` })
+      .from(whatsappBotIncoming)
+      .where(and(
+        eq(whatsappBotIncoming.shopId, shopId),
+        eq(whatsappBotIncoming.senderHash, senderHash),
+        gte(whatsappBotIncoming.createdAt, new Date(Date.now() - 3600_000)),
+      )).catch(() => [{ n: 0 }]);
+    if (Number(n) > 20) return;
+  } else if (rateLimited(`${shopId}:${sender}`)) return;
 
   const [settings] = await db.select().from(whatsappSettings)
     .where(eq(whatsappSettings.shopId, shopId)).limit(1);
@@ -94,7 +123,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   const { whatsAppManager } = await import("./whatsapp-manager");
   const reply = (text: string) =>
     whatsAppManager.enqueueMessage(shopId, "customer_bot" as any, sender, text, {
-      dedupeKey: `bot:${shopId}:${sender}:${Date.now()}`,
+      dedupeKey: msg.messageId ? `bot:incoming:${shopId}:${msg.messageId}` : `bot:${shopId}:${sender}:${Date.now()}`,
     }).catch(() => undefined);
 
   // Identify: exactly one customer with this mobile in THIS shop.
@@ -200,4 +229,62 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
     return;
   }
   await reply(botHelpText(shopName, lang));
+}
+
+/** Timing-safe check for the always-on hold endpoint (VPS loop caller). */
+export function botHoldAuthorized(header: string | undefined): boolean {
+  const secret = process.env.WHATSAPP_HOLD_SECRET || process.env.CRON_SECRET;
+  if (!secret || !header) return false;
+  const digest = (v: string) => createHash("sha256").update(v).digest();
+  return timingSafeEqual(digest(header), digest(`Bearer ${secret}`));
+}
+
+/**
+ * Always-on incoming socket on serverless: Vercel freezes the instance
+ * after each request, so no socket survives to receive customer
+ * messages. A tiny loop on the VPS calls this endpoint continuously;
+ * each call connects every bot-enabled paired shop, holds the function
+ * (and therefore the Baileys sockets) open ~45s receiving live
+ * messages, then releases the leases cleanly so the next round
+ * reconnects immediately and WhatsApp delivers anything sent in the
+ * few-second gap as "append" (deduped in DB above).
+ */
+export async function holdBotSockets(holdMs = 45_000): Promise<{ shops: number; connected: number }> {
+  const rows = await db.select().from(whatsappSettings).where(and(
+    eq(whatsappSettings.provider, "whatsapp_web"),
+    eq(whatsappSettings.isEnabled, true),
+    eq(whatsappSettings.botEnabled, true),
+  ));
+  if (!rows.length) return { shops: 0, connected: 0 };
+  const { whatsAppWebManager, hasStoredSession } = await import("./whatsapp/web-session");
+  const shopIds: number[] = [];
+  for (const row of rows) {
+    if (await hasStoredSession(row.shopId)) shopIds.push(row.shopId);
+  }
+  if (!shopIds.length) return { shops: 0, connected: 0 };
+  // Keep the Render voice agent warm so voice-note transcription is fast.
+  const base = voiceAgentHttpsBase();
+  if (base) void fetch(`${base}/health`, { signal: AbortSignal.timeout(8_000) }).catch(() => undefined);
+  const deadline = Date.now() + holdMs;
+  let lastAttempt = 0;
+  while (Date.now() < deadline) {
+    if (Date.now() - lastAttempt > 4_000) {
+      lastAttempt = Date.now();
+      for (const shopId of shopIds) {
+        if (!whatsAppWebManager.isConnected(shopId)) {
+          void whatsAppWebManager.connect(shopId).catch(() => undefined);
+        }
+      }
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  const connected = shopIds.filter((id) => whatsAppWebManager.isConnected(id)).length;
+  // Let in-flight bot replies finish, then release sockets/leases so the
+  // next hold round (or a bill send) takes over without a 70s lease wait.
+  await whatsAppWebManager.drainBotHandlers(10_000).catch(() => undefined);
+  for (const shopId of shopIds) {
+    await whatsAppWebManager.releaseForHold(shopId).catch(() => undefined);
+  }
+  console.log(`[whatsapp-bot] hold round done shops=${shopIds.length} connected=${connected}`);
+  return { shops: shopIds.length, connected };
 }

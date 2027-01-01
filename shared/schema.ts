@@ -967,6 +967,22 @@ export const whatsappMessageLog = pgTable("whatsapp_message_log", {
   index("whatsapp_message_log_shop_status_idx").on(table.shopId, table.status),
 ]);
 
+// Incoming customer-bot messages already handled. The socket may be
+// re-opened every minute by the always-on hold loop (serverless), and
+// WhatsApp then re-delivers recent messages as "append" — this table is
+// the cross-instance dedupe + rate-limit record so a customer never gets
+// the same reply twice. Sender stored only as a hash.
+export const whatsappBotIncoming = pgTable("whatsapp_bot_incoming", {
+  id: serial("id").primaryKey(),
+  shopId: integer("shop_id").references(() => shops.id).notNull(),
+  messageId: text("message_id").notNull(),
+  senderHash: text("sender_hash").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("whatsapp_bot_incoming_shop_msg_unique").on(table.shopId, table.messageId),
+  index("whatsapp_bot_incoming_sender_idx").on(table.shopId, table.senderHash, table.createdAt),
+]);
+
 // Shop-specific WhatsApp templates
 export const whatsappTemplates = pgTable("whatsapp_templates", {
   id: serial("id").primaryKey(),
