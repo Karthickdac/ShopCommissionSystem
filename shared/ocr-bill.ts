@@ -418,6 +418,21 @@ export function parseBillMarkdown(pages: string[]): Record<string, unknown> {
     }
   });
 
+  // Fill a missing page subtotal from its items when the grand total
+  // already reconciles, so review does not warn about a phantom mismatch.
+  {
+    const itemsSum = items.filter((i: any) => !i.crossedOut)
+      .reduce((sum: number, i: any) => sum + (i.amount || 0), 0);
+    if (grandTotal > 0 && Math.abs(itemsSum - grandTotal) <= 1) {
+      pages.forEach((_, idx) => {
+        if (!pageSubtotals[idx]) {
+          pageSubtotals[idx] = items
+            .filter((i: any) => i.page === idx + 1 && !i.crossedOut)
+            .reduce((sum: number, i: any) => sum + (i.amount || 0), 0);
+        }
+      });
+    }
+  }
   if (!grandTotal && pageSubtotals.length) {
     grandTotal = pageSubtotals.reduce((s, v) => s + (v || 0), 0);
   }
