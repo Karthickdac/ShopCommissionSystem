@@ -22,9 +22,39 @@ export function initPwaInstall() {
     notify();
   });
   if ("serviceWorker" in navigator && import.meta.env.PROD) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // A new service worker taking over a blank/stale page reloads it once
+    // onto the fresh shell; a healthy running app is never interrupted.
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      const root = document.getElementById("root");
+      if (!reloading && (!root || root.childElementCount === 0)) {
+        reloading = true;
+        window.location.reload();
+      }
     });
+    const register = () => {
+      navigator.serviceWorker
+        .register("/sw.js", { updateViaCache: "none" })
+        .then((registration) => {
+          const checkForUpdate = () => registration.update().catch(() => {});
+          checkForUpdate();
+          window.setInterval(checkForUpdate, 15 * 60 * 1000);
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") checkForUpdate();
+          });
+          registration.addEventListener("updatefound", () => {
+            const worker = registration.installing;
+            worker?.addEventListener("statechange", () => {
+              if (worker.state === "installed" && navigator.serviceWorker.controller) {
+                worker.postMessage("SKIP_WAITING");
+              }
+            });
+          });
+        })
+        .catch(() => {});
+    };
+    if (document.readyState === "complete") register();
+    else window.addEventListener("load", register);
   }
 }
 

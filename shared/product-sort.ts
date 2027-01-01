@@ -1,6 +1,6 @@
 // Product ordering everywhere (POS, Masters, dropdowns, reports):
-// alphabetical by English name, all Damage items grouped last
-// (alphabetical within the Damage group).
+// alphabetical by English name, all Damage/Dead items grouped last
+// (alphabetical within the Damage/Dead group).
 export interface SortableProduct {
   englishName?: string | null;
   tamilName?: string | null;
@@ -10,8 +10,15 @@ export interface SortableProduct {
 export function isDamageProduct(p: SortableProduct): boolean {
   const name = (p.englishName || "").trim().toLowerCase();
   const cat = (p.category || "").trim().toLowerCase();
-  return cat === "damage" || name === "damage" || name.startsWith("damage ") || name.endsWith("-damage") || name.includes("-damage");
+  return (
+    cat === "damage" || cat === "dead" ||
+    name === "damage" || name === "dead" ||
+    name.startsWith("damage ") || name.startsWith("dead ") ||
+    name.includes("-damage") || name.includes("-dead")
+  );
 }
+
+export const isDamageOrDeadProduct = isDamageProduct;
 
 export function compareProducts(a: SortableProduct, b: SortableProduct): number {
   const da = isDamageProduct(a) ? 1 : 0;

@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { focusNextField } from "@/lib/enter-navigation";
 import { sortProducts } from "@shared/product-sort";
 import { productMatchesQuery, productAliasesFor } from "@shared/product-aliases";
 
@@ -37,12 +38,13 @@ export function ProductSelect({
     () => sorted.filter((p) => productMatchesQuery(p, query)).slice(0, 60),
     [sorted, query],
   );
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const selected = sorted.find((p) => p.id.toString() === value);
 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (!o) setQuery(""); }}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" disabled={disabled}
+        <Button ref={triggerRef} type="button" variant="outline" disabled={disabled}
           className={cn("w-full justify-between font-normal", className)}>
           <span className={cn("truncate", !selected && "text-muted-foreground")}>
             {selected ? `${selected.tamilName} · ${selected.englishName}` : allowAll && value === "all" ? "All Products" : placeholder}
@@ -54,6 +56,19 @@ export function ProductSelect({
         <div className="flex items-center gap-2 border-b px-3 py-2">
           <Search className="h-4 w-4 shrink-0 opacity-50" />
           <Input autoFocus value={query} onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                const first = filtered[0];
+                if (first) {
+                  onValueChange(first.id.toString());
+                  setOpen(false);
+                  setQuery("");
+                  // Move to the next field (qty/rate) after selecting.
+                  setTimeout(() => { if (triggerRef.current) focusNextField(triggerRef.current); }, 50);
+                }
+              }
+            }}
             placeholder="Type product name / பொருள் பெயர்..."
             className="h-8 border-0 p-0 shadow-none focus-visible:ring-0" />
         </div>

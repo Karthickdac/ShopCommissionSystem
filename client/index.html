@@ -199,6 +199,51 @@
       <p><a href="/pricing">See pricing</a> · <a href="/signup">Start free trial</a> · <a href="/auth">Sign in</a></p>
       <p>Please enable JavaScript to use SandhaiBook.</p>
     </noscript>
+    <script>
+      // Stale-shell recovery: if a cached index.html points at hashed chunks
+      // that no longer exist after a deploy, clear caches + service worker
+      // and reload once onto the fresh shell instead of a blank white page.
+      (function () {
+        var KEY = "sb-shell-recovery-at";
+        function recover() {
+          try {
+            var last = Number(sessionStorage.getItem(KEY) || 0);
+            if (Date.now() - last < 60000) return;
+            sessionStorage.setItem(KEY, String(Date.now()));
+          } catch (e) {}
+          var done = function () { window.location.reload(); };
+          var jobs = [];
+          if (window.caches) {
+            jobs.push(caches.keys().then(function (keys) {
+              return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+            }).catch(function () {}));
+          }
+          if (navigator.serviceWorker) {
+            jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+              return Promise.all(regs.map(function (r) { return r.unregister(); }));
+            }).catch(function () {}));
+          }
+          Promise.all(jobs).then(done, done);
+          setTimeout(done, 3000);
+        }
+        window.addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && (t.tagName === "SCRIPT" || t.tagName === "LINK")) {
+            var url = t.src || t.href || "";
+            if (url.indexOf("/assets/") !== -1) recover();
+          }
+        }, true);
+        window.addEventListener("vite:preloadError", recover);
+        window.addEventListener("unhandledrejection", function (e) {
+          var msg = String((e.reason && e.reason.message) || e.reason || "");
+          if (/dynamically imported module|Loading chunk|Importing a module script failed/i.test(msg)) recover();
+        });
+        setTimeout(function () {
+          var root = document.getElementById("root");
+          if (navigator.onLine && root && root.childElementCount === 0) recover();
+        }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
