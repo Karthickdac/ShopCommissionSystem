@@ -268,7 +268,8 @@ function canonToken(raw: string): string {
   t = t.replace(/^jiem/, "gm").replace(/^jien/, "gn").replace(/^jies/, "gs")
        .replace(/^ji(?=[a-z]{2,})/, "g");
   const INITIALS: Record<string, string> = {
-    ji: "g", jee: "g", em: "m", en: "n", es: "s", ar: "r", ke: "k", pee: "p",
+    ji: "g", jee: "g", em: "m", en: "n", es: "s", ar: "r", aar: "r", ke: "k", pee: "p",
+    eje: "ag", aje: "ag", aem: "m", aen: "n",
     pi: "p", tee: "t", ti: "t", vee: "v", vi: "v", ai: "i", dee: "d", bee: "b",
     see: "c", ef: "f", el: "l", oo: "u", yu: "u", ex: "x", zed: "z",
   };
@@ -340,16 +341,29 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
       const latin = tamilToLatin(joined).toLowerCase();
       if (latin && !QUERY_STOPWORDS.has(latin)) pool.add(latin);
     }
+    // Initials said as one token ("RM Colony Viji", "NSK Chandiran")
+    // must also match names stored split ("R.M.Colony.Viji").
+    const single = tamilToLatin(rawTokens[i]).toLowerCase();
+    if (/^[a-z]{2,4}$/.test(single))
+      for (const ch of single) pool.add(canonToken(ch));
   }
   const queryTokens = Array.from(pool);
-  const scored: { c: T; score: number }[] = [];
+  const scored: { c: T; score: number; matchedTokens: number }[] = [];
   for (const c of customers) {
     let score = 0;
-    if (mobileInText && String(c.mobile ?? "").replace(/\D/g, "").slice(-10) === mobileInText) score = 1000;
-    for (const variant of [c.englishName, c.name]) {
+    let matchedTokens = 0;
+    const consider = (s: number, tokens: number) => {
+      if (s > score) { score = s; matchedTokens = tokens; }
+    };
+    if (mobileInText && String(c.mobile ?? "").replace(/\D/g, "").slice(-10) === mobileInText) consider(1000, 99);
+    // Joined form too: "Siruna Patti" said as one word சிறுநாப்பட்டி,
+    // "GM Round Road" as gmroundroad.
+    const variants = [c.englishName, c.name,
+      ...[c.englishName, c.name].map((v) => normName(v ?? "").replace(/ /g, "") || null)];
+    for (const variant of variants) {
       const name = normName(variant ?? "");
       if (!name) continue;
-      if (query.includes(name)) score = Math.max(score, 500 + name.length);
+      if (query.includes(name)) consider(500 + name.length, name.split(" ").length);
       const nameTokens = name.split(" ").map(canonToken).filter((t) => t.length >= 1);
       if (!nameTokens.length || !queryTokens.length) continue;
       const sims = nameTokens.map((nt) =>
@@ -360,32 +374,54 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
       // is not a person match at all.
       const onlyGenericMatched = matched > 0 && matched < nameTokens.length &&
         nameTokens.every((nt, i) => sims[i] < 0.62 || GENERIC_NAME_TOKENS.has(nt));
-      if (matched === nameTokens.length) score = Math.max(score, 400 + avg * 100);
+      // A one-token name needs a close match: skeleton similarity is
+      // loose enough that "round" ~ "raimand" (0.75) and the joined
+      // query token "gmround" ~ "raimand" (0.8) scored 475-480 and
+      // made exact "GM Round Road" look ambiguous (live 2027-01-01).
+      if (matched === nameTokens.length &&
+          (nameTokens.length > 1 || (sims[0] >= 0.85 &&
+            // Joined-name skeleton is too loose alone ("yavijaya" ~
+            // "viji" skeleton-equal): spelling must also be close.
+            queryTokens.some((qt) => editRatio(nameTokens[0], qt) >= 0.7))))
+        consider(400 + avg * 100, matched);
       else if (onlyGenericMatched) { /* no partial score */ }
       else if (matched >= 2 && matched / nameTokens.length >= 0.66)
-        score = Math.max(score, 150 + avg * 100);
-      else if (matched === 1 && nameTokens.length === 1 && sims[0] >= 0.8)
-        score = Math.max(score, 250);
+        consider(150 + avg * 100, matched);
+      else if (matched === 1 && nameTokens.length === 1 && sims[0] >= 0.85 &&
+          queryTokens.some((qt) => editRatio(nameTokens[0], qt) >= 0.7))
+        consider(250, 1);
       // One distinctive token spoken alone ("Raymond" / ரைமண்ட் ->
       // "raimand" for Vak.Raymond, "Anthony" for Kuttathu. Anthony)
       // must match even though the place/initial prefix was not said.
       // Skeleton similarity alone is too loose (Viji vs Vijaya), so the
       // canonical spelling must also be close. Several customers sharing
       // that token (the Vijis) all score alike and stay ambiguous.
-      const bestIdx = sims.indexOf(Math.max(...sims));
+      const bestIdx = nameTokens.reduce((best, nt, i) =>
+        !GENERIC_NAME_TOKENS.has(nt) && (best < 0 || sims[i] > sims[best]) ? i : best, -1);
       const bestToken = nameTokens[bestIdx];
       if (bestToken && bestToken.length >= 4 && !GENERIC_NAME_TOKENS.has(bestToken)
         && sims[bestIdx] >= 0.9
         && queryTokens.some((qt) => editRatio(bestToken, qt) >= 0.7))
-        score = Math.max(score, 320 + sims[bestIdx] * 50);
+        consider(320 + sims[bestIdx] * 50, 1);
     }
-    if (score > 0) scored.push({ c, score });
+    if (score > 0) scored.push({ c, score, matchedTokens });
   }
-  scored.sort((a, b) => b.score - a.score);
+  scored.sort((a, b) => b.score - a.score || b.matchedTokens - a.matchedTokens);
   // A clear winner (full spoken-name match, or one distinctive token
   // like Raymond) should not be reported as ambiguous just because
   // weaker fuzzy matches also scored (raimand ~ round/road pulled
   // GM Round Road into the list). Equal strong matches stay ambiguous.
+  // An exact full name in the message (score >= 500) is decisive
+  // unless another customer also matches exactly (duplicate names).
+  const exact = scored.filter((s) => s.score >= 500);
+  if (exact.length === 1) return [exact[0].c];
+  // Longer full name beats a subset name inside it ("Uzhavar
+  // Karuppaiya" / "Kumar Samy" said in full is not ambiguous with
+  // plain "Karuppaiya" / "Kumar"), even when scores are close.
+  if (scored.length > 1 && scored[0].score >= 400 &&
+      scored[0].matchedTokens > scored[1].matchedTokens &&
+      scored[0].score >= scored[1].score - 20)
+    return [scored[0].c];
   const clear = scored.length > 1 && scored[0].score >= 320 &&
     scored[0].score - scored[1].score >= 50 ? [scored[0]] : scored;
   return clear.map((s) => s.c);
@@ -482,9 +518,17 @@ export function botAdminAllBalancesTexts(args: {
 // then lists every customer in that place with balances.
 export interface BotPlaceCandidate { id: number; name: string; englishName?: string | null }
 
+const PLACE_ALIASES: Record<string, string> = {
+  trichy: "tiruchirappalli tiruchi", tiruchirappalli: "trichy tiruchi",
+  dindigul: "dindukkal", palani: "pazhani", pazhani: "palani",
+};
 export function matchPlacesByName<T extends BotPlaceCandidate>(places: T[], text: string): T[] {
   return matchCustomersByName(
-    places.map((p) => ({ ...p, mobile: null })), text) as unknown as T[];
+    places.map((p) => {
+      const alias = PLACE_ALIASES[normName(p.englishName ?? p.name).replace(/ /g, "")];
+      return { ...p, mobile: null,
+        englishName: alias ? `${p.englishName ?? p.name} ${alias}` : p.englishName };
+    }), text) as unknown as T[];
 }
 
 /** Plural trader/customer wording => a place LIST, not one customer. */

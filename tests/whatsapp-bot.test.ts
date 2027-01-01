@@ -235,3 +235,74 @@ test("bot names: Tamil primary, transliterated when Tamil name missing", () => {
   assert.equal(botDisplayName("குமார்", null), "குமார்");
   assert.equal(botDisplayName(null, null), "");
 });
+
+import { matchPlacesByName, asksPlaceTraders } from "../shared/whatsapp-bot";
+test("trained variants: every KMM customer + place, Tamil/Tanglish/STT", () => {
+  const names = ["GM Round Road","raimand","Kuttathu. Anthony","R.M.Colony.Viji","Aj.Viji",
+    "NSK.Chandiran","Karuppaiya","Kalai (Staff)","Uzhavar Karuppaiya","Praveen Ramakrishnan",
+    "Easupallam Dharmar","YA.Kavin","Veeraiya","Leelavathi Jhoncy","Thamarapatti Muthu",
+    "Raja Mohamed","YA.Birla","Olly Chithra","Va.Balraj","Ai.Murugan","Ya.Vijaya",
+    "Siruna.Patti. Sevuthiyamma","YA.Sekar","YA.Sutha","Iyyam.Tamilmaran","Kumar","Kumar Samy"];
+  const cs = names.map((n, i) => ({ id: i + 1, name: n, englishName: n, mobile: null }));
+  const queries: [string, number][] = [
+    // Exact full name must never be ambiguous with raimand (live 2027-01-01 21:18).
+    ["GM Round Road",1],["ஜிஎம் ரவுண்ட் ரோடு பேலன்ஸ் எவ்வளோ?",1],["gm round road bakki",1],
+    ["raimand balance",2],["ரைமண்ட் எம்புட்டு பாக்கி?",2],["Raymond details",2],
+    ["Anthony balance",3],["அந்தோணி பாக்கி எம்புட்டு?",3],["kuttathu anthony details",3],
+    ["R M Colony Viji balance",4],["ஆர் எம் காலனி விஜி பாக்கி",4],["RM Colony Viji",4],
+    ["Aj Viji balance",5],["ஏஜே விஜி பேலன்ஸ்",5],
+    ["NSK Chandiran balance",6],["என்எஸ்கே சந்திரன் பாக்கி",6],["Chandiran details",6],
+    ["Karuppaiya balance",7],["கருப்பையா பாக்கி எம்புட்டு?",7],
+    ["Kalai balance",8],["கலை பாக்கி",8],
+    ["Uzhavar Karuppaiya balance",9],["உழவர் கருப்பையா பாக்கி",9],
+    ["Praveen Ramakrishnan balance",10],["பிரவீன் ராமகிருஷ்ணன் பாக்கி",10],
+    ["Praveen details",10],["Ramakrishnan balance",10],
+    ["Easupallam Dharmar balance",11],["ஈசுப்பள்ளம் தர்மர் பாக்கி",11],["Dharmar details",11],
+    ["YA Kavin balance",12],["ஒய்ஏ கவின் பாக்கி",12],["Kavin details",12],
+    ["Veeraiya balance",13],["வீரையா பாக்கி",13],
+    ["Leelavathi Jhoncy balance",14],["லீலாவதி ஜான்சி பாக்கி",14],["Leelavathi details",14],
+    ["Thamarapatti Muthu balance",15],["தாமரைப்பட்டி முத்து பாக்கி",15],["Muthu details",15],
+    ["Raja Mohamed balance",16],["ராஜா முகமது பாக்கி",16],["Mohamed details",16],
+    ["YA Birla balance",17],["பிர்லா பாக்கி",17],
+    ["Olly Chithra balance",18],["சித்ரா பாக்கி",18],
+    ["Va Balraj balance",19],["பல்ராஜ் பாக்கி",19],
+    ["Ai Murugan balance",20],["முருகன் பாக்கி எம்புட்டு?",20],
+    ["Ya Vijaya balance",21],["விஜயா பாக்கி",21],
+    ["Sevuthiyamma balance",22],["செவுத்தியம்மா பாக்கி",22],
+    ["YA Sekar balance",23],["சேகர் பாக்கி",23],
+    ["YA Sutha balance",24],["சுதா பாக்கி",24],
+    ["Iyyam Tamilmaran balance",25],["தமிழ்மாறன் பாக்கி",25],
+    ["Kumar balance",26],["குமார் பாக்கி",26],
+    ["Kumar Samy balance",27],["குமார் சாமி பாக்கி",27],
+  ];
+  for (const [q, id] of queries)
+    assert.deepEqual(matchCustomersByName(cs, q).map((c) => c.id), [id], q);
+  // Shared first name stays ambiguous; generic words match nobody.
+  assert.deepEqual(matchCustomersByName(cs, "Viji balance").map((c) => c.id).sort(), [4, 5]);
+  assert.equal(matchCustomersByName(cs, "round road balance").length, 0);
+
+  const places = ["Dindigul","Vakkampatti","Thamarapatti","Anna Fish Market","Kasivilangi",
+    "Trichy","Madurai","Natham","Palani","Oddanchatram","Vedasandur","Siruna Patti",
+    "Easupallam","Kulumani"].map((n, i) => ({ id: i + 1, name: n, englishName: n }));
+  const placeQueries: [string, number][] = [
+    ["dindigul traders details",1],["திண்டுக்கல் வியாபாரிகள்",1],["dindukkal vyabarigal",1],
+    ["vakkampatti customers outstanding",2],["வக்கம்பட்டி வியாபாரிகள்",2],
+    ["யாப்பம்பட்டில் வியாபாரிகள்",2],["vakkampatti la irukkura traders",2],
+    ["thamarapatti traders",3],["தாமரைப்பட்டி வியாபாரிகள்",3],["thamarapatti customers list",3],
+    ["anna fish market traders",4],["அண்ணா மீன் மார்க்கெட் வியாபாரிகள்",4],
+    ["kasivilangi traders",5],["காசிவிலங்கி வியாபாரிகள்",5],
+    ["trichy traders details",6],["திருச்சி வியாபாரிகள்",6],["tiruchirappalli traders",6],
+    ["madurai traders",7],["மதுரை வியாபாரிகள்",7],
+    ["natham traders",8],["நத்தம் வியாபாரிகள்",8],
+    ["palani traders",9],["பழனி வியாபாரிகள்",9],
+    ["oddanchatram traders",10],["ஒட்டன்சத்திரம் வியாபாரிகள்",10],
+    ["vedasandur traders",11],["வேடசந்தூர் வியாபாரிகள்",11],
+    ["siruna patti traders",12],["சிறுநாப்பட்டி வியாபாரிகள்",12],
+    ["easupallam traders",13],["ஈசுப்பள்ளம் வியாபாரிகள்",13],
+    ["kulumani traders",14],["குழுமணி வியாபாரிகள்",14],
+  ];
+  for (const [q, id] of placeQueries) {
+    assert.equal(matchPlacesByName(places, q)[0]?.id, id, q);
+    assert.equal(asksPlaceTraders(q), true, q);
+  }
+});
