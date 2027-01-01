@@ -272,17 +272,20 @@ export default function SupplierBillPage() {
       if (!product) return null;
       
       const averagePrice = data.totalAmount / data.totalQuantity;
-      
+      const supplierPrice = supplierPriceFor(productId, data.totalQuantity);
+      // Edit price starts at the supplier's original price (margin zero);
+      // it only moves when the user edits it. Sold avg stays for reference.
+      const initialPrice = supplierPrice ?? averagePrice;
       return {
         id: productId.toString(),
         productId,
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        supplierPrice: supplierPriceFor(productId, data.totalQuantity),
+        supplierPrice,
         editedQuantity: inputQty(data.totalQuantity),
-        editedPrice: inputMoney(averagePrice),
-        total: data.totalAmount
+        editedPrice: inputMoney(initialPrice),
+        total: data.totalQuantity * initialPrice
       };
     }).filter(Boolean) as SupplierBillItem[];
 
@@ -335,17 +338,20 @@ export default function SupplierBillPage() {
       if (!product) return null;
       
       const averagePrice = data.totalAmount / data.totalQuantity;
-      
+      const supplierPrice = supplierPriceFor(productId, data.totalQuantity);
+      // Edit price starts at the supplier's original price (margin zero);
+      // it only moves when the user edits it. Sold avg stays for reference.
+      const initialPrice = supplierPrice ?? averagePrice;
       return {
         id: productId.toString(),
         productId,
         product,
         soldQuantity: data.totalQuantity,
         averagePrice,
-        supplierPrice: supplierPriceFor(productId, data.totalQuantity),
+        supplierPrice,
         editedQuantity: inputQty(data.totalQuantity),
-        editedPrice: inputMoney(averagePrice),
-        total: data.totalAmount
+        editedPrice: inputMoney(initialPrice),
+        total: data.totalQuantity * initialPrice
       };
     }).filter(Boolean) as SupplierBillItem[];
 
@@ -425,8 +431,12 @@ export default function SupplierBillPage() {
       const next = prev.map((i) => {
         if (i.supplierPrice != null) return i;
         const sp = supplierPriceFor(i.productId, i.soldQuantity);
-        if (sp != null) changed = true;
-        return sp != null ? { ...i, supplierPrice: sp } : i;
+        if (sp == null) return i;
+        changed = true;
+        const untouched = Math.abs(parseClean(i.editedPrice) - i.averagePrice) < 0.005;
+        return untouched
+          ? { ...i, supplierPrice: sp, editedPrice: inputMoney(sp), total: parseClean(i.editedQuantity) * sp }
+          : { ...i, supplierPrice: sp };
       });
       return changed ? next : prev;
     });
@@ -992,7 +1002,7 @@ export default function SupplierBillPage() {
           {billItems.length > 0 && billItems.some((i) => i.supplierPrice != null) && (
             <div className="mb-6 flex flex-wrap gap-4 rounded-lg border bg-gray-50 px-4 py-3 text-sm">
               <span>{t("Supplier price total", "சப்ளையர் விலை மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + (i.supplierPrice ?? 0) * parseClean(i.editedQuantity), 0))}</strong></span>
-              <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.total, 0))}</strong></span>
+              <span>{t("Sold total", "விற்ற மொத்தம்")}: <strong>{cleanINR(billItems.reduce((sum, i) => sum + i.averagePrice * i.soldQuantity, 0))}</strong></span>
               {(() => { const mt = billItems.reduce((sum, i) => sum + (supplierMargin({ supplierPrice: i.supplierPrice, soldPrice: parseClean(i.editedPrice), quantity: parseClean(i.editedQuantity) })?.total ?? 0), 0);
                 return <span>{t("Total margin", "மொத்த லாபம்")}: <strong className={mt >= 0 ? "text-green-700" : "text-red-600"}>{cleanINR(mt)}</strong></span>; })()}
             </div>

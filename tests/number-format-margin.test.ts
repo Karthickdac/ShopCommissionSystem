@@ -77,4 +77,7 @@ test("supplier price family match: voucher classified differently from sale", ()
   // Vanjaram margin with comma edit price parses to 1000, margin +120 not -879
   assert.deepEqual(supplierMargin({ supplierPrice: 880, soldPrice: parseClean("1,000"), quantity: 25 }),
     { perUnit: 120, total: 3000, percent: 13.6 });
+  // Initial edit price preloads supplier price -> margin zero until edited
+  assert.deepEqual(supplierMargin({ supplierPrice: 880, soldPrice: 880, quantity: 25 }),
+    { perUnit: 0, total: 0, percent: 0 });
 });
