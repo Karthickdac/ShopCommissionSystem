@@ -38,6 +38,7 @@ export interface OcrBill {
   totalBoxes: number;
   itemsTotal: number;         // sum of item amounts
   warnings: string[];
+  rawText?: string;           // provider markdown, for review/debug
 }
 
 const num = (v: unknown): number => {
@@ -152,6 +153,7 @@ export function normalizeOcrBill(raw: any): OcrBill {
     billNumbers,
     date: normalizeOcrDate(raw?.date),
     items, pageSubtotals, grandTotal, roundedTotal, totalBoxes, itemsTotal, warnings,
+    rawText: typeof raw?.rawText === "string" ? raw.rawText.slice(0, 8000) : undefined,
   };
 }
 
