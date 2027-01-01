@@ -116,3 +116,29 @@ test("notebook rawText fallback when model returns no structured items", () => {
   assert.equal(bill.items.length, 2);
   assert.equal(bill.itemsTotal, 7840);
 });
+
+test("sarvam markdown table parses into bill rows", async () => {
+  const { parseBillMarkdown, normalizeOcrBill } = await import("../shared/ocr-bill");
+  const md = [
+    "# RVA SEA FOODS",
+    "Kilinjalmedu, Karaikal.",
+    "Mobile : 86758 28487",
+    "No. : 941 Date : 1/1/2027",
+    "Name : Kmm",
+    "| Rate | Particulars | Box | Kg | Amount |",
+    "|---|---|---|---|---|",
+    "| 280 | கோழி | 6 | 25 | 42000 |",
+    "| 880 | VJ | 1 | 26 | 22880 |",
+    "| ~~280~~ | ~~நெத்திலி~~ | ~~1~~ | ~~15~~ | ~~4200~~ |",
+    "| | | 23 | | 175675 |",
+  ].join("\n");
+  const bill = normalizeOcrBill(parseBillMarkdown([md]));
+  assert.equal(bill.supplierName, "RVA SEA FOODS");
+  assert.equal(bill.supplierMobile, "8675828487");
+  assert.deepEqual(bill.billNumbers, ["941"]);
+  assert.equal(bill.date, "2027-01-01");
+  assert.equal(bill.items.length, 2); // crossed-out excluded
+  assert.equal(bill.items[0].totalKg, 150);
+  assert.equal(bill.items[0].amount, 42000);
+  assert.equal(bill.pageSubtotals[0], 175675);
+});

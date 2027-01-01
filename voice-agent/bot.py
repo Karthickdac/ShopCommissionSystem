@@ -396,6 +396,96 @@ async def tts_preview(request: Request):
                     headers={**hdrs, "X-TTS-Cache": "miss"})
 
 
+@app.post("/ocr-bill")
+async def ocr_bill(request: Request):
+    """Handwritten bill OCR via Sarvam Parse (Tamil handwriting, tables).
+    Server-to-server only: shared-secret header, Sarvam key never leaves
+    this service. Body: {"images": [{"data": base64, "mediaType": ...}]}.
+    Returns {"pages": [markdown per page]} for SandhaiBook to structure."""
+    given = request.headers.get("x-voice-agent-secret", "")
+    if len(AGENT_SECRET) < 16 or not hmac.compare_digest(given, AGENT_SECRET):
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not os.getenv("SARVAM_API_KEY"):
+        return JSONResponse({"error": "SARVAM_API_KEY not configured"}, status_code=503)
+    body = await request.json()
+    images = (body.get("images") or [])[:4]
+    if not images:
+        return JSONResponse({"error": "images required"}, status_code=400)
+    headers = {"api-subscription-key": os.getenv("SARVAM_API_KEY")}
+    files = []
+    for i, img in enumerate(images):
+        try:
+            raw = base64.b64decode(str(img.get("data") or ""))
+        except Exception:
+            return JSONResponse({"error": f"page {i + 1} is not valid base64"}, status_code=400)
+        ext = "png" if "png" in str(img.get("mediaType") or "") else "jpg"
+        files.append(("file", (f"page{i + 1}.{ext}", raw, f"image/{'png' if ext == 'png' else 'jpeg'}")))
+    async with httpx.AsyncClient(timeout=60) as client:
+        r = await client.post(
+            "https://api.sarvam.ai/doc-ai/v1/job/parse",
+            headers=headers, files=files,
+            data={"language": "ta-IN", "content_type": "mixed", "output_format": "md"})
+        if r.status_code not in (200, 201):
+            logger.warning(f"sarvam parse submit failed {r.status_code}: {r.text[:300]}")
+            return JSONResponse(
+                {"error": f"Sarvam Parse failed ({r.status_code}): {r.text[:300]}"},
+                status_code=502)
+        job_id = (r.json() or {}).get("job_id")
+        if not job_id:
+            return JSONResponse({"error": "Sarvam Parse returned no job id"}, status_code=502)
+        status = ""
+        for _ in range(45):
+            await asyncio.sleep(2)
+            sr = await client.get(
+                f"https://api.sarvam.ai/doc-ai/v1/job/{job_id}/status", headers=headers)
+            status = str((sr.json() or {}).get("status") or "").lower()
+            if status in ("completed", "partially_completed", "failed", "rejected"):
+                break
+        if status not in ("completed", "partially_completed"):
+            return JSONResponse(
+                {"error": f"Sarvam Parse job did not complete ({status or 'timeout'})"},
+                status_code=502)
+        # Markdown ZIP download; fall back to JSON results text blocks.
+        pages = []
+        dr = await client.get(
+            f"https://api.sarvam.ai/doc-ai/v1/job/{job_id}/download-url", headers=headers)
+        url = (dr.json() or {}).get("url") if dr.status_code == 200 else None
+        if url:
+            zr = await client.get(url)
+            if zr.status_code == 200:
+                import io, zipfile
+                try:
+                    zf = zipfile.ZipFile(io.BytesIO(zr.content))
+                    for name in sorted(zf.namelist()):
+                        if name.lower().endswith((".md", ".html", ".json", ".txt")):
+                            pages.append(zf.read(name).decode("utf-8", "replace"))
+                except Exception as e:
+                    logger.warning(f"sarvam parse zip read failed: {e}")
+        if not pages:
+            rr = await client.get(
+                f"https://api.sarvam.ai/doc-ai/v1/job/{job_id}/results",
+                headers={**headers, "Accept-Encoding": "gzip"})
+            if rr.status_code == 200:
+                texts = []
+                def collect(node):
+                    if isinstance(node, dict):
+                        for k, v in node.items():
+                            if k in ("text", "markdown", "content") and isinstance(v, str) and v.strip():
+                                texts.append(v)
+                            else:
+                                collect(v)
+                    elif isinstance(node, list):
+                        for v in node:
+                            collect(v)
+                collect(rr.json())
+                if texts:
+                    pages = ["\n".join(texts)]
+        if not pages:
+            return JSONResponse({"error": "Sarvam Parse returned no readable text"},
+                                status_code=502)
+        return {"pages": pages, "provider": "sarvam-parse"}
+
+
 def plivo_stream_signature_valid(ws: WebSocket, call_id: str, token: str) -> bool:
     """Validate Plivo V3 signature over the stream URL + nonce.
     Tries BOTH headers (V3 = (sub)account token, Ma-V3 = main-account

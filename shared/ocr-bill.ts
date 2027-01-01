@@ -231,3 +231,120 @@ Return ONLY a JSON object, no markdown fences:
   "grandTotal": 189110,
   "roundedTotal": 189000
 }`;
+
+/**
+ * Parse Sarvam Parse markdown (table preserved) into the raw bill shape
+ * normalizeOcrBill expects. Columns may be Rate|Particulars|Box|Kg|Amount
+ * in any order, English or Tamil headers; notebook lines fall back to
+ * parseNotebookText. Crossed-out rows (~~...~~) are marked, never counted.
+ */
+export function parseBillMarkdown(pages: string[]): Record<string, unknown> {
+  const items: Array<Record<string, unknown>> = [];
+  const pageSubtotals: number[] = [];
+  let supplierName = "", supplierPlace = "", supplierMobile = "", buyerName = "", date = "";
+  const billNumbers: string[] = [];
+  let grandTotal = 0, roundedTotal = 0;
+
+  const cellNum = (s: string) => {
+    const m = String(s).replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
+    return m ? parseFloat(m[0]) : 0;
+  };
+  const headerKind = (s: string): string | null => {
+    const h = s.toLowerCase().trim();
+    if (/rate|விலை|விகிதம்/.test(h)) return "rate";
+    if (/particular|item|product|விபரம்|விவரம்|பொருள்/.test(h)) return "name";
+    if (/box|crate|பெட்டி/.test(h)) return "box";
+    if (/^kg|kilo|weight|கிலோ|எடை/.test(h)) return "kg";
+    if (/amount|total|தொகை/.test(h)) return "amount";
+    return null;
+  };
+
+  pages.forEach((md, pageIdx) => {
+    const page = pageIdx + 1;
+    const lines = String(md || "").split(/\r?\n/);
+    const text = lines.join("\n");
+    if (!supplierMobile) {
+      const m = text.match(/(?:mobile|phone|cell|தொலைபேசி)?[^\d]{0,12}([6-9]\d{4}[\s-]?\d{5})/i);
+      if (m) supplierMobile = m[1].replace(/\D/g, "");
+    }
+    if (!date) {
+      const m = text.match(/(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})/);
+      if (m) date = normalizeOcrDate(`${m[1]}/${m[2]}/${m[3]}`);
+    }
+    const billNo = text.match(/(?:^|\b)no\.?\s*[:#]?\s*(\d{2,})/im);
+    if (billNo && !billNumbers.includes(billNo[1])) billNumbers.push(billNo[1]);
+    const nameMatch = text.match(/name\s*[:\-]\s*([A-Za-z][A-Za-z .]{1,30})/i);
+    if (!buyerName && nameMatch) buyerName = nameMatch[1].trim();
+    if (!supplierName) {
+      const cand = lines.map((l) => l.replace(/[#*|]/g, "").trim())
+        .find((l) => /(sea foods?|traders?|fisheries|enterprises?|company|stores?|agency)/i.test(l) && l.length < 60);
+      if (cand) supplierName = cand.replace(/\s+/g, " ");
+    }
+    if (!supplierPlace) {
+      const cand = lines.map((l) => l.replace(/[#*|]/g, "").trim())
+        .find((l) => /^[A-Za-z][A-Za-z .]+,\s*[A-Za-z][A-Za-z .]+$/.test(l) && l.length < 50);
+      if (cand) supplierPlace = cand;
+    }
+
+    let cols: Record<string, number> | null = null;
+    let pageItems = 0;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("|")) continue;
+      const cells = trimmed.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+      if (cells.every((c) => /^[-: ]*$/.test(c))) continue;
+      const kinds = cells.map(headerKind);
+      if (kinds.filter(Boolean).length >= 3) {
+        cols = {};
+        kinds.forEach((k, i) => { if (k) cols![k] = i; });
+        continue;
+      }
+      const joined = cells.join(" ");
+      const nums = cells.map(cellNum);
+      const isTotal = /grand total|மொத்தம்|total/i.test(joined) && !/[அ-ஹ]/.test(cells[cols?.name ?? 1] || "");
+      if (isTotal || (cols && cells[cols.name ?? 1] === "" && nums.some((n) => n > 0))) {
+        const total = Math.max(...nums, 0);
+        if (total > 0) {
+          if (/grand/i.test(joined)) grandTotal = total;
+          else if (!pageSubtotals[pageIdx]) pageSubtotals[pageIdx] = total;
+        }
+        continue;
+      }
+      if (!cols) continue;
+      const name = (cells[cols.name ?? 1] || "").replace(/~~/g, "").trim();
+      const rate = cols.rate != null ? cellNum(cells[cols.rate]) : 0;
+      const amount = cols.amount != null ? cellNum(cells[cols.amount]) : 0;
+      if (!name || (!rate && !amount)) continue;
+      if (/^(total|subtotal|மொத்தம்)$/i.test(name)) continue;
+      items.push({
+        productName: name,
+        productNameEnglish: /^[A-Za-z0-9 .()\-]+$/.test(name) ? name : "",
+        rate,
+        box: cols.box != null ? cellNum(cells[cols.box]) || null : null,
+        kg: cols.kg != null ? cellNum(cells[cols.kg]) || null : null,
+        amount,
+        page,
+        confidence: 0.85,
+        crossedOut: /~~/.test(line),
+        note: "",
+      });
+      pageItems++;
+    }
+    if (!pageItems) {
+      // Notebook page: no table, one handwritten line per item.
+      for (const it of parseNotebookText(text)) items.push({ ...it, page });
+    }
+    // Circled/rounded payable often appears as a lone large number.
+    const lone = lines.map((l) => l.trim()).filter((l) => /^\(?\d{5,}\)?$/.test(l.replace(/,/g, "")));
+    if (lone.length) roundedTotal = cellNum(lone[lone.length - 1]);
+  });
+
+  if (!grandTotal && pageSubtotals.length) {
+    grandTotal = pageSubtotals.reduce((s, v) => s + (v || 0), 0);
+  }
+  return {
+    supplierName, supplierPlace, supplierMobile, buyerName, billNumbers, date,
+    items, pageSubtotals, grandTotal, roundedTotal,
+    rawText: pages.join("\n--- page ---\n").slice(0, 6000),
+  };
+}

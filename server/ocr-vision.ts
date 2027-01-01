@@ -14,11 +14,17 @@ export interface OcrImage {
   mediaType: string;
 }
 
-export type OcrProvider = "anthropic" | "neon-ai-gateway" | "vercel-ai-gateway";
+export type OcrProvider = "anthropic" | "sarvam-parse" | "neon-ai-gateway" | "vercel-ai-gateway";
 
 export function ocrProviders(oidcToken?: string): OcrProvider[] {
   const providers: OcrProvider[] = [];
   if (process.env.ANTHROPIC_API_KEY) providers.push("anthropic");
+  // Sarvam Parse reads Tamil handwriting/tables; the key already lives on
+  // the voice-agent service (shared-secret proxy) or directly in this env.
+  if (process.env.SARVAM_API_KEY ||
+      (process.env.VOICE_AGENT_WS_URL && process.env.VOICE_AGENT_SHARED_SECRET)) {
+    providers.push("sarvam-parse");
+  }
   if (process.env.NEON_AI_GATEWAY_TOKEN && process.env.NEON_AI_GATEWAY_BASE_URL) {
     providers.push("neon-ai-gateway");
   }
@@ -154,6 +160,74 @@ async function runOpenAiCompatible(
   throw lastError || new Error("OCR provider returned no result");
 }
 
+async function runSarvamParse(images: OcrImage[]): Promise<string> {
+  const { parseBillMarkdown } = await import("@shared/ocr-bill");
+  let pages: string[] = [];
+  if (process.env.SARVAM_API_KEY) {
+    const form = new FormData();
+    images.forEach((img, i) => {
+      const ext = img.mediaType.includes("png") ? "png" : "jpg";
+      form.append("file", new Blob([Buffer.from(img.data, "base64")], { type: img.mediaType }), `page${i + 1}.${ext}`);
+    });
+    form.append("language", "ta-IN");
+    form.append("content_type", "mixed");
+    form.append("output_format", "md");
+    const headers = { "api-subscription-key": process.env.SARVAM_API_KEY };
+    const submit = await fetch("https://api.sarvam.ai/doc-ai/v1/job/parse", {
+      method: "POST", headers, body: form, signal: AbortSignal.timeout(30_000),
+    });
+    const submitted: any = await submit.json().catch(() => ({}));
+    if (!submit.ok || !submitted.job_id) {
+      throw new Error(`Sarvam Parse ${submit.status}: ${JSON.stringify(submitted).slice(0, 300)}`);
+    }
+    let status = "";
+    for (let i = 0; i < 22; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      const sr = await fetch(`https://api.sarvam.ai/doc-ai/v1/job/${submitted.job_id}/status`,
+        { headers, signal: AbortSignal.timeout(15_000) });
+      status = String((await sr.json().catch(() => ({})))?.status || "").toLowerCase();
+      if (["completed", "partially_completed", "failed", "rejected"].includes(status)) break;
+    }
+    if (!["completed", "partially_completed"].includes(status)) {
+      throw new Error(`Sarvam Parse job did not complete (${status || "timeout"})`);
+    }
+    const rr = await fetch(`https://api.sarvam.ai/doc-ai/v1/job/${submitted.job_id}/results`,
+      { headers, signal: AbortSignal.timeout(30_000) });
+    const payload: any = await rr.json().catch(() => ({}));
+    const texts: string[] = [];
+    const collect = (node: any) => {
+      if (Array.isArray(node)) return node.forEach(collect);
+      if (node && typeof node === "object") {
+        for (const [k, v] of Object.entries(node)) {
+          if (["text", "markdown", "content"].includes(k) && typeof v === "string" && v.trim()) texts.push(v);
+          else collect(v);
+        }
+      }
+    };
+    collect(payload);
+    if (texts.length) pages = [texts.join("\n")];
+  } else {
+    const ws = String(process.env.VOICE_AGENT_WS_URL);
+    const base = `https://${ws.replace(/^wss:\/\//, "").replace(/\/.*$/, "")}`;
+    const res = await fetch(`${base}/ocr-bill`, {
+      method: "POST",
+      signal: AbortSignal.timeout(55_000),
+      headers: {
+        "Content-Type": "application/json",
+        "x-voice-agent-secret": String(process.env.VOICE_AGENT_SHARED_SECRET),
+      },
+      body: JSON.stringify({ images }),
+    });
+    const payload: any = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(`Sarvam Parse via voice agent ${res.status}: ${String(payload?.error || "").slice(0, 300)}`);
+    }
+    pages = Array.isArray(payload?.pages) ? payload.pages.map(String) : [];
+  }
+  if (!pages.length) throw new Error("Sarvam Parse returned no readable text");
+  return JSON.stringify(parseBillMarkdown(pages));
+}
+
 export const VERCEL_OCR_MODELS = [
   "google/gemini-2.5-flash-lite",
   "google/gemini-2.5-flash",
@@ -183,6 +257,7 @@ export async function runVisionOcr(
   for (const provider of providers) {
     try {
       if (provider === "anthropic") return await runAnthropic(prompt, images, maxTokens);
+      if (provider === "sarvam-parse") return await runSarvamParse(images);
       if (provider === "neon-ai-gateway") {
         return await runOpenAiCompatible(
           "Neon AI Gateway",

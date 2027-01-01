@@ -2354,6 +2354,20 @@ Focus on commission-market trading information (fish, fruit, vegetable, flower o
     res.json({ configured: ocrConfigured(oidc), provider: ocrProvider() });
   });
 
+  // Wake the voice-agent (Render free tier sleeps) before an OCR upload so
+  // the scan request itself does not eat the cold start.
+  app.get("/api/ocr/prewarm", requireAuth, async (_req, res) => {
+    const ws = process.env.VOICE_AGENT_WS_URL || "";
+    if (!ws.startsWith("wss://")) return res.json({ warmed: false });
+    const base = `https://${ws.slice("wss://".length).replace(/\/.*$/, "")}`;
+    try {
+      const r = await fetch(`${base}/health`, { signal: AbortSignal.timeout(55_000) });
+      return res.json({ warmed: r.ok });
+    } catch {
+      return res.json({ warmed: false });
+    }
+  });
+
   // OCR Purchase: handwritten bill photos (printed bill OR notebook page,
   // any party, up to 4 pages of one bill) -> structured rows for REVIEW.
   // Nothing is saved here; the user edits and applies to the form.

@@ -123,6 +123,7 @@ export function OcrBillUpload({ products, parties, onApply }: {
     const picked = Array.from(files).slice(0, 4);
     setBusy(true);
     try {
+      await fetch("/api/ocr/prewarm").catch(() => undefined);
       const images = await Promise.all(picked.map(fileToBase64));
       setPreviews(images.map((i) => i.preview));
       const res = await fetch("/api/ocr/purchase", {
