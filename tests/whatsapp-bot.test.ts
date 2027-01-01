@@ -140,3 +140,43 @@ test("all-balances reply: total, top, full list, credit separate, chunked", () =
   assert.equal(topOnly.length, 1);
   assert.match(topOnly[0], /மொத்த நிலுவை/);
 });
+
+import { matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts } from "../shared/whatsapp-bot";
+
+test("admin place traders (Yappampatti voice, STT-garbled)", () => {
+  const places = [
+    { id: 1, name: "யாப்பம்பட்டி", englishName: "Yappampatti" },
+    { id: 2, name: "திண்டுக்கல்", englishName: "Dindigul" },
+  ];
+  // Exact garbled transcript from live voice note 2027-01-01 20:56 IST.
+  const garbled = "யாப்பம்பட்டில் இருக்கேன் வியாபரியில்லோடு டிட்டில்லை நாய்டுத்தனாகும்";
+  assert.equal(matchPlacesByName(places, garbled)[0].id, 1);
+  assert.equal(matchPlacesByName(places, "Yappampatti traders details")[0].id, 1);
+  assert.equal(matchPlacesByName(places, "yappampatti la irukkura vyabarigal balance")[0].id, 1);
+  assert.equal(matchPlacesByName(places, "GM Round Road balance evlo?").length, 0);
+  assert.equal(asksPlaceTraders(garbled), true);
+  assert.equal(asksPlaceTraders("Yappampatti traders details"), true);
+  assert.equal(asksPlaceTraders("GM Round Road balance evlo?"), false);
+  const texts = botAdminPlaceTexts({
+    shopName: "KMM", placeName: "Yappampatti", lang: "ta",
+    rows: [
+      { name: "A", mobile: "9000000001", balance: 5000 },
+      { name: "B", mobile: "9000000002", balance: 89560 },
+      { name: "C", balance: 0 },
+    ],
+  });
+  assert.match(texts[0], /Yappampatti வியாபாரிகள் \(3 பேர்\)/);
+  assert.match(texts[0], /மொத்த நிலுவை: \*₹94,560\*/);
+  assert.match(texts[0], /1\. B \(9000000002\) - \*₹89,560\*/);
+});
+
+import { matchCustomersByAddress } from "../shared/whatsapp-bot";
+test("place fallback via customer address", () => {
+  const cs = [
+    { id: 1, address: "Yappampatti, Dindigul" },
+    { id: 2, address: "Anna Fish Market, Dindigul" },
+    { id: 3, address: "யாப்பம்பட்டி" },
+  ];
+  const got = matchCustomersByAddress(cs, "யாப்பம்பட்டில் இருக்கேன் வியாபரியில்லோடு டிட்டில்லை");
+  assert.deepEqual(got.map((c) => c.id), [1, 3]);
+});

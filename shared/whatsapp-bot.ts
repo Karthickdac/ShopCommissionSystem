@@ -187,6 +187,9 @@ const QUERY_STOPWORDS = new Set([
   "நேற்று", "நேத்து", "சொல்லுங்க", "சொல்லுங்கள்", "சொல்லு", "காட்டுங்க", "காட்டு", "அனுப்புங்க", "அனுப்புங்கள்", "அனுப்பு",
   "பேலன்ஸ்", "அமௌன்ட்", "அமவுண்ட்", "இருக்கு", "இருக்கா", "என்னோட", "என்னுடைய", "அவங்க", "அவரு", "என்ன",
   "ஓட", "உடைய", "oda", "udaya",
+  "trader", "traders", "vyabari", "vyabarigal", "vyapaari", "customers",
+  "வியாபாரி", "வியாபாரிகள்", "வியாபரி", "வியாபரிகள்", "கஸ்டமர்", "கஸ்டமர்கள்",
+  "இருக்கிற", "இருக்குற", "இருக்கும்", "irukkura", "irukkira", "ulla",
 ]);
 
 export interface BotCustomerCandidate { id: number; name: string; englishName?: string | null; mobile?: string | null }
@@ -328,8 +331,8 @@ export function matchCustomersByName<T extends BotCustomerCandidate>(customers: 
 
 export function botAdminHelpText(shopName: string, lang: BotLang): string {
   return lang === "ta"
-    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\n• "Ellaroda balance list anuppu" (ella customer + total)\n• "Top 10 outstanding yaaru?"\nBalance, recent bills, collections ellaam varum.`
-    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\n• "Send all customers balance list" (everyone + total)\n• "Top 10 outstanding?"\nYou will get balance, recent bills and collections.`;
+    ? `*${shopName}* (Admin)\nCustomer peru solli kelunga (voice note-ம் அனுப்பலாம்):\n• "GM Round Road balance evlo?"\n• "GM Round Road details"\n• "GM Round Road nethu enna vaanginaanga?"\n• "Ellaroda balance list anuppu" (ella customer + total)\n• "Top 10 outstanding yaaru?"\n• "Yappampatti traders details" (andha oor vyabarigal + balance)\nBalance, recent bills, collections ellaam varum.`
+    : `*${shopName}* (Admin)\nAsk with the customer name (voice note also works):\n• "GM Round Road balance?"\n• "GM Round Road details"\n• "What did GM Round Road buy yesterday?"\n• "Send all customers balance list" (everyone + total)\n• "Top 10 outstanding?"\n• "Yappampatti traders details" (traders in that place + balances)\nYou will get balance, recent bills and collections.`;
 }
 
 // --- Admin: ALL customers balance list ------------------------------------
@@ -408,4 +411,72 @@ export function botAdminAllBalancesTexts(args: {
   }
   if (current.length) chunks.push(current.join("\n"));
   return chunks.map((c, i) => chunks.length > 1 ? `${c}\n(${i + 1}/${chunks.length})` : c);
+}
+
+// --- Admin: traders/customers in a PLACE ---------------------------------
+// "Yappampatti-la irukkura vyabarigaloda details ellam venum" arrives from
+// STT garbled ("யாப்பம்பட்டில் இருக்கேன் வியாபரியில்லோடு டிட்டில்லை...").
+// The place name still phonetically matches a stored place; the server
+// then lists every customer in that place with balances.
+export interface BotPlaceCandidate { id: number; name: string; englishName?: string | null }
+
+export function matchPlacesByName<T extends BotPlaceCandidate>(places: T[], text: string): T[] {
+  return matchCustomersByName(
+    places.map((p) => ({ ...p, mobile: null })), text) as unknown as T[];
+}
+
+/** Plural trader/customer wording => a place LIST, not one customer. */
+export function asksPlaceTraders(raw: string): boolean {
+  const s = String(raw ?? "").toLowerCase();
+  return /(traders|customers|vyabari|vyapaari|வியாபாரி|வியாபரி|கஸ்டமர்|எல்லாம்|ellam|ellaam|list|பட்டியல்|details|டிட்டில்|விவரம்)/.test(s);
+}
+
+export interface BotPlaceRow { name: string; mobile?: string | null; balance: number }
+
+/** Place traders reply: count, total outstanding, each trader + balance
+ *  (biggest first), chunked for WhatsApp. */
+export function botAdminPlaceTexts(args: {
+  shopName: string; placeName: string; rows: BotPlaceRow[]; lang: BotLang;
+}): string[] {
+  const { shopName, placeName, lang } = args;
+  const ta = lang === "ta";
+  const rows = [...args.rows].sort((a, b) => b.balance - a.balance);
+  const total = rows.filter((r) => r.balance > 0.005).reduce((sum, r) => sum + r.balance, 0);
+  const header = [
+    `*${shopName}* (Admin)`,
+    ta ? `📍 ${placeName} வியாபாரிகள் (${rows.length} பேர்)` : `📍 Traders in ${placeName} (${rows.length})`,
+    `${ta ? "மொத்த நிலுவை" : "Total outstanding"}: *${money(total)}*`,
+  ];
+  if (!rows.length)
+    return [[...header, ta ? "இந்த ஊரில் customer யாரும் இல்லை." : "No customers in this place."].join("\n")];
+  const lines = rows.map((r, i) =>
+    `${i + 1}. ${r.name}${r.mobile ? ` (${r.mobile})` : ""} - ${r.balance > 0.005 ? `*${money(r.balance)}*` : r.balance < -0.005 ? `${money(-r.balance)} credit` : ta ? "நிலுவை இல்லை" : "no balance"}`);
+  const chunks: string[] = [];
+  let current = [...header, ""];
+  let size = current.join("\n").length;
+  for (const line of lines) {
+    if (size + line.length > 3200 && current.length > header.length + 1) {
+      chunks.push(current.join("\n")); current = []; size = 0;
+    }
+    current.push(line); size += line.length + 1;
+  }
+  if (current.length) chunks.push(current.join("\n"));
+  return chunks.map((c, i) => chunks.length > 1 ? `${c}\n(${i + 1}/${chunks.length})` : c);
+}
+
+/** Fallback when the place is only in customer addresses (no place row):
+ *  customers whose address has a token phonetically matching the query. */
+export function matchCustomersByAddress<T extends { address?: string | null }>(
+  customers: T[], text: string,
+): T[] {
+  const queryTokens = normName(text).split(" ")
+    .filter((t) => t && !QUERY_STOPWORDS.has(t)).map(canonToken)
+    .filter((t) => t.length >= 5);
+  if (!queryTokens.length) return [];
+  return customers.filter((c) => {
+    const addrTokens = normName(c.address ?? "").split(" ").map(canonToken)
+      .filter((t) => t.length >= 5);
+    return addrTokens.some((at) =>
+      queryTokens.some((qt) => tokenSimilarity(at, qt) >= 0.8));
+  });
 }

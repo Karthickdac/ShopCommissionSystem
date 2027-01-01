@@ -9,12 +9,13 @@
 import { and, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { createHash, timingSafeEqual } from "crypto";
 import { db } from "./db";
-import { collections, customerOpeningBalances, customers, products, sales, shops, users, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
+import { collections, customerOpeningBalances, customers, places, products, sales, shops, users, whatsappBotIncoming, whatsappSettings } from "../shared/schema";
 import { voiceAgentHttpsBase } from "./sarvam-tts";
 import {
   parseBotQuery, botHelpText, botBalanceText, botPurchasesText, money,
   matchCustomersByName, normalizeAdminMobiles, botAdminHelpText,
   parseAdminAllBalances, botAdminAllBalancesTexts,
+  matchPlacesByName, asksPlaceTraders, botAdminPlaceTexts, matchCustomersByAddress,
   type BotLang,
 } from "../shared/whatsapp-bot";
 import { istDateKey, istTodayKey } from "../shared/ist-date";
@@ -274,8 +275,8 @@ async function handleAdminQuery(args: {
   const lang: BotLang = q.lang;
   console.log(`[whatsapp-bot] shop ${shopId} ADMIN intent=${q.intent} lang=${lang} text="${text.slice(0, 120)}"`);
   // All customers balance list / top outstanding / total (admin only).
-  const allBalances = parseAdminAllBalances(text);
-  if (allBalances) {
+  // Balance map for list replies (opening + sales - collections).
+  const balanceMap = async (): Promise<Map<number, number>> => {
     const [openings, saleSums, collSums] = await Promise.all([
       db.select({ customerId: customerOpeningBalances.customerId,
         v: sql<string>`coalesce(sum(${customerOpeningBalances.openingBalance}),0)` })
@@ -291,6 +292,11 @@ async function handleAdminQuery(args: {
     for (const r of openings) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) + Number(r.v));
     for (const r of saleSums) if (r.customerId) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) + Number(r.v));
     for (const r of collSums) if (r.customerId) bal.set(r.customerId, (bal.get(r.customerId) ?? 0) - Number(r.v));
+    return bal;
+  };
+  const allBalances = parseAdminAllBalances(text);
+  if (allBalances) {
+    const bal = await balanceMap();
     const rows = shopCustomers.map((c) => ({
       name: c.englishName || c.name,
       balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
@@ -299,7 +305,50 @@ async function handleAdminQuery(args: {
     for (let i = 0; i < texts.length; i++) await reply(texts[i], `:all:${i}`);
     return;
   }
-  const found = matchCustomersByName(shopCustomers, text);
+  // Place traders: "Yappampatti vyabarigal details" (voice, often STT-
+  // garbled) -> every customer in that place with balances. A single
+  // named customer still wins unless plural trader/list wording is used.
+  const shopPlaces = await db.select().from(places)
+    .where(eq(places.shopId, shopId)).catch(() => [] as any[]);
+  const placeFound = matchPlacesByName(
+    shopPlaces.map((pl: any) => ({ ...pl, name: pl.tamilName })), text);
+  const nameFound = matchCustomersByName(shopCustomers, text);
+  if (placeFound.length && (asksPlaceTraders(text) || !nameFound.length)) {
+    const place: any = placeFound[0];
+    const placeLabel = place.englishName || place.tamilName;
+    const inPlace = shopCustomers.filter((c) =>
+      c.placeId === place.id ||
+      (place.englishName && String(c.address ?? "").toLowerCase().includes(String(place.englishName).toLowerCase())) ||
+      (place.tamilName && String(c.address ?? "").includes(place.tamilName)));
+    console.log(`[whatsapp-bot] shop ${shopId} ADMIN place=${placeLabel} traders=${inPlace.length}`);
+    const bal = await balanceMap();
+    const texts = botAdminPlaceTexts({
+      shopName, placeName: placeLabel, lang,
+      rows: inPlace.map((c) => ({
+        name: c.englishName || c.name, mobile: c.mobile,
+        balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
+      })),
+    });
+    for (let i = 0; i < texts.length; i++) await reply(texts[i], `:place:${i}`);
+    return;
+  }
+  // Place only in customer addresses (no place master row).
+  if (!placeFound.length && asksPlaceTraders(text)) {
+    const inPlace = matchCustomersByAddress(shopCustomers, text);
+    if (inPlace.length) {
+      const bal = await balanceMap();
+      const texts = botAdminPlaceTexts({
+        shopName, placeName: String(inPlace[0].address ?? "").split(",")[0].trim() || "Place", lang,
+        rows: inPlace.map((c) => ({
+          name: c.englishName || c.name, mobile: c.mobile,
+          balance: Math.round((bal.get(c.id) ?? 0) * 100) / 100,
+        })),
+      });
+      for (let i = 0; i < texts.length; i++) await reply(texts[i], `:place:${i}`);
+      return;
+    }
+  }
+  const found = nameFound;
   if (!found.length) {
     await reply(q.intent === "help" || q.intent === "unknown"
       ? botAdminHelpText(shopName, lang)
