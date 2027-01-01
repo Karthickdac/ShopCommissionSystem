@@ -14,12 +14,24 @@ export interface OcrImage {
   mediaType: string;
 }
 
-export function ocrProvider(): "anthropic" | "neon-ai-gateway" | null {
-  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+export type OcrProvider = "anthropic" | "neon-ai-gateway" | "vercel-ai-gateway";
+
+export function ocrProviders(): OcrProvider[] {
+  const providers: OcrProvider[] = [];
+  if (process.env.ANTHROPIC_API_KEY) providers.push("anthropic");
   if (process.env.NEON_AI_GATEWAY_TOKEN && process.env.NEON_AI_GATEWAY_BASE_URL) {
-    return "neon-ai-gateway";
+    providers.push("neon-ai-gateway");
   }
-  return null;
+  // Vercel deployments get an OIDC token automatically; the AI Gateway
+  // free tier covers a subset of vision models with no key to add.
+  if (process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN) {
+    providers.push("vercel-ai-gateway");
+  }
+  return providers;
+}
+
+export function ocrProvider(): OcrProvider | null {
+  return ocrProviders()[0] ?? null;
 }
 
 export function ocrConfigured(): boolean {
@@ -71,12 +83,20 @@ function extractChatText(payload: any): string {
   return "";
 }
 
-async function runNeonGateway(prompt: string, images: OcrImage[], maxTokens: number): Promise<string> {
-  const base = String(process.env.NEON_AI_GATEWAY_BASE_URL).replace(/\/+$/, "");
+async function runOpenAiCompatible(
+  label: string,
+  baseUrl: string,
+  token: string,
+  models: string[],
+  prompt: string,
+  images: OcrImage[],
+  maxTokens: number,
+): Promise<string> {
+  const base = baseUrl.replace(/\/+$/, "");
   const url = base.endsWith("/v1") ? `${base}/chat/completions` : `${base}/v1/chat/completions`;
   let lastError: Error | null = null;
 
-  for (const model of neonModels()) {
+  for (const model of models) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 50_000);
     try {
@@ -85,7 +105,7 @@ async function runNeonGateway(prompt: string, images: OcrImage[], maxTokens: num
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.NEON_AI_GATEWAY_TOKEN}`,
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           model,
@@ -107,7 +127,7 @@ async function runNeonGateway(prompt: string, images: OcrImage[], maxTokens: num
       if (!res.ok) {
         const detail = String(payload?.error?.message || payload?.message || res.statusText || "")
           .slice(0, 300);
-        lastError = new Error(`Neon AI Gateway ${res.status} (${model}): ${detail}`);
+        lastError = new Error(`${label} ${res.status} (${model}): ${detail}`);
         // Only a missing/unavailable model is worth retrying on the next
         // catalog model; auth/credit/rate errors will fail identically.
         if (res.status === 400 || res.status === 404) continue;
@@ -115,7 +135,7 @@ async function runNeonGateway(prompt: string, images: OcrImage[], maxTokens: num
       }
       const text = extractChatText(payload);
       if (!text) {
-        lastError = new Error(`Neon AI Gateway (${model}) returned no text`);
+        lastError = new Error(`${label} (${model}) returned no text`);
         continue;
       }
       return text;
@@ -134,14 +154,51 @@ async function runNeonGateway(prompt: string, images: OcrImage[], maxTokens: num
   throw lastError || new Error("OCR provider returned no result");
 }
 
-/** Run vision OCR and return the model's raw text (expected JSON). */
+export const VERCEL_OCR_MODELS = [
+  "google/gemini-2.5-flash-lite",
+  "google/gemini-2.5-flash",
+  "openai/gpt-5.4-mini",
+];
+
+function vercelModels(): string[] {
+  const preferred = process.env.VERCEL_OCR_MODEL?.trim();
+  return preferred ? [preferred, ...VERCEL_OCR_MODELS.filter((m) => m !== preferred)] : VERCEL_OCR_MODELS;
+}
+
+/** Run vision OCR and return the model's raw text (expected JSON).
+ *  Tries each configured provider in order: a provider that is present but
+ *  not enabled on the account plan (e.g. Neon gateway 403) falls through
+ *  to the next instead of failing the scan. */
 export async function runVisionOcr(
   prompt: string,
   images: OcrImage[],
   maxTokens = 4000,
 ): Promise<string> {
-  const provider = ocrProvider();
-  if (provider === "anthropic") return runAnthropic(prompt, images, maxTokens);
-  if (provider === "neon-ai-gateway") return runNeonGateway(prompt, images, maxTokens);
-  throw new Error("OCR is not activated yet. No OCR provider is configured on the server.");
+  const providers = ocrProviders();
+  if (!providers.length) {
+    throw new Error("OCR is not activated yet. No OCR provider is configured on the server.");
+  }
+  const errors: string[] = [];
+  for (const provider of providers) {
+    try {
+      if (provider === "anthropic") return await runAnthropic(prompt, images, maxTokens);
+      if (provider === "neon-ai-gateway") {
+        return await runOpenAiCompatible(
+          "Neon AI Gateway",
+          String(process.env.NEON_AI_GATEWAY_BASE_URL),
+          String(process.env.NEON_AI_GATEWAY_TOKEN),
+          neonModels(), prompt, images, maxTokens,
+        );
+      }
+      return await runOpenAiCompatible(
+        "Vercel AI Gateway",
+        "https://ai-gateway.vercel.sh/v1",
+        String(process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN),
+        vercelModels(), prompt, images, maxTokens,
+      );
+    } catch (error: any) {
+      errors.push(error instanceof Error ? error.message : String(error));
+    }
+  }
+  throw new Error(errors.join(" | "));
 }
