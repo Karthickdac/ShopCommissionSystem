@@ -44,7 +44,8 @@ export async function transcribeVoiceNote(audio: Buffer, mimetype: string): Prom
       });
       const body: any = await res.json().catch(() => null);
       if (res.ok && body?.transcript) return String(body.transcript);
-    } catch { /* fall through */ }
+      console.error(`[whatsapp-bot] transcribe failed HTTP ${res.status}: ${body?.error ?? "no transcript"}`);
+    } catch (e: any) { console.error(`[whatsapp-bot] transcribe error: ${e?.message ?? e}`); }
   }
   const key = process.env.SARVAM_API_KEY;
   if (key) {
@@ -79,7 +80,10 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
 
   const [settings] = await db.select().from(whatsappSettings)
     .where(eq(whatsappSettings.shopId, shopId)).limit(1);
-  if (!settings?.isEnabled || !(settings as any).botEnabled) return;
+  if (!settings?.isEnabled || !(settings as any).botEnabled) {
+    console.log(`[whatsapp-bot] shop ${shopId} ignored …${sender.slice(-4)}: bot ${settings?.isEnabled ? "toggle OFF" : "WhatsApp disabled"}`);
+    return;
+  }
 
   const [shop] = await db.select().from(shops).where(eq(shops.id, shopId)).limit(1);
   if (!shop) return;
@@ -97,6 +101,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   const shopCustomers = await db.select().from(customers)
     .where(eq(customers.shopId, shopId));
   const matches = shopCustomers.filter((c) => last10(c.mobile) === sender);
+  console.log(`[whatsapp-bot] shop ${shopId} sender …${sender.slice(-4)} customer matches=${matches.length}`);
   if (matches.length !== 1) {
     await reply(`*${shopName}*\nவணக்கம்! இந்த எண் எங்கள் வாடிக்கையாளர் பட்டியலில் இல்லை. கடையைத் தொடர்பு கொள்ளுங்கள்.\nHello! This number is not in our customer list. Please contact the shop.`);
     return;
@@ -115,6 +120,7 @@ export async function handleBotMessage(msg: IncomingBotMessage): Promise<void> {
   if (!text) return;
 
   const q = parseBotQuery(text);
+  console.log(`[whatsapp-bot] shop ${shopId} intent=${q.intent} lang=${q.lang}`);
   const lang: BotLang = q.lang;
   const { customerBalancePaise, createPaymentLink } = await import("./payment-links");
   const balance = (await customerBalancePaise(shopId, customer.id)) / 100;

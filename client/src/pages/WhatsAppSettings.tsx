@@ -510,7 +510,26 @@ export default function WhatsAppSettings() {
                 {t("Customers can message this WhatsApp number (text or voice note, Tamil/English) to ask their outstanding, purchases on a date, bill PDF or payment link. Only the customer's own account is shown, matched by mobile number.", "வாடிக்கையாளர்கள் இந்த WhatsApp எண்ணுக்கு (text அல்லது voice note, தமிழ்/English) நிலுவை, தேதி வாரியாக வாங்கியவை, பில் PDF, payment link கேட்கலாம். Mobile எண்ணால் அடையாளம் கண்டு அவர்களின் கணக்கு மட்டும் காட்டப்படும்.")}
               </p>
             </div>
-            <Switch checked={botEnabled} onCheckedChange={setBotEnabled} aria-label="Customer WhatsApp bot" />
+            <Switch checked={botEnabled} aria-label="Customer WhatsApp bot" onCheckedChange={async (checked) => {
+              setBotEnabled(checked);
+              // Auto-save immediately: the separate Save button below
+              // was easy to miss, leaving the bot silently OFF.
+              try {
+                const res = await apiRequest("POST", `/api/whatsapp/settings/${shopId}`, {
+                  provider, isEnabled, defaultLanguage, activities,
+                  sendDelayMs: Math.round(sendDelaySec * 1000), dailyCap,
+                  botEnabled: checked,
+                });
+                await res.json();
+                toast({ description: checked
+                  ? t("Customer WhatsApp bot ON", "வாடிக்கையாளர் WhatsApp bot ON")
+                  : t("Customer WhatsApp bot OFF", "வாடிக்கையாளர் WhatsApp bot OFF") });
+                invalidate();
+              } catch (e: any) {
+                setBotEnabled(!checked);
+                toast({ variant: "destructive", description: e.message || "Failed to save settings" });
+              }
+            }} />
           </div>
         </CardContent>
       </Card>

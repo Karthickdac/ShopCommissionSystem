@@ -822,13 +822,32 @@ class WhatsAppWebManager {
     // broadcast, never our own). Handler checks the per-shop opt-in and
     // identifies the customer by mobile before revealing anything.
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      if (type !== "notify" || !isCurrent()) return;
+      // "notify" = live; "append" = delivered while the serverless
+      // socket was asleep/frozen. Accept append only for recent
+      // messages so old history never replays into the bot.
+      if ((type !== "notify" && type !== "append") || !isCurrent()) return;
       for (const m of messages) {
         try {
           const jid = m.key?.remoteJid ?? "";
-          if (m.key?.fromMe || !jid.endsWith("@s.whatsapp.net")) continue;
-          const senderDigits = jid.split("@")[0].split(":")[0].replace(/\D/g, "");
-          const content: any = m.message ?? {};
+          // WhatsApp may address chats by LID (@lid) with the real
+          // number in remoteJidAlt; accept both, never groups/status.
+          const altJid = (m.key as any)?.remoteJidAlt ?? "";
+          const phoneJid = jid.endsWith("@s.whatsapp.net") ? jid
+            : altJid.endsWith("@s.whatsapp.net") ? altJid : "";
+          if (m.key?.fromMe || !phoneJid) continue;
+          const ts = Number((m as any).messageTimestamp ?? 0) * 1000;
+          if (type === "append" && (!ts || Date.now() - ts > 15 * 60_000)) continue;
+          // Dedupe live + append delivery of the same message.
+          const seenKey = `${shopId}:${m.key?.id ?? ""}`;
+          if ((globalThis as any).__botSeen?.has(seenKey)) continue;
+          ((globalThis as any).__botSeen ??= new Set()).add(seenKey);
+          const senderDigits = phoneJid.split("@")[0].split(":")[0].replace(/\D/g, "");
+          // Unwrap ephemeral / view-once containers around the message.
+          let content: any = m.message ?? {};
+          content = content.ephemeralMessage?.message
+            ?? content.viewOnceMessage?.message
+            ?? content.viewOnceMessageV2?.message
+            ?? content;
           const text = content.conversation
             || content.extendedTextMessage?.text
             || content.imageMessage?.caption
@@ -843,10 +862,11 @@ class WhatsAppWebManager {
             if (audio && audio.length > 8 * 1024 * 1024) continue;
           }
           if (!text && !audio) continue;
+          console.log(`[whatsapp-bot] shop ${shopId} incoming ${audio ? "voice" : "text"} from …${senderDigits.slice(-4)}`);
           const { handleBotMessage } = await import("../whatsapp-bot");
           await handleBotMessage({ shopId, senderDigits, text, audio, audioMimetype });
-        } catch {
-          console.error(`[whatsapp-bot] shop ${shopId} incoming message handling failed`);
+        } catch (e: any) {
+          console.error(`[whatsapp-bot] shop ${shopId} incoming message handling failed: ${e?.message ?? e}`);
         }
       }
     });
